@@ -23,7 +23,7 @@ does not accept or store AWS keys for Bedrock; see the [Bedrock setup guide](set
 - Selected-period aggregates include destination IPs, hostnames, threat counts, and up to 30 devices prioritized by activity. Device fields can include IP, name, MAC, vendor, IPv6, first/last seen, source, status, and connection count.
 - When ASUS data is available, up to 10 mesh-node summaries are included, with connected-device counts and up to 5 sample devices per node.
 - Router/node management addresses, device notes, archived devices, usernames/passwords, enable passwords, API keys, admin tokens, and raw logs are excluded.
-- The range is limited to 14 days, prompts/responses are bounded, timeout is 30 seconds, and only one generation runs server-wide.
+- The range is limited to 14 days, prompts/responses are bounded, timeout is 90 seconds, and only one generation runs server-wide.
 - Anthropic, OpenAI, and Bedrock require saved consent plus confirmation when analysis runs.
 - AI failure or latency cannot stop router collection, SQLite, Socket.IO, or other views.
 
