@@ -772,7 +772,6 @@ private struct AgentSettingsView: View {
     @State private var openAIAPIKey = ""
     @State private var openAICloudConsent = false
     @State private var bedrockCloudConsent = false
-    @State private var bedrockRegionInput = ""
     @State private var bedrockModelInput = ""
 
     var body: some View {
@@ -1170,148 +1169,245 @@ private struct AgentSettingsView: View {
 
     private var bedrockSettings: some View {
         settingsGroup(L("Amazon Bedrock")) {
-            Text(L("For organizations that sign in to AWS with IAM Identity Center. You sign in on AWS's own page; EgressView stores no access keys or API keys. The sign-in stays in Keychain on this Mac, and the temporary role credentials are kept only in memory."))
+            Text(L("Use the AI models in your organization's AWS account. You sign in with IAM Identity Center, so there are no keys to copy or store."))
                 .font(.callout)
                 .foregroundStyle(.secondary)
-            Text(L("Not for you if your AWS account uses only IAM users or access keys: ask your administrator to enable IAM Identity Center, or use Anthropic or OpenAI instead."))
+            DisclosureGroup(L("Who can use this, and what leaves this Mac")) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(L("Not for you if your AWS account uses only IAM users or access keys: ask your administrator to enable IAM Identity Center, or use Anthropic or OpenAI instead."))
+                    Text(L("You sign in on AWS's own page; EgressView stores no access keys or API keys. The sign-in stays in Keychain on this Mac, and the temporary role credentials are kept only in memory."))
+                    Text(L("Off by default. Only the bounded preview shown in Insights is sent, and only after you confirm each request. Amazon Bedrock receives application names, destination names or addresses, time ranges, and aggregate counts. AWS charges may apply."))
+                    Text(L("The role needs bedrock:InvokeModel. Listing models also needs bedrock:ListFoundationModels and bedrock:ListInferenceProfiles."))
+                }
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Text(L("Off by default. Only the bounded preview shown in Insights is sent, and only after you confirm each request. Amazon Bedrock receives application names, destination names or addresses, time ranges, and aggregate counts. AWS charges may apply."))
-                .font(.callout)
-                .foregroundStyle(.secondary)
-
-            HStack(alignment: .bottom, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(L("AWS access portal URL")).font(.caption).foregroundStyle(.secondary)
-                    TextField("https://d-xxxxxxxxxx.awsapps.com/start", text: $ollama.bedrockStartURL)
-                        .textFieldStyle(.roundedBorder)
-                        .disabled(ollama.isRunning || ollama.bedrockSignedIn)
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(L("Identity Center Region")).font(.caption).foregroundStyle(.secondary)
-                    TextField("us-east-1", text: $ollama.bedrockSSORegion)
-                        .textFieldStyle(.roundedBorder)
-                        .disabled(ollama.isRunning || ollama.bedrockSignedIn)
-                }
-                .frame(width: 140)
+                .padding(.top, 4)
             }
+            .font(.callout)
 
-            if let code = ollama.bedrockUserCode {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(L("Code to confirm in the browser")).font(.caption).foregroundStyle(.secondary)
-                    Text(code)
-                        .font(.system(.title2, design: .monospaced).weight(.semibold))
-                        .textSelection(.enabled)
-                    HStack {
-                        if let url = ollama.bedrockVerificationURL {
-                            Button(L("Open the sign-in page again")) { NSWorkspace.shared.open(url) }
-                        }
-                        Button(L("Cancel sign-in")) { ollama.stop() }
-                    }
+            Divider()
+            bedrockSignInStep
+            if ollama.bedrockSignedIn && ollama.bedrockUserCode == nil {
+                Divider()
+                bedrockAccountStep
+                if !ollama.bedrockRoleName.isEmpty {
+                    Divider()
+                    bedrockModelStep
                 }
-            } else if ollama.bedrockSignedIn {
-                Picker(L("AWS account"), selection: Binding(
-                    get: { ollama.bedrockAccountID }, set: { ollama.selectBedrockAccount($0) }
-                )) {
-                    if ollama.bedrockAccountID.isEmpty || !ollama.bedrockAccounts.contains(where: { $0.accountID == ollama.bedrockAccountID }) {
-                        Text(ollama.bedrockAccountID.isEmpty ? L("Choose an account") : ollama.bedrockAccountID)
-                            .tag(ollama.bedrockAccountID)
-                    }
-                    ForEach(ollama.bedrockAccounts) { account in
-                        Text("\(account.accountName) (\(account.accountID))").tag(account.accountID)
-                    }
-                }
-                .disabled(ollama.isRunning)
-                Picker(L("Role"), selection: Binding(
-                    get: { ollama.bedrockRoleName }, set: { ollama.selectBedrockRole($0) }
-                )) {
-                    if ollama.bedrockRoleName.isEmpty || !ollama.bedrockRoles.contains(ollama.bedrockRoleName) {
-                        Text(ollama.bedrockRoleName.isEmpty ? L("Choose a role") : ollama.bedrockRoleName)
-                            .tag(ollama.bedrockRoleName)
-                    }
-                    ForEach(ollama.bedrockRoles, id: \.self) { role in
-                        Text(role).tag(role)
-                    }
-                }
-                .disabled(ollama.isRunning || ollama.bedrockAccountID.isEmpty)
-
-                HStack(alignment: .bottom, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(L("Bedrock Region")).font(.caption).foregroundStyle(.secondary)
-                        TextField("us-east-1", text: $bedrockRegionInput)
-                            .textFieldStyle(.roundedBorder)
-                            .onSubmit { ollama.selectBedrockRegion(bedrockRegionInput) }
-                    }
-                    .frame(width: 140)
-                    Button {
-                        ollama.selectBedrockRegion(bedrockRegionInput)
-                        ollama.refreshBedrockModels()
-                    } label: {
-                        Label(L("List models"), systemImage: "arrow.clockwise")
-                    }
-                    .disabled(ollama.isRunning || ollama.bedrockRoleName.isEmpty)
-                    .help(L("Needs bedrock:ListFoundationModels. You can also enter a model id below."))
-                }
-                if !ollama.bedrockModels.isEmpty {
-                    Picker(L("Model"), selection: Binding(
-                        get: { ollama.bedrockModel },
-                        set: { value in
-                            bedrockModelInput = value
-                            ollama.setBedrockModel(value)
-                        }
-                    )) {
-                        if ollama.bedrockModel.isEmpty { Text(L("Choose a model")).tag("") }
-                        ForEach(ollama.bedrockModelChoices, id: \.self) { model in
-                            Text(ollama.bedrockProfiles.contains(model) ? L("%@ (inference profile)", model) : model)
-                                .tag(model)
-                        }
-                    }
-                    .disabled(ollama.isRunning)
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(L("Model or inference profile id")).font(.caption).foregroundStyle(.secondary)
-                    TextField("us.anthropic.claude-…", text: $bedrockModelInput)
-                        .textFieldStyle(.roundedBorder)
-                        .onSubmit { ollama.setBedrockModel(bedrockModelInput) }
-                }
-                Toggle(isOn: $bedrockCloudConsent) {
-                    Text(L("I understand that the displayed bounded metadata is sent to Amazon Bedrock and may incur AWS charges."))
-                }
-                HStack {
-                    Button(ollama.isRunning ? L("Checking...") : L("Save and test")) {
-                        ollama.selectBedrockRegion(bedrockRegionInput)
-                        ollama.setBedrockModel(bedrockModelInput)
-                        ollama.saveAndTestBedrock(consent: bedrockCloudConsent)
-                    }
-                    .disabled(ollama.isRunning || !bedrockCloudConsent)
-                    Button(L("Sign out of AWS"), role: .destructive) {
-                        bedrockCloudConsent = false
-                        ollama.signOutOfBedrock()
-                    }
-                    .disabled(ollama.isRunning)
-                }
-            } else {
-                Button(ollama.isRunning ? L("Signing in...") : L("Sign in with AWS")) {
-                    ollama.signInToBedrock { url in NSWorkspace.shared.open(url) }
-                }
-                .disabled(ollama.isRunning || ollama.bedrockStartURL.isEmpty)
             }
 
             if let status = ollama.status {
                 Text(status)
                     .font(.callout)
-                    .foregroundStyle(ollama.bedrockEnabled ? Color.green : Color.orange)
+                    .foregroundStyle(ollama.bedrockEnabled ? Color.green : Color.secondary)
                     .textSelection(.enabled)
             }
-            Text(L("The role needs bedrock:InvokeModel. Listing models also needs bedrock:ListFoundationModels and bedrock:ListInferenceProfiles."))
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
         .onAppear {
-            bedrockRegionInput = ollama.bedrockRegion
             bedrockModelInput = ollama.bedrockModel
             ollama.refreshBedrockAssignments()
         }
+    }
+
+    private func bedrockStep(_ number: Int, _ title: String, done: Bool) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: done ? "checkmark.circle.fill" : "\(number).circle")
+                .foregroundStyle(done ? Color.green : Color.accentColor)
+                .font(.title3)
+            Text(title).font(.headline)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private var bedrockSignInStep: some View {
+        bedrockStep(1, L("Sign in to AWS"), done: ollama.bedrockSignedIn && ollama.bedrockUserCode == nil)
+        if let code = ollama.bedrockUserCode {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(L("A browser window opened. Check that it shows this code, then allow access."))
+                    .font(.callout)
+                Text(code)
+                    .font(.system(.title, design: .monospaced).weight(.semibold))
+                    .textSelection(.enabled)
+                HStack {
+                    if let url = ollama.bedrockVerificationURL {
+                        Button(L("Open the sign-in page again")) { NSWorkspace.shared.open(url) }
+                    }
+                    Button(L("Cancel sign-in")) { ollama.stop() }
+                }
+            }
+        } else if ollama.bedrockSignedIn {
+            HStack {
+                Text(URL(string: ollama.bedrockStartURL)?.host ?? ollama.bedrockStartURL)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer()
+                Button(L("Sign out of AWS"), role: .destructive) {
+                    bedrockCloudConsent = false
+                    ollama.signOutOfBedrock()
+                }
+                .disabled(ollama.isRunning)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(L("AWS access portal URL")).font(.caption).foregroundStyle(.secondary)
+                TextField(
+                    L("AWS access portal URL"),
+                    text: $ollama.bedrockStartURL,
+                    prompt: Text(L("d-xxxxxxxxxx, or the full https://…/start URL"))
+                )
+                .textFieldStyle(.roundedBorder)
+                .onSubmit { if ollama.bedrockSignInBlocker == nil { signInToBedrock() } }
+                Text(L("Shown in the IAM Identity Center console under Settings, and in the invitation email."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Picker(L("Identity Center Region"), selection: $ollama.bedrockSSORegion) {
+                    ForEach(regionChoices(including: ollama.bedrockSSORegion), id: \.self) { region in
+                        Text(regionTitle(region)).tag(region)
+                    }
+                }
+                .frame(maxWidth: 420)
+                Text(L("Shown on the same Settings page. Not sure? Ask whoever set up your AWS sign-in."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            HStack(spacing: 10) {
+                Button(ollama.isRunning ? L("Signing in...") : L("Sign in with AWS")) { signInToBedrock() }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(ollama.isRunning || ollama.bedrockSignInBlocker != nil)
+                if let blocker = ollama.bedrockSignInBlocker {
+                    Text(blocker).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func signInToBedrock() {
+        ollama.signInToBedrock { url in NSWorkspace.shared.open(url) }
+    }
+
+    @ViewBuilder
+    private var bedrockAccountStep: some View {
+        bedrockStep(2, L("Choose the account and role"),
+                    done: !ollama.bedrockAccountID.isEmpty && !ollama.bedrockRoleName.isEmpty)
+        Picker(L("AWS account"), selection: Binding(
+            get: { ollama.bedrockAccountID }, set: { ollama.selectBedrockAccount($0) }
+        )) {
+            if ollama.bedrockAccountID.isEmpty || !ollama.bedrockAccounts.contains(where: { $0.accountID == ollama.bedrockAccountID }) {
+                Text(ollama.bedrockAccountID.isEmpty ? L("Choose an account") : ollama.bedrockAccountID)
+                    .tag(ollama.bedrockAccountID)
+            }
+            ForEach(ollama.bedrockAccounts) { account in
+                Text("\(account.accountName) (\(account.accountID))").tag(account.accountID)
+            }
+        }
+        .frame(maxWidth: 420)
+        .disabled(ollama.isRunning)
+        Picker(L("Role"), selection: Binding(
+            get: { ollama.bedrockRoleName }, set: { ollama.selectBedrockRole($0) }
+        )) {
+            if ollama.bedrockRoleName.isEmpty || !ollama.bedrockRoles.contains(ollama.bedrockRoleName) {
+                Text(ollama.bedrockRoleName.isEmpty ? L("Choose a role") : ollama.bedrockRoleName)
+                    .tag(ollama.bedrockRoleName)
+            }
+            ForEach(ollama.bedrockRoles, id: \.self) { role in
+                Text(role).tag(role)
+            }
+        }
+        .frame(maxWidth: 420)
+        .disabled(ollama.isRunning || ollama.bedrockAccountID.isEmpty)
+    }
+
+    @ViewBuilder
+    private var bedrockModelStep: some View {
+        bedrockStep(3, L("Choose a model and test it"), done: ollama.bedrockEnabled)
+        Picker(L("Bedrock Region"), selection: Binding(
+            get: { ollama.bedrockRegion }, set: { ollama.selectBedrockRegion($0) }
+        )) {
+            ForEach(regionChoices(including: ollama.bedrockRegion), id: \.self) { region in
+                Text(regionTitle(region)).tag(region)
+            }
+        }
+        .frame(maxWidth: 420)
+        .disabled(ollama.isRunning)
+        if ollama.bedrockModels.isEmpty && ollama.isRunning {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text(L("Listing models...")).font(.callout).foregroundStyle(.secondary)
+            }
+        } else {
+            HStack {
+                Picker(L("Model"), selection: Binding(
+                    get: { ollama.bedrockModel },
+                    set: { value in
+                        bedrockModelInput = value
+                        ollama.setBedrockModel(value)
+                    }
+                )) {
+                    if ollama.bedrockModel.isEmpty { Text(L("Choose a model")).tag("") }
+                    ForEach(ollama.bedrockModelChoices, id: \.self) { model in
+                        Text(ollama.bedrockProfiles.contains(model) ? L("%@ (inference profile)", model) : model)
+                            .tag(model)
+                    }
+                }
+                .frame(maxWidth: 420)
+                .disabled(ollama.isRunning)
+                Button {
+                    ollama.refreshBedrockModels()
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .buttonStyle(.borderless)
+                .disabled(ollama.isRunning)
+                .help(L("List the models again"))
+                .accessibilityLabel(L("List the models again"))
+            }
+        }
+        DisclosureGroup(L("Enter a model id instead")) {
+            HStack {
+                TextField(L("Model or inference profile id"), text: $bedrockModelInput,
+                          prompt: Text("us.anthropic.claude-…"))
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit { ollama.setBedrockModel(bedrockModelInput) }
+                Button(L("Use this id")) { ollama.setBedrockModel(bedrockModelInput) }
+                    .disabled(ollama.isRunning || bedrockModelInput.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            .padding(.top, 4)
+        }
+        .font(.callout)
+        Toggle(isOn: $bedrockCloudConsent) {
+            Text(L("I understand that the displayed bounded metadata is sent to Amazon Bedrock and may incur AWS charges."))
+        }
+        Button(ollama.isRunning ? L("Checking...") : L("Save and test")) {
+            ollama.saveAndTestBedrock(consent: bedrockCloudConsent)
+        }
+        .buttonStyle(.borderedProminent)
+        .disabled(ollama.isRunning || !bedrockCloudConsent || ollama.bedrockModel.isEmpty)
+    }
+
+    private func regionChoices(including current: String) -> [String] {
+        var regions = AgentAWSRegion.common
+        if !current.isEmpty, !regions.contains(current) { regions.insert(current, at: 0) }
+        return regions
+    }
+
+    private func regionTitle(_ region: String) -> String {
+        let names: [String: String] = [
+            "us-east-1": L("US East (N. Virginia)"), "us-east-2": L("US East (Ohio)"),
+            "us-west-2": L("US West (Oregon)"), "ca-central-1": L("Canada (Central)"),
+            "sa-east-1": L("South America (São Paulo)"), "eu-west-1": L("Europe (Ireland)"),
+            "eu-west-2": L("Europe (London)"), "eu-west-3": L("Europe (Paris)"),
+            "eu-central-1": L("Europe (Frankfurt)"), "eu-north-1": L("Europe (Stockholm)"),
+            "ap-northeast-1": L("Asia Pacific (Tokyo)"), "ap-northeast-2": L("Asia Pacific (Seoul)"),
+            "ap-northeast-3": L("Asia Pacific (Osaka)"), "ap-southeast-1": L("Asia Pacific (Singapore)"),
+            "ap-southeast-2": L("Asia Pacific (Sydney)"), "ap-south-1": L("Asia Pacific (Mumbai)"),
+        ]
+        guard let name = names[region] else { return region }
+        return "\(name) · \(region)"
     }
 
     private var anthropicSettings: some View {
