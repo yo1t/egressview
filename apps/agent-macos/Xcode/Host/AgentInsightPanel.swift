@@ -335,7 +335,10 @@ struct AgentInsightPanel: View {
                             : L("Delete this answer")
                     )
             }
-            Text(message.body)
+            // Answers show their **bold** runs; questions stay as typed.
+            Text(message.role == .assistant && message.status != .failed
+                 ? AgentInlineFormat.attributed(message.body)
+                 : AttributedString(message.body))
                 .textSelection(.enabled)
                 .foregroundStyle(message.status == .failed ? Color.orange : Color.primary)
             if let input = message.inputTokens, let output = message.outputTokens {
