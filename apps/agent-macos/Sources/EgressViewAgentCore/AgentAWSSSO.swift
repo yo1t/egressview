@@ -42,6 +42,15 @@ public struct URLSessionAgentAWSTransport: AgentAWSTransport {
 }
 
 public enum AgentAWSRegion {
+    /// Regions offered in pickers, so nobody has to type one. Others can
+    /// still be used: the pickers keep whatever value is already set.
+    public static let common = [
+        "us-east-1", "us-east-2", "us-west-2", "ca-central-1", "sa-east-1",
+        "eu-west-1", "eu-west-2", "eu-west-3", "eu-central-1", "eu-north-1",
+        "ap-northeast-1", "ap-northeast-2", "ap-northeast-3",
+        "ap-southeast-1", "ap-southeast-2", "ap-south-1",
+    ]
+
     /// us-east-1, ap-northeast-1, us-gov-west-1, eu-central-2, …
     public static func isValid(_ region: String) -> Bool {
         region.range(of: #"^[a-z]{2}(-gov|-iso[a-z]*)?-[a-z]+-[0-9]{1,2}$"#, options: .regularExpression) != nil
@@ -52,10 +61,34 @@ public struct AgentAWSSSOConfiguration: Equatable, Sendable, Codable {
     public let startURL: URL
     public let region: String
 
+    /// Accept what people actually paste or remember: the full URL, the
+    /// URL without https:// or /start, or only the "d-xxxxxxxxxx" or alias
+    /// part, which becomes https://<it>.awsapps.com/start.
+    public static func normalizedStartURL(_ input: String) -> String {
+        var text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return text }
+        if !text.contains("://") {
+            text = text.contains(".") ? "https://" + text : "https://\(text).awsapps.com/start"
+        }
+        // Copied from the browser it is often ".../start/#/": the fragment
+        // and trailing slash are the portal's own page state.
+        if var components = URLComponents(string: text) {
+            components.fragment = nil
+            components.query = nil
+            if components.path.count > 1, components.path.hasSuffix("/") { components.path.removeLast() }
+            if let host = components.host?.lowercased(), host.hasSuffix(".awsapps.com"),
+               components.path.isEmpty || components.path == "/" {
+                components.path = "/start"
+            }
+            text = components.string ?? text
+        }
+        return text
+    }
+
     /// The AWS access portal URL shown in IAM Identity Center
     /// (https://d-xxxxxxxxxx.awsapps.com/start or a custom alias).
     public init(startURL: String, region: String) throws {
-        let trimmed = startURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = Self.normalizedStartURL(startURL)
         guard let url = URL(string: trimmed),
               let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
               components.scheme == "https",
