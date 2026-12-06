@@ -79,6 +79,22 @@ describe('macOS Agent Amazon Bedrock provider safety boundary', () => {
     }
   });
 
+  it('インサイト画面でAWSにサインインし直せ、切れてもBedrockはオフにならない', () => {
+    const panel = read('apps/agent-macos/Xcode/Host/AgentInsightPanel.swift');
+    assert.match(panel, /ollama\.signInToBedrock\(resume: true\)/);
+    assert.match(panel, /\.task\(id: ollama\.provider\) \{ ollama\.checkBedrockSignIn\(\) \}/);
+    assert.match(panel, /!ollama\.bedrockNeedsSignIn/);
+    // An ended sign-in keeps Bedrock on and keeps the question.
+    const ended = controller.match(/sso == \.signInRequired \{[^}]*\}/);
+    assert.ok(ended, 'signInRequired handling not found');
+    assert.doesNotMatch(ended[0], /disableBedrock/);
+    assert.match(ended[0], /bedrockQuestionAwaitingSignIn = cleanQuestion/);
+    // Re-testing after an older version turned Bedrock off needs the earlier agreement.
+    assert.match(controller, /guard defaults\.bool\(forKey: Keys\.bedrockConsent\),\s*let configuration/);
+    // Not offered after Sign out, which removes the agreement.
+    assert.match(controller, /var bedrockNeedsSignIn: Bool \{[^}]*defaults\.bool\(forKey: Keys\.bedrockConsent\)/);
+  });
+
   it('removes the Keychain sign-in when the person signs out', () => {
     assert.match(controller, /try await bedrockSession\.signOut\(\)/);
     assert.match(sso, /func signOut\(\) throws \{[\s\S]*?store\.delete/);

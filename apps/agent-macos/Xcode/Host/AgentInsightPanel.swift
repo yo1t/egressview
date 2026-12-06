@@ -62,6 +62,14 @@ struct AgentInsightPanel: View {
         }
         .agentSection()
         .task(id: ollama.isEnabled) { ollama.refreshAvailableModels() }
+        // The AWS sign-in lasts hours. Find out it ended now, not after a
+        // question was typed and sent.
+        .task(id: ollama.provider) { ollama.checkBedrockSignIn() }
+        .onChange(of: ollama.bedrockQuestionAwaitingSignIn) { _ in
+            if let unsent = ollama.takeBedrockQuestionAwaitingSignIn(), question.isEmpty {
+                question = unsent
+            }
+        }
     }
 
     private var header: some View {
@@ -179,7 +187,9 @@ struct AgentInsightPanel: View {
                     .disabled(ollama.messages.isEmpty)
             }
 
-            if !ollama.isCurrentProviderEnabled {
+            if ollama.bedrockNeedsSignIn {
+                bedrockSignIn
+            } else if !ollama.isCurrentProviderEnabled {
                 Text(L("Choose and configure an AI provider in Settings > AI."))
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -200,15 +210,12 @@ struct AgentInsightPanel: View {
                         snapshot: snapshot, readsPeriod: false
                     )
                 }
-                .disabled(ollama.isRunning || preparingAskedPeriod || !ollama.isCurrentProviderEnabled)
+                .disabled(!canAsk)
                 Button(L("Ask")) {
                     let submitted = question
                     submit(submitted, snapshot: snapshot)
                 }
-                .disabled(
-                    ollama.isRunning || preparingAskedPeriod || !ollama.isCurrentProviderEnabled
-                        || question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                )
+                .disabled(!canAsk || question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 if ollama.isRunning || preparingAskedPeriod {
                     ProgressView().controlSize(.small)
                     Button(L("Stop"), role: .destructive) { ollama.stop() }
@@ -284,6 +291,49 @@ struct AgentInsightPanel: View {
                 ollama.currentProviderTitle
             ))
         }
+    }
+
+    private var canAsk: Bool {
+        !ollama.isRunning && !preparingAskedPeriod && ollama.isCurrentProviderEnabled && !ollama.bedrockNeedsSignIn
+    }
+
+    /// Sign in to AWS again without leaving this screen. The account, role
+    /// and model stay as chosen in Settings > AI.
+    private var bedrockSignIn: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let code = ollama.bedrockUserCode {
+                Text(L("A browser window opened. Check that it shows this code, then allow access."))
+                    .font(.callout)
+                Text(code)
+                    .font(.system(.title2, design: .monospaced).weight(.semibold))
+                    .textSelection(.enabled)
+                HStack {
+                    if let url = ollama.bedrockVerificationURL {
+                        Button(L("Open the sign-in page again")) { NSWorkspace.shared.open(url) }
+                    }
+                    Button(L("Cancel sign-in")) { ollama.stop() }
+                }
+            } else {
+                Label(
+                    L("The AWS sign-in has ended. Sign in again here to keep asking."),
+                    systemImage: "person.badge.key"
+                )
+                .font(.callout.weight(.semibold))
+                HStack(spacing: 10) {
+                    Button(ollama.isRunning ? L("Signing in...") : L("Sign in with AWS")) {
+                        ollama.signInToBedrock(resume: true) { NSWorkspace.shared.open($0) }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(ollama.isRunning || ollama.bedrockSignInBlocker != nil)
+                    Text(L("AWS's own page opens in the browser. EgressView never sees your password."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.orange.opacity(0.1)))
     }
 
     private func submit(_ value: String, snapshot: AgentLocalInsightSnapshot, readsPeriod: Bool = true) {
