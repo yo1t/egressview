@@ -202,6 +202,18 @@ final class AgentBedrockClientTests: XCTestCase {
     }
 }
 
+final class AgentBedrockUsageTests: XCTestCase {
+    func testCachedInputTokensAreCounted() {
+        let cached = AgentBedrockClient.usage(input: 4, output: 3_485, total: 5_889, cacheRead: 2_100, cacheWrite: 300)
+        XCTAssertEqual(cached.input, 2_404)
+        XCTAssertEqual(cached.output, 3_485)
+        let onlyTotal = AgentBedrockClient.usage(input: 4, output: 3_485, total: 5_600, cacheRead: nil, cacheWrite: nil)
+        XCTAssertEqual(onlyTotal.input, 2_115)
+        let plain = AgentBedrockClient.usage(input: 1_200, output: 300, total: 1_500, cacheRead: nil, cacheWrite: nil)
+        XCTAssertEqual(plain.input, 1_200)
+    }
+}
+
 final class AgentAWSSSOTests: XCTestCase {
     func testStartURLAcceptsWhatPeoplePaste() {
         let n = AgentAWSSSOConfiguration.normalizedStartURL

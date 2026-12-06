@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const { describe, it } = require('node:test');
-const { createBedrockTransport, mapAwsError, extractText } = require('../../src/ai-bedrock');
+const { createBedrockTransport, mapAwsError, extractText, converseUsage } = require('../../src/ai-bedrock');
 
 // Fake AWS SDK runtime module: BedrockRuntimeClient.send returns/throws what the
 // test configures, and ConverseCommand just records its input.
@@ -436,5 +436,29 @@ describe('ai-bedrock: helpers', () => {
   it('mapAwsError never returns undefined', () => {
     assert.ok(mapAwsError(null) instanceof Error);
     assert.ok(mapAwsError({ name: 'X', message: 'y' }) instanceof Error);
+  });
+});
+
+describe('Bedrockのトークン数', () => {
+  it('キャッシュから読んだ・書いた入力も入力に数える', () => {
+    assert.deepEqual(
+      converseUsage({ inputTokens: 4, cacheReadInputTokens: 2100, cacheWriteInputTokens: 300, outputTokens: 3485, totalTokens: 5889 }),
+      { inputTokens: 2404, outputTokens: 3485, totalTokens: 5889 },
+    );
+  });
+
+  it('内訳が合計に足りなければ、合計から出力を引いた数を入力にする', () => {
+    assert.deepEqual(
+      converseUsage({ inputTokens: 4, outputTokens: 3485, totalTokens: 5600 }),
+      { inputTokens: 2115, outputTokens: 3485, totalTokens: 5600 },
+    );
+  });
+
+  it('キャッシュを使わない応答はそのまま', () => {
+    assert.deepEqual(
+      converseUsage({ inputTokens: 1200, outputTokens: 300, totalTokens: 1500 }),
+      { inputTokens: 1200, outputTokens: 300, totalTokens: 1500 },
+    );
+    assert.equal(converseUsage(undefined), undefined);
   });
 });

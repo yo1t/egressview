@@ -91,6 +91,19 @@ public struct AgentBedrockClient: Sendable {
     /// Room for models that reason before they answer: with 2048, Amazon Ergo
     /// spent the whole budget thinking and returned no text on the Hub.
     public static let maximumOutputTokens = 16_384
+
+    /// Converse's inputTokens can be far below what the model read: one chat
+    /// showed 4 input tokens while CloudWatch counted 10,930 for the same
+    /// call, with no cache activity. Prompt-cache tokens are also reported
+    /// apart from inputTokens. Count every part, and trust totalTokens when
+    /// it says more than the parts add up to. Same rule as the Hub's
+    /// converseUsage.
+    static func usage(input: Int?, output: Int?, total: Int?, cacheRead: Int?, cacheWrite: Int?) -> (input: Int, output: Int) {
+        let count = { (value: Int?) in max(0, value ?? 0) }
+        let outputTokens = count(output)
+        let parts = count(input) + count(cacheRead) + count(cacheWrite)
+        return (max(parts, count(total) - outputTokens), outputTokens)
+    }
     public static let fallbackOutputTokens = 2_048
     static let signingService = "bedrock"
 
@@ -282,7 +295,13 @@ public struct AgentBedrockClient: Sendable {
                 }
                 let message: OutMessage?
             }
-            struct Usage: Decodable { let inputTokens: Int?; let outputTokens: Int? }
+            struct Usage: Decodable {
+                let inputTokens: Int?
+                let outputTokens: Int?
+                let totalTokens: Int?
+                let cacheReadInputTokens: Int?
+                let cacheWriteInputTokens: Int?
+            }
             let output: Output?
             let stopReason: String?
             let usage: Usage?
@@ -317,7 +336,11 @@ public struct AgentBedrockClient: Sendable {
             if reply.stopReason == "max_tokens" { throw AgentBedrockError.outputLimitReached(maxTokens) }
             throw AgentBedrockError.emptyResponse
         }
-        return ConverseReply(text: text, inputTokens: reply.usage?.inputTokens, outputTokens: reply.usage?.outputTokens)
+        let usage = reply.usage.map {
+            Self.usage(input: $0.inputTokens, output: $0.outputTokens, total: $0.totalTokens,
+                       cacheRead: $0.cacheReadInputTokens, cacheWrite: $0.cacheWriteInputTokens)
+        }
+        return ConverseReply(text: text, inputTokens: usage?.input, outputTokens: usage?.output)
     }
 
     private func get<Reply: Decodable>(
