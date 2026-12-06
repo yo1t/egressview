@@ -60,6 +60,9 @@ let liveTimer = null;
 let lastRefreshAt = 0;
 let lastUsageAt = 0;
 let generation = 0;
+// Whether #ai-error holds a message from refreshAiInsights() (the cards), as
+// opposed to one from an analysis or chat request.
+let errorFromFacts = false;
 let analysisController = null;
 let activeConversationId = null;
 let chatController = null;
@@ -184,7 +187,13 @@ async function refreshAiInsights({ live = false } = {}) {
   const period = document.getElementById('ai-period');
   if (period) period.textContent = formatRange(from, to);
   const error = document.getElementById('ai-error');
-  error.classList.remove('is-visible');
+  // This runs every few seconds while traffic arrives. Clear only an error it
+  // showed itself: an analysis or chat failure must stay until the user acts
+  // again, or it flashes and is gone before it can be read.
+  if (errorFromFacts) {
+    error.classList.remove('is-visible');
+    errorFromFacts = false;
+  }
   try {
     const params = new URLSearchParams({ from: String(from), to: String(to) });
     appendDisplayScope(params);
@@ -202,8 +211,11 @@ async function refreshAiInsights({ live = false } = {}) {
     }
   } catch (cause) {
     if (requestGeneration !== generation) return;
+    // Do not cover an analysis or chat failure that is still on screen.
+    if (error.classList.contains('is-visible') && !errorFromFacts) return;
     error.textContent = cause.message || t('ai.error');
     error.classList.add('is-visible');
+    errorFromFacts = true;
   }
 }
 
@@ -338,6 +350,7 @@ async function sendChatMessage() {
   renderPendingExchange(message);
   const error = document.getElementById('ai-error');
   error.classList.remove('is-visible');
+  errorFromFacts = false;
   let persistedByServer = false;
   try {
     const response = await apiFetch(`${_BASE}/api/ai/chat`, {
@@ -372,6 +385,7 @@ async function sendChatMessage() {
   } catch (cause) {
     error.textContent = cause.message || t('ai.chat.failed');
     error.classList.add('is-visible');
+    errorFromFacts = false;
     if (persistedByServer) {
       // Show the append-only user/failed-assistant records written by the
       // server. If that reload also fails, keep the optimistic question visible
@@ -404,6 +418,7 @@ async function analyzeCurrentRange() {
   analysisController = new AbortController();
   setAnalysisRunning(true);
   error.classList.remove('is-visible');
+  errorFromFacts = false;
   result.textContent = t('ai.analysis.running');
   meta.textContent = '';
   try {
@@ -437,6 +452,7 @@ async function analyzeCurrentRange() {
       result.textContent = t('ai.analysis.empty');
       error.textContent = cause.message || t('ai.analysis.failed');
       error.classList.add('is-visible');
+      errorFromFacts = false;
     }
   } finally {
     analysisController = null;

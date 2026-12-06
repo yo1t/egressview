@@ -109,6 +109,23 @@ describe('ai-bedrock: converse', () => {
     }
   });
 
+  it('モデルを受け付けない理由をAWSの文言で添え、ARNとアカウントIDは消す', async () => {
+    const runtime = fakeRuntime({ onSend: () => {
+      const e = new Error("Invocation of model ID amazon.ergo-1.0 with on-demand throughput isn't supported. "
+        + 'Retry your request with the ID or ARN of an inference profile, e.g. '
+        + 'arn:aws:bedrock:us-west-2:123456789012:inference-profile/us.amazon.ergo-1.0 (account 123456789012).');
+      e.name = 'ValidationException';
+      throw e;
+    } });
+    const transport = createBedrockTransport({ runtime: runtime.mod });
+    await assert.rejects(transport.converse({ region: 'us-west-2', modelId: 'amazon.ergo-1.0', prompt: 'a' }), error => {
+      assert.match(error.message, /^Bedrock rejected the model or region .*: Invocation of model ID amazon\.ergo-1\.0 with on-demand throughput isn't supported/);
+      assert.doesNotMatch(error.message, /123456789012|arn:aws/);
+      assert.match(error.message, /<arn>/);
+      return true;
+    });
+  });
+
   it('does not leak raw SDK error detail for unknown errors', async () => {
     const runtime = fakeRuntime({ onSend: () => { const e = new Error('arn:aws:...:secret-detail'); e.name = 'WeirdError'; throw e; } });
     const transport = createBedrockTransport({ runtime: runtime.mod });
