@@ -22,6 +22,7 @@ import {
   updateProviderLabel,
 } from './ai-providers.js?v=__ASSET_VERSION__';
 import { refreshAiUsage } from './ai-usage.js?v=__ASSET_VERSION__';
+import { rangeFromQuestion } from './ai-question-range.js?v=__ASSET_VERSION__';
 import {
   closeNotificationConfirmation,
   confirmNotificationConfig,
@@ -235,7 +236,7 @@ function renderChatMessages(messages) {
     const scope = message.sourceKind && message.sourceId
       ? { sourceKind: message.sourceKind, sourceId: message.sourceId }
       : null;
-    const scopeMeta = tVars('ai.chat.scopeMeta', { source: getDisplayScopeLabel(scope) });
+    const scopeMeta = chatMetaText(scope, message.rangeFrom, message.rangeTo);
     if (message.role !== 'assistant') {
       const meta = document.createElement('div');
       meta.className = 'ai-chat-message-meta';
@@ -269,9 +270,18 @@ function renderChatMessages(messages) {
   container.scrollTop = container.scrollHeight;
 }
 
+// "対象: すべて · (2026/11/29 15:02 - 2026/12/6 15:02)": which data the answer
+// used, so a question about a week is not mistaken for one about an hour.
+function chatMetaText(scope, from, to, clamped = false) {
+  const parts = [tVars('ai.chat.scopeMeta', { source: getDisplayScopeLabel(scope) })];
+  if (Number.isFinite(from) && Number.isFinite(to) && to > from) parts.push(formatRange(from, to));
+  if (clamped) parts.push(t('ai.chat.rangeClamped'));
+  return parts.join(' · ');
+}
+
 // Optimistically append the submitted question plus a "thinking" placeholder so
 // the user sees their input immediately and knows inference is in progress.
-function renderPendingExchange(userText) {
+function renderPendingExchange(userText, range = {}) {
   const container = document.getElementById('ai-chat-messages');
   const user = document.createElement('div');
   user.className = 'ai-chat-message is-user';
@@ -280,7 +290,7 @@ function renderPendingExchange(userText) {
   userBody.textContent = userText;
   const userMeta = document.createElement('div');
   userMeta.className = 'ai-chat-message-meta';
-  userMeta.textContent = tVars('ai.chat.scopeMeta', { source: getDisplayScopeLabel(getDisplayScope()) });
+  userMeta.textContent = chatMetaText(getDisplayScope(), range.from, range.to, range.clamped);
   user.replaceChildren(userBody, userMeta);
   const pending = document.createElement('div');
   pending.className = 'ai-chat-message is-assistant is-pending';
@@ -340,14 +350,16 @@ async function sendChatMessage() {
   const message = input.value.trim();
   if (!message) return;
   const now = Date.now();
-  const { from, to } = selectedFactsRange(now);
+  // A period named in the question wins over the dashboard period.
+  const asked = rangeFromQuestion(message, now);
+  const { from, to } = asked || selectedFactsRange(now);
   chatController = new AbortController();
   const button = document.getElementById('ai-chat-send-btn');
   button.disabled = true;
   // Reflect the submitted question right away and show a "thinking" bubble; no
   // per-message confirmation popup (settings-level consent is the gate).
   input.value = '';
-  renderPendingExchange(message);
+  renderPendingExchange(message, { from, to, clamped: !!asked?.clamped });
   const error = document.getElementById('ai-error');
   error.classList.remove('is-visible');
   errorFromFacts = false;

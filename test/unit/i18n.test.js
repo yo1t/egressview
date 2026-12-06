@@ -82,8 +82,8 @@ describe('shared i18n catalog', () => {
     // Grew by 1 on 2026-11-28: no LAN scans on a Windows Agent, which needs no setting (P3-191).
     // Grew by 2 on 2026-12-06: an HTML answer from in front of the Hub, refused or unreachable.
     // Grew by 1 on 2026-12-06: a Bedrock model reachable only through an inference profile.
-    assert.equal(jaKeys.size, 1101);
-    assert.equal(enKeys.size, 1101);
+    assert.equal(jaKeys.size, 1102);
+    assert.equal(enKeys.size, 1102);
     assert.deepEqual([...jaKeys].sort(), [...enKeys].sort());
   });
 

@@ -42,6 +42,8 @@ entry point; imports determine evaluation order and cache-busted asset URLs.
     - `ai-usage.js` — tokens and estimated cost; everything that spends budget
       asks for it to be redrawn, so it imports none of the others
     - `ai-notification-settings.js` — when the Hub speaks on its own
+    - `ai-question-range.js` — the period a chat question names ("past week",
+      "昨日"), so the chat analyzes that period instead of the dashboard's
     - `ai-insights.js` — facts, chat, and the panel's lifecycle
 19. `agent-view.js` — the Agent tab: whether each enrolled Agent is delivering,
     and the "worth a look" list its user chose to share (P3-194)
