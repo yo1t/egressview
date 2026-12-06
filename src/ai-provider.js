@@ -375,6 +375,12 @@ function createAiProvider({ fetchImpl = globalThis.fetch, endpointFetchImpl = nu
     if (adapter.transport === 'sdk') {
       // Discovery is best-effort/fail-open; callers fall back to direct
       // model/inference-profile ID entry when this is unavailable.
+      if (bedrock?.listModelCatalog) {
+        const catalog = await bedrock.listModelCatalog({ region: selectedRegion, timeoutMs: REQUEST_TIMEOUT_MS });
+        const models = filterTextGenerationModels(selectedProvider, catalog?.models);
+        const profiles = new Set(Array.isArray(catalog?.inferenceProfiles) ? catalog.inferenceProfiles : []);
+        return { provider: selectedProvider, models, inferenceProfiles: models.filter(id => profiles.has(id)) };
+      }
       if (!bedrock?.listModels) return { provider: selectedProvider, models: [] };
       const ids = await bedrock.listModels({ region: selectedRegion, timeoutMs: REQUEST_TIMEOUT_MS });
       return { provider: selectedProvider, models: filterTextGenerationModels(selectedProvider, ids) };
@@ -423,11 +429,11 @@ function createAiProvider({ fetchImpl = globalThis.fetch, endpointFetchImpl = nu
       // Discovery first so the model dropdown can be populated before a model is
       // chosen (avoids a chicken-and-egg where the InvokeModel check needs a
       // model that the user can only discover via this same test).
-      const { models: discovered } = await listModels().catch(() => ({ models: [] }));
+      const { models: discovered, inferenceProfiles = [] } = await listModels().catch(() => ({ models: [] }));
       if (!models[provider]) {
         // No model selected yet: return the candidate list unverified so the UI
         // can prompt the user to pick one and test again.
-        return { provider, models: discovered, verified: false };
+        return { provider, models: discovered, inferenceProfiles, verified: false };
       }
       if (!bedrock?.converse) throw new Error('Bedrock transport is not configured');
       let usage = null;
@@ -444,6 +450,7 @@ function createAiProvider({ fetchImpl = globalThis.fetch, endpointFetchImpl = nu
         provider,
         model: models[provider],
         models: discovered,
+        inferenceProfiles,
         verified: true,
         generatedAt: Date.now(),
         ...estimateAiCost(provider, models[provider], usage),

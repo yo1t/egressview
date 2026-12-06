@@ -324,6 +324,20 @@ describe('AI provider — Amazon Bedrock (keyless, region-based, Converse)', () 
     assert.equal(publicConfig.models.bedrock, 'jp.anthropic.claude-sonnet-4-5-20250929-v1:0');
   });
 
+  it('モデル一覧と一緒に、どれが推論プロファイルかを画面へ渡す', async () => {
+    const provider = bedrockProvider({
+      converse: async () => 'x',
+      listModelCatalog: async () => ({
+        models: ['amazon.nova-lite-v1:0', 'amazon.titan-embed-text-v2:0', 'in.anthropic.claude-sonnet-5'],
+        inferenceProfiles: ['in.anthropic.claude-sonnet-5'],
+      }),
+    });
+    provider.configure({ provider: 'bedrock', region: 'ap-south-1', models: { bedrock: '' } });
+    const result = await provider.listModels();
+    assert.deepEqual(result.models, ['amazon.nova-lite-v1:0', 'in.anthropic.claude-sonnet-5']);
+    assert.deepEqual(result.inferenceProfiles, ['in.anthropic.claude-sonnet-5']);
+  });
+
   it('requires region, then consent, before invoking the transport', async () => {
     const calls = [];
     const provider = bedrockProvider({ converse: async (args) => { calls.push(args); return 'ok'; } });

@@ -138,29 +138,62 @@ function createBedrockTransport({ runtime = null, control = null, requireModule 
     return text;
   }
 
-  // Best-effort discovery. Any failure returns [] so the caller falls back to
-  // direct model/inference-profile id entry (fail-open by design). A timeout
-  // bounds the two control-plane calls so "test connection" never hangs.
-  async function listModels({ region, timeoutMs = 10_000 }) {
-    if (!region) return [];
+  // Best-effort discovery. Any failure returns empty lists so the caller falls
+  // back to direct model/inference-profile id entry (fail-open by design). A
+  // timeout bounds the two control-plane calls so "test connection" never hangs.
+  //
+  // A foundation model that AWS marks as callable only through an inference
+  // profile (inferenceTypesSupported without ON_DEMAND) is left out: offered on
+  // its own it looks like a single-Region model and Converse refuses it
+  // ("on-demand throughput isn't supported"). Its profiles (us.…, jp.…) come in
+  // through ListInferenceProfiles instead. A model without the field is kept.
+  //
+  // inferenceProfiles lists which ids are profiles, so the settings UI can
+  // group them by the geography AWS gives them (us., eu., apac., jp., au., in.,
+  // us-gov., global., and any added later) without a hard-coded prefix list.
+  async function listModelCatalog({ region, timeoutMs = 10_000 }) {
+    const empty = { models: [], inferenceProfiles: [] };
+    if (!region) return empty;
     const abortSignal = timeoutMs > 0 ? AbortSignal.timeout(timeoutMs) : undefined;
     try {
       const { BedrockClient, ListFoundationModelsCommand, ListInferenceProfilesCommand } = getControl();
       const client = new BedrockClient({ region });
       const ids = new Set();
+      const profileIds = new Set();
       const fm = await client.send(new ListFoundationModelsCommand({ byOutputModality: 'TEXT' }), { abortSignal });
-      for (const model of fm?.modelSummaries || []) if (model?.modelId) ids.add(model.modelId);
+      for (const model of fm?.modelSummaries || []) {
+        if (!model?.modelId) continue;
+        const types = model.inferenceTypesSupported;
+        if (Array.isArray(types) && types.length && !types.includes('ON_DEMAND')) continue;
+        ids.add(model.modelId);
+      }
       // Inference profiles (incl. geographic CRIS) are optional; ignore failure.
       try {
-        const profiles = await client.send(new ListInferenceProfilesCommand({}), { abortSignal });
-        for (const p of profiles?.inferenceProfileSummaries || []) {
-          if (p?.inferenceProfileId) ids.add(p.inferenceProfileId);
+        let nextToken;
+        for (let page = 0; page < 10; page++) {
+          const profiles = await client.send(new ListInferenceProfilesCommand({
+            maxResults: 1000,
+            ...(nextToken ? { nextToken } : {}),
+          }), { abortSignal });
+          for (const p of profiles?.inferenceProfileSummaries || []) {
+            if (!p?.inferenceProfileId) continue;
+            ids.add(p.inferenceProfileId);
+            profileIds.add(p.inferenceProfileId);
+          }
+          const returnedToken = profiles?.nextToken;
+          if (!returnedToken || returnedToken === nextToken) break;
+          nextToken = returnedToken;
         }
       } catch { /* inference profile listing is optional */ }
-      return [...ids].sort((a, b) => a.localeCompare(b)).slice(0, 200);
+      const models = [...ids].sort((a, b) => a.localeCompare(b)).slice(0, 200);
+      return { models, inferenceProfiles: models.filter(id => profileIds.has(id)) };
     } catch {
-      return [];
+      return empty;
     }
+  }
+
+  async function listModels(options) {
+    return (await listModelCatalog(options)).models;
   }
 
   // Best-effort Guardrail discovery for the settings UI. Returns one entry per
@@ -226,7 +259,7 @@ function createBedrockTransport({ runtime = null, control = null, requireModule 
     return true;
   }
 
-  return { converse, listModels, listGuardrails, warm };
+  return { converse, listModels, listModelCatalog, listGuardrails, warm };
 }
 
 module.exports = { createBedrockTransport, mapAwsError, extractText, bedrockNotInstalledError, BEDROCK_NOT_INSTALLED };

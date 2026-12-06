@@ -25,24 +25,47 @@ let pricingCheckTimer = null;
 // Guardrails discovered by the last region lookup: [{ id, arn, name, versions }].
 let discoveredGuardrails = [];
 let guardrailDiscoveryRequest = 0;
-const GEO_PREFIXES = ['global.', 'us.', 'eu.', 'apac.', 'jp.', 'au.'];
-// Inference-profile (geo) filter options. Labels mirror the static markup; the
-// list shown is narrowed to what the discovered model set actually contains.
-const PROFILE_OPTIONS = [
-  { value: '', label: 'All' },
+// Ids the Hub reported as inference profiles for the selected region. Their
+// geography is the part before the first dot (us., jp., in., us-gov., …), so a
+// geography AWS adds later is grouped correctly without a code change.
+let discoveredProfiles = new Set();
+// Labels for the geographies known when this was written, in display order.
+// Used for labels and as the fallback when the Hub did not say which ids are
+// profiles (an older Hub, or ListInferenceProfiles refused).
+const KNOWN_GEOS = [
   { value: 'global.', label: 'Global (global.)' },
   { value: 'us.', label: 'US (us.)' },
+  { value: 'us-gov.', label: 'US GovCloud (us-gov.)' },
   { value: 'eu.', label: 'EU (eu.)' },
   { value: 'apac.', label: 'APAC (apac.)' },
   { value: 'jp.', label: 'Japan (jp.)' },
   { value: 'au.', label: 'Australia (au.)' },
-  { value: 'ondemand', label: 'Single-Region (on-demand)' },
+  { value: 'in.', label: 'India (in.)' },
 ];
+const ALL_OPTION = { value: '', label: 'All' };
+const ON_DEMAND_OPTION = { value: 'ondemand', label: 'Single-Region (on-demand)' };
+const PROFILE_OPTIONS = [ALL_OPTION, ...KNOWN_GEOS, ON_DEMAND_OPTION];
+
+// The geography prefix of an inference profile id, or null for a model called
+// in one Region (on demand).
+function geoOf(id) {
+  if (discoveredProfiles.size) {
+    if (!discoveredProfiles.has(id)) return null;
+    const dot = id.indexOf('.');
+    return dot > 0 ? id.slice(0, dot + 1) : null;
+  }
+  return KNOWN_GEOS.find(geo => id.startsWith(geo.value))?.value || null;
+}
 
 function modelMatchesProfile(id, prefix) {
   if (!prefix) return true;                       // "All"
-  if (prefix === 'ondemand') return !GEO_PREFIXES.some(p => id.startsWith(p));
-  return id.startsWith(prefix);                   // geo profile prefix
+  if (prefix === 'ondemand') return !geoOf(id);
+  return geoOf(id) === prefix;
+}
+
+function geoOption(value) {
+  return KNOWN_GEOS.find(geo => geo.value === value)
+    || { value, label: `${value.slice(0, -1).toUpperCase()} (${value})` };
 }
 
 // Narrow the inference-profile (geo) dropdown to the geos actually present in
@@ -54,13 +77,17 @@ function renderProfileSelect() {
   const present = new Set();
   let hasOnDemand = false;
   for (const id of discoveredModels) {
-    const geo = GEO_PREFIXES.find(prefix => id.startsWith(prefix));
+    const geo = geoOf(id);
     if (geo) present.add(geo);
     else hasOnDemand = true;
   }
+  const known = KNOWN_GEOS.map(geo => geo.value);
+  const geos = [
+    ...known.filter(value => present.has(value)),
+    ...[...present].filter(value => !known.includes(value)).sort(),
+  ];
   const options = discoveredModels.length
-    ? PROFILE_OPTIONS.filter(option => option.value === ''
-      || (option.value === 'ondemand' ? hasOnDemand : present.has(option.value)))
+    ? [ALL_OPTION, ...geos.map(geoOption), ...(hasOnDemand ? [ON_DEMAND_OPTION] : [])]
     : PROFILE_OPTIONS;
   const previous = select.value;
   select.replaceChildren(...options.map(option => {
@@ -77,12 +104,27 @@ function byId(id) {
   return document.getElementById(id);
 }
 
+// A Bedrock model id that discovery left out because AWS serves it only
+// through inference profiles, and the profiles that carry it. Empty when the
+// model is in the list, is itself a profile, or nothing is known yet.
+function profilesForBareModel(model) {
+  if (activeProvider !== 'bedrock' || !model || !discoveredModels.length) return [];
+  if (discoveredModels.includes(model) || model.startsWith('arn:')) return [];
+  return discoveredModels.filter(id => geoOf(id) && id.slice(id.indexOf('.') + 1) === model);
+}
+
 function renderModelPricingStatus() {
   const status = byId('ai-model-pricing-status');
   if (!status) return;
   const model = byId('s-ai-model').value.trim();
   const priced = modelPricing.get(model);
   status.className = 'settings-field-hint ai-model-pricing-status';
+  const profiles = profilesForBareModel(model);
+  if (profiles.length) {
+    status.textContent = tVars('settings.ai.needsProfile', { profiles: profiles.slice(0, 3).join(', ') });
+    status.classList.add('is-unpriced');
+    return;
+  }
   if (!model || !PROVIDERS.includes(activeProvider) || priced === undefined) {
     status.textContent = '';
     return;
@@ -159,8 +201,9 @@ function renderModelSelect() {
   select.classList.remove('is-hidden');
 }
 
-function applyDiscoveredModels(models, pricingCoverage = null) {
+function applyDiscoveredModels(models, pricingCoverage = null, inferenceProfiles = null) {
   discoveredModels = Array.isArray(models) ? models : [];
+  discoveredProfiles = new Set(Array.isArray(inferenceProfiles) ? inferenceProfiles : []);
   for (const status of pricingCoverage?.models || []) {
     modelPricing.set(status.model, !!status.priced);
   }
@@ -208,7 +251,7 @@ async function discoverBedrockModels({ silent = false } = {}) {
     });
     const result = await readJsonResponse(response);
     if (requestId !== modelDiscoveryRequest || activeProvider !== 'bedrock') return;
-    applyDiscoveredModels(result.models, result.modelPricing);
+    applyDiscoveredModels(result.models, result.modelPricing, result.inferenceProfiles);
     if (!silent) setStatus(tVars('settings.ai.testModels', { count: discoveredModels.length }), true);
   } catch (error) {
     if (!silent && requestId === modelDiscoveryRequest) {
@@ -457,7 +500,7 @@ async function testConnection() {
     });
     const result = await readJsonResponse(response);
     const models = result.models || [];
-    applyDiscoveredModels(models, result.modelPricing);
+    applyDiscoveredModels(models, result.modelPricing, result.inferenceProfiles);
     if (result.verified === false) {
       // Bedrock discovery succeeded but no model is selected yet — prompt the
       // user to pick one and test again (the InvokeModel check needs a model).
