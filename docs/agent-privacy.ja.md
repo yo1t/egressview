@@ -27,6 +27,8 @@
 | **`download.maxmind.com`** | ローカルのGeoLite2国別テーブルを設定した場合のみ | MaxMindのアカウントIDとライセンスキー。観測した宛先IPは送りません | GeoLite2データベース |
 | **`ipwho.is`** | 位置情報の補完照会を有効にした場合のみ | 観測した宛先IPアドレス。1日最大500件 | 問い合わせたアドレスの位置 |
 | **`api.openai.com` / `api.anthropic.com`** | 対象のクラウドAIを設定し、質問を送信した場合のみ | 画面でプレビューした範囲の情報、質問、会話の文脈 | モデルの回答 |
+| **`oidc.<region>.amazonaws.com` / `portal.sso.<region>.amazonaws.com`** | Amazon Bedrockを選んでIAM Identity Centerでサインインした場合のみ。サインインやロールの一時的な認証情報を更新するときも | アクセスポータルのURL、サインインのトークン、選んだアカウントとロール。観測データは送りません | サインインのトークン、使えるアカウントとロール、数時間で期限が切れるロールの認証情報 |
+| **`bedrock.<region>.amazonaws.com` / `bedrock-runtime.<region>.amazonaws.com`** | Amazon Bedrockを選んだ場合のみ。モデルの一覧、保存して接続確認、質問の送信のとき | 質問では、画面でプレビューした範囲の情報、質問、会話の文脈。一覧と接続確認では観測データを送りません | モデルの一覧、モデルの回答 |
 
 これは設定可能なサービスの区分であり、すべてのネットワークホストの許可リストではありません。たとえばダウンロード先からCDNへリダイレクトされる場合があります。想定外の接続は、目的を確認できるよう報告してください。
 
@@ -36,9 +38,9 @@
 
 リクエストのUser-AgentにはAgentとOSのバージョンが含まれますが、インストールID、アカウント、観測データは付きません。一方、CDNのアクセスログには送信元IPアドレスが残ります。インストールIDが無いだけで匿名のログになるわけではありません。
 
-クラウドAIは任意ですが、送信した内容が直ちに破棄されるとは限りません。OpenAIのResponses APIは既定で応答状態を保持し、Anthropic APIも通常は入出力を処理後に保持します。送信する文脈には閲覧したWebサイトや通信の集計が含まれ得ます。質問には利用者が入力した内容が含まれます。そのため、ホストのマニフェストにはクラウドAIを使わない人も含めて、送信**可能な**データ種別を宣言します。`ipwho.is` は有効化した場合だけ観測先IPを受け取ります。保持方針を確認できていないため、マニフェストには慎重にそのIPも含めます。MaxMindのアカウントIDは、ローカルGeoLite2の取得を利用者が設定した場合だけ送信します。
+クラウドAIは任意ですが、送信した内容が直ちに破棄されるとは限りません。OpenAIのResponses APIは既定で応答状態を保持し、Anthropic APIも通常は入出力を処理後に保持します。送信する文脈には閲覧したWebサイトや通信の集計が含まれ得ます。質問には利用者が入力した内容が含まれます。そのため、ホストのマニフェストにはクラウドAIを使わない人も含めて、送信**可能な**データ種別を宣言します。Amazon Bedrockは、誰が保存し得るかが異なります。Bedrockの標準のデータ保護では、AWSはプロンプトと回答を保存せず、モデルの学習にも使いません。ただし、**サインインするAWSアカウントの管理者がモデル呼び出しのログを有効にすると**、すべてのプロンプトと回答がそのアカウントのS3バケットやCloudWatch Logsに残ります。気になる場合は管理者に確認してください。`ipwho.is` は有効化した場合だけ観測先IPを受け取ります。保持方針を確認できていないため、マニフェストには慎重にそのIPも含めます。MaxMindのアカウントIDは、ローカルGeoLite2の取得を利用者が設定した場合だけ送信します。
 
-Appleの「収集」の判定は、開発者または第三者が、リクエスト処理に必要な時間を超えて読み取り可能なデータにアクセスできるかによります。外部リクエストがあるだけで収集とは限りません。マニフェストはサービス別の保持期間の保証ではありません。現行方針は[Appleの説明](https://developer.apple.com/jp/app-store/app-privacy-details/)、[OpenAIのAPIデータ管理](https://platform.openai.com/docs/models/default-usage-policies-by-endpoint)、[Anthropicの保持方針](https://privacy.anthropic.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data)を確認してください。
+Appleの「収集」の判定は、開発者または第三者が、リクエスト処理に必要な時間を超えて読み取り可能なデータにアクセスできるかによります。外部リクエストがあるだけで収集とは限りません。マニフェストはサービス別の保持期間の保証ではありません。現行方針は[Appleの説明](https://developer.apple.com/jp/app-store/app-privacy-details/)、[OpenAIのAPIデータ管理](https://platform.openai.com/docs/models/default-usage-policies-by-endpoint)、[Anthropicの保持方針](https://privacy.anthropic.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data)、[Amazon Bedrockのデータ保護](https://docs.aws.amazon.com/ja_jp/bedrock/latest/userguide/data-protection.html)を確認してください。
 
 ### Hubへ送る項目の一覧
 
