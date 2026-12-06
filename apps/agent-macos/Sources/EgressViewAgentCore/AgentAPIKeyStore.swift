@@ -29,10 +29,23 @@ public extension AgentAPIKeyStoring {
 
 public struct KeychainAgentAPIKeyStore: AgentAPIKeyStoring {
     private let service: String
+    private let accessible: String
 
-    public init(service: String = "com.egressview.agent.ai-api-key") {
+    public init(
+        service: String = "com.egressview.agent.ai-api-key",
+        accessible: String = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String
+    ) {
         self.service = service
+        self.accessible = accessible
     }
+
+    /// The AWS IAM Identity Center sign-in. Readable only while this Mac is
+    /// unlocked, never synced or restored to another device: Bedrock is only
+    /// called when the person asks a question, so it is never needed locked.
+    public static let awsSignIn = KeychainAgentAPIKeyStore(
+        service: "com.egressview.agent.aws-sign-in",
+        accessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String
+    )
 
     public func save(_ key: String, provider: String) throws {
         let clean = key.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -42,7 +55,7 @@ public struct KeychainAgentAPIKeyStore: AgentAPIKeyStoring {
         let query = baseQuery(provider: provider)
         let attributes: [String: Any] = [
             kSecValueData as String: data,
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+            kSecAttrAccessible as String: accessible,
         ]
         let updateStatus = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
         if updateStatus == errSecSuccess { return }

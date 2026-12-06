@@ -82,7 +82,7 @@ Hubが無い場合、Agentは位置情報も脅威情報も持ちません。そ
 - **位置情報の取得**は、宛先IPアドレスを`ipwho.is`へ送信します（**1日あたり最大500件**、Hubが場所を特定できなかったアドレスだけ）。**第三者の位置情報サービスへ監視対象のアドレスを送る経路**であり、だからこそ既定で無効です。（0.5.68までこの設定は`ip-api.com`と書いていました。無料枠が平文HTTPのみで、macOSが全ての要求を拒んだため、**問い合わせは一度も成立せず、アドレスも一度も外へ出ていません。**）
 - **脅威情報の取得**は、`abuse.ch`と`spamhaus.org`から公開ブロックリストをダウンロードします。問い合わせサービスではなく単なるダウンロードなので、**あなたのアドレスは1件も送信されません。**相手に伝わるのは「このMacが取得した」という事実だけです。ダウンロードするのはこのMac自身なので、設定の横に各サイトの利用条件へのリンクを置いています。**同意するのはあなたです。**
 
-ローカルのGeoLite2国別テーブルを設定した場合は、MaxMindの認証情報を使ってデータベースを取得します。観測した宛先は送りません。OpenAIまたはAnthropicを選んでAIへ質問すると、画面でプレビューした範囲の情報と質問がその提供者へ送られます。クラウドAIも第三者への位置情報照会も、通信監視には必須ではありません。
+ローカルのGeoLite2国別テーブルを設定した場合は、MaxMindの認証情報を使ってデータベースを取得します。観測した宛先は送りません。OpenAI、Anthropic、Amazon Bedrockのいずれかを選んでAIへ質問すると、画面でプレビューした範囲の情報と質問がその提供者へ送られます。クラウドAIも第三者への位置情報照会も、通信監視には必須ではありません。
 
 **Hubがある場合、単体用のフィード設定は表示しません。**長期停止時だけ使う代替経路は、別途明示的に有効化できます。短い停止で公開フィードへ勝手に切り替わることはありません。
 
@@ -159,6 +159,30 @@ GeoLite2は無料ですが、**ライセンスはあなたとMaxMindの間のも
 MaxMindのライセンスが求めているため、設定画面に次の表示が出ます。
 
 > This product includes GeoLite Data created by MaxMind, available from https://www.maxmind.com
+
+### Amazon Bedrockに聞く（IAM Identity Centerを使っている組織向け）
+
+自分のAWSアカウントにあるモデル（Bedrockが提供するClaude、Nova、Llamaなど）へ、このMacの通信について質問できます。料金はそのAWSアカウントにかかり、AnthropicやOpenAIのキーは要りません。
+
+**対象外の人:** AWSアカウントでIAMユーザーとアクセスキーしか使っていない場合は使えません。AgentはアクセスキーもBedrockのAPIキーも、あえて受け付けません。管理者にIAM Identity Centerを有効にしてもらうか、AnthropicかOpenAIを使ってください。
+
+必要なもの:
+
+- AWSアクセスポータルのURL（`https://d-xxxxxxxxxx.awsapps.com/start` または別名）と、Identity Centerのリージョン
+- そのモデルへの `bedrock:InvokeModel` を許可したロール（許可セット）。`bedrock:ListFoundationModels` と `bedrock:ListInferenceProfiles` があればモデルを一覧できます。なければモデルIDか推論プロファイルIDを直接入力します。
+- そのリージョンのBedrockコンソールで有効にしたモデルアクセス
+
+**設定 > AI** で **Amazon Bedrock** を選び、URLとリージョンを入れて **AWSでサインイン** を押します。AWS自身のページが開くので、Agentと同じコードが表示されていることを確かめてからアクセスを許可します。続けてアカウント、ロール、Bedrockのリージョン、モデルを選び、同意にチェックして **保存して接続確認** を押します。
+
+サインインの扱い:
+
+- サインインはAWSのページで行います。Agentはパスワードを見ません。
+- Keychainに置くのはIdentity Centerのサインイン（リフレッシュトークン）だけです。このMacの中だけに置き、Macのロックを解除している間だけ読めます。
+- Bedrockへの呼び出しには、数時間で期限が切れるロールの一時的な認証情報を使い、メモリにだけ持ちます。ディスクには書きません。
+- **AWSからサインアウト** でKeychainの項目を削除します。Identity Center側でセッションを取り消しても、このMacに触れずにAgentを止められます。
+- 接続先は `oidc.<region>.amazonaws.com`、`portal.sso.<region>.amazonaws.com`、`bedrock.<region>.amazonaws.com`、`bedrock-runtime.<region>.amazonaws.com` だけで、リダイレクトは拒否します。
+
+確認した範囲: リクエストの署名は、AWSが公開しているテストベクターと、同じConverseリクエストに対するAWS CLIの署名に一致することを確かめました。サインインとエラー処理は、記録した応答を使ったテストで確かめています。実際のIdentity Centerに対するサインインは、まだ自動テストに含まれていません。
 
 ## 画面の読み方
 
