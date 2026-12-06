@@ -1069,3 +1069,11 @@
 "Asia Pacific (Singapore)" = "アジアパシフィック（シンガポール）";
 "Asia Pacific (Sydney)" = "アジアパシフィック（シドニー）";
 "Asia Pacific (Mumbai)" = "アジアパシフィック（ムンバイ）";
+"Read profile %@. Press Sign in with AWS." = "プロファイル %@ を読み込みました。「AWSでサインイン」を押してください。";
+"Read from AWS CLI settings…" = "AWS CLIの設定から読み込む…";
+"If you use aws sso login, pick ~/.aws/config to fill this in." = "aws sso loginを使っているなら、~/.aws/configを選ぶとここが埋まります。";
+"Profile" = "プロファイル";
+"Use this profile" = "このプロファイルを使う";
+"Choose your AWS CLI config file (usually ~/.aws/config)." = "AWS CLIの設定ファイル（通常は ~/.aws/config）を選んでください。";
+"The file could not be read." = "ファイルを読み込めませんでした。";
+"No IAM Identity Center profile with an account and role was found in this file." = "このファイルには、アカウントとロールが書かれたIAM Identity Centerのプロファイルがありませんでした。";
