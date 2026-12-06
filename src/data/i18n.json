@@ -52,7 +52,7 @@
     "ai.analysis.meta": "{provider} · {model} · {time}",
     "ai.analysis.cloudConfirm": "通信先IP・ホスト名・端末名・MAC・vendor・端末一覧・ネットワークノード要約を {provider} へ送信します。実行しますか？",
     "ai.chat.title": "AIと確認する",
-    "ai.chat.desc": "選択期間の接続集計、上限付き端末一覧（IP・名前・MAC・vendor等）、ネットワークノード要約、直近の分析結果、この会話で表示済みの内容を使います。",
+    "ai.chat.desc": "選択期間（質問に「過去1週間」「昨日」などと書けばその期間、最大14日）の接続集計、上限付き端末一覧（IP・名前・MAC・vendor等）、ネットワークノード要約、直近の分析結果、この会話で表示済みの内容を使います。",
     "ai.chat.conversations": "保存済み会話",
     "ai.chat.new": "新しい会話",
     "ai.chat.delete": "削除",
@@ -1100,7 +1100,8 @@
     "agents.candidates.saveNote": "メモを保存",
     "agents.candidates.saving": "保存しています…",
     "agents.candidates.saveFailed": "保存できませんでした。",
-    "agents.candidates.notesNotShared": "このコンピューターはメモをHubと共有していないため、Hubではメモを書けません。"
+    "agents.candidates.notesNotShared": "このコンピューターはメモをHubと共有していないため、Hubではメモを書けません。",
+    "ai.chat.rangeClamped": "14日を超える期間は直近14日で分析します"
   },
   "en": {
     "tab.graph": "📊 Graph Map",
@@ -1155,7 +1156,7 @@
     "ai.analysis.meta": "{provider} · {model} · {time}",
     "ai.analysis.cloudConfirm": "Send destination IPs, hostnames, device names, MAC addresses, vendors, a bounded device inventory, and network-node summaries to {provider}?",
     "ai.chat.title": "Ask AI about this period",
-    "ai.chat.desc": "Uses selected-period connection aggregates, a bounded device inventory (IP, name, MAC, vendor, and related metadata), network-node summaries, the latest analysis, and content already displayed in this conversation.",
+    "ai.chat.desc": "Uses connection aggregates for the selected period (or the period the question names, such as \"past week\" or \"yesterday\", up to 14 days), a bounded device inventory (IP, name, MAC, vendor, and related metadata), network-node summaries, the latest analysis, and content already displayed in this conversation.",
     "ai.chat.conversations": "Saved conversations",
     "ai.chat.new": "New conversation",
     "ai.chat.delete": "Delete",
@@ -2203,6 +2204,7 @@
     "agents.candidates.saveNote": "Save note",
     "agents.candidates.saving": "Saving…",
     "agents.candidates.saveFailed": "Could not save.",
-    "agents.candidates.notesNotShared": "This computer does not share notes with the Hub, so a note cannot be written here."
+    "agents.candidates.notesNotShared": "This computer does not share notes with the Hub, so a note cannot be written here.",
+    "ai.chat.rangeClamped": "Periods longer than 14 days are analyzed as the latest 14 days"
   }
 }

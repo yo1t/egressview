@@ -16,6 +16,7 @@ const MODULES = [
   'ai-providers.js',
   'ai-usage.js',
   'ai-notification-settings.js',
+  'ai-question-range.js',
   'ai-insights.js',
 ];
 
@@ -395,6 +396,52 @@ describe('AI insights view', () => {
     factsOk = true;
     await context.refreshAiInsights({ live: true });
     assert.equal(get('ai-error').classList.contains('is-visible'), false);
+  });
+
+  it('質問に期間があればその期間で聞き、吹き出しに期間を出す', async () => {
+    let sent;
+    const apiFetch = async (url, options = {}) => {
+      if (url.endsWith('/api/ai/chat')) {
+        sent = JSON.parse(options.body);
+        return { ok: false, json: async () => ({ error: 'stop here' }) };
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    };
+    const { context, get } = harness({ apiFetch });
+    get('ai-chat-input').value = '過去1週間の状況と脅威について教えて';
+    const before = Date.now();
+    await context.sendChatMessage();
+    assert.equal(sent.to - sent.from, 7 * 24 * 60 * 60 * 1000);
+    assert.ok(sent.to >= before);
+    // The dashboard range in the harness is { from: 1, to: 2 }; it must not be used.
+    assert.notEqual(sent.from, 1);
+  });
+
+  it('質問に期間がなければ画面で選んだ期間で聞く', async () => {
+    let sent;
+    const apiFetch = async (url, options = {}) => {
+      if (url.endsWith('/api/ai/chat')) {
+        sent = JSON.parse(options.body);
+        return { ok: false, json: async () => ({ error: 'stop here' }) };
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    };
+    const { context, get } = harness({ apiFetch });
+    get('ai-chat-input').value = 'What changed?';
+    await context.sendChatMessage();
+    assert.equal(sent.from, 1);
+    assert.equal(sent.to, 2);
+  });
+
+  it('保存済みの吹き出しには、答えに使った期間を出す', () => {
+    const { context, get } = harness();
+    const from = new Date(2026, 10, 29, 15, 2).getTime();
+    const to = new Date(2026, 11, 6, 15, 2).getTime();
+    context.renderChatMessages([{ role: 'user', status: 'complete', body: 'q', rangeFrom: from, rangeTo: to }]);
+    assert.equal(
+      get('ai-chat-messages').children[0].children[1].textContent,
+      'ai.chat.scopeMeta:{"source":"All sources"} · (2026/11/29 15:02 - 2026/12/6 15:02)',
+    );
   });
 
   it('restores the question when the request fails before server persistence', async () => {

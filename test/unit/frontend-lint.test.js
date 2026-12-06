@@ -64,6 +64,7 @@ const APP_SCRIPT_FILES = [
   'ai-providers.js',
   'ai-usage.js',
   'ai-notification-settings.js',
+  'ai-question-range.js',
   'ai-insights.js',
   'settings-backup.js',
   'settings-sessions.js',
