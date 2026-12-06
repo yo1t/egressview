@@ -113,6 +113,7 @@ public struct AgentBedrockClient: Sendable {
             struct Summary: Decodable {
                 let modelId: String
                 let inputModalities: [String]?
+                let outputModalities: [String]?
                 let inferenceTypesSupported: [String]?
             }
             let modelSummaries: [Summary]?
@@ -133,12 +134,16 @@ public struct AgentBedrockClient: Sendable {
             region: region, credentials: credentials
         )
         var ids = Set<String>()
-        var noTextInput = Set<String>()
+        var notForConverse = Set<String>()
         for model in foundation.modelSummaries ?? [] {
-            // Speech-only models (Nova Sonic) also output text, but Converse
-            // refuses a text prompt to them.
-            if let inputs = model.inputModalities, !inputs.isEmpty, !inputs.contains("TEXT") {
-                noTextInput.insert(model.modelId)
+            // Speech-to-speech models (Nova Sonic) list TEXT among their
+            // outputs, and Nova 2.5 Sonic among its inputs too, but they work
+            // only over bidirectional streaming; Converse refuses them. They
+            // are the models that answer in SPEECH or cannot take TEXT.
+            let noText = model.inputModalities.map { !$0.isEmpty && !$0.contains("TEXT") } ?? false
+            let speaks = model.outputModalities?.contains("SPEECH") ?? false
+            if noText || speaks {
+                notForConverse.insert(model.modelId)
                 continue
             }
             // Profile-only models (Ergo) are reached through their profiles.
@@ -154,7 +159,7 @@ public struct AgentBedrockClient: Sendable {
                 let page: Profiles = try await get(host: host, path: "/inference-profiles", query: query, region: region, credentials: credentials)
                 for profile in page.inferenceProfileSummaries ?? [] {
                     let targets = (profile.models ?? []).compactMap { $0.modelArn?.components(separatedBy: "foundation-model/").last }
-                    if !targets.isEmpty, targets.allSatisfy(noTextInput.contains) { continue }
+                    if !targets.isEmpty, targets.allSatisfy(notForConverse.contains) { continue }
                     ids.insert(profile.inferenceProfileId)
                     profiles.insert(profile.inferenceProfileId)
                 }

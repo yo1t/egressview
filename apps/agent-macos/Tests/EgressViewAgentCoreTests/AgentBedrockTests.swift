@@ -150,6 +150,8 @@ final class AgentBedrockClientTests: XCTestCase {
             ("/foundation-models", 200, #"""
             {"modelSummaries":[
               {"modelId":"amazon.nova-sonic-v1:0","inputModalities":["SPEECH"],"inferenceTypesSupported":["ON_DEMAND"]},
+              {"modelId":"amazon.nova-2-5-sonic","inputModalities":["SPEECH","TEXT"],"outputModalities":["SPEECH","TEXT"],"inferenceTypesSupported":["ON_DEMAND"]},
+              {"modelId":"mistral.voxtral-mini-3b-2507","inputModalities":["SPEECH","TEXT"],"outputModalities":["TEXT"],"inferenceTypesSupported":["ON_DEMAND"]},
               {"modelId":"amazon.ergo-1.0","inputModalities":["TEXT"],"inferenceTypesSupported":["INFERENCE_PROFILE"]},
               {"modelId":"amazon.nova-pro-v1:0","inputModalities":["TEXT","IMAGE"],"inferenceTypesSupported":["ON_DEMAND"]},
               {"modelId":"anthropic.claude-x","inputModalities":["TEXT"]}
@@ -164,7 +166,7 @@ final class AgentBedrockClientTests: XCTestCase {
             """#),
         ])
         let catalog = try await AgentBedrockClient(transport: transport).catalog(region: "us-east-1", credentials: credentials)
-        XCTAssertEqual(catalog.models, ["global.amazon.ergo-1.0", "us.amazon.ergo-1.0", "amazon.nova-pro-v1:0", "anthropic.claude-x"])
+        XCTAssertEqual(catalog.models, ["global.amazon.ergo-1.0", "us.amazon.ergo-1.0", "amazon.nova-pro-v1:0", "anthropic.claude-x", "mistral.voxtral-mini-3b-2507"])
         XCTAssertEqual(catalog.inferenceProfiles, ["global.amazon.ergo-1.0", "us.amazon.ergo-1.0"])
         XCTAssertEqual(catalog.geography(of: "us.amazon.ergo-1.0"), "us.")
         XCTAssertNil(catalog.geography(of: "amazon.nova-pro-v1:0"))
