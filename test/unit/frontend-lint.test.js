@@ -45,6 +45,7 @@ const APP_SCRIPT_FILES = [
   'map-common.js',
   'view-tabs.js',
   'display-scope.js',
+  'api-response.js',
   'auth-socket.js',
   'graph.js',
   'graph-helpers.js',

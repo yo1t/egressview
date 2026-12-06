@@ -176,6 +176,20 @@ function applyDiscoveredModels(models, pricingCoverage = null) {
   renderModelPricingStatus();
 }
 
+// apiFetch already turns a proxy's HTML page into a JSON error (api-response.js).
+// This catches any other body that does not parse, so the parser's message
+// ("Unexpected token '<' ...") never reaches the user.
+async function readJsonResponse(response) {
+  let body;
+  try {
+    body = await response.json();
+  } catch {
+    throw new Error(tVars('err.proxyUnreachable', { status: response.status }));
+  }
+  if (!response.ok) throw new Error(body?.error || `HTTP ${response.status}`);
+  return body;
+}
+
 // Discovery-only model listing for the selected region (no InvokeModel, no
 // config save). Auto-called silently when Bedrock is shown / the region
 // changes; explicit calls surface a status message. Stale responses are
@@ -192,8 +206,7 @@ async function discoverBedrockModels({ silent = false } = {}) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ region }),
     });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
+    const result = await readJsonResponse(response);
     if (requestId !== modelDiscoveryRequest || activeProvider !== 'bedrock') return;
     applyDiscoveredModels(result.models, result.modelPricing);
     if (!silent) setStatus(tVars('settings.ai.testModels', { count: discoveredModels.length }), true);
@@ -383,8 +396,7 @@ function applyConfig(next) {
 async function loadConfig() {
   try {
     const response = await apiFetch(`${_BASE}/api/config/ai`);
-    const body = await response.json();
-    if (!response.ok) throw new Error(body.error || `HTTP ${response.status}`);
+    const body = await readJsonResponse(response);
     applyConfig(body);
   } catch (error) {
     setStatus(tVars('settings.error.withMessage', { message: error.message }), false);
@@ -397,9 +409,16 @@ async function saveConfig({ showSuccess = true } = {}) {
   const body = {
     provider,
     models: { ...config.models },
-    ollamaEndpoint: byId('s-ai-endpoint').value.trim(),
     region: byId('s-ai-region').value.trim(),
   };
+  // Send the Ollama endpoint only when it matters. It is a URL with a private
+  // address, which the AWS WAF in front of a published Hub refuses as remote
+  // file inclusion (403), and the Hub keeps the saved value when it is left
+  // out. Sending it on every save made Bedrock settings impossible to save.
+  const ollamaEndpoint = byId('s-ai-endpoint').value.trim();
+  if (provider === 'ollama' || ollamaEndpoint !== (config.ollamaEndpoint || '')) {
+    body.ollamaEndpoint = ollamaEndpoint;
+  }
   if (CLOUD_PROVIDERS.has(provider)) {
     const key = byId('s-ai-key').value.trim();
     if (key) body.keys = { [provider]: key };
@@ -420,8 +439,7 @@ async function saveConfig({ showSuccess = true } = {}) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
+  const result = await readJsonResponse(response);
   applyConfig(result);
   if (showSuccess) setStatus(t('settings.status.saved'), true);
   return result;
@@ -437,8 +455,7 @@ async function testConnection() {
       headers: { 'Content-Type': 'application/json' },
       body: '{}',
     });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
+    const result = await readJsonResponse(response);
     const models = result.models || [];
     applyDiscoveredModels(models, result.modelPricing);
     if (result.verified === false) {
