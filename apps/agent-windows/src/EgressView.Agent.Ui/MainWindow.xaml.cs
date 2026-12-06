@@ -3408,6 +3408,9 @@ internal sealed class AiMessageRow(AiConversationMessage value)
 {
     public string Header => $"{value.Role} · {value.Provider} / {value.Model} · {value.CreatedAt.LocalDateTime:g}";
     public string Body => value.Body;
+    /// An answer from the model, whose **bold** runs are shown in bold; the
+    /// person's own questions are shown as typed.
+    public bool IsAnswer => string.Equals(value.Role, "assistant", StringComparison.OrdinalIgnoreCase);
     public string Usage => value.InputTokens is null && value.OutputTokens is null ? string.Empty :
         $"{value.InputTokens:N0} in / {value.OutputTokens:N0} out" + (value.EstimatedCostUsd is { } cost ? $" · est. ${cost:F6}" : string.Empty);
 }

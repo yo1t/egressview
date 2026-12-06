@@ -595,6 +595,27 @@ internal static class Entry
         notificationPage.SetResourceReference(Control.BackgroundProperty, "AppBackgroundBrush");
         Save(notificationPage, 1400, 900, Path.Combine(output, "notifications-1400x900.png"));
 
+        // An AI answer with its **bold** runs in bold, and the question that
+        // asked it exactly as typed (#1001's rule).
+        {
+            var conversation = Guid.NewGuid();
+            var asked = DateTimeOffset.Now;
+            var panel = new StackPanel { Margin = new Thickness(16) };
+            foreach (var (role, body) in new[]
+            {
+                ("user", "**これは**質問です。[link](https://example.com)"),
+                ("assistant", "- 今週は、**通信量は減った**一方、**warn 62**です。\n- **最優先：** chrome.exe → [x](https://evil.example)\n- 対にならない ** はそのまま。"),
+            })
+            {
+                var text = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) };
+                text.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
+                AiAnswerText.SetMessage(text, new AiMessageRow(new AiConversationMessage(Guid.NewGuid(), conversation, role, body, asked, "Bedrock", "m")));
+                panel.Children.Add(text);
+            }
+            panel.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty, "AppBackgroundBrush");
+            Save(panel, 620, 170, Path.Combine(output, "ai-answer-bold.png"));
+        }
+
         // Settings > AI with Amazon Bedrock, in both languages: step 1 alone
         // (signed out, nothing typed yet, so the button says why it is grey),
         // then all three steps as they look once signed in. The section is

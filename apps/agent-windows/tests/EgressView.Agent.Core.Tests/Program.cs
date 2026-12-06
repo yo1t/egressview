@@ -5885,6 +5885,23 @@ try
     }
 }
 
+    // The **bold** runs of an AI answer, by the Hub's and the Mac's rule (#1000, #1001).
+    {
+        static string Runs(string text) => string.Concat(AiInlineFormat.Segments(text).Select(segment => segment.Bold ? $"[{segment.Text}]" : segment.Text));
+        Assert(Runs("今週は、**通信量は減った**一方、**warn 62**です。") == "今週は、[通信量は減った]一方、[warn 62]です。"
+               && AiInlineFormat.Segments("今週は、**通信量は減った**一方、**warn 62**です。").Count == 5
+               && Runs("**最優先**") == "[最優先]",
+            "paired ** become bold runs");
+        foreach (var unchanged in new[] { "a ** b", "x****y", "**行を\nまたがない**", "** **", "", "a **b** **c" })
+        {
+            var expected = unchanged == "a **b** **c" ? "a [b] **c" : unchanged;
+            Assert(Runs(unchanged) == expected, $"an unpaired, empty or line-crossing ** stays as written ({unchanged.Replace("\n", "\\n")})");
+        }
+        // Only bold: a link or markup in an answer stays text.
+        Assert(AiInlineFormat.Segments("[x](https://evil.example) <Hyperlink/> **b**").Count(segment => segment.Bold) == 1
+               && Runs("[x](https://evil.example) <Hyperlink/> **b**") == "[x](https://evil.example) <Hyperlink/> [b]",
+            "links and markup in an answer are left as text");
+    }
     // Amazon Bedrock through IAM Identity Center, as the Mac's #997.
     await BedrockTests.RunAsync(aiContext);
 
