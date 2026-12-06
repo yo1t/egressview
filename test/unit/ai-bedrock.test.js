@@ -245,10 +245,15 @@ describe('ai-bedrock: listModelCatalog（推論プロファイル）', () => {
     assert.deepEqual(await transport.listModels({ region: 'us-west-2' }), catalog.models);
   });
 
-  it('文章を入力できないモデル（音声専用）は、基盤モデルもそのプロファイルも外す', async () => {
+  it('音声対話専用のモデル（Nova Sonic）は、基盤モデルもそのプロファイルも外す', async () => {
+    // Modalities as ListFoundationModels reported them in us-west-2 (2026-12).
+    // Nova 2.5 Sonic claims TEXT input as well, so only its SPEECH output
+    // tells it apart; Voxtral takes speech but answers in text and stays.
     const control = fakeControl({
       foundation: [
-        { modelId: 'amazon.nova-2-5-sonic', inputModalities: ['SPEECH'], outputModalities: ['SPEECH', 'TEXT'] },
+        { modelId: 'amazon.nova-2-5-sonic', inputModalities: ['SPEECH', 'TEXT'], outputModalities: ['SPEECH', 'TEXT'] },
+        { modelId: 'amazon.nova-2-sonic-v1:0', inputModalities: ['SPEECH'], outputModalities: ['SPEECH', 'TEXT'] },
+        { modelId: 'mistral.voxtral-mini-3b-2507', inputModalities: ['SPEECH', 'TEXT'], outputModalities: ['TEXT'] },
         { modelId: 'amazon.nova-pro-v1:0', inputModalities: ['TEXT', 'IMAGE'], outputModalities: ['TEXT'] },
         { modelId: 'amazon.ergo-1.0', inputModalities: ['TEXT'], inferenceTypesSupported: ['INFERENCE_PROFILE'] },
       ],
@@ -260,7 +265,9 @@ describe('ai-bedrock: listModelCatalog（推論プロファイル）', () => {
     });
     const transport = createBedrockTransport({ control });
     const catalog = await transport.listModelCatalog({ region: 'us-east-1' });
-    assert.deepEqual(catalog.models, ['amazon.nova-pro-v1:0', 'us.amazon.ergo-1.0', 'us.vendor.no-models-listed']);
+    assert.deepEqual(catalog.models, [
+      'amazon.nova-pro-v1:0', 'mistral.voxtral-mini-3b-2507', 'us.amazon.ergo-1.0', 'us.vendor.no-models-listed',
+    ]);
     assert.deepEqual(catalog.inferenceProfiles, ['us.amazon.ergo-1.0', 'us.vendor.no-models-listed']);
   });
 
