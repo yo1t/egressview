@@ -47,6 +47,34 @@ Hub登録ではPC名、Windowsのバージョン、Agentのバージョンを送
 
 更新確認は観測データの送信とは別で、`dl.egressview.com`の`/windows/manifest.json`と署名を取得します。HTTP User-AgentにはAgentバージョンとWindowsバージョンが含まれます。通常のHTTP通信と同様、接続先サーバーには送信元IPアドレスが見えます。更新確認で観測データやHub資格情報は送りません。
 
+## Amazon Bedrock（組織がIAM Identity Centerを使っている場合）
+
+組織のAWSアカウントにあるモデル（Claude、Nova、LlamaなどBedrockで使えるもの）に、このPCの通信について質問できます。費用はそのAWSアカウントにかかり、AnthropicやOpenAIのキーは要りません。
+
+**使えない場合**: AWSアカウントにIAMユーザーとアクセスキーしかない場合。Agentはアクセスキーも Bedrock APIキーも受け付けません。管理者にIAM Identity Centerを有効にしてもらうか、AnthropicかOpenAIを使ってください。
+
+必要なもの:
+
+- AWSアクセスポータルのURL（`https://d-xxxxxxxxxx.awsapps.com/start` か別名）と、Identity Centerのリージョン。`aws configure sso`で設定済みなら「AWS CLIの設定から読み込む…」で`%USERPROFILE%\.aws\config`から読み込めます（読むのはURL・リージョン・アカウント・ロールの4つだけで、CLIのトークンのキャッシュや`credentials`は読みません）。
+- `bedrock:InvokeModel`を許可したロール。`bedrock:ListFoundationModels`と`bedrock:ListInferenceProfiles`があればモデルを一覧できます。なければモデルIDを入力します。
+
+「設定 > AI分析」でプロバイダに「Amazon Bedrock」を選び、3つの手順に従います。
+
+1. **AWSにサインイン** —— ポータルのURL（`d-xxxxxxxxxx`の部分だけでも可）とリージョンを入れて「AWSでサインイン」。AWS自身のページがブラウザーで開くので、Agentと同じコードが出ていることを確かめて承認します。
+2. **アカウントとロールを選ぶ** —— 1つしかなければ自動で選びます。
+3. **モデルを選んで接続確認** —— Bedrockのリージョンは最初はIdentity Centerと同じで、モデルは一覧から1つ選んだ状態になります。同意にチェックして「保存して接続確認」。
+
+サインインの持ち方:
+
+- パスワードはAWSのページで入力し、Agentは見ません。
+- 保存するのはIdentity Centerのサインイン（クライアント登録とトークン）だけで、このWindowsユーザーだけが読めるようDPAPIで暗号化して`%LOCALAPPDATA%\EgressView\Agent\aws-sign-in.bin`に置きます。
+- Bedrockへの呼び出しには、数時間で切れるロールの一時的な認証情報をメモリ上でだけ使い、ディスクには書きません。
+- 「AWSからサインアウト」でファイルを削除します。Identity Centerでセッションを取り消しても止まります。
+- 接続先は`oidc.<region>.amazonaws.com`、`portal.sso.<region>.amazonaws.com`、`bedrock.<region>.amazonaws.com`、`bedrock-runtime.<region>.amazonaws.com`だけで、リダイレクトは受け付けません。
+- 送るのはインサイトのプレビューに表示した範囲を限った内容だけで、質問ごとに確認してから送ります。費用の概算は表示しません。
+
+確認済みのこと: 署名はAWSが公開しているテストベクタと、同じConverseリクエストに対するAWS CLIの署名に一致します。サインインとエラーの経路は記録した応答でテストしています。実際のIdentity Centerへのサインインと実際のBedrockの呼び出しは、まだ自動テストに含まれていません。
+
 ## 開発者向け実装・ビルド情報
 
 初期のPhase 1は、ネットワーク観測をbounded channelで受け、Windows標準SQLiteへ

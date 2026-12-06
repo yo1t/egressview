@@ -49,6 +49,18 @@ global_settings:
     - path: 'apps/agent-macos/Tests/EgressViewAgentCoreTests/AgentBedrockTests.swift'
       rule_id: 'SECRET-BASIC-AUTH-CREDENTIALS'
       reason: 'A start URL with user:pw that the test asserts is refused'
+    # The Windows Agent's port of the same tests (BedrockTests.cs): the same
+    # AWS example key and published signing key, and placeholder credentials
+    # ("client-secret", "role-secret", "secret-part") in fake AWS replies.
+    - path: 'apps/agent-windows/tests/EgressView.Agent.Core.Tests/BedrockTests.cs'
+      rule_id: 'SECRET-BASE64-HIGH-ENTROPY-STRING'
+      reason: 'AWS documentation example secret key used by the published SigV4 test vectors'
+    - path: 'apps/agent-windows/tests/EgressView.Agent.Core.Tests/BedrockTests.cs'
+      rule_id: 'SECRET-SECRET-KEYWORD'
+      reason: 'AWS documentation example secret key and placeholder credentials in fake AWS responses; nothing is sent to AWS'
+    - path: 'apps/agent-windows/tests/EgressView.Agent.Core.Tests/BedrockTests.cs'
+      rule_id: 'SECRET-HEX-HIGH-ENTROPY-STRING'
+      reason: 'Signing key and signatures AWS and botocore produce for the example secret'
 
     # ── conntrack CI fixture ────────────────────────────────────────────────
     # This image exists to be a router: it listens on 22 and logs in as root
