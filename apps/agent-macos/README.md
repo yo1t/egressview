@@ -290,10 +290,16 @@ What you need:
   Agent list models; without them, type the model or inference profile id.
 - Model access granted in the Bedrock console for that Region.
 
-In **Settings > AI**, choose **Amazon Bedrock**, enter the URL and Region,
-and press **Sign in with AWS**. AWS's own page opens; check that it shows the
-same code as the Agent and allow access. Then pick the account, role, Bedrock
-Region and model, confirm the consent, and press **Save and test**.
+In **Settings > AI**, choose **Amazon Bedrock** and follow the three steps:
+
+1. **Sign in to AWS.** Enter the portal URL (the `d-xxxxxxxxxx` part is
+   enough), pick the Identity Center Region, and press **Sign in with AWS**.
+   AWS's own page opens; check that it shows the same code as the Agent and
+   allow access.
+2. **Choose the account and role.** Chosen for you when there is only one.
+3. **Choose a model and test it.** Bedrock starts in the Identity Center
+   Region and the models are listed for you, with one already picked.
+   Confirm the consent and press **Save and test**.
 
 How the sign-in is kept:
 

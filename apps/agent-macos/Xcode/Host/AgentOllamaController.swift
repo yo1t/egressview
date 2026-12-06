@@ -836,6 +836,12 @@ final class AgentOllamaController: ObservableObject {
                 }
                 defaults.set(configuration.startURL.absoluteString, forKey: Keys.bedrockStartURL)
                 defaults.set(configuration.region, forKey: Keys.bedrockSSORegion)
+                bedrockStartURL = configuration.startURL.absoluteString
+                // Most organizations run Bedrock where Identity Center is.
+                if defaults.string(forKey: Keys.bedrockRegion) == nil {
+                    bedrockRegion = configuration.region
+                    defaults.set(configuration.region, forKey: Keys.bedrockRegion)
+                }
                 bedrockSignedIn = true
                 bedrockStatus = L("Signed in to AWS. Choose the account and role to use for Bedrock.")
                 bedrockAccounts = try await bedrockSession.accounts()
@@ -852,6 +858,7 @@ final class AgentOllamaController: ObservableObject {
             bedrockVerificationURL = nil
             isRunning = false
             inferenceTask = nil
+            listBedrockModelsIfReady()
         }
     }
 
@@ -871,6 +878,7 @@ final class AgentOllamaController: ObservableObject {
                 if !bedrockAccountID.isEmpty {
                     bedrockRoles = try await bedrockSession.roles(accountID: bedrockAccountID)
                 }
+                if bedrockModels.isEmpty { listBedrockModelsIfReady() }
             } catch AgentAWSSSOError.signInRequired {
                 bedrockSignedIn = false
                 bedrockStatus = L("The AWS sign-in has ended. Sign in again.")
@@ -888,13 +896,14 @@ final class AgentOllamaController: ObservableObject {
             do { try await chooseBedrockAccount(accountID) } catch { bedrockStatus = bedrockError(error) }
             isRunning = false
             inferenceTask = nil
+            listBedrockModelsIfReady()
         }
     }
 
     private func chooseBedrockAccount(_ accountID: String) async throws {
         bedrockAccountID = accountID
         defaults.set(accountID, forKey: Keys.bedrockAccountID)
-        disableBedrock(L("Save and test again after changing the account or role."))
+        bedrockChoiceChanged()
         bedrockRoles = try await bedrockSession.roles(accountID: accountID)
         if !bedrockRoles.contains(bedrockRoleName) {
             setBedrockRole(bedrockRoles.count == 1 ? bedrockRoles[0] : "")
@@ -904,7 +913,10 @@ final class AgentOllamaController: ObservableObject {
     func selectBedrockRole(_ roleName: String) {
         guard !isRunning, roleName != bedrockRoleName else { return }
         setBedrockRole(roleName)
-        disableBedrock(L("Save and test again after changing the account or role."))
+        bedrockModels = []
+        bedrockProfiles = []
+        bedrockChoiceChanged()
+        listBedrockModelsIfReady()
     }
 
     private func setBedrockRole(_ roleName: String) {
@@ -919,7 +931,8 @@ final class AgentOllamaController: ObservableObject {
         defaults.set(clean, forKey: Keys.bedrockRegion)
         bedrockModels = []
         bedrockProfiles = []
-        disableBedrock(L("Save and test again after changing the Region or model."))
+        bedrockChoiceChanged()
+        listBedrockModelsIfReady()
     }
 
     func setBedrockModel(_ model: String) {
@@ -927,7 +940,7 @@ final class AgentOllamaController: ObservableObject {
         guard clean != bedrockModel else { return }
         bedrockModel = clean
         defaults.set(clean, forKey: Keys.bedrockModel)
-        disableBedrock(L("Save and test again after changing the Region or model."))
+        bedrockChoiceChanged()
     }
 
     /// List the Region's models with the chosen role. Needs
@@ -948,9 +961,10 @@ final class AgentOllamaController: ObservableObject {
                 }
                 bedrockModels = catalog.models
                 bedrockProfiles = catalog.inferenceProfiles
+                chooseDefaultBedrockModel()
                 bedrockStatus = catalog.models.isEmpty
                     ? L("No text models are available to this role in %@.", bedrockRegion)
-                    : L("%lld models are available in %@.", catalog.models.count, bedrockRegion)
+                    : L("Choose a model, check the box below, and press Save and test.")
             } catch {
                 bedrockStatus = bedrockError(error)
             }
@@ -1022,6 +1036,45 @@ final class AgentOllamaController: ObservableObject {
         bedrockEnabled = false
         defaults.set(false, forKey: Keys.bedrockEnabled)
         bedrockStatus = status
+    }
+
+    /// A choice changed. Turn Bedrock off until it is tested again, but say
+    /// so only if it was on: during first setup the message is just noise.
+    private func bedrockChoiceChanged() {
+        guard bedrockEnabled else { return }
+        disableBedrock(L("Save and test again after changing the account, role, Region or model."))
+    }
+
+    /// Whether the sign-in button can be pressed, and the hint shown when not.
+    var bedrockSignInBlocker: String? {
+        if bedrockStartURL.trimmingCharacters(in: .whitespaces).isEmpty {
+            return L("Enter your AWS access portal URL to sign in.")
+        }
+        if (try? AgentAWSSSOConfiguration(startURL: bedrockStartURL, region: bedrockSSORegion)) == nil {
+            return L("Enter the AWS access portal URL, such as https://d-xxxxxxxxxx.awsapps.com/start.")
+        }
+        return nil
+    }
+
+    /// Pick a model so the person does not have to, when none is set yet.
+    /// Prefers models known to answer this kind of question well.
+    private func chooseDefaultBedrockModel() {
+        // A typed id (an ARN, a model the role cannot list) is kept.
+        guard bedrockModel.isEmpty else { return }
+        for preferred in ["claude-sonnet", "ergo", "nova-pro", "claude"] {
+            if let match = bedrockModels.first(where: { $0.contains(preferred) }) {
+                setBedrockModel(match)
+                return
+            }
+        }
+        if let first = bedrockModels.first { setBedrockModel(first) }
+    }
+
+    /// List models as soon as an account and role are known, so choosing a
+    /// model is the only step left.
+    private func listBedrockModelsIfReady() {
+        guard !isRunning, !bedrockAccountID.isEmpty, !bedrockRoleName.isEmpty else { return }
+        refreshBedrockModels()
     }
 
     /// Run `body` with role credentials; when AWS says they expired, fetch

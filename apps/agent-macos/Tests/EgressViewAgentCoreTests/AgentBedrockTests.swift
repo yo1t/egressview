@@ -203,11 +203,27 @@ final class AgentBedrockClientTests: XCTestCase {
 }
 
 final class AgentAWSSSOTests: XCTestCase {
+    func testStartURLAcceptsWhatPeoplePaste() {
+        let n = AgentAWSSSOConfiguration.normalizedStartURL
+        XCTAssertEqual(n("d-1234567890"), "https://d-1234567890.awsapps.com/start")
+        XCTAssertEqual(n(" my-company "), "https://my-company.awsapps.com/start")
+        XCTAssertEqual(n("d-1234567890.awsapps.com"), "https://d-1234567890.awsapps.com/start")
+        XCTAssertEqual(n("https://d-1234567890.awsapps.com/start/#/"), "https://d-1234567890.awsapps.com/start")
+        XCTAssertEqual(n("https://d-1234567890.awsapps.com/start"), "https://d-1234567890.awsapps.com/start")
+        XCTAssertEqual(n("https://sso.example.com/start"), "https://sso.example.com/start")
+        XCTAssertNoThrow(try AgentAWSSSOConfiguration(startURL: "d-1234567890", region: "us-east-1"))
+        XCTAssertThrowsError(try AgentAWSSSOConfiguration(startURL: "http://d-1234567890.awsapps.com/start", region: "us-east-1"))
+        XCTAssertTrue(AgentAWSRegion.common.allSatisfy(AgentAWSRegion.isValid))
+    }
+
+
     func testStartURLMustBeAPlainHTTPSURL() {
         XCTAssertNoThrow(try AgentAWSSSOConfiguration(startURL: "https://d-1234567890.awsapps.com/start", region: "ap-northeast-1"))
         XCTAssertThrowsError(try AgentAWSSSOConfiguration(startURL: "http://d-1234567890.awsapps.com/start", region: "us-east-1"))
         XCTAssertThrowsError(try AgentAWSSSOConfiguration(startURL: "https://user:pw@example.com/start", region: "us-east-1"))
-        XCTAssertThrowsError(try AgentAWSSSOConfiguration(startURL: "https://example.com/start?x=1", region: "us-east-1"))
+        // A pasted query or fragment is the browser's page state; it is dropped, never sent.
+        XCTAssertEqual(try AgentAWSSSOConfiguration(startURL: "https://example.com/start?x=1#/", region: "us-east-1").startURL.absoluteString,
+                       "https://example.com/start")
         XCTAssertThrowsError(try AgentAWSSSOConfiguration(startURL: "https://example.com/start", region: "../evil"))
     }
 
