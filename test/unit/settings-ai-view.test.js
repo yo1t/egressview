@@ -56,7 +56,7 @@ class FakeElement {
   }
 }
 
-function makeHarness({ models = [], modelPricing = null, guardrailFetch = null, testFetch = null } = {}) {
+function makeHarness({ models = [], modelPricing = null, inferenceProfiles = undefined, guardrailFetch = null, testFetch = null } = {}) {
   const ids = new Map();
   const elementIds = [
     's-ai-provider', 'ai-provider-fields', 'ai-model-group', 's-ai-model',
@@ -72,7 +72,7 @@ function makeHarness({ models = [], modelPricing = null, guardrailFetch = null, 
   const savedBodies = [];
   const apiFetch = async (url, options = {}) => {
     if (url.endsWith('/api/ai/models')) {
-      return { ok: true, json: async () => ({ models, modelPricing }) };
+      return { ok: true, json: async () => ({ models, modelPricing, inferenceProfiles }) };
     }
     if (url.endsWith('/api/ai/guardrails')) {
       if (guardrailFetch) return guardrailFetch();
@@ -262,5 +262,45 @@ describe('AI settings DOM behavior', () => {
     ids.get('s-ai-endpoint').value = 'http://ollama.example:11434';
     await ids.get('ai-save-btn').dispatch('click');
     assert.equal(savedBodies.at(-1).ollamaEndpoint, 'http://ollama.example:11434');
+  });
+
+  it('地域の区分はHubが返した推論プロファイルから作り、知らない地域も分ける', async () => {
+    const { context, ids } = makeHarness({
+      models: ['amazon.nova-lite-v1:0', 'in.anthropic.claude-sonnet-5', 'us-gov.anthropic.claude-sonnet-5', 'xx.vendor.future', 'us.amazon.ergo-1.0'],
+      inferenceProfiles: ['in.anthropic.claude-sonnet-5', 'us-gov.anthropic.claude-sonnet-5', 'xx.vendor.future', 'us.amazon.ergo-1.0'],
+    });
+    context.applyConfig({
+      provider: 'bedrock', models: { bedrock: '' }, region: 'us-west-2',
+      guardrail: { enabled: false, id: '', version: '' },
+      providers: { bedrock: { consented: true, keySet: false } },
+    });
+    await flushPromises();
+    const profileSelect = ids.get('s-ai-profile-select');
+    assert.deepEqual(profileSelect.options.map(option => option.value), ['', 'us.', 'us-gov.', 'in.', 'xx.', 'ondemand']);
+    assert.equal(profileSelect.options.find(option => option.value === 'xx.').textContent, 'XX (xx.)');
+
+    profileSelect.value = 'ondemand';
+    await profileSelect.dispatch('change');
+    assert.deepEqual(ids.get('s-ai-model-select').options.map(option => option.value), ['', 'amazon.nova-lite-v1:0']);
+    profileSelect.value = 'us.';
+    await profileSelect.dispatch('change');
+    assert.deepEqual(ids.get('s-ai-model-select').options.map(option => option.value), ['', 'us.amazon.ergo-1.0']);
+  });
+
+  it('推論プロファイル経由でしか呼べないモデルが選ばれていたら、プロファイルを案内する', async () => {
+    const { context, ids } = makeHarness({
+      models: ['amazon.nova-lite-v1:0', 'us.amazon.ergo-1.0'],
+      inferenceProfiles: ['us.amazon.ergo-1.0'],
+    });
+    context.applyConfig({
+      provider: 'bedrock', models: { bedrock: 'amazon.ergo-1.0' }, region: 'us-west-2',
+      guardrail: { enabled: false, id: '', version: '' },
+      providers: { bedrock: { consented: true, keySet: false } },
+    });
+    await flushPromises();
+    assert.equal(
+      ids.get('ai-model-pricing-status').textContent,
+      'settings.ai.needsProfile:' + JSON.stringify({ profiles: 'us.amazon.ergo-1.0' }),
+    );
   });
 });

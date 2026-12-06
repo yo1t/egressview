@@ -185,6 +185,56 @@ describe('ai-bedrock: listModels (fail-open discovery)', () => {
   });
 });
 
+describe('ai-bedrock: listModelCatalog（推論プロファイル）', () => {
+  it('推論プロファイル経由でしか呼べない基盤モデルは外し、プロファイルの方を残す', async () => {
+    const control = fakeControl({
+      foundation: [
+        { modelId: 'amazon.ergo-1.0', inferenceTypesSupported: ['INFERENCE_PROFILE'] },
+        { modelId: 'amazon.nova-lite-v1:0', inferenceTypesSupported: ['ON_DEMAND', 'INFERENCE_PROFILE'] },
+        { modelId: 'legacy.model-v1' },
+      ],
+      profiles: [
+        { inferenceProfileId: 'us.amazon.ergo-1.0' },
+        { inferenceProfileId: 'in.anthropic.claude-sonnet-5' },
+        { inferenceProfileId: 'us-gov.anthropic.claude-sonnet-5' },
+      ],
+    });
+    const transport = createBedrockTransport({ control });
+    const catalog = await transport.listModelCatalog({ region: 'us-west-2' });
+    assert.deepEqual(catalog.models, [
+      'amazon.nova-lite-v1:0',
+      'in.anthropic.claude-sonnet-5',
+      'legacy.model-v1',
+      'us-gov.anthropic.claude-sonnet-5',
+      'us.amazon.ergo-1.0',
+    ]);
+    assert.deepEqual(catalog.inferenceProfiles, [
+      'in.anthropic.claude-sonnet-5',
+      'us-gov.anthropic.claude-sonnet-5',
+      'us.amazon.ergo-1.0',
+    ]);
+    assert.deepEqual(await transport.listModels({ region: 'us-west-2' }), catalog.models);
+  });
+
+  it('推論プロファイルの一覧の続きのページも読む', async () => {
+    const pages = [
+      { inferenceProfileSummaries: [{ inferenceProfileId: 'us.a.one' }], nextToken: 't1' },
+      { inferenceProfileSummaries: [{ inferenceProfileId: 'jp.a.two' }] },
+    ];
+    const control = fakeControl({});
+    const Base = control.BedrockClient;
+    control.BedrockClient = class extends Base {
+      async send(command) {
+        if (command.kind === 'ip') return pages.shift();
+        return super.send(command);
+      }
+    };
+    const transport = createBedrockTransport({ control });
+    const catalog = await transport.listModelCatalog({ region: 'us-east-1' });
+    assert.deepEqual(catalog.inferenceProfiles, ['jp.a.two', 'us.a.one']);
+  });
+});
+
 describe('ai-bedrock: listGuardrails (fail-open discovery)', () => {
   it('groups guardrails by id with versions (always incl. DRAFT)', async () => {
     const control = fakeControl({ guardrails: [

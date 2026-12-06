@@ -718,13 +718,15 @@
                   <option value="">All</option>
                   <option value="global.">Global (global.)</option>
                   <option value="us.">US (us.)</option>
+                  <option value="us-gov.">US GovCloud (us-gov.)</option>
                   <option value="eu.">EU (eu.)</option>
                   <option value="apac.">APAC (apac.)</option>
                   <option value="jp.">Japan (jp.)</option>
                   <option value="au.">Australia (au.)</option>
+                  <option value="in.">India (in.)</option>
                   <option value="ondemand">Single-Region (on-demand)</option>
                 </select>
-                <p class="settings-field-hint" data-i18n="settings.ai.profileHint">geo を選ぶと、その推論プロファイルのモデルだけを下のモデル欄に表示します。cross-region プロファイル（jp. 等）は on-demand で呼べます。Single-Region は素の基盤モデルで、リージョンによっては呼び出せないことがあります。</p>
+                <p class="settings-field-hint" data-i18n="settings.ai.profileHint">geo を選ぶと、その推論プロファイルのモデルだけを下のモデル欄に表示します。地域の区分は、AWSが返す推論プロファイルの一覧から作ります。Single-Region は1つのリージョンで呼べる基盤モデルです。推論プロファイル経由でしか呼べないモデルは、一覧に出しません。</p>
               </div>
               <label class="settings-check-label ai-guardrail-toggle"><input id="s-ai-guardrail-enabled" type="checkbox"> <span data-i18n="settings.ai.guardrailEnable">Bedrock Guardrails を使う（任意）</span></label>
               <div id="ai-guardrail-fields" class="is-hidden">
