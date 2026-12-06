@@ -533,6 +533,7 @@ struct AgentInsightPanel: View {
         case .ollama: L("Ollama ready · Local only")
         case .anthropic: L("Anthropic ready · Manual cloud send")
         case .openAI: L("OpenAI ready · Manual cloud send")
+        case .bedrock: L("Amazon Bedrock ready · Manual cloud send")
         }
     }
 

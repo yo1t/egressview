@@ -6,6 +6,7 @@ enum AgentAIProvider: String, CaseIterable, Identifiable {
     case ollama
     case anthropic
     case openAI = "openai"
+    case bedrock
 
     var id: String { rawValue }
     var title: String {
@@ -13,6 +14,7 @@ enum AgentAIProvider: String, CaseIterable, Identifiable {
         case .ollama: "Ollama"
         case .anthropic: "Anthropic"
         case .openAI: "OpenAI"
+        case .bedrock: "Amazon Bedrock"
         }
     }
 }
@@ -59,6 +61,16 @@ final class AgentOllamaController: ObservableObject {
         static let openAIModel = "agentOpenAIModel"
         static let openAIEnabled = "agentOpenAIEnabled"
         static let openAIConsent = "agentOpenAICloudConsent"
+        // Bedrock: only non-secret choices live in defaults. The sign-in
+        // itself is in Keychain (AgentAWSSSOSession).
+        static let bedrockStartURL = "agentBedrockStartURL"
+        static let bedrockSSORegion = "agentBedrockSSORegion"
+        static let bedrockAccountID = "agentBedrockAccountID"
+        static let bedrockRoleName = "agentBedrockRoleName"
+        static let bedrockRegion = "agentBedrockRegion"
+        static let bedrockModel = "agentBedrockModel"
+        static let bedrockEnabled = "agentBedrockEnabled"
+        static let bedrockConsent = "agentBedrockCloudConsent"
     }
 
     @Published private(set) var endpoint: String
@@ -76,11 +88,30 @@ final class AgentOllamaController: ObservableObject {
     @Published private(set) var openAIModel: String
     @Published private(set) var openAIEnabled: Bool
     @Published private(set) var openAIStatus: String?
+    @Published var bedrockStartURL: String
+    @Published var bedrockSSORegion: String
+    @Published private(set) var bedrockAccountID: String
+    @Published private(set) var bedrockRoleName: String
+    @Published private(set) var bedrockRegion: String
+    @Published private(set) var bedrockModel: String
+    @Published private(set) var bedrockEnabled: Bool
+    @Published private(set) var bedrockStatus: String?
+    @Published private(set) var bedrockSignedIn = false
+    /// Shown while waiting for the person to approve the sign-in in the
+    /// browser, so they can check it is the same code AWS shows.
+    @Published private(set) var bedrockUserCode: String?
+    @Published private(set) var bedrockVerificationURL: URL?
+    @Published private(set) var bedrockAccounts: [AgentAWSAccount] = []
+    @Published private(set) var bedrockRoles: [String] = []
+    @Published private(set) var bedrockModels: [String] = []
+    @Published private(set) var bedrockProfiles: Set<String> = []
 
     private let defaults: UserDefaults
     private let client: AgentOllamaClient
     private let anthropicClient: AgentAnthropicClient
     private let openAIClient: AgentOpenAIClient
+    private let bedrockClient: AgentBedrockClient
+    private let bedrockSession: AgentAWSSSOSession
     private let apiKeyStore: any AgentAPIKeyStoring
     private let historyStore: AgentAIConversationStore?
     private var inferenceTask: Task<Void, Never>?
@@ -91,6 +122,8 @@ final class AgentOllamaController: ObservableObject {
         client: AgentOllamaClient = AgentOllamaClient(),
         anthropicClient: AgentAnthropicClient = AgentAnthropicClient(),
         openAIClient: AgentOpenAIClient = AgentOpenAIClient(),
+        bedrockClient: AgentBedrockClient = AgentBedrockClient(),
+        bedrockSession: AgentAWSSSOSession = AgentAWSSSOSession(),
         apiKeyStore: any AgentAPIKeyStoring = KeychainAgentAPIKeyStore(),
         historyStore: AgentAIConversationStore? = try? AgentAIConversationStore()
     ) {
@@ -98,6 +131,8 @@ final class AgentOllamaController: ObservableObject {
         self.client = client
         self.anthropicClient = anthropicClient
         self.openAIClient = openAIClient
+        self.bedrockClient = bedrockClient
+        self.bedrockSession = bedrockSession
         self.apiKeyStore = apiKeyStore
         self.historyStore = historyStore
         endpoint = defaults.string(forKey: Keys.endpoint) ?? AgentOllamaConfiguration.defaultEndpoint
@@ -108,6 +143,15 @@ final class AgentOllamaController: ObservableObject {
         anthropicEnabled = defaults.bool(forKey: Keys.anthropicEnabled)
         openAIModel = defaults.string(forKey: Keys.openAIModel) ?? AgentOpenAIConfiguration.models[0]
         openAIEnabled = defaults.bool(forKey: Keys.openAIEnabled)
+        bedrockStartURL = defaults.string(forKey: Keys.bedrockStartURL) ?? ""
+        bedrockSSORegion = defaults.string(forKey: Keys.bedrockSSORegion) ?? "us-east-1"
+        bedrockAccountID = defaults.string(forKey: Keys.bedrockAccountID) ?? ""
+        bedrockRoleName = defaults.string(forKey: Keys.bedrockRoleName) ?? ""
+        bedrockRegion = defaults.string(forKey: Keys.bedrockRegion) ?? "us-east-1"
+        bedrockModel = defaults.string(forKey: Keys.bedrockModel) ?? ""
+        bedrockEnabled = defaults.bool(forKey: Keys.bedrockEnabled)
+        // Confirmed against Keychain by refreshBedrockAssignments().
+        bedrockSignedIn = defaults.string(forKey: Keys.bedrockStartURL) != nil
         restoreHistory()
     }
 
@@ -135,6 +179,7 @@ final class AgentOllamaController: ObservableObject {
         case .ollama: statusState.map(localized)
         case .anthropic: anthropicStatus
         case .openAI: openAIStatus
+        case .bedrock: bedrockStatus
         }
     }
 
@@ -143,6 +188,7 @@ final class AgentOllamaController: ObservableObject {
         case .ollama: isEnabled
         case .anthropic: anthropicEnabled
         case .openAI: openAIEnabled
+        case .bedrock: bedrockEnabled
         }
     }
 
@@ -151,6 +197,7 @@ final class AgentOllamaController: ObservableObject {
         case .ollama: model
         case .anthropic: anthropicModel
         case .openAI: openAIModel
+        case .bedrock: bedrockModel
         }
     }
 
@@ -159,7 +206,16 @@ final class AgentOllamaController: ObservableObject {
         case .ollama: modelChoices
         case .anthropic: AgentAnthropicConfiguration.models
         case .openAI: AgentOpenAIConfiguration.models
+        case .bedrock: bedrockModelChoices
         }
+    }
+
+    /// What Bedrock listed for the Region, plus the configured model, which
+    /// may have been typed (an ARN, or a model the role cannot list).
+    var bedrockModelChoices: [String] {
+        var names = bedrockModels
+        if !bedrockModel.isEmpty, !names.contains(bedrockModel) { names.insert(bedrockModel, at: 0) }
+        return names
     }
 
     var currentProviderTitle: String { provider.title }
@@ -201,6 +257,9 @@ final class AgentOllamaController: ObservableObject {
         if provider == .openAI {
             return openAIEnabled ? nil : openAIStatus
         }
+        if provider == .bedrock {
+            return bedrockEnabled ? nil : bedrockStatus
+        }
         guard let statusState else { return nil }
         switch statusState {
         case .checking, .connected, .stopped, .analyzing, .completed,
@@ -241,6 +300,8 @@ final class AgentOllamaController: ObservableObject {
             openAIEnabled = false
             defaults.set(false, forKey: Keys.openAIEnabled)
             openAIStatus = L("Save and test again after changing the model.")
+        case .bedrock:
+            setBedrockModel(value)
         }
     }
 
@@ -458,6 +519,10 @@ final class AgentOllamaController: ObservableObject {
     }
 
     func analyze(snapshot: AgentLocalInsightSnapshot, question: String) {
+        if provider == .bedrock {
+            analyzeBedrock(snapshot: snapshot, question: question)
+            return
+        }
         if provider == .anthropic {
             analyzeAnthropic(snapshot: snapshot, question: question)
             return
@@ -736,6 +801,357 @@ final class AgentOllamaController: ObservableObject {
 
     func stop() {
         inferenceTask?.cancel()
+    }
+
+    // MARK: - Amazon Bedrock (IAM Identity Center sign-in)
+
+    /// Sign in through the browser. `open` shows AWS's own page, where the
+    /// person signs in and approves the code shown here; EgressView never
+    /// sees their password.
+    func signInToBedrock(open: @escaping (URL) -> Void) {
+        guard !isRunning else { return }
+        let configuration: AgentAWSSSOConfiguration
+        do {
+            configuration = try AgentAWSSSOConfiguration(startURL: bedrockStartURL, region: bedrockSSORegion)
+        } catch {
+            bedrockStatus = bedrockError(error)
+            return
+        }
+        isRunning = true
+        bedrockStatus = L("Opening the AWS sign-in page...")
+        inferenceTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let authorization = try await bedrockSession.beginSignIn(configuration: configuration)
+                let url = authorization.verificationURIComplete ?? authorization.verificationURI
+                bedrockUserCode = authorization.userCode
+                bedrockVerificationURL = url
+                bedrockStatus = L("In the browser, confirm that the code is %@ and allow access.", authorization.userCode)
+                open(url)
+                let session = bedrockSession
+                try await withTaskCancellationHandler {
+                    try await session.completeSignIn()
+                } onCancel: { [session] in
+                    Task { await session.cancelSignIn() }
+                }
+                defaults.set(configuration.startURL.absoluteString, forKey: Keys.bedrockStartURL)
+                defaults.set(configuration.region, forKey: Keys.bedrockSSORegion)
+                bedrockSignedIn = true
+                bedrockStatus = L("Signed in to AWS. Choose the account and role to use for Bedrock.")
+                bedrockAccounts = try await bedrockSession.accounts()
+                let savedAccount = bedrockAccountID
+                if !savedAccount.isEmpty, bedrockAccounts.contains(where: { $0.accountID == savedAccount }) {
+                    bedrockRoles = try await bedrockSession.roles(accountID: bedrockAccountID)
+                } else if bedrockAccounts.count == 1 {
+                    try await chooseBedrockAccount(bedrockAccounts[0].accountID)
+                }
+            } catch {
+                bedrockStatus = isCancellation(error) ? L("AWS sign-in stopped.") : bedrockError(error)
+            }
+            bedrockUserCode = nil
+            bedrockVerificationURL = nil
+            isRunning = false
+            inferenceTask = nil
+        }
+    }
+
+    /// Re-read accounts and roles from the stored sign-in, e.g. when the
+    /// settings screen opens. Quiet: no status unless it fails.
+    func refreshBedrockAssignments() {
+        guard !isRunning, !bedrockStartURL.isEmpty else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            guard (try? await bedrockSession.signedInConfiguration()) != nil else {
+                bedrockSignedIn = false
+                return
+            }
+            do {
+                bedrockAccounts = try await bedrockSession.accounts()
+                bedrockSignedIn = true
+                if !bedrockAccountID.isEmpty {
+                    bedrockRoles = try await bedrockSession.roles(accountID: bedrockAccountID)
+                }
+            } catch AgentAWSSSOError.signInRequired {
+                bedrockSignedIn = false
+                bedrockStatus = L("The AWS sign-in has ended. Sign in again.")
+            } catch {
+                bedrockStatus = bedrockError(error)
+            }
+        }
+    }
+
+    func selectBedrockAccount(_ accountID: String) {
+        guard !isRunning, accountID != bedrockAccountID else { return }
+        isRunning = true
+        inferenceTask = Task { [weak self] in
+            guard let self else { return }
+            do { try await chooseBedrockAccount(accountID) } catch { bedrockStatus = bedrockError(error) }
+            isRunning = false
+            inferenceTask = nil
+        }
+    }
+
+    private func chooseBedrockAccount(_ accountID: String) async throws {
+        bedrockAccountID = accountID
+        defaults.set(accountID, forKey: Keys.bedrockAccountID)
+        disableBedrock(L("Save and test again after changing the account or role."))
+        bedrockRoles = try await bedrockSession.roles(accountID: accountID)
+        if !bedrockRoles.contains(bedrockRoleName) {
+            setBedrockRole(bedrockRoles.count == 1 ? bedrockRoles[0] : "")
+        }
+    }
+
+    func selectBedrockRole(_ roleName: String) {
+        guard !isRunning, roleName != bedrockRoleName else { return }
+        setBedrockRole(roleName)
+        disableBedrock(L("Save and test again after changing the account or role."))
+    }
+
+    private func setBedrockRole(_ roleName: String) {
+        bedrockRoleName = roleName
+        defaults.set(roleName, forKey: Keys.bedrockRoleName)
+    }
+
+    func selectBedrockRegion(_ region: String) {
+        let clean = region.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !isRunning, clean != bedrockRegion else { return }
+        bedrockRegion = clean
+        defaults.set(clean, forKey: Keys.bedrockRegion)
+        bedrockModels = []
+        bedrockProfiles = []
+        disableBedrock(L("Save and test again after changing the Region or model."))
+    }
+
+    func setBedrockModel(_ model: String) {
+        let clean = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard clean != bedrockModel else { return }
+        bedrockModel = clean
+        defaults.set(clean, forKey: Keys.bedrockModel)
+        disableBedrock(L("Save and test again after changing the Region or model."))
+    }
+
+    /// List the Region's models with the chosen role. Needs
+    /// bedrock:ListFoundationModels; a model id can still be typed without it.
+    func refreshBedrockModels() {
+        guard !isRunning, !bedrockAccountID.isEmpty, !bedrockRoleName.isEmpty else { return }
+        guard AgentAWSRegion.isValid(bedrockRegion) else {
+            bedrockStatus = L("Enter a valid AWS Region such as us-east-1.")
+            return
+        }
+        isRunning = true
+        bedrockStatus = L("Listing Bedrock models in %@...", bedrockRegion)
+        inferenceTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let catalog = try await withBedrockCredentials { credentials in
+                    try await self.bedrockClient.catalog(region: self.bedrockRegion, credentials: credentials)
+                }
+                bedrockModels = catalog.models
+                bedrockProfiles = catalog.inferenceProfiles
+                bedrockStatus = catalog.models.isEmpty
+                    ? L("No text models are available to this role in %@.", bedrockRegion)
+                    : L("%lld models are available in %@.", catalog.models.count, bedrockRegion)
+            } catch {
+                bedrockStatus = bedrockError(error)
+            }
+            isRunning = false
+            inferenceTask = nil
+        }
+    }
+
+    func saveAndTestBedrock(consent: Bool) {
+        guard !isRunning else { return }
+        guard consent else {
+            disableBedrock(L("Confirm that bounded network metadata will be sent to Amazon Bedrock."))
+            return
+        }
+        guard !bedrockAccountID.isEmpty, !bedrockRoleName.isEmpty else {
+            disableBedrock(L("Sign in to AWS and choose an account and role."))
+            return
+        }
+        let configuration: AgentBedrockConfiguration
+        do {
+            configuration = try AgentBedrockConfiguration(region: bedrockRegion, model: bedrockModel)
+        } catch {
+            disableBedrock(bedrockError(error))
+            return
+        }
+        isRunning = true
+        bedrockStatus = L("Checking Amazon Bedrock...")
+        inferenceTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                try await withBedrockCredentials { credentials in
+                    try await self.bedrockClient.validate(configuration: configuration, credentials: credentials)
+                }
+                try Task.checkCancellation()
+                defaults.set(true, forKey: Keys.bedrockConsent)
+                defaults.set(true, forKey: Keys.bedrockEnabled)
+                bedrockEnabled = true
+                bedrockStatus = L("Connected to Amazon Bedrock. Model %@ is ready.", configuration.model)
+            } catch {
+                disableBedrock(bedrockError(error))
+            }
+            isRunning = false
+            inferenceTask = nil
+        }
+    }
+
+    /// Sign out: delete the Keychain item and forget everything in memory.
+    func signOutOfBedrock() {
+        guard !isRunning else { return }
+        isRunning = true
+        inferenceTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                try await bedrockSession.signOut()
+                defaults.set(false, forKey: Keys.bedrockConsent)
+                disableBedrock(L("Signed out of AWS. The sign-in was removed from Keychain."))
+                bedrockSignedIn = false
+                bedrockAccounts = []
+                bedrockRoles = []
+            } catch {
+                bedrockStatus = L("Could not remove the AWS sign-in: %@", error.localizedDescription)
+            }
+            isRunning = false
+            inferenceTask = nil
+        }
+    }
+
+    private func disableBedrock(_ status: String) {
+        bedrockEnabled = false
+        defaults.set(false, forKey: Keys.bedrockEnabled)
+        bedrockStatus = status
+    }
+
+    /// Run `body` with role credentials; when AWS says they expired, fetch
+    /// fresh ones once and try again.
+    private func withBedrockCredentials<T>(
+        _ body: @escaping (AgentAWSCredentials) async throws -> T
+    ) async throws -> T {
+        let account = bedrockAccountID, role = bedrockRoleName
+        let credentials = try await bedrockSession.credentials(accountID: account, roleName: role)
+        do {
+            return try await body(credentials)
+        } catch AgentBedrockError.credentialsExpired {
+            await bedrockSession.dropCachedCredentials()
+            let fresh = try await bedrockSession.credentials(accountID: account, roleName: role)
+            return try await body(fresh)
+        }
+    }
+
+    private func analyzeBedrock(snapshot: AgentLocalInsightSnapshot, question: String) {
+        guard bedrockEnabled, defaults.bool(forKey: Keys.bedrockConsent), !isRunning else { return }
+        let cleanQuestion = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanQuestion.isEmpty, cleanQuestion.count <= 2_000 else {
+            bedrockStatus = L("Enter a question of 2,000 characters or fewer.")
+            return
+        }
+        let configuration: AgentBedrockConfiguration
+        do { configuration = try AgentBedrockConfiguration(region: bedrockRegion, model: bedrockModel) } catch {
+            bedrockStatus = bedrockError(error)
+            return
+        }
+        let conversationID = activeConversationID ?? UUID()
+        let requestID = UUID()
+        let conversationMessages = messages.filter {
+            $0.conversationID == conversationID && $0.provider == AgentAIProvider.bedrock.rawValue
+        }
+        let completedRequests = Set(conversationMessages.compactMap {
+            $0.role == .assistant && $0.status == .complete ? $0.requestID : nil
+        })
+        let prior = conversationMessages.filter { completedRequests.contains($0.requestID) }
+        do {
+            try append(AgentAIConversationMessage(
+                conversationID: conversationID, requestID: requestID, role: .user,
+                body: cleanQuestion, provider: AgentAIProvider.bedrock.rawValue, model: configuration.model
+            ))
+        } catch {
+            bedrockStatus = L("Could not save the question: %@", error.localizedDescription)
+            return
+        }
+        activeConversationID = conversationID
+        isRunning = true
+        bedrockStatus = L("Amazon Bedrock is analyzing the bounded preview...")
+        inferenceTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let reply = try await withBedrockCredentials { credentials in
+                    try await self.bedrockClient.chat(
+                        configuration: configuration, credentials: credentials,
+                        context: snapshot.context, history: prior, question: cleanQuestion
+                    )
+                }
+                try Task.checkCancellation()
+                try append(AgentAIConversationMessage(
+                    conversationID: conversationID, requestID: requestID, role: .assistant,
+                    body: reply.text, provider: AgentAIProvider.bedrock.rawValue, model: configuration.model,
+                    inputTokens: reply.inputTokens, outputTokens: reply.outputTokens,
+                    estimatedCostUSD: reply.estimatedCostUSD, pricingVersion: AgentAIPriceCatalog.version
+                ))
+                bedrockStatus = L("Analysis completed with %@.", configuration.model)
+            } catch {
+                let cancelled = isCancellation(error)
+                if let sso = error as? AgentAWSSSOError, sso == .signInRequired {
+                    bedrockSignedIn = false
+                    disableBedrock(bedrockError(error))
+                }
+                try? append(AgentAIConversationMessage(
+                    conversationID: conversationID, requestID: requestID, role: .assistant,
+                    body: cancelled ? L("Request stopped by the user.") : bedrockError(error),
+                    provider: AgentAIProvider.bedrock.rawValue, model: configuration.model,
+                    status: .failed, errorCode: cancelled ? "cancelled" : String(describing: type(of: error))
+                ))
+                bedrockStatus = cancelled ? L("Amazon Bedrock request stopped.") : bedrockError(error)
+            }
+            isRunning = false
+            inferenceTask = nil
+        }
+    }
+
+    private func bedrockError(_ error: Error) -> String {
+        if isCancellation(error) { return L("Amazon Bedrock request stopped.") }
+        if let urlError = error as? URLError, urlError.code == .timedOut {
+            return L("Amazon Bedrock did not respond in time.")
+        }
+        if let error = error as? AgentAWSSSOError {
+            switch error {
+            case .invalidStartURL: return L("Enter the AWS access portal URL, such as https://d-xxxxxxxxxx.awsapps.com/start.")
+            case .invalidRegion: return L("Enter a valid AWS Region such as us-east-1.")
+            case .signInRequired: return L("The AWS sign-in has ended. Sign in again.")
+            case .signInExpired: return L("The code expired before it was approved. Sign in again.")
+            case .signInDenied: return L("The sign-in was denied in the browser.")
+            case .signInTimedOut: return L("The sign-in was not approved in time. Sign in again.")
+            case .accessDenied: return L("AWS did not allow this account and role. Choose another role or ask your administrator.")
+            case .invalidResponse, .responseTooLarge: return L("AWS returned a response EgressView could not read.")
+            case .http(let status, _): return L("AWS sign-in failed (HTTP %lld).", status)
+            }
+        }
+        if let error = error as? AgentBedrockError {
+            switch error {
+            case .invalidRegion: return L("Enter a valid AWS Region such as us-east-1.")
+            case .invalidModel: return L("Choose a model, or enter a model or inference profile id.")
+            case .invalidQuestion: return L("Enter a question of 2,000 characters or fewer.")
+            case .contextTooLarge: return L("The bounded preview is too large to analyze safely.")
+            case .responseTooLarge: return L("Amazon Bedrock returned more than the 2 MB safety limit.")
+            case .invalidResponse: return L("Amazon Bedrock returned a response EgressView could not read.")
+            case .emptyResponse: return L("Amazon Bedrock returned an empty answer.")
+            case .outputLimitReached(let tokens):
+                return L("The model used its whole output limit (%lld tokens) before writing an answer.", tokens)
+            case .accessDenied(let reason):
+                return reason.isEmpty
+                    ? L("Amazon Bedrock refused access. The role needs bedrock:InvokeModel for this model.")
+                    : L("Amazon Bedrock refused access: %@", reason)
+            case .rejected(let reason):
+                return reason.isEmpty
+                    ? L("Amazon Bedrock rejected the model or Region.")
+                    : L("Amazon Bedrock rejected the request: %@", reason)
+            case .throttled: return L("Amazon Bedrock throttled the request. Try again later.")
+            case .credentialsExpired: return L("The AWS sign-in has ended. Sign in again.")
+            case .httpStatus(let status): return L("Amazon Bedrock returned HTTP %lld.", status)
+            }
+        }
+        return L("Amazon Bedrock request failed: %@", error.localizedDescription)
     }
 
     func newConversation() {

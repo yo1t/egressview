@@ -151,8 +151,9 @@ fetch them itself. Both are off unless you switch them on, in Settings.
 
 You can also configure a local GeoLite2 country table, which downloads the
 database using your MaxMind credentials without sending observed destinations.
-If you choose OpenAI or Anthropic and submit an AI question, the provider
-receives the bounded context shown in the preview and your question. Neither
+If you choose OpenAI, Anthropic or Amazon Bedrock and submit an AI question,
+the provider receives the bounded context shown in the preview and your
+question. Neither
 cloud AI nor a third-party location lookup is required to monitor traffic.
 
 **With a Hub, the standalone feed setting is not offered.** A separate,
@@ -269,6 +270,49 @@ Where coordinates are needed, locations from your Hub are used as before.
 The licence requires it, so the settings screen carries:
 
 > This product includes GeoLite Data created by MaxMind, available from https://www.maxmind.com
+
+### Asking Amazon Bedrock, if your organization uses IAM Identity Center
+
+Lets you ask models in your own AWS account (Claude, Nova, Llama and others
+offered by Bedrock) about this Mac's traffic, billed to that account, without
+an Anthropic or OpenAI key.
+
+**Not for you** if your AWS account has only IAM users and access keys: the
+Agent deliberately does not accept access keys or Bedrock API keys. Ask your
+administrator to enable IAM Identity Center, or use Anthropic or OpenAI.
+
+What you need:
+
+- The AWS access portal URL (`https://d-xxxxxxxxxx.awsapps.com/start` or your
+  alias) and the Region Identity Center runs in.
+- A permission set whose role allows `bedrock:InvokeModel` for the model.
+  `bedrock:ListFoundationModels` and `bedrock:ListInferenceProfiles` let the
+  Agent list models; without them, type the model or inference profile id.
+- Model access granted in the Bedrock console for that Region.
+
+In **Settings > AI**, choose **Amazon Bedrock**, enter the URL and Region,
+and press **Sign in with AWS**. AWS's own page opens; check that it shows the
+same code as the Agent and allow access. Then pick the account, role, Bedrock
+Region and model, confirm the consent, and press **Save and test**.
+
+How the sign-in is kept:
+
+- You sign in on AWS's page. The Agent never sees your password.
+- Keychain holds only the Identity Center sign-in (its refresh token), on this
+  Mac only and readable only while the Mac is unlocked.
+- Each Bedrock call uses role credentials that expire within hours and live
+  only in memory; they are never written to disk.
+- **Sign out of AWS** deletes the Keychain item. Revoking the session in
+  Identity Center also stops the Agent, without touching this Mac.
+- Requests go only to `oidc.<region>.amazonaws.com`,
+  `portal.sso.<region>.amazonaws.com`, `bedrock.<region>.amazonaws.com` and
+  `bedrock-runtime.<region>.amazonaws.com`, and redirects are refused.
+
+What has been checked: request signing matches AWS's published test vectors
+and the AWS CLI's signature for the same Converse request; the sign-in and
+error paths are covered by tests against recorded responses. A sign-in
+against a live Identity Center instance is not yet part of the automated
+tests.
 
 ## Reading the screen
 
