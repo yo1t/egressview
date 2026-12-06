@@ -68,6 +68,16 @@ function extractText(output) {
   return blocks.map(block => block?.text).filter(Boolean).join('\n');
 }
 
+// True when every model an inference profile routes to is in the given set.
+// A profile that names no models is kept (fail-open).
+function servesOnly(profile, modelIds) {
+  if (!modelIds.size) return false;
+  const ids = (profile?.models || [])
+    .map(model => String(model?.modelArn || '').split('foundation-model/')[1])
+    .filter(Boolean);
+  return ids.length > 0 && ids.every(id => modelIds.has(id));
+}
+
 function createBedrockTransport({ runtime = null, control = null, requireModule = require } = {}) {
   const runtimeClients = new Map(); // region -> BedrockRuntimeClient
 
@@ -165,9 +175,18 @@ function createBedrockTransport({ runtime = null, control = null, requireModule 
       const client = new BedrockClient({ region });
       const ids = new Set();
       const profileIds = new Set();
+      // Models that cannot take a text prompt (speech-to-speech such as Nova
+      // Sonic). They output TEXT too, so the modality filter alone lets them in,
+      // but Converse refuses them ("doesn't support the model you provided").
+      const noTextInput = new Set();
       const fm = await client.send(new ListFoundationModelsCommand({ byOutputModality: 'TEXT' }), { abortSignal });
       for (const model of fm?.modelSummaries || []) {
         if (!model?.modelId) continue;
+        const inputs = model.inputModalities;
+        if (Array.isArray(inputs) && inputs.length && !inputs.includes('TEXT')) {
+          noTextInput.add(model.modelId);
+          continue;
+        }
         const types = model.inferenceTypesSupported;
         if (Array.isArray(types) && types.length && !types.includes('ON_DEMAND')) continue;
         ids.add(model.modelId);
@@ -182,6 +201,7 @@ function createBedrockTransport({ runtime = null, control = null, requireModule 
           }), { abortSignal });
           for (const p of profiles?.inferenceProfileSummaries || []) {
             if (!p?.inferenceProfileId) continue;
+            if (servesOnly(p, noTextInput)) continue;
             ids.add(p.inferenceProfileId);
             profileIds.add(p.inferenceProfileId);
           }
