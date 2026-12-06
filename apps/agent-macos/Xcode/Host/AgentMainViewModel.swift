@@ -566,6 +566,30 @@ final class AgentMainViewModel: ObservableObject {
         )
     }
 
+    /// The bounded context for a period the question named ("この1週間"),
+    /// which may differ from the window's period. Read off the main thread:
+    /// a month is the slowest query the window itself allows.
+    func insightSnapshot(from: Date, to: Date) async -> AgentLocalInsightSnapshot? {
+        guard let store else { return nil }
+        let candidates = outboundCandidates.map {
+            AgentLocalInsightCandidateList(report: $0, judgments: outboundCandidateJudgments)
+        }
+        return await Task.detached(priority: .userInitiated) { () -> AgentLocalInsightSnapshot? in
+            let duration = to.timeIntervalSince(from)
+            guard
+                let current = try? store.appDestinationTotals(from: from, to: to, grouping: .name),
+                let previous = try? store.appDestinationTotals(
+                    from: from.addingTimeInterval(-duration), to: from, grouping: .name
+                )
+            else { return nil }
+            return try? AgentLocalInsightBuilder.build(
+                current: current, previous: previous,
+                periodStart: from, periodEnd: to, generatedAt: to,
+                candidates: candidates
+            )
+        }.value
+    }
+
     /// What the AI would be given follows the answers at once.
     private func refreshInsightCandidates() {
         guard let snapshot = localInsights else { return }

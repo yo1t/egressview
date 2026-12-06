@@ -616,6 +616,63 @@ internal static class Entry
             Save(panel, 620, 170, Path.Combine(output, "ai-answer-bold.png"));
         }
 
+        // Settings > AI with Amazon Bedrock, in both languages: step 1 alone
+        // (signed out, nothing typed yet, so the button says why it is grey),
+        // then all three steps as they look once signed in. The section is
+        // taken out of the window rather than selected, because selecting a
+        // section is remembered in this user's settings.
+        foreach (var language in new[] { "en", "ja" })
+        {
+            var strings = application.Resources.MergedDictionaries.First(dictionary => dictionary.Source?.OriginalString.Contains("Strings.", StringComparison.Ordinal) == true);
+            application.Resources.MergedDictionaries.Remove(strings);
+            application.Resources.MergedDictionaries.Add(new ResourceDictionary
+            { Source = new Uri($"pack://application:,,,/EgressView.Agent.Ui;component/Resources/Strings.{language}.xaml") });
+            foreach (var signedIn in new[] { false, true })
+            {
+                var aiWindow = new MainWindow();
+                var section = (StackPanel)aiWindow.FindName("AiSettingsSection")!;
+                ((System.Windows.Controls.ComboBox)aiWindow.FindName("AiProviderChoice")!).SelectedIndex = 3;
+                ((System.Windows.Controls.TextBox)aiWindow.FindName("BedrockStartUrl")!).Text = signedIn ? "https://d-1234567890.awsapps.com/start" : "";
+                if (signedIn)
+                {
+                    // The Region lists are filled when the window loads, which
+                    // it does not here.
+                    foreach (var name in new[] { "BedrockSsoRegionChoice", "BedrockRegionChoice" })
+                    {
+                        var region = (System.Windows.Controls.ComboBox)aiWindow.FindName(name)!;
+                        region.DisplayMemberPath = null;
+                        region.ItemsSource = new[] { "Asia Pacific (Tokyo) · ap-northeast-1" };
+                        region.SelectedIndex = 0;
+                    }
+                    var account = (System.Windows.Controls.ComboBox)aiWindow.FindName("BedrockAccountChoice")!;
+                    account.DisplayMemberPath = null;
+                    account.ItemsSource = new[] { "Sandbox (123456789012)" };
+                    account.SelectedIndex = 0;
+                    var role = (System.Windows.Controls.ComboBox)aiWindow.FindName("BedrockRoleChoice")!;
+                    role.ItemsSource = new[] { "BedrockUser" };
+                    role.SelectedIndex = 0;
+                    var model = (System.Windows.Controls.ComboBox)aiWindow.FindName("BedrockModelChoice")!;
+                    model.Text = "global.anthropic.claude-sonnet-5-v1:0";
+                    ((TextBlock)aiWindow.FindName("BedrockModelStatus")!).Text = "42 models in ap-northeast-1.";
+                    // Last, because choosing an account and role asks the
+                    // window, which knows nobody is signed in here.
+                    foreach (var name in new[] { "BedrockStep2", "BedrockStep3", "BedrockSignOutButton" })
+                        ((FrameworkElement)aiWindow.FindName(name)!).Visibility = Visibility.Visible;
+                    ((FrameworkElement)aiWindow.FindName("BedrockSignInButton")!).Visibility = Visibility.Collapsed;
+                    ((FrameworkElement)aiWindow.FindName("BedrockSignInFields")!).IsEnabled = false;
+                    foreach (var (name, number, key) in new[] { ("BedrockStep1Title", 1, "BedrockStepSignIn"), ("BedrockStep2Title", 2, "BedrockStepRole") })
+                        ((TextBlock)aiWindow.FindName(name)!).Text = $"✓ {number}. {application.Resources[key]}";
+                    ((TextBlock)aiWindow.FindName("BedrockSignInStatus")!).Text = "Signed in to https://d-1234567890.awsapps.com/start.";
+                }
+                ((System.Windows.Controls.Panel)section.Parent).Children.Remove(section);
+                section.Visibility = Visibility.Visible;
+                var page = new ScrollViewer { Content = section, Padding = new Thickness(24) };
+                page.SetResourceReference(Control.ForegroundProperty, "TextPrimaryBrush");
+                page.SetResourceReference(Control.BackgroundProperty, "AppBackgroundBrush");
+                Save(page, 900, signedIn ? 1500 : 1100, Path.Combine(output, $"settings-ai-bedrock-{(signedIn ? "signed-in" : "start")}-{language}.png"));
+            }
+        }
+
         // What the outbound-anomaly card and a notice show where the pointer
         // rests (P3-180): one anomaly with its breakdown, one found before
         // breakdowns were kept, and the notices, in both themes.

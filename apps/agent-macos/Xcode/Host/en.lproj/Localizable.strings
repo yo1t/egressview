@@ -1069,3 +1069,16 @@
 "Asia Pacific (Singapore)" = "Asia Pacific (Singapore)";
 "Asia Pacific (Sydney)" = "Asia Pacific (Sydney)";
 "Asia Pacific (Mumbai)" = "Asia Pacific (Mumbai)";
+"Read profile %@. Press Sign in with AWS." = "Read profile %@. Press Sign in with AWS.";
+"Read from AWS CLI settings…" = "Read from AWS CLI settings…";
+"If you use aws sso login, pick ~/.aws/config to fill this in." = "If you use aws sso login, pick ~/.aws/config to fill this in.";
+"Profile" = "Profile";
+"Use this profile" = "Use this profile";
+"Choose your AWS CLI config file (usually ~/.aws/config)." = "Choose your AWS CLI config file (usually ~/.aws/config).";
+"The file could not be read." = "The file could not be read.";
+"No IAM Identity Center profile with an account and role was found in this file." = "No IAM Identity Center profile with an account and role was found in this file.";
+"90 second limit · one request at a time" = "90 second limit · one request at a time";
+"Period: %@ – %@." = "Period: %@ – %@.";
+"The period in the question could not be read, so the window's period was used." = "The period in the question could not be read, so the window's period was used.";
+"Analyzing %@ – %@, the latest 30 days this Mac keeps." = "Analyzing %@ – %@, the latest 30 days this Mac keeps.";
+"Analyzing %@ – %@, the period in the question." = "Analyzing %@ – %@, the period in the question.";

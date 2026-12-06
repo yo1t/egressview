@@ -1,0 +1,459 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using ComboBox = System.Windows.Controls.ComboBox;
+using ContextMenu = System.Windows.Controls.ContextMenu;
+using MenuItem = System.Windows.Controls.MenuItem;
+using EgressView.Agent.Core;
+
+namespace EgressView.Agent.Ui;
+
+/// Amazon Bedrock through IAM Identity Center: the Mac's three numbered steps
+/// (#997, #1002, #1004) in Settings > AI.
+///
+/// 1. Sign in to AWS -- the portal URL and the Identity Center Region, or both
+///    read from an AWS CLI profile; the person approves the code on AWS's own
+///    page.
+/// 2. Choose the account and role, chosen for them when there is only one.
+/// 3. Choose a model and test it. The list comes from the Bedrock Region as
+///    soon as the role is known, with one preselected.
+///
+/// Each step shows a check mark when it is done, and the next one appears only
+/// when it can be used.
+public partial class MainWindow
+{
+    private sealed record RegionItem(string Code, string Label);
+    private sealed record AccountItem(string Id, string Label);
+
+    private static readonly Dictionary<string, string> RegionNames = new(StringComparer.Ordinal)
+    {
+        ["us-east-1"] = "US East (N. Virginia)", ["us-east-2"] = "US East (Ohio)", ["us-west-2"] = "US West (Oregon)",
+        ["ca-central-1"] = "Canada (Central)", ["sa-east-1"] = "South America (São Paulo)",
+        ["eu-west-1"] = "Europe (Ireland)", ["eu-west-2"] = "Europe (London)", ["eu-west-3"] = "Europe (Paris)",
+        ["eu-central-1"] = "Europe (Frankfurt)", ["eu-north-1"] = "Europe (Stockholm)",
+        ["ap-northeast-1"] = "Asia Pacific (Tokyo)", ["ap-northeast-2"] = "Asia Pacific (Seoul)", ["ap-northeast-3"] = "Asia Pacific (Osaka)",
+        ["ap-southeast-1"] = "Asia Pacific (Singapore)", ["ap-southeast-2"] = "Asia Pacific (Sydney)", ["ap-south-1"] = "Asia Pacific (Mumbai)",
+    };
+
+    // Identity Center and the portal answer quickly; a model may take a while
+    // to write its answer.
+    private readonly AwsHttp awsSignInHttp = new(deadline: TimeSpan.FromSeconds(30));
+    private readonly AwsHttp bedrockHttp = new(deadline: TimeSpan.FromSeconds(90));
+    private AwsSsoSession? awsSessionValue;
+    private BedrockClient? bedrockClientValue;
+    private AwsSsoSession AwsSession => awsSessionValue ??= new AwsSsoSession(new AwsSsoClient(awsSignInHttp), AwsSignInFile.Default);
+    private BedrockClient Bedrock => bedrockClientValue ??= new BedrockClient(bedrockHttp);
+
+    private CancellationTokenSource? bedrockSignIn;
+    private bool loadingBedrock;
+    private int bedrockModelGeneration;
+    // Read from an AWS CLI profile, and chosen as soon as the sign-in lists them.
+    private string? preferredAccount, preferredRole;
+
+    private static string ProviderName(AiProviderKind provider) => provider == AiProviderKind.Bedrock ? "Amazon Bedrock" : provider.ToString();
+
+    private static IReadOnlyList<RegionItem> RegionItems(string? keep)
+    {
+        var codes = AwsRegion.Common.ToList();
+        if (AwsRegion.IsValid(keep) && !codes.Contains(keep!)) codes.Add(keep!);
+        return [.. codes.Select(code => new RegionItem(code, RegionNames.TryGetValue(code, out var name) ? $"{name} · {code}" : code))];
+    }
+
+    private static void SelectRegion(ComboBox box, string? code)
+    {
+        var items = RegionItems(code);
+        box.ItemsSource = items;
+        box.SelectedItem = items.FirstOrDefault(item => item.Code == code);
+    }
+
+    private static string? SelectedRegion(ComboBox box) => (box.SelectedItem as RegionItem)?.Code;
+    private string? SelectedBedrockAccount() => (BedrockAccountChoice.SelectedItem as AccountItem)?.Id;
+    private string? SelectedBedrockRole() => BedrockRoleChoice.SelectedItem as string;
+    private string SelectedBedrockModel() => (BedrockModelChoice.Text ?? string.Empty).Trim();
+
+    /// Called with the rest of the settings.
+    private void LoadBedrockSettings()
+    {
+        loadingBedrock = true;
+        var signedIn = AwsSession.SignedInConfiguration;
+        BedrockStartUrl.Text = signedIn?.StartUrl ?? AgentSettings.BedrockStartUrl;
+        SelectRegion(BedrockSsoRegionChoice, signedIn?.Region ?? NullIfEmpty(AgentSettings.BedrockSsoRegion));
+        SelectRegion(BedrockRegionChoice, NullIfEmpty(AgentSettings.BedrockRegion) ?? signedIn?.Region);
+        BedrockModelChoice.Text = AgentSettings.AiModel(nameof(AiProviderKind.Bedrock));
+        loadingBedrock = false;
+        RefreshBedrockSteps();
+        if (signedIn is not null) _ = LoadBedrockAccountsAsync();
+    }
+
+    private static string? NullIfEmpty(string value) => value.Length == 0 ? null : value;
+
+    private void RefreshBedrockSteps()
+    {
+        if (BedrockPanel is null) return;
+        var signedIn = AwsSession.SignedInConfiguration is not null;
+        var signingIn = bedrockSignIn is not null;
+        var roleChosen = signedIn && SelectedBedrockAccount() is not null && SelectedBedrockRole() is not null;
+        string Title(int number, string key, bool done) =>
+            (done ? "✓ " : "") + number.ToString(CultureInfo.CurrentCulture) + ". " + LocalizationManager.Text(key);
+        BedrockStep1Title.Text = Title(1, "BedrockStepSignIn", signedIn);
+        BedrockStep2Title.Text = Title(2, "BedrockStepRole", roleChosen);
+        BedrockStep3Title.Text = Title(3, "BedrockStepModel", roleChosen && AgentSettings.AiEnabled(nameof(AiProviderKind.Bedrock)));
+        BedrockSignInFields.IsEnabled = !signedIn && !signingIn;
+        BedrockSignInButton.Visibility = signedIn ? Visibility.Collapsed : Visibility.Visible;
+        BedrockCancelSignInButton.Visibility = signingIn ? Visibility.Visible : Visibility.Collapsed;
+        BedrockSignOutButton.Visibility = signedIn ? Visibility.Visible : Visibility.Collapsed;
+        BedrockStep2.Visibility = signedIn ? Visibility.Visible : Visibility.Collapsed;
+        BedrockStep3.Visibility = roleChosen ? Visibility.Visible : Visibility.Collapsed;
+        SaveTestAiButton.IsEnabled = SelectedAiProvider() != AiProviderKind.Bedrock || roleChosen && SelectedBedrockModel().Length > 0;
+
+        // A greyed-out button says why.
+        var why = signedIn || signingIn ? null
+            : AwsSsoConfiguration.NormalizedStartUrl(BedrockStartUrl.Text).Length == 0 ? "BedrockEnterPortal"
+            : SelectedRegion(BedrockSsoRegionChoice) is null ? "BedrockChooseSsoRegion"
+            : null;
+        BedrockSignInButton.IsEnabled = !signingIn && why is null;
+        if (why is not null) BedrockSignInStatus.Text = LocalizationManager.Text(why);
+        else if (signedIn && BedrockSignInStatus.Text.Length == 0)
+            BedrockSignInStatus.Text = string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("BedrockSignedInTo"), AwsSession.SignedInConfiguration!.StartUrl);
+    }
+
+    private void BedrockSignInField_Changed(object sender, EventArgs e)
+    {
+        if (loadingBedrock) return;
+        if (!signingInOrOut) BedrockSignInStatus.Text = string.Empty;
+        RefreshBedrockSteps();
+    }
+
+    private bool signingInOrOut;
+
+    private async void BedrockSignIn_Click(object sender, RoutedEventArgs e)
+    {
+        AwsSsoConfiguration configuration;
+        try { configuration = new AwsSsoConfiguration(BedrockStartUrl.Text, SelectedRegion(BedrockSsoRegionChoice) ?? ""); }
+        catch (AwsException error) { BedrockSignInStatus.Text = DescribeAwsFailure(error); return; }
+        bedrockSignIn = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        signingInOrOut = true;
+        BedrockStartUrl.Text = configuration.StartUrl;
+        BedrockSignInStatus.Text = LocalizationManager.Text("BedrockOpeningBrowser");
+        RefreshBedrockSteps();
+        try
+        {
+            var authorization = await AwsSession.BeginSignInAsync(configuration, bedrockSignIn.Token);
+            BedrockUserCode.Text = authorization.UserCode;
+            BedrockUserCode.Visibility = Visibility.Visible;
+            BedrockSignInStatus.Text = LocalizationManager.Text("BedrockCheckCode");
+            // Only an https page from AWS's own answer is opened (checked in
+            // StartDeviceAuthorizationAsync).
+            try { Process.Start(new ProcessStartInfo((authorization.VerificationUriComplete ?? authorization.VerificationUri).AbsoluteUri) { UseShellExecute = true }); }
+            catch (Exception) { BedrockSignInStatus.Text = string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("BedrockOpenThisPage"), authorization.VerificationUri.AbsoluteUri); }
+            await AwsSession.CompleteSignInAsync(bedrockSignIn.Token);
+            AgentSettings.BedrockStartUrl = configuration.StartUrl;
+            AgentSettings.BedrockSsoRegion = configuration.Region;
+            if (SelectedRegion(BedrockRegionChoice) is null) SelectRegion(BedrockRegionChoice, configuration.Region);
+            BedrockSignInStatus.Text = LocalizationManager.Text("BedrockSignedInChooseRole");
+            _ = LoadBedrockAccountsAsync();
+        }
+        catch (OperationCanceledException) { BedrockSignInStatus.Text = LocalizationManager.Text("BedrockSignInStopped"); }
+        catch (AwsException error) { BedrockSignInStatus.Text = DescribeAwsFailure(error); }
+        catch (Exception) { BedrockSignInStatus.Text = LocalizationManager.Text("AwsInvalidResponse"); }
+        finally
+        {
+            bedrockSignIn.Dispose();
+            bedrockSignIn = null;
+            signingInOrOut = false;
+            BedrockUserCode.Visibility = Visibility.Collapsed;
+            RefreshBedrockSteps();
+        }
+    }
+
+    private void BedrockCancelSignIn_Click(object sender, RoutedEventArgs e) => bedrockSignIn?.Cancel();
+
+    private void BedrockSignOut_Click(object sender, RoutedEventArgs e)
+    {
+        if (!SignOutOfAws()) { BedrockSignInStatus.Text = LocalizationManager.Text("BedrockSignOutFailed"); return; }
+        BedrockSignInStatus.Text = LocalizationManager.Text("BedrockSignedOut");
+        RefreshBedrockSteps();
+        RefreshAiSurface();
+    }
+
+    /// Deletes the stored sign-in and turns Bedrock off.
+    private bool SignOutOfAws()
+    {
+        try { AwsSession.SignOut(); }
+        catch (Exception) { return false; }
+        AgentSettings.SetAiEnabled(nameof(AiProviderKind.Bedrock), false);
+        loadingBedrock = true;
+        BedrockAccountChoice.ItemsSource = null;
+        BedrockRoleChoice.ItemsSource = null;
+        BedrockModelChoice.ItemsSource = null;
+        loadingBedrock = false;
+        return true;
+    }
+
+    /// Reads the four non-secret values of an IAM Identity Center profile from
+    /// the file the person picks, normally %USERPROFILE%\.aws\config.
+    private void BedrockReadCli_Click(object sender, RoutedEventArgs e)
+    {
+        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".aws");
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = LocalizationManager.Text("BedrockReadCli"),
+            InitialDirectory = Directory.Exists(folder) ? folder : null,
+            FileName = "config",
+            Filter = "AWS CLI config|config|All files|*.*",
+            CheckFileExists = true,
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        IReadOnlyList<AwsCliConfig.Profile> profiles;
+        try
+        {
+            using var stream = File.OpenRead(dialog.FileName);
+            var buffer = new byte[AwsCliConfig.MaximumBytes + 1];
+            var read = 0;
+            while (read < buffer.Length && stream.Read(buffer, read, buffer.Length - read) is var n and > 0) read += n;
+            profiles = AwsCliConfig.Profiles(buffer[..read]);
+        }
+        catch (Exception) { profiles = []; }
+        if (profiles.Count == 0) { BedrockSignInStatus.Text = LocalizationManager.Text("BedrockNoCliProfiles"); return; }
+        if (profiles.Count == 1) { ApplyCliProfile(profiles[0]); return; }
+        var menu = new ContextMenu { PlacementTarget = BedrockReadCliButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        foreach (var profile in profiles)
+        {
+            var item = new MenuItem { Header = profile.Name };
+            item.Click += (_, _) => ApplyCliProfile(profile);
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
+    }
+
+    private void ApplyCliProfile(AwsCliConfig.Profile profile)
+    {
+        loadingBedrock = true;
+        BedrockStartUrl.Text = AwsSsoConfiguration.NormalizedStartUrl(profile.StartUrl);
+        SelectRegion(BedrockSsoRegionChoice, profile.SsoRegion);
+        loadingBedrock = false;
+        preferredAccount = profile.AccountId;
+        preferredRole = profile.RoleName;
+        BedrockSignInStatus.Text = string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("BedrockCliProfileRead"), profile.Name);
+        RefreshBedrockSteps();
+        if (AwsSession.SignedInConfiguration is not null) _ = LoadBedrockAccountsAsync();
+    }
+
+    private async Task LoadBedrockAccountsAsync()
+    {
+        try
+        {
+            var accounts = await AwsSession.AccountsAsync(lifetime.Token);
+            var items = accounts.Select(account => new AccountItem(account.AccountId,
+                account.AccountName == account.AccountId ? account.AccountId : $"{account.AccountName} ({account.AccountId})")).ToList();
+            var want = preferredAccount ?? NullIfEmpty(AgentSettings.BedrockAccountId);
+            loadingBedrock = true;
+            BedrockAccountChoice.ItemsSource = items;
+            loadingBedrock = false;
+            // Chosen for them when there is only one.
+            BedrockAccountChoice.SelectedItem = items.FirstOrDefault(item => item.Id == want) ?? (items.Count == 1 ? items[0] : null);
+            if (items.Count == 0) BedrockSignInStatus.Text = LocalizationManager.Text("BedrockNoAccounts");
+        }
+        catch (OperationCanceledException) { }
+        catch (AwsException error) { HandleBedrockSetupFailure(error); }
+        RefreshBedrockSteps();
+    }
+
+    private async void BedrockAccountChoice_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (loadingBedrock) return;
+        loadingBedrock = true;
+        BedrockRoleChoice.ItemsSource = null;
+        loadingBedrock = false;
+        RefreshBedrockSteps();
+        if (SelectedBedrockAccount() is not { } account) return;
+        try
+        {
+            var roles = await AwsSession.RolesAsync(account, lifetime.Token);
+            if (SelectedBedrockAccount() != account) return;
+            var want = preferredRole ?? NullIfEmpty(AgentSettings.BedrockRoleName);
+            loadingBedrock = true;
+            BedrockRoleChoice.ItemsSource = roles;
+            loadingBedrock = false;
+            BedrockRoleChoice.SelectedItem = roles.FirstOrDefault(role => role == want) ?? (roles.Count == 1 ? roles[0] : null);
+            if (roles.Count == 0) BedrockSignInStatus.Text = LocalizationManager.Text("BedrockNoRoles");
+        }
+        catch (OperationCanceledException) { }
+        catch (AwsException error) { HandleBedrockSetupFailure(error); }
+        RefreshBedrockSteps();
+    }
+
+    private void BedrockRoleChoice_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (loadingBedrock) return;
+        InvalidateBedrockIfChanged();
+        RefreshBedrockSteps();
+        if (SelectedBedrockRole() is not null) _ = LoadBedrockModelsAsync();
+    }
+
+    private void BedrockRegionChoice_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (loadingBedrock) return;
+        InvalidateBedrockIfChanged();
+        if (SelectedBedrockRole() is not null) _ = LoadBedrockModelsAsync();
+    }
+
+    private void BedrockModelChoice_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (loadingBedrock) return;
+        // SelectionChanged fires before the text follows the selection.
+        Dispatcher.BeginInvoke(() => { InvalidateBedrockIfChanged(); RefreshBedrockSteps(); });
+    }
+
+    private void BedrockModelChoice_LostKeyboardFocus(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e)
+    {
+        InvalidateBedrockIfChanged();
+        RefreshBedrockSteps();
+    }
+
+    /// Opening Settings fills the lists again, which must not undo a setup
+    /// that works: only a real change asks for Save and test again.
+    private void InvalidateBedrockIfChanged()
+    {
+        if (loadingSettings || loadingBedrock || SelectedAiProvider() != AiProviderKind.Bedrock) return;
+        if (!AgentSettings.AiEnabled(nameof(AiProviderKind.Bedrock))) return;
+        if (SelectedBedrockAccount() == AgentSettings.BedrockAccountId && SelectedBedrockRole() == AgentSettings.BedrockRoleName
+            && SelectedRegion(BedrockRegionChoice) == AgentSettings.BedrockRegion
+            && SelectedBedrockModel() == AgentSettings.AiModel(nameof(AiProviderKind.Bedrock))) return;
+        InvalidateSelectedAiConfiguration();
+    }
+
+    private async Task LoadBedrockModelsAsync()
+    {
+        if (SelectedBedrockAccount() is not { } account || SelectedBedrockRole() is not { } role || SelectedRegion(BedrockRegionChoice) is not { } region) return;
+        var generation = ++bedrockModelGeneration;
+        BedrockModelStatus.Text = string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("BedrockListingModels"), region);
+        try
+        {
+            var catalog = await WithRoleCredentialsAsync(account, role, credentials => Bedrock.CatalogAsync(region, credentials, lifetime.Token));
+            if (generation != bedrockModelGeneration) return;
+            var chosen = SelectedBedrockModel();
+            if (chosen.Length == 0) chosen = AgentSettings.AiModel(nameof(AiProviderKind.Bedrock));
+            if (chosen.Length == 0 || !catalog.Models.Contains(chosen) && AgentSettings.AiModel(nameof(AiProviderKind.Bedrock)) != chosen)
+                chosen = catalog.Preferred() ?? chosen;
+            loadingBedrock = true;
+            BedrockModelChoice.ItemsSource = catalog.Models;
+            BedrockModelChoice.Text = chosen;
+            loadingBedrock = false;
+            BedrockModelStatus.Text = catalog.Models.Count == 0
+                ? LocalizationManager.Text("BedrockNoModels")
+                : string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("BedrockModelsFound"), catalog.Models.Count, region);
+            InvalidateBedrockIfChanged();
+        }
+        catch (OperationCanceledException) { }
+        catch (AwsException error)
+        {
+            if (generation != bedrockModelGeneration) return;
+            BedrockModelStatus.Text = DescribeAwsFailure(error) + " " + LocalizationManager.Text("BedrockModelHint");
+            if (error.Kind == AwsFailureKind.SignInRequired) HandleBedrockSetupFailure(error);
+        }
+        RefreshBedrockSteps();
+    }
+
+    /// The sign-in has ended (revoked, or the refresh token expired): say so
+    /// where the sign-in is, and show step 1 again.
+    private void HandleBedrockSetupFailure(AwsException error)
+    {
+        BedrockSignInStatus.Text = DescribeAwsFailure(error);
+        if (error.Kind != AwsFailureKind.SignInRequired) return;
+        SignOutOfAws();
+        BedrockSignInStatus.Text = DescribeAwsFailure(error);
+    }
+
+    /// Role credentials live in memory for their hour or so; if AWS says they
+    /// have expired anyway, they are fetched again once.
+    private async Task<T> WithRoleCredentialsAsync<T>(string account, string role, Func<AwsCredentials, Task<T>> call)
+    {
+        try { return await call(await AwsSession.CredentialsAsync(account, role, lifetime.Token)); }
+        catch (AwsException error) when (error.Kind == AwsFailureKind.CredentialsExpired)
+        {
+            AwsSession.DropCachedCredentials();
+            return await call(await AwsSession.CredentialsAsync(account, role, lifetime.Token));
+        }
+    }
+
+    private async Task SaveTestBedrockAsync()
+    {
+        if (AiCloudConsent.IsChecked != true) { AiSettingsStatus.Text = LocalizationManager.Text("CloudConsentRequired"); return; }
+        if (SelectedBedrockAccount() is not { } account || SelectedBedrockRole() is not { } role)
+        { AiSettingsStatus.Text = LocalizationManager.Text("BedrockNeedsRole"); return; }
+        AiSettingsStatus.Text = LocalizationManager.Text("TestingConnection");
+        const string provider = nameof(AiProviderKind.Bedrock);
+        try
+        {
+            var configuration = new BedrockConfiguration(SelectedRegion(BedrockRegionChoice) ?? "", SelectedBedrockModel());
+            await WithRoleCredentialsAsync(account, role, async credentials =>
+            {
+                await Bedrock.ValidateAsync(configuration, credentials, lifetime.Token);
+                return true;
+            });
+            AgentSettings.AiProvider = provider;
+            AgentSettings.SetAiModel(provider, configuration.Model);
+            AgentSettings.BedrockRegion = configuration.Region;
+            AgentSettings.BedrockAccountId = account;
+            AgentSettings.BedrockRoleName = role;
+            AgentSettings.SetAiCloudConsent(provider, true);
+            AgentSettings.SetAiEnabled(provider, true);
+            preferredAccount = preferredRole = null;
+            AiSettingsStatus.Text = string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("AiReady"), ProviderName(AiProviderKind.Bedrock), configuration.Model);
+        }
+        catch (OperationCanceledException) { AgentSettings.SetAiEnabled(provider, false); }
+        catch (AwsException error)
+        {
+            AgentSettings.SetAiEnabled(provider, false);
+            AiSettingsStatus.Text = DescribeAwsFailure(error);
+            if (error.Kind == AwsFailureKind.SignInRequired) HandleBedrockSetupFailure(error);
+        }
+        RefreshBedrockSteps();
+        RefreshAiSurface();
+    }
+
+    /// One question, with the saved account, role, Region and model.
+    private Task<AiReply> AskBedrockAsync(string model, AiInsightContext context, IReadOnlyList<AiConversationMessage> prior,
+        string question, CancellationToken cancellationToken)
+    {
+        var account = AgentSettings.BedrockAccountId;
+        var role = AgentSettings.BedrockRoleName;
+        if (account.Length == 0 || role.Length == 0) throw new AwsException(AwsFailureKind.SignInRequired);
+        var configuration = new BedrockConfiguration(AgentSettings.BedrockRegion, model);
+        return WithRoleCredentialsAsync(account, role,
+            credentials => Bedrock.ChatAsync(configuration, credentials, context, prior, question, cancellationToken));
+    }
+
+    /// What happened, in the reader's language. AWS's own reason is shown only
+    /// where it helps (access refused, request rejected), and has already lost
+    /// its ARNs and account ids.
+    private static string DescribeAwsFailure(AwsException error)
+    {
+        string Text(string key) => LocalizationManager.Text(key);
+        string Format(string key, object value) => string.Format(CultureInfo.CurrentCulture, Text(key), value);
+        return error.Kind switch
+        {
+            AwsFailureKind.InvalidStartUrl => Text("AwsInvalidStartUrl"),
+            AwsFailureKind.InvalidRegion => Text("AwsInvalidRegion"),
+            AwsFailureKind.InvalidModel => Text("AwsInvalidModel"),
+            AwsFailureKind.ResponseTooLarge => Text("AwsResponseTooLarge"),
+            AwsFailureKind.SignInRequired => Text("AwsSignInRequired"),
+            AwsFailureKind.SignInExpired => Text("AwsSignInExpired"),
+            AwsFailureKind.SignInDenied => Text("AwsSignInDenied"),
+            AwsFailureKind.SignInTimedOut => Text("AwsSignInTimedOut"),
+            AwsFailureKind.CredentialsExpired => Text("AwsCredentialsExpired"),
+            AwsFailureKind.RoleDenied => Text("AwsRoleDenied"),
+            AwsFailureKind.AccessDenied => error.Reason.Length > 0 ? Format("AwsAccessDeniedReason", error.Reason) : Text("AwsAccessDenied"),
+            AwsFailureKind.Rejected => error.Reason.Length > 0 ? Format("AwsRejectedReason", error.Reason) : Text("AwsRejected"),
+            AwsFailureKind.Throttled => Text("AwsThrottled"),
+            AwsFailureKind.OutputLimitReached => Format("AwsOutputLimit", error.Tokens ?? BedrockClient.MaximumOutputTokens),
+            AwsFailureKind.Empty => Text("AwsEmpty"),
+            AwsFailureKind.HttpStatus => Format("AwsHttpStatus", error.StatusCode ?? 0),
+            AwsFailureKind.Timeout => Text("AwsTimeout"),
+            _ => Text("AwsInvalidResponse"),
+        };
+    }
+}

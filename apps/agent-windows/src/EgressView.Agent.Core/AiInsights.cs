@@ -90,7 +90,7 @@ public static class AiInsightContextBuilder
     };
 }
 
-public enum AiProviderKind { Ollama, OpenAI, Anthropic }
+public enum AiProviderKind { Ollama, OpenAI, Anthropic, Bedrock }
 public sealed record AiConversationMessage(Guid Id, Guid ConversationId, string Role, string Body, DateTimeOffset CreatedAt,
     string Provider, string Model, int? InputTokens = null, int? OutputTokens = null, decimal? EstimatedCostUsd = null);
 public sealed record AiReply(string Text, int? InputTokens, int? OutputTokens, decimal? EstimatedCostUsd);
@@ -239,14 +239,18 @@ public sealed class AgentAiClient : IDisposable
         }
     }
 
+    /// Bedrock is sent its own instruction, and only the complete question and
+    /// answer pairs Converse accepts, so the preview shows those.
     public string BuildPreview(AiProviderKind provider, string model, AiInsightContext context,
         IReadOnlyList<AiConversationMessage> history, string question) => JsonSerializer.Serialize(new
         {
             provider = provider.ToString().ToLowerInvariant(), model,
-            developerInstruction = DeveloperInstruction,
+            developerInstruction = provider == AiProviderKind.Bedrock ? BedrockClient.SystemInstruction : DeveloperInstruction,
             context,
-            conversation = history.Where(item => string.Equals(item.Provider, provider.ToString(), StringComparison.OrdinalIgnoreCase))
-                .TakeLast(20).Select(item => new { item.Role, body = Limit(item.Body, 8_000) }),
+            conversation = provider == AiProviderKind.Bedrock
+                ? BedrockClient.Turns(history).Select(turn => new { turn.Role, body = turn.Text }).ToArray()
+                : history.Where(item => string.Equals(item.Provider, provider.ToString(), StringComparison.OrdinalIgnoreCase))
+                    .TakeLast(20).Select(item => new { item.Role, body = Limit(item.Body, 8_000) }).ToArray(),
             question = ValidateQuestion(question),
         }, AiInsightContextBuilder.JsonOptions);
 

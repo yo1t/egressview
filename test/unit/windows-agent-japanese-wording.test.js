@@ -32,6 +32,12 @@ const ENGLISH_ON_PURPOSE = {
   UpdateInstallExplanation: 'manifest',
   // A command line and an Event Viewer path.
   DiagnosticsFallbackDetail: 'command line',
+  // IAM action names and the AWS access portal URL, as AWS spells them: an
+  // administrator grants exactly these strings.
+  BedrockModelHint: 'bedrock:ListFoundationModels',
+  BedrockPermissions: 'bedrock:InvokeModel',
+  AwsAccessDenied: 'bedrock:InvokeModel',
+  AwsInvalidStartUrl: 'https://d-xxxxxxxxxx.awsapps.com/start',
 };
 
 describe('Windows Agent Japanese wording', () => {

@@ -123,7 +123,7 @@ public partial class MainWindow : Window
         StateChanged += (_, _) => ReconcileGlobeRate();
         Closing += SaveWindowSize;
         Closing += HideToTray;
-        Closed += (_, _) => { refreshTimer.Stop(); countryAtlasTimer.Stop(); lifetime.Cancel(); aiRequest?.Cancel(); aiClient.Dispose(); };
+        Closed += (_, _) => { refreshTimer.Stop(); countryAtlasTimer.Stop(); lifetime.Cancel(); aiRequest?.Cancel(); aiClient.Dispose(); awsSignInHttp.Dispose(); bedrockHttp.Dispose(); };
     }
 
     private void HideToTray(object? sender, CancelEventArgs e)
@@ -1840,10 +1840,11 @@ public partial class MainWindow : Window
         SpinSpeedChoice.SelectedIndex = AgentSettings.GlobeSpinSpeed switch { "slow" => 0, "fast" => 2, _ => 1 };
         SettingsSectionChoice.SelectedIndex = AgentSettings.SettingsSection switch { "notifications" => 1, "hub" => 2, "enrichment" => 3, "ai" => 4, "history" => 5, "diagnostics" => 6, "updates" => 7, "uninstall" => 8, "about" => 9, _ => 0 };
         DeleteHistoryBefore.SelectedDate = DateTime.Today.AddDays(-30);
-        AiProviderChoice.SelectedIndex = AgentSettings.AiProvider switch { "OpenAI" => 1, "Anthropic" => 2, _ => 0 };
+        AiProviderChoice.SelectedIndex = AgentSettings.AiProvider switch { "OpenAI" => 1, "Anthropic" => 2, "Bedrock" => 3, _ => 0 };
         AiEndpoint.Text = AgentSettings.OllamaEndpoint;
         AiCloudConsent.IsChecked = AgentSettings.AiCloudConsent(AgentSettings.AiProvider);
         PopulateAiModels();
+        LoadBedrockSettings();
         ShowAgentVersion();
         ReconcileGlobeRate();
         Globe.DegreesPerSecond = AgentSettings.GlobeSpinSpeed switch { "slow" => 2, "fast" => 16, _ => 6 };
@@ -2691,7 +2692,8 @@ public partial class MainWindow : Window
     private AiProviderKind SelectedAiProvider() => AiProviderChoice.SelectedItem is ComboBoxItem item &&
         Enum.TryParse<AiProviderKind>(item.Tag?.ToString(), out var provider) ? provider : AiProviderKind.Ollama;
 
-    private string SelectedAiModel() => (AiModelChoice.Text ?? string.Empty).Trim();
+    private string SelectedAiModel() => SelectedAiProvider() == AiProviderKind.Bedrock
+        ? SelectedBedrockModel() : (AiModelChoice.Text ?? string.Empty).Trim();
 
     private void AiProviderChoice_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -2700,6 +2702,14 @@ public partial class MainWindow : Window
         var local = SelectedAiProvider() == AiProviderKind.Ollama;
         AiEndpoint.IsEnabled = local;
         AiApiKey.IsEnabled = AiCloudConsent.IsEnabled = !local;
+        // Bedrock has no key and no fixed model list: its own three steps
+        // stand in for the model, endpoint and key rows.
+        var bedrock = SelectedAiProvider() == AiProviderKind.Bedrock;
+        var generic = bedrock ? Visibility.Collapsed : Visibility.Visible;
+        AiModelLabel.Visibility = AiModelChoice.Visibility = AiEndpointLabel.Visibility = AiEndpoint.Visibility = generic;
+        AiApiKeyLabel.Visibility = AiApiKey.Visibility = AiPriceCatalogNote.Visibility = generic;
+        BedrockPanel.Visibility = bedrock ? Visibility.Visible : Visibility.Collapsed;
+        RefreshBedrockSteps();
         AiCloudConsent.IsChecked = AgentSettings.AiCloudConsent(SelectedAiProvider().ToString());
         if (!loadingSettings && !AgentSettings.AiEnabled(SelectedAiProvider().ToString())) AiSettingsStatus.Text = LocalizationManager.Text("SaveTestRequired");
         RefreshAiSurface();
@@ -2709,6 +2719,7 @@ public partial class MainWindow : Window
     {
         if (AiModelChoice is null) return;
         var provider = SelectedAiProvider();
+        if (provider == AiProviderKind.Bedrock) return;
         var saved = AgentSettings.AiModel(provider.ToString());
         var models = provider switch
         {
@@ -2814,6 +2825,7 @@ public partial class MainWindow : Window
 
     private async void SaveTestAi_Click(object sender, RoutedEventArgs e)
     {
+        if (SelectedAiProvider() == AiProviderKind.Bedrock) { await SaveTestBedrockAsync(); return; }
         var provider = SelectedAiProvider();
         var model = SelectedAiModel();
         var entered = AiApiKey.Password.Trim();
@@ -2837,6 +2849,14 @@ public partial class MainWindow : Window
     private void RemoveAi_Click(object sender, RoutedEventArgs e)
     {
         var provider = SelectedAiProvider();
+        if (provider == AiProviderKind.Bedrock)
+        {
+            // Bedrock's credential is the AWS sign-in, so removing it signs out.
+            if (!SignOutOfAws()) { AiSettingsStatus.Text = LocalizationManager.Text("BedrockSignOutFailed"); return; }
+            AgentSettings.SetAiCloudConsent(provider.ToString(), false); AiCloudConsent.IsChecked = false;
+            AiSettingsStatus.Text = LocalizationManager.Text("BedrockRemoved"); RefreshBedrockSteps(); RefreshAiSurface();
+            return;
+        }
         try { if (provider != AiProviderKind.Ollama) WindowsCredentialVault.Delete(provider.ToString()); }
         // Not an AI failure: the credential store refused. The exception's own
         // text names the vault and the entry, which is the kind of detail the
@@ -2897,7 +2917,7 @@ public partial class MainWindow : Window
         if (AiProviderStatus is null || AiConversation is null) return;
         var provider = SelectedAiProvider();
         AiProviderStatus.Text = AgentSettings.AiEnabled(provider.ToString())
-            ? string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("AiReady"), provider, AgentSettings.AiModel(provider.ToString()))
+            ? string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("AiReady"), ProviderName(provider), AgentSettings.AiModel(provider.ToString()))
             : LocalizationManager.Text("AiOffNotSent");
         var all = aiHistory.Read();
         var choices = all.GroupBy(item => item.ConversationId).Select(group => new AiConversationRow(
@@ -2937,13 +2957,15 @@ public partial class MainWindow : Window
         AskAiButton.IsEnabled = false; StopAiButton.IsEnabled = true; AiStatus.Text = LocalizationManager.Text("Analyzing");
         try
         {
-            var key = provider == AiProviderKind.Ollama ? null : WindowsCredentialVault.Load(provider.ToString());
+            var key = provider is AiProviderKind.Ollama or AiProviderKind.Bedrock ? null : WindowsCredentialVault.Load(provider.ToString());
             // Said here rather than left to the provider to refuse: a missing
             // key and a rejected one need different actions from the reader.
-            if (provider != AiProviderKind.Ollama && string.IsNullOrWhiteSpace(key))
+            if (provider is not (AiProviderKind.Ollama or AiProviderKind.Bedrock) && string.IsNullOrWhiteSpace(key))
                 throw new AiRequestException(AiFailureKind.MissingKey, "No API key is stored for this provider.");
             var prior = CurrentConversation();
-            var reply = await aiClient.ChatAsync(provider, model, key, AgentSettings.OllamaEndpoint, context, prior, question, aiRequest.Token);
+            var reply = provider == AiProviderKind.Bedrock
+                ? await AskBedrockAsync(model, context, prior, question, aiRequest.Token)
+                : await aiClient.ChatAsync(provider, model, key, AgentSettings.OllamaEndpoint, context, prior, question, aiRequest.Token);
             var requestId = Guid.NewGuid(); var now = DateTimeOffset.UtcNow;
             aiHistory.Append(new AiConversationMessage(requestId, activeConversationId, "user", question, now, provider.ToString(), model));
             aiHistory.Append(new AiConversationMessage(Guid.NewGuid(), activeConversationId, "assistant", reply.Text, DateTimeOffset.UtcNow,
@@ -2963,7 +2985,8 @@ public partial class MainWindow : Window
     /// experience does not change depending on which one is configured.
     private static string DescribeAiFailure(Exception exception, AiProviderKind provider)
     {
-        var name = provider.ToString();
+        if (exception is AwsException aws) return DescribeAwsFailure(aws);
+        var name = ProviderName(provider);
         var kind = AiRequestException.Classify(exception);
         var status = (exception as AiRequestException)?.StatusCode;
         var key = kind switch

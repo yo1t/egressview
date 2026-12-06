@@ -72,9 +72,17 @@ internal static class AgentSettings
 
     internal static string AiProvider
     {
-        get => Read("AiProvider") is "OpenAI" or "Anthropic" ? Read("AiProvider")! : "Ollama";
-        set { if (value is "Ollama" or "OpenAI" or "Anthropic") Write("AiProvider", value); }
+        get => Read("AiProvider") is "OpenAI" or "Anthropic" or "Bedrock" ? Read("AiProvider")! : "Ollama";
+        set { if (value is "Ollama" or "OpenAI" or "Anthropic" or "Bedrock") Write("AiProvider", value); }
     }
+
+    // Amazon Bedrock: where to sign in and what to use. None of these is a
+    // secret; the sign-in itself is kept encrypted elsewhere (AwsSignInFile).
+    internal static string BedrockStartUrl { get => Read("BedrockStartUrl") ?? ""; set => Write("BedrockStartUrl", value); }
+    internal static string BedrockSsoRegion { get => Read("BedrockSsoRegion") ?? ""; set => Write("BedrockSsoRegion", value); }
+    internal static string BedrockAccountId { get => Read("BedrockAccountId") ?? ""; set => Write("BedrockAccountId", value); }
+    internal static string BedrockRoleName { get => Read("BedrockRoleName") ?? ""; set => Write("BedrockRoleName", value); }
+    internal static string BedrockRegion { get => Read("BedrockRegion") ?? ""; set => Write("BedrockRegion", value); }
 
     internal static string AiModel(string provider) => Read($"AiModel{provider}") ?? "";
     internal static void SetAiModel(string provider, string value) => Write($"AiModel{provider}", value.Length <= 200 ? value : value[..200]);

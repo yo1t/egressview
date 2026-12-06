@@ -1045,6 +1045,18 @@ final class AgentOllamaController: ObservableObject {
         disableBedrock(L("Save and test again after changing the account, role, Region or model."))
     }
 
+    /// Fill step 1 and 2 from an AWS CLI profile. The account and role are
+    /// remembered so they are chosen as soon as the sign-in lists them.
+    func applyBedrockCLIProfile(_ profile: AgentAWSCLIConfig.Profile) {
+        guard !isRunning, !bedrockSignedIn else { return }
+        bedrockStartURL = profile.startURL
+        bedrockSSORegion = profile.ssoRegion
+        bedrockAccountID = profile.accountID
+        defaults.set(profile.accountID, forKey: Keys.bedrockAccountID)
+        setBedrockRole(profile.roleName)
+        bedrockStatus = L("Read profile %@. Press Sign in with AWS.", profile.name)
+    }
+
     /// Whether the sign-in button can be pressed, and the hint shown when not.
     var bedrockSignInBlocker: String? {
         if bedrockStartURL.trimmingCharacters(in: .whitespaces).isEmpty {

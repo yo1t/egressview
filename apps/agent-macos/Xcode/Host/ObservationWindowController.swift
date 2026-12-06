@@ -264,6 +264,7 @@ struct AgentMainView: View {
                 outboundCandidates: model.outboundCandidates,
                 outboundCandidateJudgments: model.outboundCandidateJudgments,
                 outboundCandidateActions: model.outboundCandidateActions,
+                askedPeriodSnapshot: { [model] from, to in await model.insightSnapshot(from: from, to: to) },
                 ollama: model.ollama
             )
             .padding(.horizontal, 20)
