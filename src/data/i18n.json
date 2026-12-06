@@ -7,7 +7,7 @@
     "tab.notif-log": "🔔 検出ログ",
     "tab.ai": "✦ AI洞察",
     "ai.eyebrow": "LIVE NETWORK POSTURE",
-    "ai.title": "ネットワークの現在地",
+    "ai.title": "ネットワークの状況",
     "ai.subtitle": "選択期間と直前の同一期間を比較します。分析はボタンを押した時だけ実行します。",
     "ai.refresh": "更新",
     "ai.loading": "収集状態を確認中",

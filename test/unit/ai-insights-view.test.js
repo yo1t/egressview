@@ -335,6 +335,68 @@ describe('AI insights view', () => {
     assert.equal(calls.length, 3);
   });
 
+  it('AI分析のエラーは、通信が来るたびの再計算では消えない', async () => {
+    const FACTS = {
+      collection: { health: 'ok', enabledCount: 1, readyCount: 1, lastUpdatedAt: 100, routers: [] },
+      current: { connections: 5, devices: 2, destinations: 3, warn: 0, danger: 0 },
+      previous: { connections: 4, devices: 2, destinations: 2, warn: 0, danger: 0 },
+    };
+    let factsOk = true;
+    const apiFetch = async url => {
+      if (url.endsWith('/api/config/ai')) return { ok: true, json: async () => ({ provider: 'bedrock' }) };
+      if (url.endsWith('/api/ai/analyze')) {
+        return { ok: false, json: async () => ({ error: 'Bedrock rejected the model or region: on-demand throughput isn\'t supported' }) };
+      }
+      if (url.includes('/api/ai/facts')) {
+        return factsOk
+          ? { ok: true, json: async () => FACTS }
+          : { ok: false, json: async () => ({ error: 'facts failed' }) };
+      }
+      if (url.includes('/api/ai/usage/monthly')) return { ok: true, json: async () => ({ months: [] }) };
+      throw new Error(`Unexpected request: ${url}`);
+    };
+    const { context, get } = harness({ apiFetch });
+    vm.runInContext("globalThis.confirm = () => true;", context);
+
+    await context.analyzeCurrentRange();
+    assert.match(get('ai-error').textContent, /on-demand throughput/);
+    assert.equal(get('ai-error').classList.contains('is-visible'), true);
+
+    // A live refresh that succeeds leaves the analysis error alone.
+    await context.refreshAiInsights({ live: true });
+    assert.equal(get('ai-error').classList.contains('is-visible'), true);
+    assert.match(get('ai-error').textContent, /on-demand throughput/);
+
+    // A refresh that fails does not cover it either.
+    factsOk = false;
+    await context.refreshAiInsights({ live: true });
+    assert.match(get('ai-error').textContent, /on-demand throughput/);
+  });
+
+  it('カードの再計算のエラーは、次に再計算が通れば消える', async () => {
+    let factsOk = false;
+    const apiFetch = async url => {
+      if (url.includes('/api/ai/facts')) {
+        return factsOk
+          ? { ok: true, json: async () => ({
+            collection: { health: 'ok', enabledCount: 1, readyCount: 1, lastUpdatedAt: 100, routers: [] },
+            current: { connections: 1, devices: 1, destinations: 1, warn: 0, danger: 0 },
+            previous: { connections: 1, devices: 1, destinations: 1, warn: 0, danger: 0 },
+          }) }
+          : { ok: false, json: async () => ({ error: 'facts failed' }) };
+      }
+      if (url.includes('/api/ai/usage/monthly')) return { ok: true, json: async () => ({ months: [] }) };
+      throw new Error(`Unexpected request: ${url}`);
+    };
+    const { context, get } = harness({ apiFetch });
+    await context.refreshAiInsights();
+    assert.equal(get('ai-error').textContent, 'facts failed');
+    assert.equal(get('ai-error').classList.contains('is-visible'), true);
+    factsOk = true;
+    await context.refreshAiInsights({ live: true });
+    assert.equal(get('ai-error').classList.contains('is-visible'), false);
+  });
+
   it('restores the question when the request fails before server persistence', async () => {
     const { context, get } = harness({ apiFetch: async () => { throw new Error('network unavailable'); } });
     get('ai-chat-input').value = 'Can I retry this?';
