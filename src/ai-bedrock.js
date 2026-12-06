@@ -68,6 +68,21 @@ function extractText(output) {
   return blocks.map(block => block?.text).filter(Boolean).join('\n');
 }
 
+// Converse's inputTokens can be far below what the model read: one chat showed
+// 4 input tokens while CloudWatch counted 10,930 for the same call, with no
+// cache activity. Tokens served from or written to a prompt cache are also
+// reported apart from inputTokens. Count every part, and trust totalTokens
+// when it says more than the parts add up to.
+function converseUsage(usage) {
+  if (!usage) return undefined;
+  const count = value => Math.max(0, Math.floor(Number(value) || 0));
+  const outputTokens = count(usage.outputTokens);
+  const parts = count(usage.inputTokens) + count(usage.cacheReadInputTokens) + count(usage.cacheWriteInputTokens);
+  const totalTokens = count(usage.totalTokens);
+  const inputTokens = Math.max(parts, totalTokens - outputTokens);
+  return { inputTokens, outputTokens, totalTokens: Math.max(totalTokens, inputTokens + outputTokens) };
+}
+
 // True when every model an inference profile routes to is in the given set.
 // A profile that names no models is kept (fail-open).
 function servesOnly(profile, modelIds) {
@@ -143,13 +158,7 @@ function createBedrockTransport({ runtime = null, control = null, requireModule 
       throw new Error(`The model used its whole output limit (${maxTokens} tokens) before writing an answer`);
     }
     if (maxBytes && Buffer.byteLength(text) > maxBytes) throw new Error('Bedrock response was too large');
-    if (typeof onUsage === 'function') {
-      onUsage({
-        inputTokens: output?.usage?.inputTokens,
-        outputTokens: output?.usage?.outputTokens,
-        totalTokens: output?.usage?.totalTokens,
-      });
-    }
+    if (typeof onUsage === 'function') onUsage(converseUsage(output?.usage));
     return text;
   }
 
@@ -291,4 +300,4 @@ function createBedrockTransport({ runtime = null, control = null, requireModule 
   return { converse, listModels, listModelCatalog, listGuardrails, warm };
 }
 
-module.exports = { createBedrockTransport, mapAwsError, extractText, bedrockNotInstalledError, BEDROCK_NOT_INSTALLED };
+module.exports = { createBedrockTransport, mapAwsError, extractText, converseUsage, bedrockNotInstalledError, BEDROCK_NOT_INSTALLED };
