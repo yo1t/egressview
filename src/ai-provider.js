@@ -21,7 +21,7 @@ function offlineBlocksProvider(provider, endpoint) {
 }
 
 const { estimateAiCost, normalizeTokenUsage } = require('./ai-usage');
-const { AI_PRIOR_ANALYSIS_MAX_CHARS } = require('./ai-limits');
+const { AI_PRIOR_ANALYSIS_MAX_CHARS, AI_MAX_OUTPUT_TOKENS, AI_FALLBACK_OUTPUT_TOKENS } = require('./ai-limits');
 const { createPinnedEndpointFetch, isBlockedOutboundIpLiteral } = require('./ssrf-guard');
 
 const PROVIDERS = Object.freeze(['ollama', 'anthropic', 'openai', 'bedrock']);
@@ -33,7 +33,9 @@ const CONSENT_PROVIDERS = Object.freeze(['anthropic', 'openai', 'bedrock']);
 const DEFAULT_OLLAMA_ENDPOINT = 'http://127.0.0.1:11434';
 const MAX_RESPONSE_BYTES = 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 10_000;
-const GENERATE_TIMEOUT_MS = 30_000;
+// Room for a full AI_MAX_OUTPUT_TOKENS answer plus one retry; the public ALB
+// idle timeout is 120 s, so this stays below it.
+const GENERATE_TIMEOUT_MS = 90_000;
 const MAX_PROMPT_BYTES = 64 * 1024;
 
 function normalizeEndpoint(value) {
@@ -119,13 +121,28 @@ async function readJsonResponse(response) {
   if (!response.ok) {
     if (response.status === 401 || response.status === 403) throw new Error('API key was rejected');
     if (response.status === 429) throw new Error('Provider rate limit exceeded');
-    throw new Error(`Provider request failed (${response.status})`);
+    const error = new Error(`Provider request failed (${response.status})`);
+    error.status = response.status;
+    throw error;
   }
   try {
     return JSON.parse(text);
   } catch {
     throw new Error('Provider returned invalid JSON');
   }
+}
+
+// True when the provider refused the request because the output budget is
+// above what the model allows. Bedrock says so in a ValidationException; the
+// Anthropic and OpenAI APIs answer 400 and the body is not kept, so any 400
+// from them is retried once with the smaller budget (a refused request is not
+// billed). Ollama has no output budget in its request.
+function outputBudgetRefused(provider, error) {
+  if (provider === 'bedrock') {
+    return /Bedrock rejected/.test(error?.message || '')
+      && /max[_ ]?tokens|maximum tokens|output tokens|token limit/i.test(error.message);
+  }
+  return (provider === 'anthropic' || provider === 'openai') && error?.status === 400;
 }
 
 // ─── Provider adapters ─────────────────────────────────────────────────────────
@@ -161,7 +178,7 @@ const ADAPTERS = Object.freeze({
       url: 'https://api.anthropic.com/v1/models?limit=100',
       headers: { Accept: 'application/json', 'x-api-key': state.keys.anthropic, 'anthropic-version': '2023-06-01' },
     }),
-    generateRequest: (state, { systemPrompt, userPrompt }) => ({
+    generateRequest: (state, { systemPrompt, userPrompt }, maxTokens = AI_MAX_OUTPUT_TOKENS) => ({
       url: 'https://api.anthropic.com/v1/messages',
       headers: {
         Accept: 'application/json', 'Content-Type': 'application/json',
@@ -169,7 +186,7 @@ const ADAPTERS = Object.freeze({
       },
       body: {
         model: state.models.anthropic,
-        max_tokens: 2048,
+        max_tokens: maxTokens,
         system: systemPrompt,
         messages: [{ role: 'user', content: userPrompt }],
       },
@@ -188,10 +205,10 @@ const ADAPTERS = Object.freeze({
       url: 'https://api.openai.com/v1/models',
       headers: { Accept: 'application/json', Authorization: `Bearer ${state.keys.openai}` },
     }),
-    generateRequest: (state, { systemPrompt, userPrompt }) => ({
+    generateRequest: (state, { systemPrompt, userPrompt }, maxTokens = AI_MAX_OUTPUT_TOKENS) => ({
       url: 'https://api.openai.com/v1/responses',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${state.keys.openai}` },
-      body: { model: state.models.openai, instructions: systemPrompt, input: userPrompt, max_output_tokens: 2048 },
+      body: { model: state.models.openai, instructions: systemPrompt, input: userPrompt, max_output_tokens: maxTokens },
     }),
     parseText: body => body?.output_text || body?.output?.flatMap(item => item?.content || [])
       .find(item => item?.type === 'output_text')?.text,
@@ -502,25 +519,26 @@ function createAiProvider({ fetchImpl = globalThis.fetch, endpointFetchImpl = nu
     try {
       let text;
       let usage = null;
-      if (adapter.transport === 'sdk') {
-        // Amazon Bedrock Converse via injected transport. The transport maps
-        // AWS SDK errors (AccessDenied/Throttling/credential/timeout) to plain
-        // Error messages and enforces the response byte bound.
-        text = String(await bedrock.converse({
-          region,
-          modelId: models.bedrock,
-          prompt: prompt.userPrompt,
-          systemPrompt: prompt.systemPrompt,
-          maxTokens: 2048,
-          maxBytes: MAX_RESPONSE_BYTES,
-          guardrail: guardrail.enabled && guardrail.id
-            ? { id: guardrail.id, version: guardrail.version || 'DRAFT' }
-            : null,
-          signal: requestSignal,
-          onUsage: value => { usage = normalizeTokenUsage(value); },
-        }) || '').trim();
-      } else {
-        const { url, headers, body } = adapter.generateRequest(state(), prompt);
+      const generateOnce = async maxTokens => {
+        if (adapter.transport === 'sdk') {
+          // Amazon Bedrock Converse via injected transport. The transport maps
+          // AWS SDK errors (AccessDenied/Throttling/credential/timeout) to plain
+          // Error messages and enforces the response byte bound.
+          return String(await bedrock.converse({
+            region,
+            modelId: models.bedrock,
+            prompt: prompt.userPrompt,
+            systemPrompt: prompt.systemPrompt,
+            maxTokens,
+            maxBytes: MAX_RESPONSE_BYTES,
+            guardrail: guardrail.enabled && guardrail.id
+              ? { id: guardrail.id, version: guardrail.version || 'DRAFT' }
+              : null,
+            signal: requestSignal,
+            onUsage: value => { usage = normalizeTokenUsage(value); },
+          }) || '').trim();
+        }
+        const { url, headers, body } = adapter.generateRequest(state(), prompt, maxTokens);
         const requestFetch = provider === 'ollama' ? ollamaFetch : fetchImpl;
         const response = await requestFetch(url, {
           method: 'POST',
@@ -530,8 +548,14 @@ function createAiProvider({ fetchImpl = globalThis.fetch, endpointFetchImpl = nu
           signal: requestSignal,
         });
         const parsed = await readJsonResponse(response);
-        text = String(adapter.parseText(parsed) || '').trim();
         usage = adapter.parseUsage?.(parsed) || null;
+        return String(adapter.parseText(parsed) || '').trim();
+      };
+      try {
+        text = await generateOnce(AI_MAX_OUTPUT_TOKENS);
+      } catch (error) {
+        if (!outputBudgetRefused(provider, error)) throw error;
+        text = await generateOnce(AI_FALLBACK_OUTPUT_TOKENS);
       }
       if (!text) throw new Error('Provider returned an empty analysis');
       return {

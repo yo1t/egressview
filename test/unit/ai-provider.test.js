@@ -7,7 +7,7 @@ const {
   createAiProvider,
   normalizeEndpoint,
 } = require('../../src/ai-provider');
-const { AI_PRIOR_ANALYSIS_MAX_CHARS } = require('../../src/ai-limits');
+const { AI_PRIOR_ANALYSIS_MAX_CHARS, AI_MAX_OUTPUT_TOKENS, AI_FALLBACK_OUTPUT_TOKENS } = require('../../src/ai-limits');
 
 function jsonResponse(body, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -307,6 +307,39 @@ describe('AI insight generation', () => {
   });
 });
 
+describe('AI出力の上限（Anthropic / OpenAI）', () => {
+  it('8192トークンで頼み、400で断られたら2048で1回だけ頼み直す', async () => {
+    const budgets = [];
+    const provider = createAiProvider({ fetchImpl: async (url, options) => {
+      const body = JSON.parse(options.body);
+      const budget = body.max_tokens ?? body.max_output_tokens;
+      budgets.push(budget);
+      if (budget > 4096) return jsonResponse({ error: { message: 'max_tokens too large' } }, 400);
+      if (url.includes('anthropic')) return jsonResponse({ content: [{ type: 'text', text: 'Claude result' }] });
+      return jsonResponse({ output_text: 'OpenAI result' });
+    } });
+    provider.configure({
+      provider: 'anthropic', models: { anthropic: 'claude-3-haiku', openai: 'gpt-4-turbo' },
+      keys: { anthropic: 'anthropic-key', openai: 'openai-key' },
+      cloudConsent: { anthropic: true, openai: true },
+    });
+    assert.equal((await provider.generateInsight({}, { cloudConsentConfirmed: true })).text, 'Claude result');
+    provider.configure({ provider: 'openai' });
+    assert.equal((await provider.generateInsight({}, { cloudConsentConfirmed: true })).text, 'OpenAI result');
+    assert.deepEqual(budgets, [8192, 2048, 8192, 2048]);
+  });
+
+  it('400以外の失敗は頼み直さない', async () => {
+    let calls = 0;
+    const provider = createAiProvider({ fetchImpl: async () => { calls++; return jsonResponse({}, 500); } });
+    provider.configure({
+      provider: 'anthropic', models: { anthropic: 'claude-x' }, keys: { anthropic: 'k' }, cloudConsent: { anthropic: true },
+    });
+    await assert.rejects(provider.generateInsight({}, { cloudConsentConfirmed: true }), /Provider request failed \(500\)/);
+    assert.equal(calls, 1);
+  });
+});
+
 describe('本番で使うBedrockの包み', () => {
   it('Bedrockの部品が持つ呼び出しを、すべて通す', () => {
     const { defaultBedrockTransport } = require('../../src/ai-provider');
@@ -346,6 +379,33 @@ describe('AI provider — Amazon Bedrock (keyless, region-based, Converse)', () 
     const result = await provider.listModels();
     assert.deepEqual(result.models, ['amazon.nova-lite-v1:0', 'in.anthropic.claude-sonnet-5']);
     assert.deepEqual(result.inferenceProfiles, ['in.anthropic.claude-sonnet-5']);
+  });
+
+  it('出力の上限は8192トークンで頼み、モデルが断ったら2048で1回だけ頼み直す', async () => {
+    assert.equal(AI_MAX_OUTPUT_TOKENS, 8192);
+    const sent = [];
+    const provider = bedrockProvider({ converse: async (args) => {
+      sent.push(args.maxTokens);
+      if (args.maxTokens > 4096) {
+        throw new Error('Bedrock rejected the model or region (unsupported model/inference profile for this region): The maximum tokens you requested exceeds the model limit of 4096');
+      }
+      return 'ok';
+    } });
+    provider.configure({ provider: 'bedrock', region: 'us-east-1', models: { bedrock: 'us.anthropic.claude-3-haiku' }, cloudConsent: { bedrock: true } });
+    const result = await provider.generateInsight({}, { cloudConsentConfirmed: true });
+    assert.equal(result.text, 'ok');
+    assert.deepEqual(sent, [AI_MAX_OUTPUT_TOKENS, AI_FALLBACK_OUTPUT_TOKENS]);
+  });
+
+  it('上限と関係ない拒否は頼み直さない', async () => {
+    let calls = 0;
+    const provider = bedrockProvider({ converse: async () => {
+      calls++;
+      throw new Error('Bedrock rejected the model or region (unsupported model/inference profile for this region): This action doesn\'t support the model you provided.');
+    } });
+    provider.configure({ provider: 'bedrock', region: 'us-east-1', models: { bedrock: 'amazon.nova-2-5-sonic' }, cloudConsent: { bedrock: true } });
+    await assert.rejects(provider.generateInsight({}, { cloudConsentConfirmed: true }), /doesn't support/);
+    assert.equal(calls, 1);
   });
 
   it('requires region, then consent, before invoking the transport', async () => {

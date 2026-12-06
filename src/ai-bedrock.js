@@ -88,7 +88,7 @@ function createBedrockTransport({ runtime = null, control = null, requireModule 
     return runtimeClients.get(region);
   }
 
-  async function converse({ region, modelId, prompt, systemPrompt = '', maxTokens = 2048, maxBytes = 1024 * 1024, guardrail = null, signal, onUsage }) {
+  async function converse({ region, modelId, prompt, systemPrompt = '', maxTokens = 8192, maxBytes = 1024 * 1024, guardrail = null, signal, onUsage }) {
     if (!region) throw new Error('AWS region is not configured');
     if (!modelId) throw new Error('Bedrock model is not configured');
     const { ConverseCommand } = getRuntime();
@@ -127,6 +127,11 @@ function createBedrockTransport({ runtime = null, control = null, requireModule 
       throw mapAwsError(err);
     }
     const text = extractText(output);
+    if (!text.trim() && output?.stopReason === 'max_tokens') {
+      // A reasoning model can spend the whole budget thinking; say so instead
+      // of the generic "empty analysis".
+      throw new Error(`The model used its whole output limit (${maxTokens} tokens) before writing an answer`);
+    }
     if (maxBytes && Buffer.byteLength(text) > maxBytes) throw new Error('Bedrock response was too large');
     if (typeof onUsage === 'function') {
       onUsage({

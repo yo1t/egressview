@@ -67,6 +67,18 @@ describe('ai-bedrock: converse', () => {
     assert.deepEqual(usage, { inputTokens: 40, outputTokens: 12, totalTokens: 52 });
   });
 
+  it('考えるだけで出力の上限を使い切ったら、空の分析ではなくその旨を伝える', async () => {
+    const runtime = fakeRuntime({ onSend: () => ({
+      output: { message: { content: [{ reasoningContent: { reasoningText: { text: '...' } } }] } },
+      stopReason: 'max_tokens',
+    }) });
+    const transport = createBedrockTransport({ runtime: runtime.mod });
+    await assert.rejects(
+      transport.converse({ region: 'us-east-1', modelId: 'us.amazon.ergo-1.0', prompt: 'a', maxTokens: 8192 }),
+      /used its whole output limit \(8192 tokens\)/,
+    );
+  });
+
   it('reuses one client per region', async () => {
     const runtime = fakeRuntime({ onSend: () => ({ output: { message: { content: [{ text: 'ok' }] } } }) });
     const transport = createBedrockTransport({ runtime: runtime.mod });
