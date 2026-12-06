@@ -63,6 +63,26 @@ function modelMatchesProfile(id, prefix) {
   return geoOf(id) === prefix;
 }
 
+// Order for the model list: by the model itself, then single-Region before
+// the profiles in KNOWN_GEOS order. A profile such as us.amazon.ergo-1.0 then
+// sits beside the other amazon.* models instead of after every model, where a
+// long native picker (147 entries on an iPad) hides it.
+function modelSortKey(id) {
+  const geo = geoOf(id);
+  const base = geo ? id.slice(geo.length) : id;
+  const known = KNOWN_GEOS.findIndex(entry => entry.value === geo);
+  const rank = !geo ? 0 : known >= 0 ? known + 1 : KNOWN_GEOS.length + 1;
+  return { base, rank, geo: geo || '' };
+}
+
+function sortModels(ids) {
+  return [...ids].sort((a, b) => {
+    const ka = modelSortKey(a);
+    const kb = modelSortKey(b);
+    return ka.base.localeCompare(kb.base) || ka.rank - kb.rank || ka.geo.localeCompare(kb.geo);
+  });
+}
+
 function geoOption(value) {
   return KNOWN_GEOS.find(geo => geo.value === value)
     || { value, label: `${value.slice(0, -1).toUpperCase()} (${value})` };
@@ -202,8 +222,8 @@ function renderModelSelect() {
 }
 
 function applyDiscoveredModels(models, pricingCoverage = null, inferenceProfiles = null) {
-  discoveredModels = Array.isArray(models) ? models : [];
   discoveredProfiles = new Set(Array.isArray(inferenceProfiles) ? inferenceProfiles : []);
+  discoveredModels = sortModels(Array.isArray(models) ? models : []);
   for (const status of pricingCoverage?.models || []) {
     modelPricing.set(status.model, !!status.priced);
   }

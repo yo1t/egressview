@@ -287,6 +287,28 @@ describe('AI settings DOM behavior', () => {
     assert.deepEqual(ids.get('s-ai-model-select').options.map(option => option.value), ['', 'us.amazon.ergo-1.0']);
   });
 
+  it('プロファイルは元のモデルの隣に並べ、長い一覧の最後に埋もれさせない', async () => {
+    const { context, ids } = makeHarness({
+      models: ['amazon.nova-lite-v1:0', 'anthropic.claude-x', 'global.amazon.ergo-1.0', 'jp.amazon.nova-lite-v1:0', 'us.amazon.ergo-1.0', 'zz.amazon.ergo-1.0'],
+      inferenceProfiles: ['global.amazon.ergo-1.0', 'jp.amazon.nova-lite-v1:0', 'us.amazon.ergo-1.0', 'zz.amazon.ergo-1.0'],
+    });
+    context.applyConfig({
+      provider: 'bedrock', models: { bedrock: '' }, region: 'us-east-1',
+      guardrail: { enabled: false, id: '', version: '' },
+      providers: { bedrock: { consented: true, keySet: false } },
+    });
+    await flushPromises();
+    assert.deepEqual(ids.get('s-ai-model-select').options.map(option => option.value), [
+      '',
+      'global.amazon.ergo-1.0',
+      'us.amazon.ergo-1.0',
+      'zz.amazon.ergo-1.0',
+      'amazon.nova-lite-v1:0',
+      'jp.amazon.nova-lite-v1:0',
+      'anthropic.claude-x',
+    ]);
+  });
+
   it('推論プロファイル経由でしか呼べないモデルが選ばれていたら、プロファイルを案内する', async () => {
     const { context, ids } = makeHarness({
       models: ['amazon.nova-lite-v1:0', 'us.amazon.ergo-1.0'],

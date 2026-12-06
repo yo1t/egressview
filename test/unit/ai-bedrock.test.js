@@ -233,6 +233,25 @@ describe('ai-bedrock: listModelCatalog（推論プロファイル）', () => {
     assert.deepEqual(await transport.listModels({ region: 'us-west-2' }), catalog.models);
   });
 
+  it('文章を入力できないモデル（音声専用）は、基盤モデルもそのプロファイルも外す', async () => {
+    const control = fakeControl({
+      foundation: [
+        { modelId: 'amazon.nova-2-5-sonic', inputModalities: ['SPEECH'], outputModalities: ['SPEECH', 'TEXT'] },
+        { modelId: 'amazon.nova-pro-v1:0', inputModalities: ['TEXT', 'IMAGE'], outputModalities: ['TEXT'] },
+        { modelId: 'amazon.ergo-1.0', inputModalities: ['TEXT'], inferenceTypesSupported: ['INFERENCE_PROFILE'] },
+      ],
+      profiles: [
+        { inferenceProfileId: 'us.amazon.nova-2-5-sonic', models: [{ modelArn: 'arn:aws:bedrock:us-east-1::foundation-model/amazon.nova-2-5-sonic' }] },
+        { inferenceProfileId: 'us.amazon.ergo-1.0', models: [{ modelArn: 'arn:aws:bedrock:us-east-1::foundation-model/amazon.ergo-1.0' }] },
+        { inferenceProfileId: 'us.vendor.no-models-listed' },
+      ],
+    });
+    const transport = createBedrockTransport({ control });
+    const catalog = await transport.listModelCatalog({ region: 'us-east-1' });
+    assert.deepEqual(catalog.models, ['amazon.nova-pro-v1:0', 'us.amazon.ergo-1.0', 'us.vendor.no-models-listed']);
+    assert.deepEqual(catalog.inferenceProfiles, ['us.amazon.ergo-1.0', 'us.vendor.no-models-listed']);
+  });
+
   it('推論プロファイルの一覧の続きのページも読む', async () => {
     const pages = [
       { inferenceProfileSummaries: [{ inferenceProfileId: 'us.a.one' }], nextToken: 't1' },
