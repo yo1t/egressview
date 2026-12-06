@@ -773,6 +773,9 @@ private struct AgentSettingsView: View {
     @State private var openAICloudConsent = false
     @State private var bedrockCloudConsent = false
     @State private var bedrockModelInput = ""
+    @State private var bedrockCLIProfiles: [AgentAWSCLIConfig.Profile] = []
+    @State private var bedrockCLIProfileName = ""
+    @State private var bedrockCLIMessage: String?
 
     var body: some View {
         NavigationSplitView {
@@ -1251,6 +1254,7 @@ private struct AgentSettingsView: View {
                 .disabled(ollama.isRunning)
             }
         } else {
+            bedrockCLIImport
             VStack(alignment: .leading, spacing: 4) {
                 Text(L("AWS access portal URL")).font(.caption).foregroundStyle(.secondary)
                 TextField(
@@ -1283,6 +1287,74 @@ private struct AgentSettingsView: View {
                     Text(blocker).font(.caption).foregroundStyle(.secondary)
                 }
             }
+        }
+    }
+
+    /// Fill the form from ~/.aws/config. The file is read once, only after
+    /// the person picks it in the open panel (the app is sandboxed), and only
+    /// the four sign-in values are taken; no token cache or key file is read.
+    @ViewBuilder
+    private var bedrockCLIImport: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                Button(L("Read from AWS CLI settings…")) { chooseAWSCLIConfig() }
+                    .disabled(ollama.isRunning)
+                Text(L("If you use aws sso login, pick ~/.aws/config to fill this in."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if bedrockCLIProfiles.count > 1 {
+                HStack {
+                    Picker(L("Profile"), selection: $bedrockCLIProfileName) {
+                        ForEach(bedrockCLIProfiles) { profile in
+                            Text("\(profile.name) · \(profile.roleName)").tag(profile.name)
+                        }
+                    }
+                    .frame(maxWidth: 420)
+                    Button(L("Use this profile")) {
+                        if let profile = bedrockCLIProfiles.first(where: { $0.name == bedrockCLIProfileName }) {
+                            ollama.applyBedrockCLIProfile(profile)
+                            bedrockCLIProfiles = []
+                        }
+                    }
+                }
+            }
+            if let message = bedrockCLIMessage {
+                Text(message).font(.caption).foregroundStyle(.orange)
+            }
+        }
+    }
+
+    private func chooseAWSCLIConfig() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.showsHiddenFiles = true
+        panel.message = L("Choose your AWS CLI config file (usually ~/.aws/config).")
+        // The sandbox's home is the container; the open panel needs the real one.
+        if let home = getpwuid(getuid())?.pointee.pw_dir {
+            panel.directoryURL = URL(fileURLWithPath: String(cString: home)).appendingPathComponent(".aws")
+        }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        bedrockCLIMessage = nil
+        guard let handle = try? FileHandle(forReadingFrom: url),
+              let data = try? handle.read(upToCount: AgentAWSCLIConfig.maximumBytes + 1) else {
+            bedrockCLIMessage = L("The file could not be read.")
+            return
+        }
+        try? handle.close()
+        let profiles = AgentAWSCLIConfig.profiles(in: data)
+        switch profiles.count {
+        case 0:
+            bedrockCLIProfiles = []
+            bedrockCLIMessage = L("No IAM Identity Center profile with an account and role was found in this file.")
+        case 1:
+            bedrockCLIProfiles = []
+            ollama.applyBedrockCLIProfile(profiles[0])
+        default:
+            bedrockCLIProfiles = profiles
+            bedrockCLIProfileName = profiles[0].name
         }
     }
 

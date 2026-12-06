@@ -66,6 +66,19 @@ describe('macOS Agent Amazon Bedrock provider safety boundary', () => {
     assert.match(client, /<account>/);
   });
 
+  it('fills the sign-in from ~/.aws/config only, never from the CLI token cache or key file', () => {
+    const cli = read(`${core}AgentAWSCLIConfig.swift`);
+    for (const source of [cli, settings, controller]) {
+      assert.doesNotMatch(source, /"[^"]*sso\/cache[^"]*"|"[^"]*\.aws\/credentials[^"]*"|aws_secret_access_key"/);
+    }
+    assert.match(cli, /maximumBytes = 262_144/);
+    assert.match(settings, /NSOpenPanel\(\)/);
+    // The file is read only after the person picks it; no sandbox exception is added.
+    for (const file of ['EgressViewAgent.entitlements', 'EgressViewAgent.DeveloperID.entitlements']) {
+      assert.doesNotMatch(read(`apps/agent-macos/Xcode/Host/${file}`), /temporary-exception/);
+    }
+  });
+
   it('removes the Keychain sign-in when the person signs out', () => {
     assert.match(controller, /try await bedrockSession\.signOut\(\)/);
     assert.match(sso, /func signOut\(\) throws \{[\s\S]*?store\.delete/);

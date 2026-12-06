@@ -292,8 +292,13 @@ What you need:
 
 In **Settings > AI**, choose **Amazon Bedrock** and follow the three steps:
 
-1. **Sign in to AWS.** Enter the portal URL (the `d-xxxxxxxxxx` part is
-   enough), pick the Identity Center Region, and press **Sign in with AWS**.
+1. **Sign in to AWS.** If you already use `aws sso login`, press **Read from
+   AWS CLI settings…** and pick `~/.aws/config`: the portal URL, Region,
+   account and role are filled in from the profile you choose. Only those four
+   values are read, and only from the file you pick; the CLI's token cache and
+   `~/.aws/credentials` are never read. Otherwise enter the portal URL (the
+   `d-xxxxxxxxxx` part is enough) and pick the Identity Center Region. Then
+   press **Sign in with AWS**.
    AWS's own page opens; check that it shows the same code as the Agent and
    allow access.
 2. **Choose the account and role.** Chosen for you when there is only one.
