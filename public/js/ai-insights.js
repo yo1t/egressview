@@ -23,6 +23,7 @@ import {
 } from './ai-providers.js?v=__ASSET_VERSION__';
 import { refreshAiUsage } from './ai-usage.js?v=__ASSET_VERSION__';
 import { rangeFromQuestion } from './ai-question-range.js?v=__ASSET_VERSION__';
+import { renderInlineFormatted } from './ai-inline-format.js?v=__ASSET_VERSION__';
 import {
   closeNotificationConfirmation,
   confirmNotificationConfig,
@@ -232,7 +233,9 @@ function renderChatMessages(messages) {
     item.className = `ai-chat-message is-${message.role}${message.status === 'failed' ? ' is-failed' : ''}`;
     const body = document.createElement('div');
     body.className = 'ai-chat-message-body';
-    body.textContent = message.status === 'failed' ? t('ai.chat.failed') : (message.body || '');
+    if (message.status === 'failed') body.textContent = t('ai.chat.failed');
+    else if (message.role === 'assistant') renderInlineFormatted(body, message.body || '');
+    else body.textContent = message.body || '';
     const scope = message.sourceKind && message.sourceId
       ? { sourceKind: message.sourceKind, sourceId: message.sourceId }
       : null;
@@ -450,7 +453,7 @@ async function analyzeCurrentRange() {
     });
     const body = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(body.error || t('ai.analysis.failed'));
-    result.textContent = body.text;
+    renderInlineFormatted(result, body.text);
     lastAnalysis = { text: body.text, from, to };
     meta.textContent = tVars('ai.analysis.meta', {
       provider: body.provider,

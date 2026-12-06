@@ -17,6 +17,7 @@ const MODULES = [
   'ai-usage.js',
   'ai-notification-settings.js',
   'ai-question-range.js',
+  'ai-inline-format.js',
   'ai-insights.js',
 ];
 
@@ -48,7 +49,19 @@ class FakeElement {
   get className() { return [...this._classes].join(' '); }
   replaceChildren(...children) { this.children = children; }
   append(...children) { this.children.push(...children); }
+  get ownerDocument() { return fakeDocument; }
 }
+
+// What renderInlineFormatted builds an answer from. Text nodes carry their
+// text in textContent, as in the DOM.
+const fakeDocument = {
+  createElement: tag => Object.assign(new FakeElement(), { tag }),
+  createTextNode: text => ({ textContent: text }),
+};
+// The text a rendered answer shows, across its text nodes and <strong>s.
+const shownText = element => element.children.length
+  ? element.children.map(child => child.textContent).join('')
+  : element.textContent;
 
 function harness({ apiFetch = async () => { throw new Error('Unexpected request'); } } = {}) {
   const ids = new Map();
@@ -154,7 +167,7 @@ describe('AI insights view', () => {
     ]);
     const children = get('ai-chat-messages').children;
     assert.equal(children[0].children[0].textContent, '<img src=x onerror=alert(1)>');
-    assert.equal(children[1].children[0].textContent, '<script>alert(1)</script>');
+    assert.equal(shownText(children[1].children[0]), '<script>alert(1)</script>');
     assert.equal(children[1].children[1].textContent,
       'ai.chat.responseMeta:{"provider":"Anthropic","model":"claude-sonnet-4-5"} · ' +
       'ai.chat.usagePriced:{"tokens":"150","cost":"$0.0012"} · ' +
@@ -164,6 +177,19 @@ describe('AI insights view', () => {
       'ai.chat.responseMeta:{"provider":"OpenAI","model":"gpt-5.4"} · ai.chat.usageUnavailable · ' +
       'ai.chat.scopeMeta:{"source":"All sources"}');
     assert.equal(children[2].classList.contains('is-failed'), true);
+  });
+
+  it('shows the **bold** runs of an answer as bold, and leaves the question as typed', () => {
+    const { context, get } = harness();
+    context.renderChatMessages([
+      { role: 'user', status: 'complete', body: '**そのまま**' },
+      { role: 'assistant', status: 'complete', body: '今週は **warn 62** です', provider: 'anthropic', model: 'm' },
+    ]);
+    const [question, answer] = get('ai-chat-messages').children;
+    assert.equal(question.children[0].textContent, '**そのまま**');
+    const body = answer.children[0];
+    assert.deepEqual(body.children.map(child => [child.tag || 'text', child.textContent]),
+      [['text', '今週は '], ['strong', 'warn 62'], ['text', ' です']]);
   });
 
   it('shows zeroed usage sentinel rows as provider usage unavailable', () => {
