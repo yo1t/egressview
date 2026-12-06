@@ -5885,6 +5885,24 @@ try
     }
 }
 
+    // The **bold** runs of an AI answer, by the Hub's and the Mac's rule (#1000, #1001).
+    {
+        static string Runs(string text) => string.Concat(AiInlineFormat.Segments(text).Select(segment => segment.Bold ? $"[{segment.Text}]" : segment.Text));
+        Assert(Runs("今週は、**通信量は減った**一方、**warn 62**です。") == "今週は、[通信量は減った]一方、[warn 62]です。"
+               && AiInlineFormat.Segments("今週は、**通信量は減った**一方、**warn 62**です。").Count == 5
+               && Runs("**最優先**") == "[最優先]",
+            "paired ** become bold runs");
+        foreach (var unchanged in new[] { "a ** b", "x****y", "**行を\nまたがない**", "** **", "", "a **b** **c" })
+        {
+            var expected = unchanged == "a **b** **c" ? "a [b] **c" : unchanged;
+            Assert(Runs(unchanged) == expected, $"an unpaired, empty or line-crossing ** stays as written ({unchanged.Replace("\n", "\\n")})");
+        }
+        // Only bold: a link or markup in an answer stays text.
+        Assert(AiInlineFormat.Segments("[x](https://evil.example) <Hyperlink/> **b**").Count(segment => segment.Bold) == 1
+               && Runs("[x](https://evil.example) <Hyperlink/> **b**") == "[x](https://evil.example) <Hyperlink/> [b]",
+            "links and markup in an answer are left as text");
+    }
+
 Console.WriteLine("PASS: persistence, migration backup, corruption/disk-full gates, snapshot upsert, coverage, bounded drops, and privacy-safe diagnostics, process-name retention, rejection reasons, globe geometry, run history, connection-log grain, log streaming, IPC context independence, shutdown drain reporting, system-shutdown endings, window run reports, outbound anomalies, portable settings, directional period totals, risk-led integrity checks, public threat feeds, startup event loss, the local country table, its update, its expiry, handing over the account, where threat data came from, looking an address up outside, the addresses that are never asked about, not asking twice, not paying twice, the models on this PC, how long a local one is given, and the order a conversation is handed over in");
     return 0;
 }
