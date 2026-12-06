@@ -122,6 +122,11 @@ public partial class MainWindow
     private void BedrockSignInField_Changed(object sender, EventArgs e)
     {
         if (loadingBedrock) return;
+        // An ssoins-....portal.<region>.app.aws URL names its Region: choose it,
+        // so the sign-in cannot go to the wrong one.
+        if (ReferenceEquals(sender, BedrockStartUrl) && AwsSsoConfiguration.RegionOfStartUrl(BedrockStartUrl.Text) is { } named
+            && SelectedRegion(BedrockSsoRegionChoice) != named)
+            SelectRegion(BedrockSsoRegionChoice, named);
         if (!signingInOrOut) BedrockSignInStatus.Text = string.Empty;
         RefreshBedrockSteps();
     }
@@ -438,6 +443,7 @@ public partial class MainWindow
         {
             AwsFailureKind.InvalidStartUrl => Text("AwsInvalidStartUrl"),
             AwsFailureKind.InvalidRegion => Text("AwsInvalidRegion"),
+            AwsFailureKind.IdentityCenterNotFound => Text("AwsIdentityCenterNotFound"),
             AwsFailureKind.InvalidModel => Text("AwsInvalidModel"),
             AwsFailureKind.ResponseTooLarge => Text("AwsResponseTooLarge"),
             AwsFailureKind.SignInRequired => Text("AwsSignInRequired"),

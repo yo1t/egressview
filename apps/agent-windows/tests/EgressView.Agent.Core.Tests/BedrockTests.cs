@@ -78,6 +78,41 @@ static class BedrockTests
         try { _ = new AwsSsoConfiguration("d-1234567890", "tokyo"); } catch (AwsException error) { badRegion = error.Kind == AwsFailureKind.InvalidRegion; }
         Assert(badRegion && AwsRegion.IsValid("us-gov-west-1") && AwsRegion.IsValid("ap-northeast-1"), "a Region is checked by its shape");
 
+        // An organization instance's portal URL names its Region (a 0.1.188
+        // sign-in failed as "unreadable" with the Region picker left on another).
+        Assert(AwsSsoConfiguration.RegionOfStartUrl("https://ssoins-0123456789abcdef.portal.us-east-1.app.aws/") == "us-east-1"
+               && AwsSsoConfiguration.RegionOfStartUrl("ssoins-0123456789abcdef.portal.ap-northeast-1.app.aws") == "ap-northeast-1"
+               && AwsSsoConfiguration.RegionOfStartUrl("d-1234567890") is null
+               && AwsSsoConfiguration.RegionOfStartUrl("https://portal.example.com/") is null
+               && AwsSsoConfiguration.RegionOfStartUrl("https://x.portal.nowhere.app.aws/") is null,
+            "the Region is read from an ssoins-....portal.<region>.app.aws URL, and only from one");
+        Assert(new AwsSsoConfiguration("https://ssoins-0123456789abcdef.portal.us-east-1.app.aws/", "us-east-1").Region == "us-east-1",
+            "a portal URL with its own Region signs in there");
+        AwsFailureKind? mismatch = null;
+        try { _ = new AwsSsoConfiguration("https://ssoins-0123456789abcdef.portal.us-east-1.app.aws/", "us-west-2"); }
+        catch (AwsException error) { mismatch = error.Kind; }
+        Assert(mismatch == AwsFailureKind.IdentityCenterNotFound, "a Region other than the one the portal URL names is refused before asking AWS");
+        foreach (var (register, start, expected) in new[]
+        {
+            (200, 400, AwsFailureKind.IdentityCenterNotFound),
+            (400, 200, AwsFailureKind.HttpStatus),
+        })
+        {
+            using var wrongRegionHttp = new AwsHttp(new FakeAws(request => request.RequestUri!.AbsolutePath switch
+            {
+                "/client/register" => register == 200
+                    ? (200, """{"clientId":"c","clientSecret":"s","clientSecretExpiresAt":1806000000}""")
+                    : (400, """{"error":"invalid_client_metadata"}"""),
+                "/device_authorization" => (start, """{"error":"invalid_request","error_description":"Request refers to an Identity Center instance that does not exist or does not exist in this region."}"""),
+                _ => (404, "{}"),
+            }));
+            var wrongRegion = new AwsSsoSession(new AwsSsoClient(wrongRegionHttp), new MemorySignInStore());
+            AwsFailureKind? kind = null;
+            try { await wrongRegion.BeginSignInAsync(new AwsSsoConfiguration("d-1234567890", "us-west-2"), CancellationToken.None); }
+            catch (AwsException error) { kind = error.Kind; }
+            Assert(kind == expected, $"AWS refusing to start a sign-in is said as {expected}, not as an unreadable answer");
+        }
+
         // Device sign-in against a fake Identity Center.
         var clock = DateTimeOffset.Parse("2026-12-06T08:00:00Z");
         var signInStore = new MemorySignInStore();

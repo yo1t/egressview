@@ -22,7 +22,7 @@ namespace EgressView.Agent.Core;
 /// already scrubbed of ARNs and account ids, or empty.
 public enum AwsFailureKind
 {
-    InvalidStartUrl, InvalidRegion, InvalidModel, InvalidResponse, ResponseTooLarge,
+    InvalidStartUrl, InvalidRegion, IdentityCenterNotFound, InvalidModel, InvalidResponse, ResponseTooLarge,
     SignInRequired, SignInExpired, SignInDenied, SignInTimedOut,
     CredentialsExpired, RoleDenied, AccessDenied, Rejected, Throttled, OutputLimitReached, Empty, HttpStatus, Timeout,
 }
@@ -68,6 +68,9 @@ public sealed record AwsSsoConfiguration
             throw new AwsException(AwsFailureKind.InvalidStartUrl);
         var cleanRegion = region?.Trim() ?? "";
         if (!AwsRegion.IsValid(cleanRegion)) throw new AwsException(AwsFailureKind.InvalidRegion);
+        // A portal URL that names its Region only works in that Region.
+        if (RegionOfStartUrl(normalized) is { } named && named != cleanRegion)
+            throw new AwsException(AwsFailureKind.IdentityCenterNotFound);
         StartUrl = normalized;
         Region = cleanRegion;
     }
@@ -77,6 +80,16 @@ public sealed record AwsSsoConfiguration
     /// which becomes https://<it>.awsapps.com/start. Copied from the browser it
     /// is often ".../start/#/": the fragment and query are the portal's own page
     /// state and are dropped, never sent.
+    /// The Region a portal URL names, or null. An organization instance's URL
+    /// is https://ssoins-<id>.portal.<region>.app.aws/, so its Identity Center
+    /// Region is known; a d-xxxxxxxxxx.awsapps.com URL names none.
+    public static string? RegionOfStartUrl(string? input)
+    {
+        if (!Uri.TryCreate(NormalizedStartUrl(input), UriKind.Absolute, out var uri)) return null;
+        var match = Regex.Match(uri.Host, @"^[a-z0-9-]+\.portal\.([a-z0-9-]+)\.app\.aws$", RegexOptions.CultureInvariant);
+        return match.Success && AwsRegion.IsValid(match.Groups[1].Value) ? match.Groups[1].Value : null;
+    }
+
     public static string NormalizedStartUrl(string? input)
     {
         var text = (input ?? "").Trim();
@@ -153,7 +166,7 @@ public sealed class AwsSsoClient(AwsHttp http, Func<DateTimeOffset>? now = null,
 
     public async Task<AwsSsoRegistration> RegisterClientAsync(string region, CancellationToken cancellationToken)
     {
-        using var reply = await PostAsync(region, "/client/register", new
+        using var reply = await SignInStepAsync(region, "/client/register", new
         {
             clientName = ClientName, clientType = "public", scopes = new[] { "sso:account:access" },
             grantTypes = new[] { "urn:ietf:params:oauth:grant-type:device_code", "refresh_token" },
@@ -166,7 +179,7 @@ public sealed class AwsSsoClient(AwsHttp http, Func<DateTimeOffset>? now = null,
     public async Task<AwsSsoDeviceAuthorization> StartDeviceAuthorizationAsync(AwsSsoConfiguration configuration,
         AwsSsoRegistration registration, CancellationToken cancellationToken)
     {
-        using var reply = await PostAsync(configuration.Region, "/device_authorization", new
+        using var reply = await SignInStepAsync(configuration.Region, "/device_authorization", new
         {
             clientId = registration.ClientId, clientSecret = registration.ClientSecret, startUrl = configuration.StartUrl,
         }, cancellationToken);
@@ -284,6 +297,17 @@ public sealed class AwsSsoClient(AwsHttp http, Func<DateTimeOffset>? now = null,
         var root = reply.RootElement;
         return new AwsSsoToken(Text(root, "accessToken"), now().AddSeconds(Number(root, "expiresIn")),
             root.TryGetProperty("refreshToken", out var refresh) ? refresh.GetString() : null);
+    }
+
+    /// Registering and starting a sign-in. AWS answers invalid_request when the
+    /// portal URL has no Identity Center instance in that Region (usually the
+    /// Region is the wrong one), and that is said as such, not as an
+    /// unreadable answer.
+    private async Task<JsonDocument> SignInStepAsync(string region, string path, object body, CancellationToken cancellationToken)
+    {
+        try { return await PostAsync(region, path, body, cancellationToken); }
+        catch (OidcException error) when (error.Code == "invalid_request") { throw new AwsException(AwsFailureKind.IdentityCenterNotFound); }
+        catch (OidcException) { throw new AwsException(AwsFailureKind.HttpStatus, "", 400); }
     }
 
     private async Task<JsonDocument> PostAsync(string region, string path, object body, CancellationToken cancellationToken)
