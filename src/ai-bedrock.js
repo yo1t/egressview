@@ -175,16 +175,20 @@ function createBedrockTransport({ runtime = null, control = null, requireModule 
       const client = new BedrockClient({ region });
       const ids = new Set();
       const profileIds = new Set();
-      // Models that cannot take a text prompt (speech-to-speech such as Nova
-      // Sonic). They output TEXT too, so the modality filter alone lets them in,
-      // but Converse refuses them ("doesn't support the model you provided").
-      const noTextInput = new Set();
+      // Speech-to-speech models (Nova Sonic). They list TEXT among their
+      // outputs -- and Nova 2.5 Sonic among its inputs too -- so the modality
+      // filter lets them in, but they work only over bidirectional streaming
+      // and Converse refuses them ("doesn't support the model you provided").
+      // They are the models that can answer in SPEECH, or cannot take TEXT.
+      const notForConverse = new Set();
       const fm = await client.send(new ListFoundationModelsCommand({ byOutputModality: 'TEXT' }), { abortSignal });
       for (const model of fm?.modelSummaries || []) {
         if (!model?.modelId) continue;
         const inputs = model.inputModalities;
-        if (Array.isArray(inputs) && inputs.length && !inputs.includes('TEXT')) {
-          noTextInput.add(model.modelId);
+        const outputs = model.outputModalities;
+        if ((Array.isArray(inputs) && inputs.length && !inputs.includes('TEXT'))
+          || (Array.isArray(outputs) && outputs.includes('SPEECH'))) {
+          notForConverse.add(model.modelId);
           continue;
         }
         const types = model.inferenceTypesSupported;
@@ -201,7 +205,7 @@ function createBedrockTransport({ runtime = null, control = null, requireModule 
           }), { abortSignal });
           for (const p of profiles?.inferenceProfileSummaries || []) {
             if (!p?.inferenceProfileId) continue;
-            if (servesOnly(p, noTextInput)) continue;
+            if (servesOnly(p, notForConverse)) continue;
             ids.add(p.inferenceProfileId);
             profileIds.add(p.inferenceProfileId);
           }
