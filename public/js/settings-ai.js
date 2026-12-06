@@ -176,6 +176,21 @@ function applyDiscoveredModels(models, pricingCoverage = null) {
   renderModelPricingStatus();
 }
 
+// A response that is not JSON did not come from the Hub's API: the API and the
+// startup listener answer in JSON even on errors. It is usually an HTML error
+// page from a reverse proxy in front of the Hub (502 while the Hub restarts,
+// 504 on a timeout). Say that instead of surfacing the JSON parser's message.
+async function readJsonResponse(response) {
+  let body;
+  try {
+    body = await response.json();
+  } catch {
+    throw new Error(tVars('settings.ai.invalidResponse', { status: response.status }));
+  }
+  if (!response.ok) throw new Error(body?.error || `HTTP ${response.status}`);
+  return body;
+}
+
 // Discovery-only model listing for the selected region (no InvokeModel, no
 // config save). Auto-called silently when Bedrock is shown / the region
 // changes; explicit calls surface a status message. Stale responses are
@@ -192,8 +207,7 @@ async function discoverBedrockModels({ silent = false } = {}) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ region }),
     });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
+    const result = await readJsonResponse(response);
     if (requestId !== modelDiscoveryRequest || activeProvider !== 'bedrock') return;
     applyDiscoveredModels(result.models, result.modelPricing);
     if (!silent) setStatus(tVars('settings.ai.testModels', { count: discoveredModels.length }), true);
@@ -383,8 +397,7 @@ function applyConfig(next) {
 async function loadConfig() {
   try {
     const response = await apiFetch(`${_BASE}/api/config/ai`);
-    const body = await response.json();
-    if (!response.ok) throw new Error(body.error || `HTTP ${response.status}`);
+    const body = await readJsonResponse(response);
     applyConfig(body);
   } catch (error) {
     setStatus(tVars('settings.error.withMessage', { message: error.message }), false);
@@ -420,8 +433,7 @@ async function saveConfig({ showSuccess = true } = {}) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
+  const result = await readJsonResponse(response);
   applyConfig(result);
   if (showSuccess) setStatus(t('settings.status.saved'), true);
   return result;
@@ -437,8 +449,7 @@ async function testConnection() {
       headers: { 'Content-Type': 'application/json' },
       body: '{}',
     });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
+    const result = await readJsonResponse(response);
     const models = result.models || [];
     applyDiscoveredModels(models, result.modelPricing);
     if (result.verified === false) {

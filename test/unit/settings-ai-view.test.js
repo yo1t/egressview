@@ -56,7 +56,7 @@ class FakeElement {
   }
 }
 
-function makeHarness({ models = [], modelPricing = null, guardrailFetch = null } = {}) {
+function makeHarness({ models = [], modelPricing = null, guardrailFetch = null, testFetch = null } = {}) {
   const ids = new Map();
   const elementIds = [
     's-ai-provider', 'ai-provider-fields', 'ai-model-group', 's-ai-model',
@@ -88,6 +88,7 @@ function makeHarness({ models = [], modelPricing = null, guardrailFetch = null }
         providers: { bedrock: { consented: true, keySet: false } },
       }) };
     }
+    if (url.endsWith('/api/ai/test') && testFetch) return testFetch();
     if (url.endsWith('/api/ai/pricing/check')) {
       const body = JSON.parse(options.body);
       return { ok: true, json: async () => ({ priced: body.model.includes('sonnet') }) };
@@ -204,5 +205,41 @@ describe('AI settings DOM behavior', () => {
 
     assert.equal(ids.get('s-ai-guardrail-select').children.length, 0);
     assert.equal(ids.get('s-ai-guardrail-select').classList.contains('is-hidden'), true);
+  });
+
+  it('接続確認でHubの手前からHTMLが返っても、JSONの読み取りエラーではなく何が起きたかを出す', async () => {
+    const { context, ids } = makeHarness({
+      // What a reverse proxy sends while the Hub restarts.
+      testFetch: () => ({
+        ok: false,
+        status: 502,
+        json: async () => JSON.parse('<html>\r\n<head><title>502 Bad Gateway</title></head>'),
+      }),
+    });
+    context.applyConfig({
+      provider: 'openai', models: { openai: 'gpt-example' }, providers: { openai: { consented: true, keySet: true } },
+    });
+    await ids.get('ai-test-btn').dispatch('click');
+    const status = ids.get('ai-status');
+    assert.equal(
+      status.textContent,
+      'settings.ai.testFailed:' + JSON.stringify({ message: 'settings.ai.invalidResponse:{"status":502}' }),
+    );
+    assert.ok(!status.textContent.includes('Unexpected token'));
+    assert.ok(status.className.includes('err'));
+  });
+
+  it('接続確認でHubがJSONのエラーを返したら、その文言をそのまま出す', async () => {
+    const { context, ids } = makeHarness({
+      testFetch: () => ({ ok: false, status: 400, json: async () => ({ error: 'API key is not configured' }) }),
+    });
+    context.applyConfig({
+      provider: 'openai', models: { openai: 'gpt-example' }, providers: { openai: { consented: true, keySet: true } },
+    });
+    await ids.get('ai-test-btn').dispatch('click');
+    assert.equal(
+      ids.get('ai-status').textContent,
+      'settings.ai.testFailed:' + JSON.stringify({ message: 'API key is not configured' }),
+    );
   });
 });
