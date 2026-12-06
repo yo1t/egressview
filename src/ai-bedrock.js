@@ -22,6 +22,19 @@ function bedrockNotInstalledError() {
   return error;
 }
 
+// The SDK's own message, without ARNs or 12-digit account ids, on one line
+// and bounded. Empty when there is nothing left worth showing.
+function awsReason(err) {
+  const raw = typeof err?.message === 'string' ? err.message : '';
+  const scrubbed = raw
+    .replace(/arn:aws[a-z-]*:[^\s"',)]+/gi, '<arn>')
+    .replace(/\b\d{12}\b/g, '<account>')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!scrubbed) return '';
+  return scrubbed.length > 300 ? `${scrubbed.slice(0, 299)}…` : scrubbed;
+}
+
 // Map AWS SDK errors to plain, non-sensitive Error messages. Never surface raw
 // SDK metadata (which can include ARNs/account ids) beyond the short reason.
 function mapAwsError(err) {
@@ -38,7 +51,14 @@ function mapAwsError(err) {
     return new Error('Bedrock throttled the request — retry later');
   }
   if (/ValidationException|ResourceNotFound|NotFound/i.test(name)) {
-    return new Error('Bedrock rejected the model or region (unsupported model/inference profile for this region)');
+    // AWS says which of several things is wrong (on-demand throughput not
+    // supported and an inference profile needed, a model Converse does not
+    // support, a model not enabled in the account). Without that the user
+    // cannot tell what to change, so pass the reason on, scrubbed of ARNs and
+    // account ids.
+    const detail = awsReason(err);
+    const base = 'Bedrock rejected the model or region (unsupported model/inference profile for this region)';
+    return new Error(detail ? `${base}: ${detail}` : base);
   }
   return new Error('Bedrock request failed');
 }
