@@ -1077,3 +1077,8 @@
 "Choose your AWS CLI config file (usually ~/.aws/config)." = "Choose your AWS CLI config file (usually ~/.aws/config).";
 "The file could not be read." = "The file could not be read.";
 "No IAM Identity Center profile with an account and role was found in this file." = "No IAM Identity Center profile with an account and role was found in this file.";
+"90 second limit · one request at a time" = "90 second limit · one request at a time";
+"Period: %@ – %@." = "Period: %@ – %@.";
+"The period in the question could not be read, so the window's period was used." = "The period in the question could not be read, so the window's period was used.";
+"Analyzing %@ – %@, the latest 30 days this Mac keeps." = "Analyzing %@ – %@, the latest 30 days this Mac keeps.";
+"Analyzing %@ – %@, the period in the question." = "Analyzing %@ – %@, the period in the question.";

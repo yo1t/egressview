@@ -12,6 +12,9 @@ struct AgentInsightPanel: View {
     let outboundCandidates: OutboundCandidateReport?
     var outboundCandidateJudgments: [String: OutboundCandidateJudgment] = [:]
     var outboundCandidateActions: AgentOutboundCandidateActions?
+    /// Builds the context for a period a question names, instead of the
+    /// window's period.
+    var askedPeriodSnapshot: ((Date, Date) async -> AgentLocalInsightSnapshot?)?
     @ObservedObject var ollama: AgentOllamaController
 
     @State private var question = ""
@@ -19,6 +22,11 @@ struct AgentInsightPanel: View {
     @State private var showsPreview = false
     @State private var copied = false
     @State private var pendingCloudQuestion: String?
+    /// What the pending or last question is analyzed with: the window's
+    /// snapshot, or the one for the period the question named.
+    @State private var pendingSnapshot: AgentLocalInsightSnapshot?
+    @State private var askedPeriodNote: String?
+    @State private var preparingAskedPeriod = false
     @ObservedObject private var language = AgentLanguageSettings.shared
 
     var body: some View {
@@ -186,26 +194,37 @@ struct AgentInsightPanel: View {
                 .disabled(ollama.isRunning || !ollama.isCurrentProviderEnabled)
             HStack {
                 Button(L("Analyze current period")) {
+                    askedPeriodNote = nil
                     submit(
                         L("Summarize the notable changes and suggest proportionate checks. Do not infer facts not present in the aggregates."),
-                        snapshot: snapshot
+                        snapshot: snapshot, readsPeriod: false
                     )
                 }
-                .disabled(ollama.isRunning || !ollama.isCurrentProviderEnabled)
+                .disabled(ollama.isRunning || preparingAskedPeriod || !ollama.isCurrentProviderEnabled)
                 Button(L("Ask")) {
                     let submitted = question
                     submit(submitted, snapshot: snapshot)
                 }
                 .disabled(
-                    ollama.isRunning || !ollama.isCurrentProviderEnabled
+                    ollama.isRunning || preparingAskedPeriod || !ollama.isCurrentProviderEnabled
                         || question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 )
-                if ollama.isRunning {
+                if ollama.isRunning || preparingAskedPeriod {
                     ProgressView().controlSize(.small)
                     Button(L("Stop"), role: .destructive) { ollama.stop() }
                 }
                 Spacer()
-                Label(L("30 second limit · one request at a time"), systemImage: "timer")
+                Label(
+                    ollama.provider == .bedrock
+                        ? L("90 second limit · one request at a time")
+                        : L("30 second limit · one request at a time"),
+                    systemImage: "timer"
+                )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if let askedPeriodNote {
+                Label(askedPeriodNote, systemImage: "calendar")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -252,21 +271,48 @@ struct AgentInsightPanel: View {
             Button(cloudSendButtonTitle) {
                 guard let pendingCloudQuestion else { return }
                 question = ""
-                ollama.analyze(snapshot: snapshot, question: pendingCloudQuestion)
+                ollama.analyze(snapshot: pendingSnapshot ?? snapshot, question: pendingCloudQuestion)
                 self.pendingCloudQuestion = nil
             }
         } message: {
+            let sent = pendingSnapshot ?? snapshot
             Text(L(
+                "Period: %@ – %@.", previewDate(sent.context.periodStart), previewDate(sent.context.periodEnd)
+            ) + " " + L(
                 "The preview contains totals, time range, up to %lld application names, and up to %lld destination names or addresses. It will be sent to %@ and may incur API charges. No API key or raw connection rows are included.",
-                snapshot.context.topApplications.count, snapshot.context.topDestinations.count,
+                sent.context.topApplications.count, sent.context.topDestinations.count,
                 ollama.currentProviderTitle
             ))
         }
     }
 
-    private func submit(_ value: String, snapshot: AgentLocalInsightSnapshot) {
+    private func submit(_ value: String, snapshot: AgentLocalInsightSnapshot, readsPeriod: Bool = true) {
         let clean = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return }
+        // A question that names a period ("この1週間", "昨日") is answered
+        // from that period, not only from what the window shows.
+        guard readsPeriod, let asked = AgentQuestionRange.range(in: clean), let askedPeriodSnapshot else {
+            send(clean, with: snapshot)
+            return
+        }
+        preparingAskedPeriod = true
+        Task { @MainActor in
+            let built = await askedPeriodSnapshot(asked.from, asked.to)
+            preparingAskedPeriod = false
+            guard let built else {
+                askedPeriodNote = L("The period in the question could not be read, so the window's period was used.")
+                send(clean, with: snapshot)
+                return
+            }
+            askedPeriodNote = asked.clamped
+                ? L("Analyzing %@ – %@, the latest 30 days this Mac keeps.", previewDate(asked.from), previewDate(asked.to))
+                : L("Analyzing %@ – %@, the period in the question.", previewDate(asked.from), previewDate(asked.to))
+            send(clean, with: built)
+        }
+    }
+
+    private func send(_ clean: String, with snapshot: AgentLocalInsightSnapshot) {
+        pendingSnapshot = snapshot
         if ollama.cloudExecutionRequiresConsent {
             pendingCloudQuestion = clean
         } else {
