@@ -1,6 +1,7 @@
 // ─── Socket.IO ────────────────────────────────────────────────────────────────
 import { t, tVars, currentLang, applyI18n, setCurrentLang } from './i18n.js?v=__ASSET_VERSION__';
 import { _BASE, aggregateRouterHealth, setButtonLoading } from './utils.js?v=__ASSET_VERSION__';
+import { proxyErrorAsJson } from './api-response.js?v=__ASSET_VERSION__';
 import { setHomeCountry, worldGeo } from './map-common.js?v=__ASSET_VERSION__';
 import { statsMode, currentView, refreshAiView } from './view-tabs.js?v=__ASSET_VERSION__';
 import { updateStats, initStatsMaps, resetStatsMaps } from './stats.js?v=__ASSET_VERSION__';
@@ -162,7 +163,7 @@ async function apiFetch(url, opts = {}) {
     await promptAdminToken(t('err.sessionExpired'));
     return apiFetch(url, opts); // retry with new token
   }
-  return res;
+  return proxyErrorAsJson(res, url, tVars);
 }
 
 const socket = io({

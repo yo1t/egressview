@@ -223,7 +223,7 @@ describe('AI settings DOM behavior', () => {
     const status = ids.get('ai-status');
     assert.equal(
       status.textContent,
-      'settings.ai.testFailed:' + JSON.stringify({ message: 'settings.ai.invalidResponse:{"status":502}' }),
+      'settings.ai.testFailed:' + JSON.stringify({ message: 'err.proxyUnreachable:{"status":502}' }),
     );
     assert.ok(!status.textContent.includes('Unexpected token'));
     assert.ok(status.className.includes('err'));
@@ -241,5 +241,26 @@ describe('AI settings DOM behavior', () => {
       ids.get('ai-status').textContent,
       'settings.ai.testFailed:' + JSON.stringify({ message: 'API key is not configured' }),
     );
+  });
+
+  it('Bedrockの保存では、IPアドレス入りのOllamaの接続先を送らない（WAFが403で止めるため）', async () => {
+    const { context, ids, savedBodies } = makeHarness();
+    context.applyConfig({
+      provider: 'bedrock',
+      models: { bedrock: 'jp.example-model' },
+      ollamaEndpoint: 'http://192.168.1.10:11434',
+      region: 'us-west-2',
+      guardrail: { enabled: false, id: '', version: '' },
+      cloudConsent: { bedrock: true },
+      providers: { bedrock: { consented: true, keySet: false } },
+    });
+    await flushPromises();
+    await ids.get('ai-save-btn').dispatch('click');
+    assert.equal('ollamaEndpoint' in savedBodies.at(-1), false);
+    assert.equal(savedBodies.at(-1).region, 'us-west-2');
+
+    ids.get('s-ai-endpoint').value = 'http://ollama.example:11434';
+    await ids.get('ai-save-btn').dispatch('click');
+    assert.equal(savedBodies.at(-1).ollamaEndpoint, 'http://ollama.example:11434');
   });
 });

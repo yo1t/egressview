@@ -176,16 +176,15 @@ function applyDiscoveredModels(models, pricingCoverage = null) {
   renderModelPricingStatus();
 }
 
-// A response that is not JSON did not come from the Hub's API: the API and the
-// startup listener answer in JSON even on errors. It is usually an HTML error
-// page from a reverse proxy in front of the Hub (502 while the Hub restarts,
-// 504 on a timeout). Say that instead of surfacing the JSON parser's message.
+// apiFetch already turns a proxy's HTML page into a JSON error (api-response.js).
+// This catches any other body that does not parse, so the parser's message
+// ("Unexpected token '<' ...") never reaches the user.
 async function readJsonResponse(response) {
   let body;
   try {
     body = await response.json();
   } catch {
-    throw new Error(tVars('settings.ai.invalidResponse', { status: response.status }));
+    throw new Error(tVars('err.proxyUnreachable', { status: response.status }));
   }
   if (!response.ok) throw new Error(body?.error || `HTTP ${response.status}`);
   return body;
@@ -410,9 +409,16 @@ async function saveConfig({ showSuccess = true } = {}) {
   const body = {
     provider,
     models: { ...config.models },
-    ollamaEndpoint: byId('s-ai-endpoint').value.trim(),
     region: byId('s-ai-region').value.trim(),
   };
+  // Send the Ollama endpoint only when it matters. It is a URL with a private
+  // address, which the AWS WAF in front of a published Hub refuses as remote
+  // file inclusion (403), and the Hub keeps the saved value when it is left
+  // out. Sending it on every save made Bedrock settings impossible to save.
+  const ollamaEndpoint = byId('s-ai-endpoint').value.trim();
+  if (provider === 'ollama' || ollamaEndpoint !== (config.ollamaEndpoint || '')) {
+    body.ollamaEndpoint = ollamaEndpoint;
+  }
   if (CLOUD_PROVIDERS.has(provider)) {
     const key = byId('s-ai-key').value.trim();
     if (key) body.keys = { [provider]: key };

@@ -10,6 +10,8 @@ entry point; imports determine evaluation order and cache-busted asset URLs.
 3. `connections-panel.js`
 4. `display-scope.js`
 5. `auth-socket.js`
+   - `api-response.js` — turns an HTML page from in front of the Hub (WAF,
+     reverse proxy) into a JSON error that says what happened
 6. `graph.js`
 7. `settings.js`
    - `settings-backup.js`
