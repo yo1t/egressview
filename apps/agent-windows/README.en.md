@@ -43,4 +43,32 @@ Enrollment sends the PC name, Windows version and Agent version to the chosen Hu
 
 Update checks are separate from observation delivery. The Agent fetches `/windows/manifest.json` and its signature from `dl.egressview.com`. Its HTTP User-Agent contains the Agent and Windows versions. As with ordinary HTTP requests, the destination server can see the source IP address. Update checks send no observations or Hub credentials.
 
+## Amazon Bedrock, if your organization uses IAM Identity Center
+
+Lets you ask models in your own AWS account (Claude, Nova, Llama and others offered by Bedrock) about this PC's traffic, billed to that account, without an Anthropic or OpenAI key.
+
+**Not for you** if your AWS account has only IAM users and access keys: the Agent deliberately accepts neither access keys nor Bedrock API keys. Ask your administrator to enable IAM Identity Center, or use Anthropic or OpenAI.
+
+What you need:
+
+- The AWS access portal URL (`https://d-xxxxxxxxxx.awsapps.com/start` or your alias) and the Region Identity Center runs in. If `aws configure sso` already set them up, **Read from AWS CLI settings…** reads them from `%USERPROFILE%\.aws\config` (only the URL, Region, account and role; never the CLI's token cache or `credentials`).
+- A role that allows `bedrock:InvokeModel` for the model. `bedrock:ListFoundationModels` and `bedrock:ListInferenceProfiles` let the Agent list models; without them, type the model id.
+
+In **Settings > AI analysis**, choose **Amazon Bedrock** and follow the three steps:
+
+1. **Sign in to AWS.** Enter the portal URL (the `d-xxxxxxxxxx` part is enough) and the Region, and press **Sign in with AWS**. AWS's own page opens in your browser; check that it shows the same code as the Agent and allow access.
+2. **Choose the account and role.** Chosen for you when there is only one.
+3. **Choose a model and test it.** The Bedrock Region starts as the Identity Center Region, and one model is already picked from the list. Confirm the consent and press **Save and test**.
+
+How the sign-in is kept:
+
+- You type your password on AWS's page; the Agent never sees it.
+- Only the Identity Center sign-in (the client registration and its tokens) is stored, encrypted with DPAPI so only this Windows user can read it, in `%LOCALAPPDATA%\EgressView\Agent\aws-sign-in.bin`.
+- Each Bedrock call uses role credentials that expire within hours and live only in memory; they are never written to disk.
+- **Sign out of AWS** deletes the file. Revoking the session in Identity Center also stops the Agent.
+- Requests go only to `oidc.<region>.amazonaws.com`, `portal.sso.<region>.amazonaws.com`, `bedrock.<region>.amazonaws.com` and `bedrock-runtime.<region>.amazonaws.com`, and redirects are refused.
+- Only the bounded preview shown in Insights is sent, after you confirm each question. No cost estimate is shown.
+
+What has been checked: request signing matches AWS's published test vectors and the AWS CLI's signature for the same Converse request; the sign-in and error paths are covered by tests against recorded responses. A sign-in against a live Identity Center instance and a real Bedrock call are not yet part of the automated tests.
+
 Developer build and service details are in the [Japanese README](README.md#開発者向け実装ビルド情報).
