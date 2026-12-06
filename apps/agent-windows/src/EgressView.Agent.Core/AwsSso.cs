@@ -440,6 +440,11 @@ public sealed class AwsSsoSession(AwsSsoClient client, IAwsSignInStore store, Fu
         return credentials;
     }
 
+    /// Whether the stored sign-in can still be used, refreshing the token if
+    /// it is due. Throws SignInRequired when it has ended. Talks to AWS only to
+    /// refresh, so the Insights tab can ask every time it is shown.
+    public async Task EnsureSignedInAsync(CancellationToken cancellationToken) => await ValidTokenAsync(cancellationToken);
+
     /// Forgets the role credentials, e.g. after AWS rejected them.
     public void DropCachedCredentials() { lock (cachedCredentials) cachedCredentials.Clear(); }
 
