@@ -308,25 +308,28 @@ describe('AI insight generation', () => {
 });
 
 describe('AI出力の上限（Anthropic / OpenAI）', () => {
-  it('8192トークンで頼み、400で断られたら2048で1回だけ頼み直す', async () => {
+  it('16384トークンで頼み、400で断られたらエラーにある上限か2048で1回だけ頼み直す', async () => {
     const budgets = [];
     const provider = createAiProvider({ fetchImpl: async (url, options) => {
       const body = JSON.parse(options.body);
       const budget = body.max_tokens ?? body.max_output_tokens;
       budgets.push(budget);
-      if (budget > 4096) return jsonResponse({ error: { message: 'max_tokens too large' } }, 400);
+      if (budget > 8192 && url.includes('anthropic')) {
+        return jsonResponse({ type: 'error', error: { type: 'invalid_request_error', message: `max_tokens: ${budget} > 8192, which is the maximum allowed number of output tokens for claude-3-5-sonnet-20241022` } }, 400);
+      }
+      if (budget > 4096 && !url.includes('anthropic')) return jsonResponse({ error: { message: 'max_output_tokens too large' } }, 400);
       if (url.includes('anthropic')) return jsonResponse({ content: [{ type: 'text', text: 'Claude result' }] });
       return jsonResponse({ output_text: 'OpenAI result' });
     } });
     provider.configure({
-      provider: 'anthropic', models: { anthropic: 'claude-3-haiku', openai: 'gpt-4-turbo' },
+      provider: 'anthropic', models: { anthropic: 'claude-3-5-sonnet-20241022', openai: 'gpt-4-turbo' },
       keys: { anthropic: 'anthropic-key', openai: 'openai-key' },
       cloudConsent: { anthropic: true, openai: true },
     });
     assert.equal((await provider.generateInsight({}, { cloudConsentConfirmed: true })).text, 'Claude result');
     provider.configure({ provider: 'openai' });
     assert.equal((await provider.generateInsight({}, { cloudConsentConfirmed: true })).text, 'OpenAI result');
-    assert.deepEqual(budgets, [8192, 2048, 8192, 2048]);
+    assert.deepEqual(budgets, [16384, 8192, 16384, 2048]);
   });
 
   it('400以外の失敗は頼み直さない', async () => {
@@ -381,8 +384,8 @@ describe('AI provider — Amazon Bedrock (keyless, region-based, Converse)', () 
     assert.deepEqual(result.inferenceProfiles, ['in.anthropic.claude-sonnet-5']);
   });
 
-  it('出力の上限は8192トークンで頼み、モデルが断ったら2048で1回だけ頼み直す', async () => {
-    assert.equal(AI_MAX_OUTPUT_TOKENS, 8192);
+  it('出力の上限は16384トークンで頼み、モデルが断ったらエラーにある上限で1回だけ頼み直す', async () => {
+    assert.equal(AI_MAX_OUTPUT_TOKENS, 16384);
     const sent = [];
     const provider = bedrockProvider({ converse: async (args) => {
       sent.push(args.maxTokens);
@@ -394,6 +397,18 @@ describe('AI provider — Amazon Bedrock (keyless, region-based, Converse)', () 
     provider.configure({ provider: 'bedrock', region: 'us-east-1', models: { bedrock: 'us.anthropic.claude-3-haiku' }, cloudConsent: { bedrock: true } });
     const result = await provider.generateInsight({}, { cloudConsentConfirmed: true });
     assert.equal(result.text, 'ok');
+    assert.deepEqual(sent, [AI_MAX_OUTPUT_TOKENS, 4096]);
+  });
+
+  it('断られた理由に上限の数字がなければ2048で頼み直す', async () => {
+    const sent = [];
+    const provider = bedrockProvider({ converse: async (args) => {
+      sent.push(args.maxTokens);
+      if (args.maxTokens > 2048) throw new Error('Bedrock rejected the model or region (unsupported model/inference profile for this region): max_tokens is too large');
+      return 'ok';
+    } });
+    provider.configure({ provider: 'bedrock', region: 'us-east-1', models: { bedrock: 'm' }, cloudConsent: { bedrock: true } });
+    await provider.generateInsight({}, { cloudConsentConfirmed: true });
     assert.deepEqual(sent, [AI_MAX_OUTPUT_TOKENS, AI_FALLBACK_OUTPUT_TOKENS]);
   });
 

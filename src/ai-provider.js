@@ -123,6 +123,12 @@ async function readJsonResponse(response) {
     if (response.status === 429) throw new Error('Provider rate limit exceeded');
     const error = new Error(`Provider request failed (${response.status})`);
     error.status = response.status;
+    // Kept off the message: used only to read a model's output limit.
+    try {
+      const detail = JSON.parse(text)?.error;
+      const message = typeof detail === 'string' ? detail : detail?.message;
+      if (typeof message === 'string') error.providerMessage = message.slice(0, 300);
+    } catch { /* no JSON body */ }
     throw error;
   }
   try {
@@ -130,6 +136,19 @@ async function readJsonResponse(response) {
   } catch {
     throw new Error('Provider returned invalid JSON');
   }
+}
+
+// The budget for the one retry: the largest number in the refusal that is
+// below what was asked ("exceeds the model limit of 4096", "max_tokens:
+// 16384 > 8192"), else AI_FALLBACK_OUTPUT_TOKENS.
+function fallbackOutputBudget(error, requested) {
+  // A fetch refusal's own message carries the HTTP status (400), so read only
+  // the provider's text there; Bedrock puts the AWS reason in the message.
+  const text = error?.status ? error?.providerMessage || '' : error?.message || '';
+  const limits = (text.match(/\b\d{3,6}\b/g) || [])
+    .map(Number)
+    .filter(value => value >= 256 && value < requested);
+  return limits.length ? Math.max(...limits) : AI_FALLBACK_OUTPUT_TOKENS;
 }
 
 // True when the provider refused the request because the output budget is
@@ -555,7 +574,7 @@ function createAiProvider({ fetchImpl = globalThis.fetch, endpointFetchImpl = nu
         text = await generateOnce(AI_MAX_OUTPUT_TOKENS);
       } catch (error) {
         if (!outputBudgetRefused(provider, error)) throw error;
-        text = await generateOnce(AI_FALLBACK_OUTPUT_TOKENS);
+        text = await generateOnce(fallbackOutputBudget(error, AI_MAX_OUTPUT_TOKENS));
       }
       if (!text) throw new Error('Provider returned an empty analysis');
       return {
