@@ -171,6 +171,19 @@ static class BedrockTests
             Assert(signInStore.Value!.Contains("access-2") && signInStore.Value.Contains("refresh-1") && portalRequests[^1].EndsWith(" access-2"),
                 "an expired access token is refreshed and the new one kept");
 
+            // The Insights tab checks the sign-in each time it is shown: that
+            // asks AWS nothing while the token is good, and says when it ended.
+            var asked = portalRequests.Count;
+            await signIn.EnsureSignedInAsync(CancellationToken.None);
+            Assert(portalRequests.Count == asked, "checking a valid sign-in asks the portal nothing");
+            var beforeExpiry = clock;
+            clock = DateTimeOffset.FromUnixTimeSeconds(1806000000).AddDays(1);
+            AwsFailureKind? ended = null;
+            try { await signIn.EnsureSignedInAsync(CancellationToken.None); } catch (AwsException error) { ended = error.Kind; }
+            clock = beforeExpiry;
+            Assert(ended == AwsFailureKind.SignInRequired && signIn.SignedInConfiguration is not null,
+                "an ended sign-in is reported, and kept so the same portal can be signed in to again");
+
             signIn.SignOut();
             Assert(signInStore.Value is null && signIn.SignedInConfiguration is null, "signing out deletes the stored sign-in");
         }

@@ -572,6 +572,7 @@ public partial class MainWindow : Window
 
     private async Task RefreshInsightsAsync()
     {
+        _ = CheckBedrockSignInAsync();
         try
         {
             var current = currentAnalysis is not null && (currentAnalysis.To - currentAnalysis.From).TotalMinutes == selectedMinutes
@@ -2916,7 +2917,8 @@ public partial class MainWindow : Window
     {
         if (AiProviderStatus is null || AiConversation is null) return;
         var provider = SelectedAiProvider();
-        AiProviderStatus.Text = AgentSettings.AiEnabled(provider.ToString())
+        AiProviderStatus.Text = BedrockNeedsSignIn ? LocalizationManager.Text("AwsSignInRequired")
+            : AgentSettings.AiEnabled(provider.ToString())
             ? string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("AiReady"), ProviderName(provider), AgentSettings.AiModel(provider.ToString()))
             : LocalizationManager.Text("AiOffNotSent");
         var all = aiHistory.Read();
@@ -2934,6 +2936,7 @@ public partial class MainWindow : Window
         AiConversation.Visibility = messages.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         AiConversationEmptyNote.Visibility = messages.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         RefreshAiPreview();
+        RefreshAiBedrockSignIn();
     }
 
     private void AiConversationChoice_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -2946,6 +2949,7 @@ public partial class MainWindow : Window
     {
         if (!AgentSettings.AiEnabled(SelectedAiProvider().ToString()) || CurrentAiContext() is not { } context)
         { AiStatus.Text = LocalizationManager.Text("ConfigureAiFirst"); return; }
+        if (BedrockNeedsSignIn) { AiStatus.Text = LocalizationManager.Text("AwsSignInRequired"); RefreshAiBedrockSignIn(); return; }
         var provider = SelectedAiProvider(); var model = SelectedAiModel(); var question = AiQuestion.Text.Trim();
         try { AiPreview.Text = aiClient.BuildPreview(provider, model, context, CurrentConversation(), question); }
         catch (Exception exception) { AiStatus.Text = DescribeAiFailure(exception, provider); return; }
@@ -2973,8 +2977,13 @@ public partial class MainWindow : Window
             AiQuestion.Clear(); AiStatus.Text = LocalizationManager.Text("AnalysisComplete"); RefreshAiSurface();
         }
         catch (OperationCanceledException) { AiStatus.Text = LocalizationManager.Text("AnalysisStopped"); }
-        catch (Exception exception) { AiStatus.Text = DescribeAiFailure(exception, provider); }
-        finally { AskAiButton.IsEnabled = true; StopAiButton.IsEnabled = false; }
+        catch (Exception exception)
+        {
+            AiStatus.Text = DescribeAiFailure(exception, provider);
+            // The question stays in the box; the Insights tab offers the sign-in.
+            if (exception is AwsException { Kind: AwsFailureKind.SignInRequired }) MarkBedrockSignInEnded();
+        }
+        finally { StopAiButton.IsEnabled = false; AskAiButton.IsEnabled = !BedrockNeedsSignIn; }
     }
 
     /// What happened, in the reader's language, without the exception's words.

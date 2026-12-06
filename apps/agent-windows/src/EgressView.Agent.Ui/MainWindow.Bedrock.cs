@@ -47,6 +47,9 @@ public partial class MainWindow
     private BedrockClient Bedrock => bedrockClientValue ??= new BedrockClient(bedrockHttp);
 
     private CancellationTokenSource? bedrockSignIn;
+    // The stored sign-in has ended (it lasts hours). It is kept, not deleted,
+    // so the same portal can be signed in to again from the Insights tab.
+    private bool bedrockSignInEnded;
     private bool loadingBedrock;
     private int bedrockModelGeneration;
     // Read from an AWS CLI profile, and chosen as soon as the sign-in lists them.
@@ -92,7 +95,7 @@ public partial class MainWindow
     private void RefreshBedrockSteps()
     {
         if (BedrockPanel is null) return;
-        var signedIn = AwsSession.SignedInConfiguration is not null;
+        var signedIn = AwsSession.SignedInConfiguration is not null && !bedrockSignInEnded;
         var signingIn = bedrockSignIn is not null;
         var roleChosen = signedIn && SelectedBedrockAccount() is not null && SelectedBedrockRole() is not null;
         string Title(int number, string key, bool done) =>
@@ -135,42 +138,159 @@ public partial class MainWindow
 
     private async void BedrockSignIn_Click(object sender, RoutedEventArgs e)
     {
+        if (bedrockSignIn is not null) return;
         AwsSsoConfiguration configuration;
         try { configuration = new AwsSsoConfiguration(BedrockStartUrl.Text, SelectedRegion(BedrockSsoRegionChoice) ?? ""); }
         catch (AwsException error) { BedrockSignInStatus.Text = DescribeAwsFailure(error); return; }
-        bedrockSignIn = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         signingInOrOut = true;
         BedrockStartUrl.Text = configuration.StartUrl;
         BedrockSignInStatus.Text = LocalizationManager.Text("BedrockOpeningBrowser");
+        var signedIn = await SignInToAwsAsync(configuration, text => BedrockSignInStatus.Text = text, code =>
+        {
+            BedrockUserCode.Text = code ?? string.Empty;
+            BedrockUserCode.Visibility = code is null ? Visibility.Collapsed : Visibility.Visible;
+        });
+        if (!signedIn) return;
+        if (SelectedRegion(BedrockRegionChoice) is null) SelectRegion(BedrockRegionChoice, configuration.Region);
+        BedrockSignInStatus.Text = LocalizationManager.Text("BedrockSignedInChooseRole");
+        _ = LoadBedrockAccountsAsync();
         RefreshBedrockSteps();
+    }
+
+    /// The sign-in itself, for both buttons: Settings > AI, and the Insights
+    /// tab after the sign-in ended. `status` and `code` say where to show it.
+    private async Task<bool> SignInToAwsAsync(AwsSsoConfiguration configuration, Action<string> status, Action<string?> code)
+    {
+        bedrockSignIn = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        signingInOrOut = true;
+        RefreshBedrockSteps();
+        RefreshAiBedrockSignIn();
         try
         {
             var authorization = await AwsSession.BeginSignInAsync(configuration, bedrockSignIn.Token);
-            BedrockUserCode.Text = authorization.UserCode;
-            BedrockUserCode.Visibility = Visibility.Visible;
-            BedrockSignInStatus.Text = LocalizationManager.Text("BedrockCheckCode");
+            code(authorization.UserCode);
+            status(LocalizationManager.Text("BedrockCheckCode"));
+            RefreshAiBedrockSignIn();
             // Only an https page from AWS's own answer is opened (checked in
             // StartDeviceAuthorizationAsync).
             try { Process.Start(new ProcessStartInfo((authorization.VerificationUriComplete ?? authorization.VerificationUri).AbsoluteUri) { UseShellExecute = true }); }
-            catch (Exception) { BedrockSignInStatus.Text = string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("BedrockOpenThisPage"), authorization.VerificationUri.AbsoluteUri); }
+            catch (Exception) { status(string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("BedrockOpenThisPage"), authorization.VerificationUri.AbsoluteUri)); }
             await AwsSession.CompleteSignInAsync(bedrockSignIn.Token);
+            bedrockSignInEnded = false;
             AgentSettings.BedrockStartUrl = configuration.StartUrl;
             AgentSettings.BedrockSsoRegion = configuration.Region;
-            if (SelectedRegion(BedrockRegionChoice) is null) SelectRegion(BedrockRegionChoice, configuration.Region);
-            BedrockSignInStatus.Text = LocalizationManager.Text("BedrockSignedInChooseRole");
-            _ = LoadBedrockAccountsAsync();
+            return true;
         }
-        catch (OperationCanceledException) { BedrockSignInStatus.Text = LocalizationManager.Text("BedrockSignInStopped"); }
-        catch (AwsException error) { BedrockSignInStatus.Text = DescribeAwsFailure(error); }
-        catch (Exception) { BedrockSignInStatus.Text = LocalizationManager.Text("AwsInvalidResponse"); }
+        catch (OperationCanceledException) { status(LocalizationManager.Text("BedrockSignInStopped")); }
+        catch (AwsException error) { status(DescribeAwsFailure(error)); }
+        catch (Exception) { status(LocalizationManager.Text("AwsInvalidResponse")); }
         finally
         {
             bedrockSignIn.Dispose();
             bedrockSignIn = null;
             signingInOrOut = false;
-            BedrockUserCode.Visibility = Visibility.Collapsed;
+            code(null);
             RefreshBedrockSteps();
+            RefreshAiSurface();
         }
+        return false;
+    }
+
+    /// Sign in again from the Insights tab, to the portal already chosen, and
+    /// go straight back to asking: the account, role and model stay as saved.
+    private async void AiBedrockSignIn_Click(object sender, RoutedEventArgs e)
+    {
+        if (bedrockSignIn is not null) return;
+        AwsSsoConfiguration configuration;
+        try
+        {
+            configuration = AwsSession.SignedInConfiguration
+                ?? new AwsSsoConfiguration(AgentSettings.BedrockStartUrl, AgentSettings.BedrockSsoRegion);
+        }
+        catch (AwsException error) { AiStatus.Text = DescribeAwsFailure(error); return; }
+        AiStatus.Text = LocalizationManager.Text("BedrockOpeningBrowser");
+        var signedIn = await SignInToAwsAsync(configuration, text => AiStatus.Text = text, code =>
+        {
+            AiBedrockUserCode.Text = code ?? string.Empty;
+            AiBedrockUserCode.Visibility = code is null ? Visibility.Collapsed : Visibility.Visible;
+        });
+        if (signedIn) await ResumeBedrockAfterSignInAsync();
+    }
+
+    /// Bedrock stays on when the sign-in ends, so asking works at once. If an
+    /// older version turned it off, test the saved choices again the way Save
+    /// and test does, but only when the person had already agreed to send.
+    private async Task ResumeBedrockAfterSignInAsync()
+    {
+        const string provider = nameof(AiProviderKind.Bedrock);
+        var model = AgentSettings.AiModel(provider);
+        if (AgentSettings.AiEnabled(provider)) AiStatus.Text = LocalizationManager.Text("AiBedrockSignedInAgain");
+        else if (!AgentSettings.AiCloudConsent(provider) || model.Length == 0) AiStatus.Text = LocalizationManager.Text("AiBedrockFinishInSettings");
+        else
+        {
+            AiStatus.Text = LocalizationManager.Text("TestingConnection");
+            try
+            {
+                var configuration = new BedrockConfiguration(AgentSettings.BedrockRegion, model);
+                await WithRoleCredentialsAsync(AgentSettings.BedrockAccountId, AgentSettings.BedrockRoleName, async credentials =>
+                {
+                    await Bedrock.ValidateAsync(configuration, credentials, lifetime.Token);
+                    return true;
+                });
+                AgentSettings.SetAiEnabled(provider, true);
+                AiStatus.Text = LocalizationManager.Text("AiBedrockSignedInAgain");
+            }
+            catch (OperationCanceledException) { }
+            catch (AwsException error) { AiStatus.Text = DescribeAwsFailure(error); }
+        }
+        RefreshBedrockSteps();
+        RefreshAiSurface();
+    }
+
+    /// Bedrock was set up and agreed to, but the sign-in has ended (or an
+    /// older version deleted it when it ended). Not after Sign out or Remove:
+    /// those take the agreement away too.
+    private bool BedrockNeedsSignIn =>
+        SelectedAiProvider() == AiProviderKind.Bedrock
+        && AgentSettings.AiCloudConsent(nameof(AiProviderKind.Bedrock))
+        && AgentSettings.BedrockStartUrl.Length > 0 && AgentSettings.BedrockAccountId.Length > 0 && AgentSettings.BedrockRoleName.Length > 0
+        && (bedrockSignInEnded || AwsSession.SignedInConfiguration is null);
+
+    /// The sign-in box on the Insights tab, and Ask while it is needed.
+    private void RefreshAiBedrockSignIn()
+    {
+        if (AiBedrockSignInPanel is null) return;
+        var needed = BedrockNeedsSignIn;
+        var signingIn = bedrockSignIn is not null;
+        var showingCode = AiBedrockUserCode.Visibility == Visibility.Visible;
+        AiBedrockSignInPanel.Visibility = needed ? Visibility.Visible : Visibility.Collapsed;
+        AiBedrockSignInButton.Visibility = showingCode ? Visibility.Collapsed : Visibility.Visible;
+        AiBedrockSignInButton.IsEnabled = !signingIn;
+        AiBedrockCancelSignInButton.Visibility = signingIn ? Visibility.Visible : Visibility.Collapsed;
+        if (!StopAiButton.IsEnabled) AskAiButton.IsEnabled = !needed;
+    }
+
+    /// Ask quietly whether the stored sign-in still works, so the Insights tab
+    /// offers to sign in before a question fails. A network failure says
+    /// nothing about the sign-in and changes nothing.
+    private async Task CheckBedrockSignInAsync()
+    {
+        if (SelectedAiProvider() == AiProviderKind.Bedrock && !bedrockSignInEnded && bedrockSignIn is null
+            && AwsSession.SignedInConfiguration is not null)
+        {
+            try { await AwsSession.EnsureSignedInAsync(lifetime.Token); }
+            catch (AwsException error) when (error.Kind == AwsFailureKind.SignInRequired) { MarkBedrockSignInEnded(); return; }
+            catch (Exception) { }
+        }
+        RefreshAiBedrockSignIn();
+    }
+
+    private void MarkBedrockSignInEnded()
+    {
+        bedrockSignInEnded = true;
+        AwsSession.DropCachedCredentials();
+        RefreshBedrockSteps();
+        RefreshAiSurface();
     }
 
     private void BedrockCancelSignIn_Click(object sender, RoutedEventArgs e) => bedrockSignIn?.Cancel();
@@ -178,6 +298,10 @@ public partial class MainWindow
     private void BedrockSignOut_Click(object sender, RoutedEventArgs e)
     {
         if (!SignOutOfAws()) { BedrockSignInStatus.Text = LocalizationManager.Text("BedrockSignOutFailed"); return; }
+        // Signing out also withdraws the agreement to send, so the Insights
+        // tab does not offer to sign back in.
+        AgentSettings.SetAiCloudConsent(nameof(AiProviderKind.Bedrock), false);
+        AiCloudConsent.IsChecked = false;
         BedrockSignInStatus.Text = LocalizationManager.Text("BedrockSignedOut");
         RefreshBedrockSteps();
         RefreshAiSurface();
@@ -188,6 +312,7 @@ public partial class MainWindow
     {
         try { AwsSession.SignOut(); }
         catch (Exception) { return false; }
+        bedrockSignInEnded = false;
         AgentSettings.SetAiEnabled(nameof(AiProviderKind.Bedrock), false);
         loadingBedrock = true;
         BedrockAccountChoice.ItemsSource = null;
@@ -363,13 +488,13 @@ public partial class MainWindow
     }
 
     /// The sign-in has ended (revoked, or the refresh token expired): say so
-    /// where the sign-in is, and show step 1 again.
+    /// where the sign-in is, and show step 1 again. Bedrock stays on and the
+    /// choices stay saved; this used to sign out, which turned Bedrock off and
+    /// sent the person through every step again.
     private void HandleBedrockSetupFailure(AwsException error)
     {
         BedrockSignInStatus.Text = DescribeAwsFailure(error);
-        if (error.Kind != AwsFailureKind.SignInRequired) return;
-        SignOutOfAws();
-        BedrockSignInStatus.Text = DescribeAwsFailure(error);
+        if (error.Kind == AwsFailureKind.SignInRequired) MarkBedrockSignInEnded();
     }
 
     /// Role credentials live in memory for their hour or so; if AWS says they
