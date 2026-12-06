@@ -100,6 +100,9 @@ final class AgentOllamaController: ObservableObject {
     /// Shown while waiting for the person to approve the sign-in in the
     /// browser, so they can check it is the same code AWS shows.
     @Published private(set) var bedrockUserCode: String?
+    /// A question that could not be sent because the AWS sign-in had ended,
+    /// so the insights screen can put it back in the box after signing in.
+    @Published private(set) var bedrockQuestionAwaitingSignIn: String?
     @Published private(set) var bedrockVerificationURL: URL?
     @Published private(set) var bedrockAccounts: [AgentAWSAccount] = []
     @Published private(set) var bedrockRoles: [String] = []
@@ -258,6 +261,7 @@ final class AgentOllamaController: ObservableObject {
             return openAIEnabled ? nil : openAIStatus
         }
         if provider == .bedrock {
+            if bedrockNeedsSignIn { return L("The AWS sign-in has ended. Sign in again.") }
             return bedrockEnabled ? nil : bedrockStatus
         }
         guard let statusState else { return nil }
@@ -808,7 +812,11 @@ final class AgentOllamaController: ObservableObject {
     /// Sign in through the browser. `open` shows AWS's own page, where the
     /// person signs in and approves the code shown here; EgressView never
     /// sees their password.
-    func signInToBedrock(open: @escaping (URL) -> Void) {
+    ///
+    /// `resume` is the insights screen signing in again after the sign-in
+    /// ended: the account, role and model are already chosen, so the person
+    /// goes straight back to asking instead of through the setup steps.
+    func signInToBedrock(resume: Bool = false, open: @escaping (URL) -> Void) {
         guard !isRunning else { return }
         let configuration: AgentAWSSSOConfiguration
         do {
@@ -843,6 +851,10 @@ final class AgentOllamaController: ObservableObject {
                     defaults.set(configuration.region, forKey: Keys.bedrockRegion)
                 }
                 bedrockSignedIn = true
+                if resume, !bedrockAccountID.isEmpty, !bedrockRoleName.isEmpty {
+                    try await resumeBedrockAfterSignIn()
+                    return
+                }
                 bedrockStatus = L("Signed in to AWS. Choose the account and role to use for Bedrock.")
                 bedrockAccounts = try await bedrockSession.accounts()
                 let savedAccount = bedrockAccountID
@@ -854,12 +866,76 @@ final class AgentOllamaController: ObservableObject {
             } catch {
                 bedrockStatus = isCancellation(error) ? L("AWS sign-in stopped.") : bedrockError(error)
             }
-            bedrockUserCode = nil
-            bedrockVerificationURL = nil
-            isRunning = false
-            inferenceTask = nil
-            listBedrockModelsIfReady()
+            finishBedrockSignIn()
+            // Listing models is a setup step; the insights screen is past it.
+            if !resume { listBedrockModelsIfReady() }
         }
+    }
+
+    private func finishBedrockSignIn() {
+        bedrockUserCode = nil
+        bedrockVerificationURL = nil
+        isRunning = false
+        inferenceTask = nil
+    }
+
+    /// After signing in again from the insights screen. Bedrock stayed on
+    /// when the sign-in ended, so asking works at once. If an older version
+    /// turned it off, test the saved choices again the way Save and test
+    /// does, but only when the person had already agreed to send data.
+    private func resumeBedrockAfterSignIn() async throws {
+        defer { finishBedrockSignIn() }
+        bedrockAccounts = try await bedrockSession.accounts()
+        guard !bedrockEnabled else {
+            bedrockStatus = L("Signed in to AWS again. You can ask now.")
+            return
+        }
+        guard defaults.bool(forKey: Keys.bedrockConsent),
+              let configuration = try? AgentBedrockConfiguration(region: bedrockRegion, model: bedrockModel) else {
+            bedrockStatus = L("Signed in to AWS again. Finish the setup in Settings > AI.")
+            return
+        }
+        bedrockStatus = L("Checking Amazon Bedrock...")
+        try await withBedrockCredentials { credentials in
+            try await self.bedrockClient.validate(configuration: configuration, credentials: credentials)
+        }
+        defaults.set(true, forKey: Keys.bedrockEnabled)
+        bedrockEnabled = true
+        bedrockStatus = L("Signed in to AWS again. You can ask now.")
+    }
+
+    /// True when Bedrock was set up and agreed to, but the sign-in has
+    /// ended. The insights screen then offers to sign in again in place.
+    /// Not after Sign out: that removes the agreement too.
+    var bedrockNeedsSignIn: Bool {
+        provider == .bedrock && !bedrockSignedIn
+            && !bedrockStartURL.isEmpty && !bedrockAccountID.isEmpty && !bedrockRoleName.isEmpty
+            && defaults.bool(forKey: Keys.bedrockConsent)
+    }
+
+    /// Ask AWS quietly whether the stored sign-in still works, so the
+    /// insights screen can offer to sign in before a question fails. A
+    /// network failure says nothing about the sign-in and changes nothing.
+    func checkBedrockSignIn() {
+        guard provider == .bedrock, !isRunning, !bedrockStartURL.isEmpty else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                guard try await bedrockSession.signedInConfiguration() != nil else {
+                    bedrockSignedIn = false
+                    return
+                }
+                _ = try await bedrockSession.accounts()
+                bedrockSignedIn = true
+            } catch AgentAWSSSOError.signInRequired {
+                bedrockSignedIn = false
+            } catch {}
+        }
+    }
+
+    func takeBedrockQuestionAwaitingSignIn() -> String? {
+        defer { bedrockQuestionAwaitingSignIn = nil }
+        return bedrockQuestionAwaitingSignIn
     }
 
     /// Re-read accounts and roles from the stored sign-in, e.g. when the
@@ -1157,9 +1233,12 @@ final class AgentOllamaController: ObservableObject {
                 bedrockStatus = L("Analysis completed with %@.", configuration.model)
             } catch {
                 let cancelled = isCancellation(error)
+                // The sign-in ended (it lasts hours, not forever). Keep
+                // Bedrock on and keep the question, so signing in again on
+                // the insights screen is the only step before asking again.
                 if let sso = error as? AgentAWSSSOError, sso == .signInRequired {
                     bedrockSignedIn = false
-                    disableBedrock(bedrockError(error))
+                    bedrockQuestionAwaitingSignIn = cleanQuestion
                 }
                 try? append(AgentAIConversationMessage(
                     conversationID: conversationID, requestID: requestID, role: .assistant,

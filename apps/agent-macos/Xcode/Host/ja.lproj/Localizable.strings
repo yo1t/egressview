@@ -1082,3 +1082,7 @@
 "The period in the question could not be read, so the window's period was used." = "質問の期間の集計を読めなかったため、画面で選んでいる期間を使いました。";
 "Analyzing %@ – %@, the latest 30 days this Mac keeps." = "%@〜%@ を分析します。このMacが保存している直近30日分です。";
 "Analyzing %@ – %@, the period in the question." = "質問の期間 %@〜%@ を分析します。";
+"The AWS sign-in has ended. Sign in again here to keep asking." = "AWSのサインインが切れました。ここでサインインし直すと、そのまま質問を続けられます。";
+"AWS's own page opens in the browser. EgressView never sees your password." = "ブラウザでAWSのページが開きます。パスワードはEgressViewには渡りません。";
+"Signed in to AWS again. You can ask now." = "AWSにサインインし直しました。このまま質問できます。";
+"Signed in to AWS again. Finish the setup in Settings > AI." = "AWSにサインインし直しました。設定 > AI で設定を完了してください。";
