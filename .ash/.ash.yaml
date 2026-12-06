@@ -27,6 +27,29 @@ global_settings:
       rule_id: 'SECRET-HEX-HIGH-ENTROPY-STRING'
       reason: 'The same RFC 9001 Appendix A packet, used to test which packets are decrypted'
 
+    # ── AWS SigV4 test vectors and fake AWS responses ───────────────────────
+    # The secret is AWS's own documentation example key (it ends in
+    # EXAMPLEKEY) and the hex string is the signing key AWS publishes for it;
+    # signing is pinned against them so it cannot drift from AWS's. The
+    # Bedrock tests feed recorded-shape replies with placeholder values
+    # ("example-secret", "client-secret", "s1") and check that a start URL
+    # carrying user:pw is refused. None of these reach AWS.
+    - path: 'apps/agent-macos/Tests/EgressViewAgentCoreTests/AgentAWSSigV4Tests.swift'
+      rule_id: 'SECRET-BASE64-HIGH-ENTROPY-STRING'
+      reason: 'AWS documentation example secret key used by the published SigV4 test vectors'
+    - path: 'apps/agent-macos/Tests/EgressViewAgentCoreTests/AgentAWSSigV4Tests.swift'
+      rule_id: 'SECRET-SECRET-KEYWORD'
+      reason: 'AWS documentation example secret key used by the published SigV4 test vectors'
+    - path: 'apps/agent-macos/Tests/EgressViewAgentCoreTests/AgentAWSSigV4Tests.swift'
+      rule_id: 'SECRET-HEX-HIGH-ENTROPY-STRING'
+      reason: 'Signing key AWS publishes for its example secret'
+    - path: 'apps/agent-macos/Tests/EgressViewAgentCoreTests/AgentBedrockTests.swift'
+      rule_id: 'SECRET-SECRET-KEYWORD'
+      reason: 'Placeholder credentials in fake AWS responses; nothing is sent to AWS'
+    - path: 'apps/agent-macos/Tests/EgressViewAgentCoreTests/AgentBedrockTests.swift'
+      rule_id: 'SECRET-BASIC-AUTH-CREDENTIALS'
+      reason: 'A start URL with user:pw that the test asserts is refused'
+
     # ── conntrack CI fixture ────────────────────────────────────────────────
     # This image exists to be a router: it listens on 22 and logs in as root
     # because reading conntrack needs root or CAP_NET_ADMIN, which is exactly
