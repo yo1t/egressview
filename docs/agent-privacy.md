@@ -56,6 +56,8 @@ developer or an external service operated for the developer.
 | **`download.maxmind.com`** | Only if you configure a local GeoLite2 country table | Your MaxMind account ID and licence key; no observed destination address | The GeoLite2 database |
 | **`ipwho.is`** | Only if you enable fallback location lookups | Observed destination IP addresses, up to 500 a day | Location for each queried address |
 | **`api.openai.com`, `api.anthropic.com`** | Only if you configure that cloud AI provider and submit a question | The bounded context shown in the preview, your question, and conversation context | The model's answer |
+| **`oidc.<region>.amazonaws.com`, `portal.sso.<region>.amazonaws.com`** | Only if you choose Amazon Bedrock and sign in with IAM Identity Center, and when the sign-in or the temporary role credentials are renewed | The access portal URL; the sign-in token; the account and role you chose. No observation data | Sign-in tokens, the accounts and roles you may use, and role credentials that expire within hours |
+| **`bedrock.<region>.amazonaws.com`, `bedrock-runtime.<region>.amazonaws.com`** | Only if you choose Amazon Bedrock: listing models, Save and test, and each question you submit | For a question: the bounded context shown in the preview, your question, and conversation context. Listing and testing send no observation data | The model list; the model's answer |
 
 These are the configured service categories, not an allowlist of every network
 hostname: for example, a download host may redirect to a CDN. Report an
@@ -79,7 +81,12 @@ Responses API retains response state by default, and Anthropic's API normally
 retains inputs and outputs after processing. The context can include visited
 websites and connection aggregates; a question can contain whatever the user
 types. The host manifest therefore declares these possible data types even if
-the user never enables cloud AI. The `ipwho.is` fallback sends observed
+the user never enables cloud AI. Amazon Bedrock is different in who can keep
+the data: under Bedrock's standard data protection, AWS does not store prompts
+and answers or use them to train models, but **the administrator of the AWS
+account you sign in to can turn on model invocation logging**, which keeps
+every prompt and answer in that account's S3 bucket or CloudWatch Logs. Ask
+them if it matters to you. The `ipwho.is` fallback sends observed
 destination IPs only when enabled; its retention policy has not been verified,
 so the manifest conservatively covers those IPs too. The MaxMind account ID
 is sent only when the user configures a local GeoLite2 download.
@@ -90,7 +97,8 @@ the request; merely making a network request is not sufficient. The manifest
 is not a per-provider retention guarantee. For the current policies, see
 [Apple's App Privacy Details](https://developer.apple.com/app-store/app-privacy-details/),
 [OpenAI's API data controls](https://platform.openai.com/docs/models/default-usage-policies-by-endpoint),
-and [Anthropic's retention policy](https://privacy.anthropic.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data).
+[Anthropic's retention policy](https://privacy.anthropic.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data),
+and [Amazon Bedrock data protection](https://docs.aws.amazon.com/bedrock/latest/userguide/data-protection.html).
 
 ### The fields sent to a Hub
 
