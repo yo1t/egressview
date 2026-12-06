@@ -307,6 +307,16 @@ describe('AI insight generation', () => {
   });
 });
 
+describe('本番で使うBedrockの包み', () => {
+  it('Bedrockの部品が持つ呼び出しを、すべて通す', () => {
+    const { defaultBedrockTransport } = require('../../src/ai-provider');
+    const { createBedrockTransport } = require('../../src/ai-bedrock');
+    const wrapped = Object.keys(defaultBedrockTransport()).sort();
+    const direct = Object.keys(createBedrockTransport()).sort();
+    assert.deepEqual(wrapped, direct);
+  });
+});
+
 describe('AI provider — Amazon Bedrock (keyless, region-based, Converse)', () => {
   function bedrockProvider(bedrock) {
     const provider = createAiProvider({ fetchImpl: async () => { throw new Error('fetch must not be used for bedrock'); }, bedrock });

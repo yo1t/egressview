@@ -568,12 +568,19 @@ function createAiProvider({ fetchImpl = globalThis.fetch, endpointFetchImpl = nu
 // Lazy Bedrock transport for the shared singleton: the AWS SDK (via
 // ./ai-bedrock) is only require()d the first time Bedrock is actually used, so
 // startup stays light and non-Bedrock deployments never load it.
+//
+// Every method of the transport must be forwarded here. listModelCatalog was
+// left out when it was added (2026-12-06), so production fell back to
+// listModels and the settings lost which ids are inference profiles; the
+// tests passed a transport directly and did not notice. A test now compares
+// this wrapper's methods with createBedrockTransport()'s.
 function defaultBedrockTransport() {
   let transport = null;
   const get = () => (transport ||= require('./ai-bedrock').createBedrockTransport());
   return {
     converse: args => get().converse(args),
     listModels: args => get().listModels(args),
+    listModelCatalog: args => get().listModelCatalog(args),
     listGuardrails: args => get().listGuardrails(args),
     warm: args => get().warm(args),
   };
@@ -582,6 +589,7 @@ function defaultBedrockTransport() {
 const aiProvider = createAiProvider({ bedrock: defaultBedrockTransport() });
 
 module.exports = {
+  defaultBedrockTransport,
   setOfflinePolicy,
   offlineBlocksProvider,
   CLOUD_PROVIDERS,
