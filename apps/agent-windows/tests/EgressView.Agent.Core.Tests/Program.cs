@@ -965,6 +965,10 @@ try
         "monitoring notifications still respect the one-hour per-event cooldown");
     Assert(NotificationPolicy.Evaluate(true, false, false, 0, 999, null, notificationNow) == NotificationDecision.CategoryDisabled,
         "a disabled category remains suppressed even when the daily limit is unlimited");
+    Assert(NotificationPolicy.OutsideDailyLimit("Update") && NotificationPolicy.OutsideDailyLimit("Monitoring")
+           && !NotificationPolicy.OutsideDailyLimit("Threat") && !NotificationPolicy.OutsideDailyLimit("OutboundAnomaly")
+           && NotificationPolicy.Evaluate(true, true, NotificationPolicy.OutsideDailyLimit("Update"), 12, 12, null, notificationNow) == NotificationDecision.Deliver,
+        "a new version is told even after the day's limit is used up (it is told once per version)");
 
     // A notification that can never say anything.
     //

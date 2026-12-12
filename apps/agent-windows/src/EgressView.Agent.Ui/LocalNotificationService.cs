@@ -48,6 +48,10 @@ internal sealed class LocalNotificationService
 
     internal IReadOnlyList<NotificationHistoryEntry> History => history;
     internal int SentToday => history.Count(item => item.Date.LocalDateTime.Date == DateTime.Today && item.Delivered);
+    /// What the daily limit counts: today's delivered notifications, without
+    /// the kinds it does not apply to.
+    private int CountedToday => history.Count(item => item.Date.LocalDateTime.Date == DateTime.Today && item.Delivered
+        && !NotificationPolicy.OutsideDailyLimit(item.Kind));
     internal int AttemptsToday => history.Count(item => item.Date.LocalDateTime.Date == DateTime.Today);
     internal int SuppressedToday => history.Count(item => item.Date.LocalDateTime.Date == DateTime.Today && item.Outcome.StartsWith("suppressed-", StringComparison.Ordinal));
 
@@ -58,9 +62,9 @@ internal sealed class LocalNotificationService
         var decision = NotificationPolicy.Evaluate(
             AgentSettings.NotificationsEnabled,
             AgentSettings.NotificationCategoryEnabled(kind),
-            string.Equals(kind, "Monitoring", StringComparison.Ordinal),
+            NotificationPolicy.OutsideDailyLimit(kind),
             AgentSettings.NotificationDailyLimit,
-            SentToday,
+            CountedToday,
             cooldowns.TryGetValue(key, out var last) ? last : null,
             now,
             bypassLimits);
