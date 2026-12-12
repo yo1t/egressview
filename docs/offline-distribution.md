@@ -112,6 +112,30 @@ EGRESSVIEW_OFFLINE_MODE=true
 After dependencies are installed, outbound Internet access can be removed
 before starting `/opt/egressview/current/server.js`.
 
+Device notes follow `EGRESSVIEW_DB_PATH` to `/var/lib/egressview/.egressview.notes.json`
+from 1.12.1 (`EGRESSVIEW_NOTES_PATH` overrides it). The first start of 1.12.1
+moves notes found in the release directory there and renames the old file to
+`.egressview.notes.json.migrated`. `upgrade` also copies the running release's
+notes into the new release before switching, so an upgrade from 1.12.0 or
+earlier keeps them.
+
+### Device notes missing after an upgrade to 1.12.0 or earlier
+
+Releases up to 1.12.0 kept device notes inside the release directory, so an
+`upgrade` with one of their bundles left the notes in the old release: the Hub
+showed no notes, and `rollback` showed them again. **Nothing was deleted.** To
+bring them back, upgrade to 1.12.1 or later, stop the Hub, and copy the notes
+from the release you were on before:
+
+```bash
+ls /opt/egressview/releases/*/.egressview.notes.json
+sudo cp /opt/egressview/releases/1.11.1/.egressview.notes.json \
+  /var/lib/egressview/.egressview.notes.json
+```
+
+This replaces notes written since that upgrade; if you wrote some, merge the two
+files by hand instead (both are JSON objects keyed by device).
+
 ## Rollback
 
 ```bash
@@ -123,7 +147,8 @@ Rollback first verifies that both release targets exist, then atomically
 activates `previous` as `current` and records the former target as `previous`.
 The two link updates are not one filesystem transaction, but `current` always
 points to a complete installed release. Rollback does not change the external
-configuration, database, backups, or logs. If a release introduced a database
+configuration, database, notes, backups, or logs; the older release reads notes
+from its own directory, so it shows them as they were when you upgraded. If a release introduced a database
 migration, follow that release's database rollback instructions as well. Never
 run an older binary against a migrated database merely because the process
 starts.

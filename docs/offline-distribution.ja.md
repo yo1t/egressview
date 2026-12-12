@@ -104,6 +104,28 @@ EGRESSVIEW_OFFLINE_MODE=true
 依存取得完了後、`/opt/egressview/current/server.js`を起動する前に外向きInternet接続を
 遮断できます。
 
+デバイスのメモは、1.12.1から`EGRESSVIEW_DB_PATH`と同じフォルダの
+`/var/lib/egressview/.egressview.notes.json`に置きます（`EGRESSVIEW_NOTES_PATH`で変えられます）。
+1.12.1を最初に起動したとき、release directoryにあるメモをそこへ移し、古いファイルは
+`.egressview.notes.json.migrated`に名前を変えます。`upgrade`も、切り替える前に動いている
+releaseのメモを新しいreleaseへ写すので、1.12.0以前から上げてもメモは残ります。
+
+### 1.12.0以前へ上げたあと、デバイスのメモが見えない
+
+1.12.0までのreleaseはメモをrelease directoryの中に置くため、その配布物で`upgrade`すると
+メモが古いreleaseに残りました。Hubにはメモが出ず、`rollback`するとまた出ます。
+**消えてはいません。** 戻すには、1.12.1以降へ上げてからHubを止め、前に使っていた
+releaseのメモを写します。
+
+```bash
+ls /opt/egressview/releases/*/.egressview.notes.json
+sudo cp /opt/egressview/releases/1.11.1/.egressview.notes.json \
+  /var/lib/egressview/.egressview.notes.json
+```
+
+上げたあとに書いたメモは上書きされます。書いた場合は、2つのファイルを手で合わせてください
+（どちらもデバイスごとのJSONオブジェクトです）。
+
 ## Rollback
 
 ```bash
@@ -114,7 +136,7 @@ sudo node /opt/egressview/tools/offline-install.js rollback \
 Rollbackは両方のrelease targetが存在することを確認してから、`previous`を
 `current`として原子的に有効化し、旧targetを`previous`へ記録します。2本のlink更新
 全体は単一filesystem transactionではありませんが、`current`は常に導入完了済み
-releaseを指します。外部の設定、DB、backup、logは変更しません。DB migrationを
+releaseを指します。外部の設定、DB、メモ、backup、logは変更しません。古いreleaseはメモを自分のdirectoryから読むので、上げた時点のメモが見えます。DB migrationを
 含むreleaseでは、そのrelease固有のDB rollback手順も実行します。単に旧binaryが
 起動するという理由でmigration後DBへ接続しません。
 

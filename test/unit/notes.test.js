@@ -8,6 +8,9 @@ const assert = require('node:assert/strict');
 // Use a temporary in-memory-ish approach: monkey-patch the module's internal
 // state via a test-only reset helper. We test all exported functions directly.
 const notes = require('../../src/notes');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 
 // Reset internal state between tests by loading from an empty object
 // (override the module's NOTES_FILE read to avoid touching disk)
@@ -180,5 +183,39 @@ describe('notes: step 8 — getForDevice', () => {
 
   it('どのキーにもメモがなければ null を返す', () => {
     assert.equal(notes.getForDevice('non-existent-id', '1.2.3.4', null), null);
+  });
+});
+
+describe('notes file location', () => {
+  it('follows EGRESSVIEW_NOTES_PATH, then the database directory, then the program directory', () => {
+    assert.equal(notes.resolveNotesFile({ EGRESSVIEW_NOTES_PATH: '/srv/ev/notes.json', EGRESSVIEW_DB_PATH: '/var/lib/ev/ev.db' }), path.resolve('/srv/ev/notes.json'));
+    assert.equal(notes.resolveNotesFile({ EGRESSVIEW_DB_PATH: '/var/lib/ev/ev.db' }), path.resolve('/var/lib/ev/.egressview.notes.json'));
+    assert.equal(notes.resolveNotesFile({ EGRESSVIEW_DB: '/var/lib/ev/ev.db' }), path.resolve('/var/lib/ev/.egressview.notes.json'));
+    assert.equal(notes.resolveNotesFile({}), path.join(__dirname, '..', '..', '.egressview.notes.json'));
+  });
+
+  it('moves notes left in the program directory to the data directory once', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ev-notes-'));
+    try {
+      const legacy = path.join(dir, 'app', '.egressview.notes.json');
+      const target = path.join(dir, 'data', '.egressview.notes.json');
+      fs.mkdirSync(path.dirname(legacy));
+      fs.writeFileSync(legacy, '{"192.0.2.10":"nas"}');
+
+      assert.equal(notes.migrateLegacyNotes(legacy, target), true);
+      assert.equal(fs.readFileSync(target, 'utf8'), '{"192.0.2.10":"nas"}');
+      // Windows has no POSIX mode bits to check.
+      if (process.platform !== 'win32') assert.equal(fs.statSync(target).mode & 0o777, 0o600);
+      assert.equal(fs.existsSync(legacy), false);
+      assert.equal(fs.existsSync(`${legacy}.migrated`), true);
+
+      // A file already in the data directory is newer than anything left behind.
+      fs.writeFileSync(legacy, '{"192.0.2.10":"stale"}');
+      assert.equal(notes.migrateLegacyNotes(legacy, target), false);
+      assert.equal(fs.readFileSync(target, 'utf8'), '{"192.0.2.10":"nas"}');
+      assert.equal(notes.migrateLegacyNotes(target, target), false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

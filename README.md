@@ -6,7 +6,7 @@
 
 [日本語](README.ja.md) · [Website](https://www.egressview.com/) · [Agent downloads](https://dl.egressview.com/) · [Releases](https://github.com/yo1t/egressview/releases)
 
-![License](https://img.shields.io/badge/license-AGPL--3.0-blue) ![Hub release](https://img.shields.io/badge/Hub_release-v2.2.0-3fb950)
+![License](https://img.shields.io/badge/license-AGPL--3.0-blue) ![Hub release](https://img.shields.io/badge/Hub_release-v2.2.1-3fb950)
 
 ## Choose your starting point
 

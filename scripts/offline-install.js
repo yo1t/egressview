@@ -100,6 +100,24 @@ function installProductionDependencies(releaseDir) {
   ], { cwd: releaseDir, stdio: 'ignore' });
 }
 
+// Data that releases up to 1.12.0 keep in the program directory even when
+// EGRESSVIEW_DB_PATH moves the database out. Left where it was, it would
+// vanish from view on upgrade and reappear on rollback. Carried before the
+// switch, so the new version starts with it. The running version's copy is
+// the current one and replaces whatever an earlier install of the target left.
+const PROGRAM_DIRECTORY_DATA = ['.egressview.notes.json'];
+
+function carryProgramDirectoryData(fromDir, toDir) {
+  for (const name of PROGRAM_DIRECTORY_DATA) {
+    const source = path.join(fromDir, name);
+    if (!fs.existsSync(source)) continue;
+    const temporary = path.join(toDir, `.${name}-${process.pid}-${Date.now()}`);
+    fs.copyFileSync(source, temporary);
+    fs.chmodSync(temporary, 0o600);
+    fs.renameSync(temporary, path.join(toDir, name));
+  }
+}
+
 function installRelease({
   bundleRoot,
   prefix,
@@ -143,6 +161,7 @@ function installRelease({
 
   const target = path.relative(prefix, releaseDir);
   const current = readManagedLink(prefix, 'current');
+  if (current && current !== target) carryProgramDirectoryData(path.join(prefix, current), releaseDir);
   if (current && current !== target) replaceLink(prefix, 'previous', current);
   if (current !== target) replaceLink(prefix, 'current', target);
   return { current: target, previous: readManagedLink(prefix, 'previous') };

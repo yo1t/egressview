@@ -6,7 +6,42 @@ const logger = require('./logger');
 const fs   = require('fs');
 const path = require('path');
 
-const NOTES_FILE = path.join(__dirname, '..', '.egressview.notes.json');
+// Where notes lived before they could follow the data directory: inside the
+// program directory. An offline install keeps each version in its own
+// directory, so notes written there stayed behind on every upgrade.
+const LEGACY_NOTES_FILE = path.join(__dirname, '..', '.egressview.notes.json');
+const NOTES_FILENAME = '.egressview.notes.json';
+
+/**
+ * Notes belong with the rest of the mutable data. EGRESSVIEW_NOTES_PATH names
+ * the file outright; otherwise it sits beside the database when the database
+ * has been moved out of the program directory, and in the program directory
+ * only when nothing was moved (the layout every existing in-place install has).
+ */
+function resolveNotesFile(env = process.env) {
+  if (env.EGRESSVIEW_NOTES_PATH) return path.resolve(env.EGRESSVIEW_NOTES_PATH);
+  const dbPath = env.EGRESSVIEW_DB_PATH || env.EGRESSVIEW_DB;
+  if (dbPath) return path.join(path.dirname(path.resolve(dbPath)), NOTES_FILENAME);
+  return LEGACY_NOTES_FILE;
+}
+
+/**
+ * Copies notes left in the program directory to the data directory the first
+ * time the two differ, then renames the old file so it is neither read again
+ * nor carried into the next version by the offline installer. An existing
+ * file at the destination always wins: it is newer than anything left behind.
+ */
+function migrateLegacyNotes(legacyFile, targetFile) {
+  if (legacyFile === targetFile) return false;
+  if (fs.existsSync(targetFile) || !fs.existsSync(legacyFile)) return false;
+  fs.mkdirSync(path.dirname(targetFile), { recursive: true });
+  fs.copyFileSync(legacyFile, targetFile, fs.constants.COPYFILE_EXCL);
+  fs.chmodSync(targetFile, 0o600);
+  fs.renameSync(legacyFile, `${legacyFile}.migrated`);
+  return true;
+}
+
+let notesFile = LEGACY_NOTES_FILE;
 
 // Allowed key: an IPv4 address, an IPv6 address, a MAC address, their combination
 // separated by |, OR a UUID (deviceId-based canonical key introduced in P1-5 step 8).
@@ -45,8 +80,16 @@ function getForDevice(deviceId, ip, mac) {
 // ─── Persistence ──────────────────────────────────────────────────────────────
 
 function load() {
+  notesFile = resolveNotesFile();
   try {
-    const parsed = JSON.parse(fs.readFileSync(NOTES_FILE, 'utf8'));
+    if (migrateLegacyNotes(LEGACY_NOTES_FILE, notesFile)) {
+      logger.info(`[notes] Moved device notes to ${notesFile}`);
+    }
+  } catch (e) {
+    logger.warn(`[notes] Could not move device notes to ${notesFile}: ${e.message}`);
+  }
+  try {
+    const parsed = JSON.parse(fs.readFileSync(notesFile, 'utf8'));
     notes = Object.create(null);
     let kept = 0, dropped = 0;
     for (const k of Object.keys(parsed)) {
@@ -60,10 +103,10 @@ function load() {
 }
 
 function save() {
-  const tmp = NOTES_FILE + '.tmp';
+  const tmp = notesFile + '.tmp';
   try {
     fs.writeFileSync(tmp, JSON.stringify(notes, null, 2), { mode: 0o600 });
-    fs.renameSync(tmp, NOTES_FILE);
+    fs.renameSync(tmp, notesFile);
   } catch (e) {
     try { fs.unlinkSync(tmp); } catch {}
     throw e;
@@ -115,6 +158,6 @@ function has(ip, mac) {
 }
 
 module.exports = {
-  isSafeKey, load, save, snapshot, restore,
+  isSafeKey, load, save, snapshot, restore, resolveNotesFile, migrateLegacyNotes,
   getAll, get, set, del, clearByIpMac, has, getForDevice,
 };

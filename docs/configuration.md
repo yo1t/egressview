@@ -15,6 +15,7 @@ Environment variables exist for the settings that have to be decided before the 
 | `PORT` | `3000` | The port the web interface listens on. Change it when something else already uses 3000 |
 | `SUBPATH` | — | Serve under a path such as `/egressview` instead of the root, so a reverse proxy can host several applications on one hostname |
 | `EGRESSVIEW_DB` | `.egressview.db` | Where the history database lives. Point this at a larger or more durable disk before history grows |
+| `EGRESSVIEW_NOTES_PATH` | beside the database | Where device notes are kept. When `EGRESSVIEW_DB_PATH` or `EGRESSVIEW_DB` moves the database, notes follow it to the same directory (from 1.12.1); set this only to put them somewhere else |
 | `EGRESSVIEW_HISTORY_HOT_MAX` | `100000` | How many recent connections stay in memory. Lowering it reduces memory use; **history is not lost either way**, because everything retained is in SQLite |
 | `POLL_INTERVAL_MS` | `60000` | How often the ASUS access point is polled, in milliseconds |
 | `ROUTER_IP` | `192.168.1.1` | The ASUS address used before you set one in Settings |
