@@ -165,6 +165,16 @@ function verifyBundle(paths, options = {}) {
 }
 
 /**
+ * Rewrites the first hex digit of a checksum file to a different digit. Writing
+ * a fixed 'f' left a checksum that already began with 'f' unchanged, so one
+ * build in sixteen "still verified" and stopped the release (v2.2.0, first
+ * attempt) although the verifier was right.
+ */
+function damageChecksum(text) {
+  return `${text[0] === 'f' ? '0' : 'f'}${text.slice(1)}`;
+}
+
+/**
  * Verification that only ever runs against intact files proves the happy path
  * and nothing else. These three cases are the ones that matter: a swapped
  * archive, a rewritten checksum, and a forged signature.
@@ -185,7 +195,7 @@ function assertTamperCasesFail(paths) {
 
     const cases = {
       archive: () => fs.appendFileSync(copy.artifact, 'x'),
-      checksum: () => fs.writeFileSync(copy.checksum, `f${fs.readFileSync(copy.checksum, 'utf8').slice(1)}`),
+      checksum: () => fs.writeFileSync(copy.checksum, damageChecksum(fs.readFileSync(copy.checksum, 'utf8'))),
       signature: () => fs.appendFileSync(copy.signature, 'x'),
     };
     for (const [name, damage] of Object.entries(cases)) {
@@ -350,5 +360,5 @@ if (require.main === module) {
 module.exports = {
   main, parseArgs, assertReleasableCheckout, bundlePaths, releaseState,
   assertFingerprintAnchored, assertTamperCasesFail, assertPublishedAssetsVerify,
-  assertProvenanceMatches,
+  assertProvenanceMatches, damageChecksum,
 };
