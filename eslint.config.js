@@ -12,6 +12,8 @@ module.exports = [
       'playwright-report/**',
       'dev-conntrack/**',
       'docs/**',
+      // ASH output and the semgrep-rules checkout built by scripts/ash-semgrep-rules.py.
+      '.ash/**',
     ],
   },
 
