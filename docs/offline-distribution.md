@@ -119,6 +119,11 @@ moves notes found in the release directory there and renames the old file to
 notes into the new release before switching, so an upgrade from 1.12.0 or
 earlier keeps them.
 
+The remote MCP endpoint's audit store follows the same rule
+(`MCP_AUDIT_DB_PATH` overrides it). When the MCP server starts on a new release
+and finds no store, it copies the previous release's store, so the audit trail
+continues; the previous release keeps its copy for a rollback.
+
 ### Device notes missing after an upgrade to 1.12.0 or earlier
 
 Releases up to 1.12.0 kept device notes inside the release directory, so an

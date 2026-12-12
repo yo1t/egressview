@@ -15,10 +15,68 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const fs = require('node:fs');
 const path = require('node:path');
 const Database = require('better-sqlite3');
 
-const DEFAULT_DB_PATH = path.join(__dirname, '..', '.egressview-mcp-audit.db');
+const APP_ROOT = path.join(__dirname, '..');
+const DB_FILENAME = '.egressview-mcp-audit.db';
+// The program directory. An offline install keeps each version in its own
+// directory, so a store left here was out of view after every upgrade.
+const DEFAULT_DB_PATH = path.join(APP_ROOT, DB_FILENAME);
+
+/**
+ * MCP_AUDIT_DB_PATH names the store outright; otherwise it sits beside the
+ * EgressView database when that has been moved out of the program directory,
+ * and in the program directory only when nothing was moved.
+ */
+function resolveDbPath(env = process.env) {
+  if (env.MCP_AUDIT_DB_PATH) return path.resolve(env.MCP_AUDIT_DB_PATH);
+  const mainDb = env.EGRESSVIEW_DB_PATH || env.EGRESSVIEW_DB;
+  if (mainDb) return path.join(path.dirname(path.resolve(mainDb)), DB_FILENAME);
+  return DEFAULT_DB_PATH;
+}
+
+/**
+ * Where an earlier store may be: this version's program directory, and, in an
+ * offline install, the program directory of the version it replaced.
+ */
+function earlierStores(appRoot = APP_ROOT) {
+  const stores = [{ file: path.join(appRoot, DB_FILENAME), retire: true }];
+  if (fs.existsSync(path.join(appRoot, '.offline-release.json'))) {
+    stores.push({ file: path.join(appRoot, '..', '..', 'previous', DB_FILENAME), retire: false });
+  }
+  return stores;
+}
+
+/**
+ * Copies the first earlier store found into an absent target, so the audit
+ * trail is not split by a move or an upgrade. VACUUM INTO writes a consistent
+ * copy including anything still in the WAL. A store in this version's own
+ * directory is then renamed .migrated; one in the previous version is left as
+ * it is, so a rollback still sees it.
+ * @returns {string|null} the store copied from, or null
+ */
+function adoptEarlierStore(target, stores = earlierStores()) {
+  if (fs.existsSync(target)) return null;
+  for (const { file, retire } of stores) {
+    if (path.resolve(file) === path.resolve(target) || !fs.existsSync(file)) continue;
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    const source = new Database(file, { fileMustExist: true });
+    try {
+      source.prepare('VACUUM INTO ?').run(target);
+    } finally {
+      source.close();
+    }
+    fs.chmodSync(target, 0o600);
+    if (retire) {
+      for (const suffix of ['-wal', '-shm']) fs.rmSync(`${file}${suffix}`, { force: true });
+      fs.renameSync(file, `${file}.migrated`);
+    }
+    return file;
+  }
+  return null;
+}
 // Matches EgressView's own audit retention. Keeping the two in step matters:
 // an incident is reconstructed by joining both stores, and if this one expired
 // first the main trail would still show that the service identity acted while
@@ -275,6 +333,9 @@ module.exports = {
   setWriteFailureHandler,
   closeDb,
   initDb,
+  resolveDbPath,
+  earlierStores,
+  adoptEarlierStore,
   list,
   prune,
   startPruneSchedule,

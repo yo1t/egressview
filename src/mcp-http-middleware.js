@@ -186,7 +186,16 @@ function createAuditMiddleware() {
 }
 
 function initializeMcpAudit(authConfig) {
-  mcpAudit.initDb(process.env.MCP_AUDIT_DB_PATH || undefined, {
+  const auditDbPath = mcpAudit.resolveDbPath();
+  try {
+    const from = mcpAudit.adoptEarlierStore(auditDbPath);
+    if (from) process.stderr.write(`[egressview-mcp] Audit store copied from ${from} to ${auditDbPath}\n`);
+  } catch (error) {
+    // Starting with an empty store is better than not starting; the earlier
+    // records stay where they were and can be copied by hand.
+    process.stderr.write(`[egressview-mcp] Could not copy the earlier audit store to ${auditDbPath}: ${error.message}\n`);
+  }
+  mcpAudit.initDb(auditDbPath, {
     hashKey: authConfig.auditHashKey,
   });
   mcpAudit.assertWritable();

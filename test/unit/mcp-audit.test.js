@@ -333,3 +333,75 @@ describe('client address in the audit trail', () => {
     }
   });
 });
+
+describe('mcp audit store location', () => {
+  it('MCP_AUDIT_DB_PATH、次にEgressViewのDBのフォルダ、最後にプログラムのフォルダ', () => {
+    assert.equal(mcpAudit.resolveDbPath({ MCP_AUDIT_DB_PATH: '/srv/ev/audit.db', EGRESSVIEW_DB_PATH: '/var/lib/ev/ev.db' }), path.resolve('/srv/ev/audit.db'));
+    assert.equal(mcpAudit.resolveDbPath({ EGRESSVIEW_DB_PATH: '/var/lib/ev/ev.db' }), path.resolve('/var/lib/ev/.egressview-mcp-audit.db'));
+    assert.equal(mcpAudit.resolveDbPath({ EGRESSVIEW_DB: '/var/lib/ev/ev.db' }), path.resolve('/var/lib/ev/.egressview-mcp-audit.db'));
+    assert.equal(mcpAudit.resolveDbPath({}), path.join(__dirname, '..', '..', '.egressview-mcp-audit.db'));
+  });
+
+  function storeWith(file, eventId) {
+    const db = new Database(file);
+    db.pragma('journal_mode = WAL');
+    db.exec('CREATE TABLE t (id TEXT)');
+    db.prepare('INSERT INTO t VALUES (?)').run(eventId);
+    return db; // left open: the row is still in the WAL, as after a crash
+  }
+
+  function rows(file) {
+    const db = new Database(file, { readonly: true });
+    try { return db.prepare('SELECT id FROM t').all().map((r) => r.id); } finally { db.close(); }
+  }
+
+  it('前の場所の記録を、WALの中身も含めて新しい場所へ写し、古いファイルは.migratedにする', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ev-mcp-audit-'));
+    try {
+      const app = path.join(dir, 'app');
+      fs.mkdirSync(app);
+      const legacy = path.join(app, '.egressview-mcp-audit.db');
+      let open = storeWith(legacy, 'before-move');
+      // Windows cannot rename a file another handle holds open; in use the
+      // earlier MCP process has exited before the new one adopts its store.
+      if (process.platform === 'win32') { open.close(); open = null; }
+      const target = path.join(dir, 'data', '.egressview-mcp-audit.db');
+
+      try {
+        assert.equal(mcpAudit.adoptEarlierStore(target, mcpAudit.earlierStores(app)), legacy);
+      } finally {
+        open?.close();
+      }
+      assert.deepEqual(rows(target), ['before-move']);
+      if (process.platform !== 'win32') assert.equal(fs.statSync(target).mode & 0o777, 0o600);
+      assert.equal(fs.existsSync(legacy), false);
+      assert.equal(fs.existsSync(`${legacy}.migrated`), true);
+      // An existing store is never replaced.
+      assert.equal(mcpAudit.adoptEarlierStore(target, [{ file: `${legacy}.migrated`, retire: false }]), null);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // The offline layout switches versions with symlinks, a Linux procedure.
+  it('オフライン配布物で上げたら、前の版の記録を写し、前の版のほうは残す', { skip: process.platform === 'win32' }, () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ev-mcp-audit-'));
+    try {
+      const releases = path.join(dir, 'releases');
+      const oldRelease = path.join(releases, '1.12.1');
+      const newRelease = path.join(releases, '1.12.2');
+      fs.mkdirSync(oldRelease, { recursive: true });
+      fs.mkdirSync(newRelease);
+      fs.writeFileSync(path.join(newRelease, '.offline-release.json'), '{}');
+      fs.symlinkSync(path.relative(dir, oldRelease), path.join(dir, 'previous'), 'dir');
+      storeWith(path.join(oldRelease, '.egressview-mcp-audit.db'), 'on-1.12.1').close();
+      const target = path.join(newRelease, '.egressview-mcp-audit.db');
+
+      mcpAudit.adoptEarlierStore(target, mcpAudit.earlierStores(newRelease));
+      assert.deepEqual(rows(target), ['on-1.12.1']);
+      assert.equal(fs.existsSync(path.join(oldRelease, '.egressview-mcp-audit.db')), true);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

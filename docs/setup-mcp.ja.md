@@ -358,7 +358,7 @@ Runtimeのlimitと監査はprivate token/OAuthの両HTTP modeへ適用します�
 
 ### 監査
 
-全HTTP requestを専用ストア（`MCP_AUDIT_DB_PATH`、既定`.egressview-mcp-audit.db`）へ追記します。このstoreの書込検証に失敗した場合、HTTP endpointは起動しません。EgressView本体の監査とは**意図的に分離**しています。MCPプロセスはscoped API identityで動作しており、本体の監査への書き込み権限を与えると、MCPが侵害された場合に本体の記録を偽造・改竄できてしまうためです。
+全HTTP requestを専用ストア（`MCP_AUDIT_DB_PATH`。既定は、`EGRESSVIEW_DB_PATH`か`EGRESSVIEW_DB`を設定していればEgressViewのデータベースの隣、なければプログラムのフォルダの`.egressview-mcp-audit.db`）へ追記します。このstoreの書込検証に失敗した場合、HTTP endpointは起動しません。EgressView本体の監査とは**意図的に分離**しています。MCPプロセスはscoped API identityで動作しており、本体の監査への書き込み権限を与えると、MCPが侵害された場合に本体の記録を偽造・改竄できてしまうためです。
 
 記録するもの: 仮名化したOAuth subjectとclient ID、tool名、付与scope、成否、理由コード、request ID、処理時間。
 
