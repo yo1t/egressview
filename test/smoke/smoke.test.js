@@ -1278,6 +1278,49 @@ test('tab switching produces no console errors', async ({ page }) => {
   expect(fatalErrors(errors), `Tab switch errors:\n  ${fatalErrors(errors).join('\n  ')}`).toHaveLength(0);
 });
 
+// On an iPhone Duo the AI usage card was narrow enough to split "24回" into
+// "24" and "回" on two lines, and the token total into "284,324" / "tokens".
+for (const viewport of [{ width: 320, height: 640 }, { width: 375, height: 812 }, { width: 740, height: 360 }, { width: 1000, height: 700 }]) test(`AI usage card keeps counts on one line, inside ${viewport.width}x${viewport.height}`, async ({ page }) => {
+  if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
+
+  await authPage(page);
+  await page.setViewportSize(viewport);
+  await page.route(/\/api\/ai\/usage\/monthly(?:\?|$)/, route => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({
+      pricing: { currency: 'USD', approximate: true },
+      current: {
+        requests: 24, pricedRequests: 7, unknownPriceRequests: 17,
+        inputTokens: 122310, outputTokens: 105500, totalTokens: 284324,
+        pricedTokens: 62739, unpricedTokens: 221585, estimatedCostUsd: 0.42,
+        unpricedModels: [{ provider: 'bedrock', model: 'global.amazon.ergo-1.0', requests: 17, totalTokens: 221585 }],
+      },
+      previous: { requests: 30, pricedRequests: 30, inputTokens: 288916, outputTokens: 19106, totalTokens: 308022, estimatedCostUsd: 2.11 },
+    }),
+  }));
+
+  await page.click('#btn-ai');
+  await expect(page.locator('#ai-usage-current-requests')).toHaveText('24回');
+  const layout = await page.evaluate(() => {
+    const lines = id => {
+      const range = document.createRange();
+      range.selectNodeContents(document.getElementById(id));
+      return new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size;
+    };
+    const card = document.querySelector('.ai-usage-card');
+    return {
+      requests: lines('ai-usage-current-requests'),
+      tokens: lines('ai-usage-current-tokens'),
+      cardOverflow: card.scrollWidth - card.clientWidth,
+      pageOverflow: document.documentElement.scrollWidth - window.innerWidth,
+    };
+  });
+  expect(layout.requests, 'the request count stays with its unit').toBe(1);
+  expect(layout.tokens, 'the token total stays on one line').toBe(1);
+  expect(layout.cardOverflow).toBeLessThanOrEqual(0);
+  expect(layout.pageOverflow).toBeLessThanOrEqual(0);
+});
+
 test('AI insights renders local facts and links threats to the filtered log', async ({ page }) => {
   if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
 
