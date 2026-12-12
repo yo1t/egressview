@@ -42,12 +42,34 @@ def fetch(repository, commit):
     git('checkout', '-q', '--detach', 'FETCH_HEAD')
 
 
+_listing = {}
+
+
+def find_case_insensitive(parts, ext):
+    """Registry ids are lower-cased paths; some files are not (UseSRIForCDNs.yaml)."""
+    current = SOURCE
+    names = list(parts[:-1]) + [parts[-1] + ext]
+    for name in names:
+        if current not in _listing:
+            try:
+                _listing[current] = {entry.lower(): entry for entry in os.listdir(current)}
+            except (FileNotFoundError, NotADirectoryError):
+                _listing[current] = {}
+        actual = _listing[current].get(name.lower())
+        if actual is None:
+            return None
+        current = os.path.join(current, actual)
+    return current
+
+
 def rule_files(rule_id):
     """Registry ids are <directory>.<file stem>.<id in file>; yield candidates."""
     parts = rule_id.split('.')
     for k in range(len(parts) - 1, 0, -1):
         for ext in ('.yaml', '.yml'):
-            yield os.path.join(SOURCE, *parts[:k]) + ext, '.'.join(parts[k:])
+            path = find_case_insensitive(parts[:k], ext)
+            if path:
+                yield path, '.'.join(parts[k:])
 
 
 def build(pin):
@@ -63,7 +85,7 @@ def build(pin):
                 with open(path, encoding='utf-8') as handle:
                     cache[path] = yaml.safe_load(handle) or {}
             for rule in cache[path].get('rules', []):
-                if rule.get('id') == local_id:
+                if str(rule.get('id', '')).lower() == local_id.lower():
                     found = dict(rule, id=rule_id)
                     break
             if found:
