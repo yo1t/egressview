@@ -364,7 +364,7 @@ A rejected request returns `429` with `Retry-After`. Values that are not positiv
 
 ### Audit
 
-Every HTTP request is appended to a dedicated store (`MCP_AUDIT_DB_PATH`, default `.egressview-mcp-audit.db`). The HTTP endpoint fails to start if this store cannot be verified writable. It is **separate from EgressView's own audit trail on purpose**: the MCP process runs with a scoped API identity, and giving it write access to the main trail would let a compromised MCP forge or tamper with those records.
+Every HTTP request is appended to a dedicated store (`MCP_AUDIT_DB_PATH`; by default `.egressview-mcp-audit.db` beside the EgressView database when `EGRESSVIEW_DB_PATH` or `EGRESSVIEW_DB` is set, otherwise in the program directory). The HTTP endpoint fails to start if this store cannot be verified writable. It is **separate from EgressView's own audit trail on purpose**: the MCP process runs with a scoped API identity, and giving it write access to the main trail would let a compromised MCP forge or tamper with those records.
 
 Recorded: pseudonymised OAuth subject and client id, tool name, granted scopes, outcome, a reason code, the request id, and duration.
 

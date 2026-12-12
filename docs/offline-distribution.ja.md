@@ -110,6 +110,10 @@ EGRESSVIEW_OFFLINE_MODE=true
 `.egressview.notes.json.migrated`に名前を変えます。`upgrade`も、切り替える前に動いている
 releaseのメモを新しいreleaseへ写すので、1.12.0以前から上げてもメモは残ります。
 
+リモートMCPの監査ストアも同じ規則で置きます（`MCP_AUDIT_DB_PATH`で変えられます）。MCPサーバーが
+新しいreleaseで起動してストアがなければ、前のreleaseのストアを写すので、監査の記録は途切れません。
+前のreleaseの分は、rollbackのためにそのまま残します。
+
 ### 1.12.0以前へ上げたあと、デバイスのメモが見えない
 
 1.12.0までのreleaseはメモをrelease directoryの中に置くため、その配布物で`upgrade`すると

@@ -4,6 +4,17 @@ All notable changes to EgressView are documented here.
 
 ## [Unreleased]
 
+### Hub
+
+**The remote MCP endpoint's audit trail follows the data directory.** Its
+store (`.egressview-mcp-audit.db`) was written to the program directory even
+when `EGRESSVIEW_DB_PATH` moved the database out, so an offline-bundle
+`upgrade` started a new, empty trail and left the earlier one in the previous
+release. It now sits beside the database (or where `MCP_AUDIT_DB_PATH` says),
+and on first start the MCP server copies an earlier store it finds, including
+the previous release's, with SQLite's `VACUUM INTO`. Only Hubs that run the MCP
+server over HTTP keep this store.
+
 ### Agent for Mac 0.5.82
 
 **The update check runs more than once.**
