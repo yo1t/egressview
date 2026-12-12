@@ -188,9 +188,9 @@ describe('notes: step 8 — getForDevice', () => {
 
 describe('notes file location', () => {
   it('follows EGRESSVIEW_NOTES_PATH, then the database directory, then the program directory', () => {
-    assert.equal(notes.resolveNotesFile({ EGRESSVIEW_NOTES_PATH: '/srv/ev/notes.json', EGRESSVIEW_DB_PATH: '/var/lib/ev/ev.db' }), '/srv/ev/notes.json');
-    assert.equal(notes.resolveNotesFile({ EGRESSVIEW_DB_PATH: '/var/lib/ev/ev.db' }), '/var/lib/ev/.egressview.notes.json');
-    assert.equal(notes.resolveNotesFile({ EGRESSVIEW_DB: '/var/lib/ev/ev.db' }), '/var/lib/ev/.egressview.notes.json');
+    assert.equal(notes.resolveNotesFile({ EGRESSVIEW_NOTES_PATH: '/srv/ev/notes.json', EGRESSVIEW_DB_PATH: '/var/lib/ev/ev.db' }), path.resolve('/srv/ev/notes.json'));
+    assert.equal(notes.resolveNotesFile({ EGRESSVIEW_DB_PATH: '/var/lib/ev/ev.db' }), path.resolve('/var/lib/ev/.egressview.notes.json'));
+    assert.equal(notes.resolveNotesFile({ EGRESSVIEW_DB: '/var/lib/ev/ev.db' }), path.resolve('/var/lib/ev/.egressview.notes.json'));
     assert.equal(notes.resolveNotesFile({}), path.join(__dirname, '..', '..', '.egressview.notes.json'));
   });
 
@@ -204,7 +204,8 @@ describe('notes file location', () => {
 
       assert.equal(notes.migrateLegacyNotes(legacy, target), true);
       assert.equal(fs.readFileSync(target, 'utf8'), '{"192.0.2.10":"nas"}');
-      assert.equal(fs.statSync(target).mode & 0o777, 0o600);
+      // Windows has no POSIX mode bits to check.
+      if (process.platform !== 'win32') assert.equal(fs.statSync(target).mode & 0o777, 0o600);
       assert.equal(fs.existsSync(legacy), false);
       assert.equal(fs.existsSync(`${legacy}.migrated`), true);
 
