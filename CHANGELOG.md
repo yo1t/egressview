@@ -497,6 +497,29 @@ The app and its system extension both carry a privacy manifest: no tracking,
 no tracking domains, and an empty collected-data list — accurate rather than
 merely short, because nothing is transmitted anywhere we can reach.
 
+## [2.2.1] - 2026-12-12
+
+**EgressView 2.2.1 = Hub 1.12.1.** Agents unchanged (Agent for Mac 0.5.152,
+Agent for Windows 0.1.190).
+
+**If you installed the Hub from the offline bundle, upgrade with this one, not
+with 2.2.0.** Device notes were kept inside the release directory, so `upgrade`
+with any bundle up to 2.2.0 left them in the old release: the Hub showed none
+after the upgrade, and showed them again after `rollback`. Nothing was deleted.
+Hubs updated in place (a git checkout or a copied directory) were not affected.
+
+- Notes now follow `EGRESSVIEW_DB_PATH` (or `EGRESSVIEW_DB`) to the data
+  directory; `EGRESSVIEW_NOTES_PATH` names a different file. The first start
+  moves notes left in the program directory there. Installs that keep the
+  database beside the program keep their notes where they are.
+- `upgrade` copies the running release's notes into the new release before
+  switching, so upgrading from 1.12.0 or earlier keeps them.
+- Already upgraded and missing notes: [copy them back from the old release](docs/offline-distribution.md#device-notes-missing-after-an-upgrade-to-1120-or-earlier).
+
+Found by upgrading the signed 1.11.1 bundle to 1.12.0 in a Linux container
+after 2.2.0 was published. Database (schema v31), configuration, login and
+rollback were intact; only the notes were out of view.
+
 ## [2.2.0] - 2026-12-12
 
 **EgressView 2.2.0 = Hub 1.12.0.** The agents are released on their own

@@ -99,6 +99,31 @@ describe('offline atomic installation', () => {
     );
   }));
 
+  // 1.12.0以前はメモをプログラムのフォルダに置くので、運ばないと上げた途端にメモが空になる。
+  it('carries device notes from the running release into the new one', { skip: process.platform === 'win32' }, () => withTemp((root) => {
+    const prefix = path.join(root, 'prefix');
+    const first = path.join(root, 'first');
+    const second = path.join(root, 'second');
+    createBundle(first, '1.0.0-linux-x64', 'one');
+    createBundle(second, '1.1.0-linux-x64', 'two');
+    installRelease({ bundleRoot: first, prefix, installDependencies: false });
+    const notes = '{"192.0.2.10": "printer in the hall"}';
+    fs.writeFileSync(path.join(prefix, status(prefix).current, '.egressview.notes.json'), notes);
+
+    installRelease({ bundleRoot: second, prefix, installDependencies: false });
+    const carried = path.join(prefix, status(prefix).current, '.egressview.notes.json');
+    assert.equal(fs.readFileSync(carried, 'utf8'), notes);
+    assert.equal(fs.statSync(carried).mode & 0o777, 0o600);
+
+    // Back on the old version and edited there, the next upgrade takes the edit,
+    // not the copy left in the new version's directory by the first upgrade.
+    rollback(prefix);
+    const edited = '{"192.0.2.10": "printer, moved upstairs"}';
+    fs.writeFileSync(path.join(prefix, status(prefix).current, '.egressview.notes.json'), edited);
+    installRelease({ bundleRoot: second, prefix, installDependencies: false });
+    assert.equal(fs.readFileSync(path.join(prefix, status(prefix).current, '.egressview.notes.json'), 'utf8'), edited);
+  }));
+
   it('keeps the current release and removes partial files when dependency install fails',
     () => withTemp((root) => {
       const prefix = path.join(root, 'prefix');
