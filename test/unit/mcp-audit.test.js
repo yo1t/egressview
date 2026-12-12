@@ -361,11 +361,17 @@ describe('mcp audit store location', () => {
       const app = path.join(dir, 'app');
       fs.mkdirSync(app);
       const legacy = path.join(app, '.egressview-mcp-audit.db');
-      const open = storeWith(legacy, 'before-move');
+      let open = storeWith(legacy, 'before-move');
+      // Windows cannot rename a file another handle holds open; in use the
+      // earlier MCP process has exited before the new one adopts its store.
+      if (process.platform === 'win32') { open.close(); open = null; }
       const target = path.join(dir, 'data', '.egressview-mcp-audit.db');
 
-      assert.equal(mcpAudit.adoptEarlierStore(target, mcpAudit.earlierStores(app)), legacy);
-      open.close();
+      try {
+        assert.equal(mcpAudit.adoptEarlierStore(target, mcpAudit.earlierStores(app)), legacy);
+      } finally {
+        open?.close();
+      }
       assert.deepEqual(rows(target), ['before-move']);
       if (process.platform !== 'win32') assert.equal(fs.statSync(target).mode & 0o777, 0o600);
       assert.equal(fs.existsSync(legacy), false);
