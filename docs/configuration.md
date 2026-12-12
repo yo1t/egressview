@@ -2,7 +2,7 @@
 
 **What you get from this page:** the settings you cannot reach from the settings screen — the ones that have to be in place before the process starts, such as which port to listen on and where to keep the database.
 
-**You can skip this** if EgressView is running on its default port with its database beside the program. Everything else — routers, data sources, notifications, authentication — is configured in Settings in the browser, and nothing here is needed to get there.
+**You can skip this** if EgressView is running on its default port with its database beside the program, and you do not need the ThreatFox and URLhaus threat feeds (they need `ABUSE_CH_AUTH_KEY`, below). Everything else — routers, data sources, notifications, authentication — is configured in Settings in the browser, and nothing here is needed to get there.
 
 ## Where settings live
 
@@ -21,6 +21,7 @@ Environment variables exist for the settings that have to be decided before the 
 | `YAMAHA_IP` / `YAMAHA_USER` / `YAMAHA_PASS` | — | Lets a Yamaha router be configured without opening Settings — useful when deploying from a script |
 | `YAMAHA_NAT` | `100` | The NAT descriptor to read. Auto-detect fills this in for you, so you rarely set it here |
 | `LOG_LEVEL` | `info` | `error` / `warn` / `info` / `debug`. Raise it to `debug` while diagnosing a router that will not connect |
+| `ABUSE_CH_AUTH_KEY` | — | Lets the Hub download abuse.ch's ThreatFox and URLhaus lists, which have needed a free Auth-Key since 2026-10-22 (create one at https://auth.abuse.ch/). **Without it those two feeds are skipped**, and threat matching uses Feodo Tracker, Spamhaus DROP, and whatever was cached from earlier downloads |
 
 Agent ingest and API rate limits have their own variables, described in the [authentication guide](authentication.md).
 

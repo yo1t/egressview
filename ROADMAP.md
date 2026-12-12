@@ -8,11 +8,11 @@ For what EgressView does today, see the [README](README.md).
 
 ### Agent for Mac
 
-The signed and notarized Mac app visualizes this Mac's outbound connections by process. Network monitoring uses a pass-only Network Extension and requires macOS approval. The app includes a globe, connection history, local threat matching, notifications, and optional AI insights. It does not collect packet contents. Hub delivery is off by default and requires an explicit opt-in.
+The signed and notarized Mac app visualizes this Mac's outbound connections by process. Network monitoring uses a pass-only Network Extension and requires macOS approval. The app includes a globe, connection history, local threat matching, notifications, and optional AI insights. It also counts LAN devices probing this Mac and lists outbound traffic that is well above this Mac's usual level, so an unexpected upload stands out without reading every connection. It does not collect packet contents. Hub delivery is off by default and requires an explicit opt-in.
 
 ### Agent for Windows
 
-The Windows app records this PC's outbound connections and originating processes through a local service. It provides local history and visualizations without a Hub; Hub delivery is optional. The currently distributed MSI is not Authenticode-signed, so verify its checksum before installation. See the [Windows installation guide](apps/agent-windows/README.en.md).
+The Windows app records this PC's outbound connections and originating processes through a local service. It provides local history and visualizations without a Hub, and, as on the Mac, counts LAN scans aimed at this PC and lists outbound traffic well above its usual level. Hub delivery is optional. The currently distributed MSI is not Authenticode-signed, so verify its checksum before installation. See the [Windows installation guide](apps/agent-windows/README.en.md).
 
 ### Linux conntrack collection (preview)
 

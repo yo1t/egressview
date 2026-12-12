@@ -6,7 +6,7 @@
 
 [English](README.md) · [公式サイト](https://www.egressview.com/) · [Agentのダウンロード](https://dl.egressview.com/) · [リリース](https://github.com/yo1t/egressview/releases)
 
-![ライセンス](https://img.shields.io/badge/license-AGPL--3.0-blue) ![Hubリリース](https://img.shields.io/badge/Hub_release-v2.0.3-3fb950)
+![ライセンス](https://img.shields.io/badge/license-AGPL--3.0-blue) ![Hubリリース](https://img.shields.io/badge/Hub_release-v2.2.0-3fb950)
 
 ## どこから始める？
 
@@ -24,7 +24,7 @@ HubはルーターなしでもAgentの観測を受け取れます。Agent単独�
 
 <img src="docs/assets/egressview-ai-insights-ja.png" alt="ネットワークの統計と接続端末を表示するHubのAI洞察画面" width="760">
 
-Yamaha RTXとCisco IOSを任意に組み合わせ、最大10台から収集できます。同じ通信を複数のルーターが見ても1件として保存し、SQLiteに履歴を残します。グラフマップ、通信・端末一覧、脅威検出、任意のAI分析を利用できます。[グラフマップの画像](docs/assets/egressview-graph-map.png) · [構成の説明](docs/architecture.ja.md)
+Yamaha RTXとCisco IOSを任意に組み合わせ、最大10台から収集できます。同じ通信を複数のルーターが見ても1件として保存し、SQLiteに履歴を残します。グラフマップ、通信・端末一覧、脅威検出、任意のAI分析を利用できます。Agentから受け取っている場合は、Agentタブにコンピューターごとの様子が出ます。報告が届いているか、どのアプリが多く送ったか、そのコンピューターに向けたLAN内の探り、利用者が共有した外向き通信の候補です。そのPCでAgentを開かなくても、何が起きたかが分かります。[グラフマップの画像](docs/assets/egressview-graph-map.png) · [構成の説明](docs/architecture.ja.md)
 
 ### Agent for Mac: このMacの通信を把握
 
