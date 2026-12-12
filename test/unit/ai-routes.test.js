@@ -345,8 +345,8 @@ describe('AI configuration routes', () => {
     assert.equal(result.status, 200);
     assert.equal(result.body.current.requests, 2);
     assert.equal(result.body.pricing.approximate, true);
-    assert.equal(result.body.pricing.catalogVersion, '2026-07-20');
-    assert.equal(result.body.pricing.effectiveFrom, '2026-07-20');
+    assert.equal(result.body.pricing.catalogVersion, '2026-12-12');
+    assert.equal(result.body.pricing.effectiveFrom, '2026-12-12');
     assert.equal(result.body.current.unpricedModels[0].model, 'future-model');
     assert.ok(result.body.pricing.sourceUrls.includes('https://aws.amazon.com/bedrock/pricing/'));
     assert.equal(ranges.length, 2);
