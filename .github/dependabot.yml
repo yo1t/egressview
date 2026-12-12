@@ -52,26 +52,32 @@ updates:
         patterns:
           - "*"
 
-  # Windows Agent NuGet packages, including the build tools under tools/
-  # (icon generation, render checks). Every project locks its packages
-  # (packages.lock.json, restored in locked mode), so an update arrives as a
-  # pull request that CI builds and audits like any other. Until 2026-12-12
-  # these were audited only when a pull request ran CI, and never updated.
+  # Windows Agent NuGet packages. Every project locks its packages
+  # (packages.lock.json, restored in locked mode in CI). The projects reference
+  # one another, so Dependabot is pointed at the solution
+  # (EgressViewAgent.Windows.slnx) to update them together: pointed at each
+  # project directory on 2026-12-12, it updated Core's lock file alone and every
+  # project referencing Core failed restore with NU1004 (#1030). The installer
+  # and make-icons are outside the solution and reference no other project.
   - package-ecosystem: "nuget"
     directories:
-      - "/apps/agent-windows/src/EgressView.Agent.Core"
-      - "/apps/agent-windows/src/EgressView.Agent.Service"
-      - "/apps/agent-windows/src/EgressView.Agent.Ui"
-      - "/apps/agent-windows/tests/EgressView.Agent.Core.Tests"
+      - "/apps/agent-windows"
       - "/apps/agent-windows/installer"
       - "/apps/agent-windows/tools/make-icons"
-      - "/apps/agent-windows/tools/render-check"
-      - "/apps/agent-windows/tools/render-cost"
     schedule:
       interval: "weekly"
       day: "monday"
     cooldown:
       default-days: 2
+    ignore:
+      # No majors by Dependabot. The Microsoft.* packages follow the .NET
+      # major (System.ServiceProcess.ServiceController 11 is for .NET 11, #1032,
+      # while the agent targets net10.0), so they move with the target
+      # framework. TraceEvent reads the ETW network events the agent counts,
+      # and CI replays no real ETW traffic, so its 4.0 (#1031, #1034) needs a
+      # run on a real Windows PC first.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       nuget-minor-and-patch:
         update-types:
@@ -86,3 +92,10 @@ updates:
       day: "monday"
     cooldown:
       default-days: 2
+    ignore:
+      # The image's Node.js major must match the Hub host's, or the container
+      # runs and tests a different runtime (and native-module prebuilds) than
+      # production. Majors move by hand, with the host. Dependabot proposed
+      # 22 -> 26, a non-LTS release, on 2026-12-12 (#1029, closed).
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]

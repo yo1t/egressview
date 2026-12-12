@@ -22,12 +22,34 @@ describe('dependency coverage', () => {
     assert.ok(lockFiles.length >= 1);
   });
 
+  // A listed directory with a solution covers the projects the solution names.
+  function dependabotCovers(dir) {
+    if (dependabot.includes(`- "${dir}"`)) return true;
+    for (const [, listed] of dependabot.matchAll(/^\s*- "(\/apps\/[^"]+)"/gm)) {
+      const abs = path.join(root, listed);
+      if (!fs.existsSync(abs)) continue;
+      for (const name of fs.readdirSync(abs).filter((n) => /\.slnx?$/.test(n))) {
+        const solution = fs.readFileSync(path.join(abs, name), 'utf8');
+        for (const [, project] of solution.matchAll(/Path="([^"]+\.csproj)"/g)) {
+          if (`${listed}/${path.posix.dirname(project)}` === dir) return true;
+        }
+      }
+    }
+    return false;
+  }
+
   it('NuGetの各プロジェクトはDependabotが更新し、毎日の監査が読む', () => {
     for (const file of lockFiles) {
       const dir = `/${path.posix.dirname(file)}`;
-      assert.ok(dependabot.includes(`- "${dir}"`), `${dir} is not in dependabot.yml`);
+      assert.ok(dependabotCovers(dir), `${dir} is not covered by dependabot.yml`);
       assert.ok(audit.includes(`--lockfile=${file}`), `${file} is not scanned by dependency-audit.yml`);
     }
+  });
+
+  it('参照し合うプロジェクトは、ソリューションでまとめて更新する', () => {
+    // Updating Core alone left dependents' lock files stale (NU1004, #1030).
+    assert.ok(dependabot.includes('- "/apps/agent-windows"\n'));
+    assert.ok(!dependabot.includes('- "/apps/agent-windows/src/EgressView.Agent.Core"'));
   });
 
   it('コンテナのベースイメージもDependabotが更新する', () => {
