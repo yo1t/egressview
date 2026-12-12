@@ -47,11 +47,39 @@ describe('AI usage pricing', () => {
     assert.deepEqual(pricingCoverage('openai', ['gpt-5.5', 'future-model']).models.map(row => row.priced), [true, false]);
   });
 
+  it('prices the Claude 5 models and Amazon Ergo 1.0, direct and through Bedrock', () => {
+    // Bedrock prices are from the AWS Price List (us-west-2, 2026-12-12):
+    // global inference matches Anthropic's own price, a pinned Region is 10% more.
+    const rate = (provider, model) => {
+      const pricing = pricingFor(provider, model);
+      return pricing && [pricing.inputUsdPerMillion, pricing.outputUsdPerMillion];
+    };
+    assert.deepEqual(rate('bedrock', 'global.anthropic.claude-sonnet-5'), [2, 10]);
+    assert.deepEqual(rate('bedrock', 'us.anthropic.claude-sonnet-5-5-v1:0'), [2.2, 11]);
+    assert.deepEqual(rate('bedrock', 'global.amazon.ergo-1.0'), [1, 3]);
+    assert.deepEqual(rate('bedrock', 'amazon.ergo-1.0'), [1.1, 3.3]);
+    assert.deepEqual(rate('bedrock', 'global.anthropic.claude-opus-5-5'), [4, 20]);
+    assert.deepEqual(rate('bedrock', 'jp.anthropic.claude-haiku-5-5'), [0.11, 0.55]);
+    assert.deepEqual(rate('anthropic', 'claude-sonnet-5'), [2, 10]);
+    assert.deepEqual(rate('anthropic', 'claude-sonnet-5-5'), [2, 10]);
+    assert.deepEqual(rate('anthropic', 'claude-opus-5'), [5, 25]);
+    assert.deepEqual(rate('anthropic', 'claude-opus-5-5'), [4, 20]);
+    assert.deepEqual(rate('anthropic', 'claude-fable-5'), [10, 50]);
+    assert.deepEqual(rate('anthropic', 'claude-fable-5-1'), [10, 50]);
+    assert.deepEqual(rate('anthropic', 'claude-fable-5-2'), [8, 40]);
+    assert.deepEqual(rate('anthropic', 'claude-haiku-5-5'), [0.1, 0.5]);
+    // The 4.x matchers keep their prices.
+    assert.deepEqual(rate('anthropic', 'claude-sonnet-4-6'), [3, 15]);
+    assert.deepEqual(rate('anthropic', 'claude-opus-4-8'), [5, 25]);
+    // Not listed at a known price: stays explicitly unpriced.
+    assert.equal(rate('anthropic', 'claude-mythos-5'), null);
+  });
+
   it('exposes version, effective date, and source metadata', () => {
     const metadata = pricingMetadata();
-    assert.equal(metadata.catalogVersion, '2026-07-20');
+    assert.equal(metadata.catalogVersion, '2026-12-12');
     assert.equal(metadata.currency, 'USD');
-    assert.equal(metadata.effectiveFrom, '2026-07-20');
+    assert.equal(metadata.effectiveFrom, '2026-12-12');
     assert.ok(metadata.sourceUrls.every(url => url.startsWith('https://')));
   });
 

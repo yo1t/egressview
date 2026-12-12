@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "catalogVersion": "2026-07-20",
+  "catalogVersion": "2026-12-12",
   "currency": "USD",
   "entries": [
     {
@@ -12,6 +12,66 @@
       "outputUsdPerMillion": 0,
       "effectiveFrom": "2026-05-27",
       "sourceUrl": "https://ollama.com/"
+    },
+    {
+      "id": "anthropic-fable-5-2",
+      "provider": "anthropic",
+      "modelPattern": "(?:fable|mythos)[-.]?5[-.]2(?!\\d)",
+      "routing": "any",
+      "inputUsdPerMillion": 8,
+      "outputUsdPerMillion": 40,
+      "effectiveFrom": "2026-12-12",
+      "sourceUrl": "https://platform.claude.com/docs/en/about-claude/pricing"
+    },
+    {
+      "id": "anthropic-fable-5-1",
+      "provider": "anthropic",
+      "modelPattern": "fable[-.]?5(?:[-.]1)?(?![-.]?\\d)|mythos[-.]?5[-.]1(?!\\d)",
+      "routing": "any",
+      "inputUsdPerMillion": 10,
+      "outputUsdPerMillion": 50,
+      "effectiveFrom": "2026-12-12",
+      "sourceUrl": "https://platform.claude.com/docs/en/about-claude/pricing"
+    },
+    {
+      "id": "anthropic-opus-5-5",
+      "provider": "anthropic",
+      "modelPattern": "opus[-.]?5[-.]5(?!\\d)",
+      "routing": "any",
+      "inputUsdPerMillion": 4,
+      "outputUsdPerMillion": 20,
+      "effectiveFrom": "2026-12-12",
+      "sourceUrl": "https://platform.claude.com/docs/en/about-claude/pricing"
+    },
+    {
+      "id": "anthropic-opus-5",
+      "provider": "anthropic",
+      "modelPattern": "opus[-.]?5(?![-.]?\\d)",
+      "routing": "any",
+      "inputUsdPerMillion": 5,
+      "outputUsdPerMillion": 25,
+      "effectiveFrom": "2026-12-12",
+      "sourceUrl": "https://platform.claude.com/docs/en/about-claude/pricing"
+    },
+    {
+      "id": "anthropic-sonnet-5",
+      "provider": "anthropic",
+      "modelPattern": "sonnet[-.]?5(?:[-.]5)?(?![-.]?\\d)",
+      "routing": "any",
+      "inputUsdPerMillion": 2,
+      "outputUsdPerMillion": 10,
+      "effectiveFrom": "2026-12-12",
+      "sourceUrl": "https://platform.claude.com/docs/en/about-claude/pricing"
+    },
+    {
+      "id": "anthropic-haiku-5-5",
+      "provider": "anthropic",
+      "modelPattern": "haiku[-.]?5[-.]5(?!\\d)",
+      "routing": "any",
+      "inputUsdPerMillion": 0.1,
+      "outputUsdPerMillion": 0.5,
+      "effectiveFrom": "2026-12-12",
+      "sourceUrl": "https://platform.claude.com/docs/en/about-claude/pricing"
     },
     {
       "id": "anthropic-haiku-4-5",
@@ -274,6 +334,76 @@
       "sourceUrl": "https://developers.openai.com/api/docs/models/gpt-5.6-sol"
     },
     {
+      "id": "bedrock-global-fable-5-2",
+      "provider": "bedrock",
+      "modelPattern": "fable[-.]?5[-.]2(?!\\d)",
+      "routing": "global",
+      "inputUsdPerMillion": 8,
+      "outputUsdPerMillion": 40,
+      "effectiveFrom": "2026-12-12",
+      "sourceUrl": "https://aws.amazon.com/bedrock/pricing/"
+    },
+    {
+      "id": "bedrock-global-fable-5-1",
+      "provider": "bedrock",
+      "modelPattern": "fable[-.]?5(?:[-.]1)?(?![-.]?\\d)",
+      "routing": "global",
+      "inputUsdPerMillion": 10,
+      "outputUsdPerMillion": 50,
+      "effectiveFrom": "2026-12-12",
+      "sourceUrl": "https://aws.amazon.com/bedrock/pricing/"
+    },
+    {
+      "id": "bedrock-global-opus-5-5",
+      "provider": "bedrock",
+      "modelPattern": "opus[-.]?5[-.]5(?!\\d)",
+      "routing": "global",
+      "inputUsdPerMillion": 4,
+      "outputUsdPerMillion": 20,
+      "effectiveFrom": "2026-12-12",
+      "sourceUrl": "https://aws.amazon.com/bedrock/pricing/"
+    },
+    {
+      "id": "bedrock-global-opus-5",
+      "provider": "bedrock",
+      "modelPattern": "opus[-.]?5(?![-.]?\\d)",
+      "routing": "global",
+      "inputUsdPerMillion": 5,
+      "outputUsdPerMillion": 25,
+      "effectiveFrom": "2026-12-12",
+      "sourceUrl": "https://aws.amazon.com/bedrock/pricing/"
+    },
+    {
+      "id": "bedrock-global-sonnet-5",
+      "provider": "bedrock",
+      "modelPattern": "sonnet[-.]?5(?:[-.]5)?(?![-.]?\\d)",
+      "routing": "global",
+      "inputUsdPerMillion": 2,
+      "outputUsdPerMillion": 10,
+      "effectiveFrom": "2026-12-12",
+      "sourceUrl": "https://aws.amazon.com/bedrock/pricing/"
+    },
+    {
+      "id": "bedrock-global-haiku-5-5",
+      "provider": "bedrock",
+      "modelPattern": "haiku[-.]?5[-.]5(?!\\d)",
+      "routing": "global",
+      "inputUsdPerMillion": 0.1,
+      "outputUsdPerMillion": 0.5,
+      "effectiveFrom": "2026-12-12",
+      "sourceUrl": "https://aws.amazon.com/bedrock/pricing/"
+    },
+    {
+      "id": "bedrock-global-amazon-ergo-1-0",
+      "provider": "bedrock",
+      "modelPattern": "amazon\\.ergo[-.]?1[-.]0(?!\\d)",
+      "routing": "global",
+      "inputUsdPerMillion": 1,
+      "outputUsdPerMillion": 3,
+      "effectiveFrom": "2026-12-12",
+      "sourceUrl": "https://aws.amazon.com/bedrock/pricing/"
+    },
+    {
       "id": "bedrock-global-haiku-4-5",
       "provider": "bedrock",
       "modelPattern": "haiku[-.]?4[-.]?5|haiku-4-5",
@@ -311,6 +441,76 @@
       "inputUsdPerMillion": 15,
       "outputUsdPerMillion": 75,
       "effectiveFrom": "2026-05-27",
+      "sourceUrl": "https://aws.amazon.com/bedrock/pricing/"
+    },
+    {
+      "id": "bedrock-non-global-fable-5-2",
+      "provider": "bedrock",
+      "modelPattern": "fable[-.]?5[-.]2(?!\\d)",
+      "routing": "non-global",
+      "inputUsdPerMillion": 8.8,
+      "outputUsdPerMillion": 44.0,
+      "effectiveFrom": "2026-12-12",
+      "sourceUrl": "https://aws.amazon.com/bedrock/pricing/"
+    },
+    {
+      "id": "bedrock-non-global-fable-5-1",
+      "provider": "bedrock",
+      "modelPattern": "fable[-.]?5(?:[-.]1)?(?![-.]?\\d)",
+      "routing": "non-global",
+      "inputUsdPerMillion": 11.0,
+      "outputUsdPerMillion": 55.0,
+      "effectiveFrom": "2026-12-12",
+      "sourceUrl": "https://aws.amazon.com/bedrock/pricing/"
+    },
+    {
+      "id": "bedrock-non-global-opus-5-5",
+      "provider": "bedrock",
+      "modelPattern": "opus[-.]?5[-.]5(?!\\d)",
+      "routing": "non-global",
+      "inputUsdPerMillion": 4.4,
+      "outputUsdPerMillion": 22.0,
+      "effectiveFrom": "2026-12-12",
+      "sourceUrl": "https://aws.amazon.com/bedrock/pricing/"
+    },
+    {
+      "id": "bedrock-non-global-opus-5",
+      "provider": "bedrock",
+      "modelPattern": "opus[-.]?5(?![-.]?\\d)",
+      "routing": "non-global",
+      "inputUsdPerMillion": 5.5,
+      "outputUsdPerMillion": 27.5,
+      "effectiveFrom": "2026-12-12",
+      "sourceUrl": "https://aws.amazon.com/bedrock/pricing/"
+    },
+    {
+      "id": "bedrock-non-global-sonnet-5",
+      "provider": "bedrock",
+      "modelPattern": "sonnet[-.]?5(?:[-.]5)?(?![-.]?\\d)",
+      "routing": "non-global",
+      "inputUsdPerMillion": 2.2,
+      "outputUsdPerMillion": 11.0,
+      "effectiveFrom": "2026-12-12",
+      "sourceUrl": "https://aws.amazon.com/bedrock/pricing/"
+    },
+    {
+      "id": "bedrock-non-global-haiku-5-5",
+      "provider": "bedrock",
+      "modelPattern": "haiku[-.]?5[-.]5(?!\\d)",
+      "routing": "non-global",
+      "inputUsdPerMillion": 0.11,
+      "outputUsdPerMillion": 0.55,
+      "effectiveFrom": "2026-12-12",
+      "sourceUrl": "https://aws.amazon.com/bedrock/pricing/"
+    },
+    {
+      "id": "bedrock-non-global-amazon-ergo-1-0",
+      "provider": "bedrock",
+      "modelPattern": "amazon\\.ergo[-.]?1[-.]0(?!\\d)",
+      "routing": "non-global",
+      "inputUsdPerMillion": 1.1,
+      "outputUsdPerMillion": 3.3,
+      "effectiveFrom": "2026-12-12",
       "sourceUrl": "https://aws.amazon.com/bedrock/pricing/"
     },
     {
