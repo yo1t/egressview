@@ -51,3 +51,38 @@ updates:
       actions:
         patterns:
           - "*"
+
+  # Windows Agent NuGet packages, including the build tools under tools/
+  # (icon generation, render checks). Every project locks its packages
+  # (packages.lock.json, restored in locked mode), so an update arrives as a
+  # pull request that CI builds and audits like any other. Until 2026-12-12
+  # these were audited only when a pull request ran CI, and never updated.
+  - package-ecosystem: "nuget"
+    directories:
+      - "/apps/agent-windows/src/EgressView.Agent.Core"
+      - "/apps/agent-windows/src/EgressView.Agent.Service"
+      - "/apps/agent-windows/src/EgressView.Agent.Ui"
+      - "/apps/agent-windows/tests/EgressView.Agent.Core.Tests"
+      - "/apps/agent-windows/installer"
+      - "/apps/agent-windows/tools/make-icons"
+      - "/apps/agent-windows/tools/render-check"
+      - "/apps/agent-windows/tools/render-cost"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    cooldown:
+      default-days: 2
+    groups:
+      nuget-minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+
+  # Base images of the Hub container (Dockerfile) and the demo (Dockerfile.demo).
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    cooldown:
+      default-days: 2
