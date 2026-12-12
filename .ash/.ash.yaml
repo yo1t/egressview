@@ -9,7 +9,7 @@ global_settings:
     - path: 'node_modules/**'
       reason: 'Third-party dependencies'
     - path: '.ash/**'
-      reason: 'ASH output directory'
+      reason: 'ASH output directory and the committed semgrep ruleset (rule examples would match their own rules)'
     - path: 'infra/cdk/cdk.out/**'
       reason: 'Transient CDK synth build output (gitignored, not pushed or deployed with the app). The ALB/WAF/monitoring templates are deployed through a separate reviewed cdk pipeline with its own tests; the specific checkov items (ALB access logs disabled, :80 HTTP->HTTPS redirect listener, SNS topic encryption) are deliberate infra decisions tracked in backlog P2-63.'
 
@@ -106,10 +106,10 @@ global_settings:
     # it fails if min-release-age or any Dependabot cooldown drops below 2
     # days or is removed.
     - path: '.npmrc'
-      rule_id: 'package_managers.npm.npm-missing-minimum-release-age.npm-missing-minimum-release-age'
+      rule_id: 'ash.semgrep.package_managers.npm.npm-missing-minimum-release-age.npm-missing-minimum-release-age'
       reason: 'min-release-age is 2 days by decision (2026-11-14); the floor is enforced by test/unit/release-age-policy.test.js'
     - path: '.github/dependabot.yml'
-      rule_id: 'package_managers.dependabot.dependabot-missing-cooldown.dependabot-missing-cooldown'
+      rule_id: 'ash.semgrep.package_managers.dependabot.dependabot-missing-cooldown.dependabot-missing-cooldown'
       reason: 'cooldown is 2 days by decision (2026-11-14); the floor is enforced by test/unit/release-age-policy.test.js'
     # ── detect-secrets false positives ──────────────────────────────────────
     # These are the literal word "password"/"secret" appearing in translation
@@ -209,19 +209,19 @@ global_settings:
 
     # ── verified-safe application code ──────────────────────────────────────
     - path: 'server.js'
-      rule_id: 'javascript.express.security.audit.express-path-join-resolve-traversal.express-path-join-resolve-traversal'
+      rule_id: 'ash.semgrep.javascript.express.security.audit.express-path-join-resolve-traversal.express-path-join-resolve-traversal'
       reason: 'filename validated by ^[A-Za-z0-9._-]+\.js$ (no path separators) plus an explicit basename containment check before fs.readFile'
     - path: 'apps/agent-windows/src/EgressView.Agent.Core/ServiceStarts.cs'
-      rule_id: 'csharp.lang.security.filesystem.unsafe-path-combine.unsafe-path-combine'
+      rule_id: 'ash.semgrep.csharp.lang.security.filesystem.unsafe-path-combine.unsafe-path-combine'
       reason: 'Combines a directory with a constant file name (service-starts.json). The only caller outside tests passes the service''s own data directory, AppContext.BaseDirectory\data under Program Files; tests pass a temporary directory. No user input reaches it, and there is no user-supplied file name for Path.GetFileName to sanitise.'
     - path: 'apps/agent-windows/src/EgressView.Agent.Core/DeliveryHistory.cs'
-      rule_id: 'csharp.lang.security.filesystem.unsafe-path-combine.unsafe-path-combine'
+      rule_id: 'ash.semgrep.csharp.lang.security.filesystem.unsafe-path-combine.unsafe-path-combine'
       reason: 'Same shape as ServiceStarts.cs: combines a directory with a constant file name (delivery-history.json). The service passes its own data directory, AppContext.BaseDirectorydata under Program Files; DiagnosticsReport passes the directory of the store''s own database; tests pass a temporary directory. No user input reaches it, and there is no user-supplied file name for Path.GetFileName to sanitise.'
     - path: 'apps/agent-windows/src/EgressView.Agent.Core/ServiceFailures.cs'
-      rule_id: 'csharp.lang.security.filesystem.unsafe-path-combine.unsafe-path-combine'
+      rule_id: 'ash.semgrep.csharp.lang.security.filesystem.unsafe-path-combine.unsafe-path-combine'
       reason: 'Same shape as ServiceStarts.cs: combines a directory with a constant file name (FileName). The service passes its own data directory under Program Files; DiagnosticsReport passes the directory of the store''s own database; tests pass a temporary directory. No user input reaches it.'
     - path: 'apps/agent-windows/src/EgressView.Agent.Core/OutboundCandidateSharer.cs'
-      rule_id: 'csharp.lang.security.filesystem.unsafe-path-combine.unsafe-path-combine'
+      rule_id: 'ash.semgrep.csharp.lang.security.filesystem.unsafe-path-combine.unsafe-path-combine'
       reason: 'Same shape as ServiceStarts.cs: combines a directory with a constant file name (outbound-candidate-sharing.json). DeliveryController passes the service''s own data directory under Program Files; tests pass a temporary directory. No user input reaches it.'
 
   # Inline pragmas also used for detect-secrets:
@@ -232,4 +232,12 @@ scanners:
   semgrep:
     enabled: true
     options:
-      config: p/owasp-top-ten
+      # Built by scripts/ash-semgrep-rules.py from the commit of
+      # semgrep/semgrep-rules named in .ash/semgrep-pin.json (the rules of
+      # p/owasp-top-ten as of 2026-12-12), so a scan depends only on the
+      # commit being scanned. Read from the registry, the rules changed under
+      # unchanged code: on 2026-12-12 new C# rules failed every pull request
+      # for about four hours. Rules loaded from a file get the file's
+      # directory as a prefix, so suppressions above name them
+      # 'ash.semgrep.<registry rule id>'.
+      config: .ash/semgrep/owasp-top-ten.yaml

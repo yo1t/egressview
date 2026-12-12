@@ -55,6 +55,25 @@ run prints its seed; reproduce a failure with `FUZZ_SEED=<value> npm run test:fu
 
 CI (GitHub Actions) runs unit tests on Node 22, 24 and 26 (Maintenance LTS, Active LTS, and Current), the short fuzz campaign, Playwright smoke tests in demo mode (no hardware needed), and release safety checks (`npm audit --omit=dev` and secret scan). PRs must be green.
 
+### Running the ASH scan locally
+
+CI runs [ASH](https://github.com/awslabs/automated-security-helper) v3.5.7. Its
+semgrep rules come from the commit of semgrep-rules pinned in
+`.ash/semgrep-pin.json`; build them before scanning:
+
+```bash
+pip install "git+https://github.com/awslabs/automated-security-helper.git@v3.5.7"
+python3 scripts/ash-semgrep-rules.py
+ash --mode local --fail-on-findings
+```
+
+The built ruleset (`.ash/semgrep/`) is gitignored and must stay that way: the
+Semgrep Rules License allows using the rules but not redistributing them. To
+take newer rules, change `commit` (and `rules`, if the registry pack changed) in
+the pin file in a pull request of its own, and fix or suppress what they find
+there. A rule from the built file is reported as `ash.semgrep.<rule id>`, which
+is how suppressions in `.ash/.ash.yaml` name it.
+
 ### `npm audit` does not cover bundled C libraries
 
 `better-sqlite3` vendors the SQLite amalgamation into its own source, so SQLite

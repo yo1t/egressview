@@ -82,6 +82,7 @@ id_ed25519*
 # CI ゲートで再現するためにトラッキングする。
 # 親ディレクトリごと除外すると negation が効かないため .ash/* で中身を除外する。
 .ash/*
+!.ash/semgrep-pin.json
 !.ash/.ash.yaml
 # テストのベースライン（実機データに依存）
 test/fixtures/baseline.json
