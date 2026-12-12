@@ -13,7 +13,7 @@
 # Without a restart policy the container simply exits and the reasoning fails.
 # `--init` gives the container a real PID 1, so signals and reaping behave.
 
-FROM node:22-bookworm-slim
+FROM node:26-bookworm-slim
 
 RUN groupadd --system egressview && \
     useradd --system --gid egressview --create-home egressview
