@@ -72,6 +72,13 @@ updates:
       day: "monday"
     cooldown:
       default-days: 2
+    ignore:
+      # TraceEvent reads the ETW network events the agent counts. CI replays no
+      # real ETW traffic, so a green build says nothing about whether counting
+      # still works; a major goes in by hand after a run on a real Windows PC.
+      # (4.0.2 was proposed on 2026-12-12, #1031, and closed for this reason.)
+      - dependency-name: "Microsoft.Diagnostics.Tracing.TraceEvent"
+        update-types: ["version-update:semver-major"]
     groups:
       nuget-minor-and-patch:
         update-types:
@@ -86,3 +93,10 @@ updates:
       day: "monday"
     cooldown:
       default-days: 2
+    ignore:
+      # The image's Node.js major must match the Hub host's, or the container
+      # runs and tests a different runtime (and native-module prebuilds) than
+      # production. Majors move by hand, with the host. Dependabot proposed
+      # 22 -> 26, a non-LTS release, on 2026-12-12 (#1029, closed).
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
