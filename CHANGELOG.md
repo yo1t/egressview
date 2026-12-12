@@ -497,6 +497,111 @@ The app and its system extension both carry a privacy manifest: no tracking,
 no tracking domains, and an empty collected-data list — accurate rather than
 merely short, because nothing is transmitted anywhere we can reach.
 
+## [2.2.0] - 2026-12-12
+
+**EgressView 2.2.0 = Hub 1.12.0.** The agents are released on their own
+(Agent for Mac 0.5.152, Agent for Windows 0.1.190 at the time of this release)
+and are not part of this bundle.
+
+**If you run your own Hub, upgrade.** 2.1.1 is two months old, and five
+dependency updates since then fix advisories that reach a running Hub, two of
+them high-severity denial of service. The database schema is unchanged (v31),
+so the upgrade runs no migration.
+
+### Before you upgrade: ThreatFox and URLhaus need an Auth-Key
+
+Since 2026-10-22 abuse.ch answers keyless downloads of ThreatFox and URLhaus
+with 410 Gone. Create a free Auth-Key at https://auth.abuse.ch/ and set
+`ABUSE_CH_AUTH_KEY` ([Configuration](docs/configuration.md)). Without it the
+Hub skips those two feeds and matches against Feodo Tracker, Spamhaus DROP,
+and whatever it cached earlier; it does not stop or fail. (#852)
+
+### Security
+
+- **body-parser 2.4.0** (GHSA-27r3-jxmh-p828, high): trailing bytes after a
+  compressed request body could tie up the Hub. The public MCP endpoint parses
+  JSON before authentication, so this was reachable from the internet where
+  MCP is published. (#851)
+- **engine.io 6.6.13 and ws 8.23.1** (GHSA-v775-f652-7rv6, GHSA-37g9-w4hg-h9qr,
+  high): a client could make the real-time connection exhaust memory or throw
+  on a bad upgrade. (#989)
+- **follow-redirects 1.16.2** (high): credential headers could follow a
+  cross-origin redirect on the Hub's outbound fetches. (#846, #869)
+- **hono and @hono/node-server** (moderate and low, through the MCP SDK). (#846,
+  #869, #899)
+- A daily production-dependency audit now opens an issue when a new advisory
+  appears, instead of waiting for the next pull request. (#847)
+
+### See each Agent's computer on the Hub
+
+A new **Agent** tab shows, for each enrolled Agent: how much of the time its
+reports arrived, what it sent and what it left out for age, which applications
+sent the most, LAN scans aimed at that computer, and what the Hub knows of the
+computer (name, OS, maker and model). It works on a phone. (#908-#916, #935,
+#947-#949, #952, #978, #982)
+
+- **Outbound candidates.** When an Agent's user chooses to share it, the Agent's
+  "worth a look" list (outbound traffic well above that computer's usual level)
+  appears on the card, and you can answer each one as expected or not from the
+  Hub; the answer goes back to the Agent. (#906, #944)
+- **The Hub tells you when an Agent goes quiet while its computer is on.** On
+  2026-08-18 a Mac recorded nothing for 13 hours after an update and nothing
+  said so. The Hub now notifies when an Agent has delivered nothing for 15
+  minutes while a router still sees the computer on the network. (#882)
+- **LAN scans.** When a program on an Agent's computer probes the LAN, or LAN
+  devices probe that computer, the Hub records it and can notify, with an
+  hourly limit that survives restarts. (#827, #830, #838, #844, #845, #879)
+
+### Threat matching
+
+- ThreatFox domain and URL indicators are matched, not only IP addresses. (#854)
+- A low-confidence match is reported once a day, not once per connection. (#849)
+- URLhaus hosts and Spamhaus ranges are counted once each, and GitHub release
+  downloads are treated as a shared service rather than a match. (#860, #936)
+- A restored feed keeps its status after a failed fetch. (#853)
+
+### AI Insights
+
+- A chat question that names a period ("the past week", "yesterday", "last
+  week") is analyzed for that period, up to the Hub's 14-day cap, and each
+  answer shows the period it used. (#996)
+- Bold text in answers is shown as bold. (#1000)
+- Amazon Bedrock: models are grouped by the inference profiles AWS returns,
+  speech-only models are left out, a refused model says why, and settings save
+  behind a WAF. Input tokens are reported as Bedrock read them. (#990-#995,
+  #998, #1009)
+- The usage card prices Claude 5 models and Amazon Ergo 1.0, directly and
+  through Bedrock, and keeps its counts on one line on a phone. Costs are
+  stored when a call is made, so calls from before this release keep the cost
+  they were stored with. (#1018)
+
+### Devices
+
+- IPv4 and IPv6 are shown in one address column, with the reason when a device
+  has no IPv6 address. (#953, #956, #963)
+- Device rows are named after their Agent, and rows that are not devices
+  (virtual adapters, broadcasts, reversed Agent flows) are left out. (#951,
+  #957, #968)
+- MCP `get_devices` returns the Agent's computer name, OS, maker and model, and
+  `get_alerts` returns the threat details it was dropping. (#848, #967)
+
+### Reliability and performance
+
+- An Agent that was offline for more than a week delivers again as soon as it
+  is back, without updating the Agent: observations older than the Hub keeps
+  are left out instead of refusing the whole batch. (#922)
+- A batch sent again while it is still being written is answered as a replay,
+  not a 500. (#933)
+- The history snapshot is written in small, adaptive slices; the AI context,
+  notifications and the new-nodes list are read on the read thread; the
+  new-nodes list is answered from covering indexes. (#799, #803, #813, #819,
+  #839)
+- The startup quick check runs after startup when the last stop was orderly,
+  and the full database check runs nightly in the background, not at startup.
+  (#823, #828)
+- An open page is told when the Hub has been updated. (#835)
+- The Hub's unit tests run on Windows in CI. (#801, #805)
+
 ## [2.1.1] - 2026-10-10
 
 **EgressView 2.1.1 = Hub 1.11.1.** One fix, for anyone running their own Hub.

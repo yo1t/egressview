@@ -6,7 +6,7 @@
 
 [日本語](README.ja.md) · [Website](https://www.egressview.com/) · [Agent downloads](https://dl.egressview.com/) · [Releases](https://github.com/yo1t/egressview/releases)
 
-![License](https://img.shields.io/badge/license-AGPL--3.0-blue) ![Hub release](https://img.shields.io/badge/Hub_release-v2.0.3-3fb950)
+![License](https://img.shields.io/badge/license-AGPL--3.0-blue) ![Hub release](https://img.shields.io/badge/Hub_release-v2.2.0-3fb950)
 
 ## Choose your starting point
 
@@ -24,7 +24,7 @@ The Hub can also receive observations from Agents without a router. Agents keep 
 
 <img src="docs/assets/egressview-ai-insights-en.png" alt="Hub AI Insights dashboard showing network statistics and connected devices" width="760">
 
-Collect from up to ten Yamaha RTX or Cisco IOS routers in any combination. The Hub combines observations of the same connection, retains history in SQLite, and provides a graph map, connection and device views, threat detections, and optional AI analysis. [More Hub screenshots](docs/assets/egressview-graph-map.png) · [Architecture](docs/architecture.md)
+Collect from up to ten Yamaha RTX or Cisco IOS routers in any combination. The Hub combines observations of the same connection, retains history in SQLite, and provides a graph map, connection and device views, threat detections, and optional AI analysis. When Agents send to it, the Agent tab shows, for each computer, whether its reports are arriving, which applications sent the most, LAN scans aimed at it, and the outbound traffic its user chose to share, so you can see one PC's story without opening the Agent on it. [More Hub screenshots](docs/assets/egressview-graph-map.png) · [Architecture](docs/architecture.md)
 
 ### Agent for Mac: what happened on this Mac
 
