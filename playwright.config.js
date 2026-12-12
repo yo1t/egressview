@@ -31,6 +31,12 @@ module.exports = defineConfig({
     env: {
       DEMO_MODE: 'true', PORT: '3002', HOST: '127.0.0.1',
       EGRESSVIEW_CONFIG_PATH: '.egressview.demo.test.config.json',
+      // The same budget CI gives its smoke server (ci.yml). The suite comes
+      // from one address and passes the production 600 reads a minute in its
+      // first minute; past it the server answers 429 and a test times out.
+      // Without this, `npm run release:check` failed locally on v2.2.0.
+      EGRESSVIEW_RATE_LIMIT_READS: '6000',
+      EGRESSVIEW_RATE_LIMIT_WRITES: '1200',
     },
     reuseExistingServer: true,
     timeout: 30_000,

@@ -112,6 +112,16 @@ describe('release signature gate', () => {
     assert.equal(parseArgs(['--tag', 'v1.0.0; rm -rf /']).tag, 'v1.0.0; rm -rf /');
   });
 
+  it('改ざんしたチェックサムは、元がどの文字で始まっても元と違う', () => {
+    const { damageChecksum } = require('../../scripts/publish-signed-release.js');
+    for (const digit of '0123456789abcdef') {
+      const original = `${digit}${'0'.repeat(63)}  egressview-offline-1.12.0.tar.gz\n`;
+      const damaged = damageChecksum(original);
+      assert.notEqual(damaged, original, `checksum starting with ${digit}`);
+      assert.equal(damaged.length, original.length);
+    }
+  });
+
   it('タグと一致しない作業ツリーからは公開しない', () => {
     const { assertReleasableCheckout } = require('../../scripts/publish-signed-release.js');
     assert.throws(
