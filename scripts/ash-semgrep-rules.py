@@ -14,8 +14,12 @@ instead of scanning with fewer rules.
 """
 import json
 import os
-import subprocess
+import shutil
+# Runs git only, with an argument list and no shell; the repository and commit
+# come from the committed pin file, which is validated below.
+import subprocess  # nosec B404
 import sys
+import re
 
 import yaml  # PyYAML, installed with ASH
 
@@ -25,15 +29,26 @@ SOURCE = os.path.join(ROOT, '.ash', 'semgrep-rules-src')
 OUTPUT = os.path.join(ROOT, '.ash', 'semgrep', 'owasp-top-ten.yaml')
 
 
-def git(*args, cwd=SOURCE):
-    subprocess.run(['git', *args], cwd=cwd, check=True,
-                   stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+GIT = shutil.which('git')
+COMMIT_RE = re.compile(r'^[0-9a-f]{40}$')
+REPOSITORY = 'https://github.com/semgrep/semgrep-rules.git'
+
+
+def run_git(*args, **kwargs):
+    if not GIT:
+        raise SystemExit('git is required to fetch the pinned semgrep rules')
+    return subprocess.run([GIT, *args], cwd=SOURCE, **kwargs)  # nosec B603
+
+
+def git(*args):
+    run_git(*args, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
 
 
 def fetch(repository, commit):
     os.makedirs(SOURCE, exist_ok=True)
-    head = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=SOURCE,
-                          capture_output=True, text=True)
+    if repository != REPOSITORY or not COMMIT_RE.match(commit):
+        raise SystemExit(f'unexpected pin: {repository} {commit}')
+    head = run_git('rev-parse', 'HEAD', capture_output=True, text=True)
     if head.returncode == 0 and head.stdout.strip() == commit:
         return
     if not os.path.isdir(os.path.join(SOURCE, '.git')):
