@@ -217,6 +217,14 @@ global_settings:
     - path: 'apps/agent-windows/src/EgressView.Agent.Core/DeliveryHistory.cs'
       rule_id: 'csharp.lang.security.filesystem.unsafe-path-combine.unsafe-path-combine'
       reason: 'Same shape as ServiceStarts.cs: combines a directory with a constant file name (delivery-history.json). The service passes its own data directory, AppContext.BaseDirectorydata under Program Files; DiagnosticsReport passes the directory of the store''s own database; tests pass a temporary directory. No user input reaches it, and there is no user-supplied file name for Path.GetFileName to sanitise.'
+    # Reported from 2026-12-12 on, when the semgrep rules ASH pulls changed;
+    # neither file had changed since November.
+    - path: 'apps/agent-windows/src/EgressView.Agent.Core/ServiceFailures.cs'
+      rule_id: 'csharp.lang.security.filesystem.unsafe-path-combine.unsafe-path-combine'
+      reason: 'Same shape as ServiceStarts.cs: combines a directory with a constant file name (service-failures.json). The service passes the data folder under AppContext.BaseDirectory; DiagnosticsReport passes the directory of the service''s own database, derived from the install directory; tests pass a temporary directory. No user input reaches it, and there is no user-supplied file name for Path.GetFileName to sanitise.'
+    - path: 'apps/agent-windows/src/EgressView.Agent.Core/OutboundCandidateSharer.cs'
+      rule_id: 'csharp.lang.security.filesystem.unsafe-path-combine.unsafe-path-combine'
+      reason: 'Same shape as ServiceStarts.cs: combines a directory with a constant file name (outbound-candidate-sharing.json). The only caller outside tests is the service, passing the data folder under AppContext.BaseDirectory; tests pass a temporary directory. No user input reaches it, and there is no user-supplied file name for Path.GetFileName to sanitise.'
 
   # Inline pragmas also used for detect-secrets:
   # server.js: // pragma: allowlist secret
