@@ -8,6 +8,10 @@ name: Daily dependency audit
 #
 # This runs the same audit every day. A failure opens one issue (or comments on
 # the open one), so it is noticed the same day; a pass closes it.
+#
+# The Windows Agent's NuGet packages are checked here too, with OSV-Scanner
+# reading the committed packages.lock.json files. CI audits them only when a
+# pull request runs it (dotnet on Windows); this needs neither.
 
 on:
   schedule:
@@ -51,16 +55,44 @@ jobs:
           echo "status=$status" >> "$GITHUB_OUTPUT"
           exit 0
 
+      - name: Scan Windows Agent NuGet lock files
+        id: nuget
+        uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+        continue-on-error: true
+        with:
+          scan-args: |-
+            --output=nuget.txt
+            --lockfile=apps/agent-windows/src/EgressView.Agent.Core/packages.lock.json
+            --lockfile=apps/agent-windows/src/EgressView.Agent.Service/packages.lock.json
+            --lockfile=apps/agent-windows/src/EgressView.Agent.Ui/packages.lock.json
+            --lockfile=apps/agent-windows/tests/EgressView.Agent.Core.Tests/packages.lock.json
+            --lockfile=apps/agent-windows/installer/packages.lock.json
+            --lockfile=apps/agent-windows/tools/make-icons/packages.lock.json
+            --lockfile=apps/agent-windows/tools/render-check/packages.lock.json
+            --lockfile=apps/agent-windows/tools/render-cost/packages.lock.json
+
+      - name: Show the NuGet scan
+        if: always()
+        run: cat nuget.txt 2>/dev/null || echo "OSV-Scanner wrote no report"
+
       - name: Open or update the issue
-        if: steps.audit.outputs.status != '0'
+        if: steps.audit.outputs.status != '0' || steps.nuget.outcome != 'success'
         run: |
           {
-            echo "The daily \`npm run security:audit\` (production dependencies, moderate and above) failed on \`main\` at ${GITHUB_SHA}."
+            echo "The daily dependency audit failed on \`main\` at ${GITHUB_SHA}."
             echo
             echo "Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
             echo
+            echo "### npm (\`npm run security:audit\`, production dependencies, moderate and above): status ${{ steps.audit.outputs.status }}"
+            echo
             echo '```'
-            head -c 60000 audit.txt
+            head -c 40000 audit.txt
+            echo '```'
+            echo
+            echo "### Windows Agent NuGet (OSV-Scanner on packages.lock.json): ${{ steps.nuget.outcome }}"
+            echo
+            echo '```'
+            head -c 20000 nuget.txt 2>/dev/null || echo "OSV-Scanner wrote no report"
             echo '```'
           } > body.md
           number=$(gh issue list --state open --search "in:title \"$ISSUE_TITLE\"" --json number,title \
@@ -73,7 +105,7 @@ jobs:
           exit 1
 
       - name: Close the issue once the audit passes
-        if: steps.audit.outputs.status == '0'
+        if: steps.audit.outputs.status == '0' && steps.nuget.outcome == 'success'
         run: |
           number=$(gh issue list --state open --search "in:title \"$ISSUE_TITLE\"" --json number,title \
             --jq "map(select(.title == env.ISSUE_TITLE)) | .[0].number // empty")
