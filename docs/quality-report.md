@@ -172,7 +172,7 @@ Values in parentheses are at the previous baseline `fa8b93e6`. This time the bas
 | License | 10 | AGPL-3.0-only |
 | SAST | 10 | ASH, secret scan, ESLint, HTML-insertion audit, npm audit, and a NuGet audit for the Windows agent |
 | Vulnerabilities | 10 | Production `npm audit` and `dotnet package list --vulnerable` in CI, plus a daily production audit that opens issues; 0 found for this review |
-| Dependency updates | 10 | Weekly Dependabot for npm and Actions, with an install-time floor via npm `min-release-age` |
+| Dependency updates | 10 | Weekly Dependabot for npm and Actions, with an install-time floor via npm `min-release-age`. *After this assessment:* Dependabot also covers the Windows agent's NuGet packages and the container base images (majors held for a by-hand move), and the daily audit scans the eight Windows NuGet lock files with OSV-Scanner |
 | CI tests | 10 | Unit/coverage, parser fuzz and browser smoke (including phone widths) on every PR; Node 22/24/26 on Linux and 22 on Windows; a production-image lane, real-conntrack integration, and a dedicated macOS workflow with a System Extension identity gate |
 | Maintained | 10 | Active release and PR history through the assessed commit |
 | Code review | 8 | PR workflow with required checks; RBAC and the permission matrix enforce review criteria |

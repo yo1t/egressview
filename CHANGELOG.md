@@ -4,7 +4,14 @@ All notable changes to EgressView are documented here.
 
 ## [Unreleased]
 
-### Hub
+## [2.2.2] - 2026-12-13
+
+**EgressView 2.2.2 = Hub 1.12.2.** Agents unchanged (Agent for Mac 0.5.152,
+Agent for Windows 0.1.190).
+
+**Who this is for:** Hubs that run the remote MCP endpoint over HTTP and keep
+the database outside the program directory (`EGRESSVIEW_DB_PATH`, as the
+offline bundle does). Everyone else gets only dependency updates.
 
 **The remote MCP endpoint's audit trail follows the data directory.** Its
 store (`.egressview-mcp-audit.db`) was written to the program directory even
@@ -14,6 +21,12 @@ release. It now sits beside the database (or where `MCP_AUDIT_DB_PATH` says),
 and on first start the MCP server copies an earlier store it finds, including
 the previous release's, with SQLite's `VACUUM INTO`. Only Hubs that run the MCP
 server over HTTP keep this store.
+
+**Dependencies.** `@modelcontextprotocol/server` and `client` 2.5.0, and
+`@aws-sdk/client-bedrock` / `client-bedrock-runtime` 3.1188.0. MCP SDK 2.5.0
+changes two behaviours this Hub does not use (tool results with only
+`structuredContent`, and `x-mcp-header` arguments); its new OpenTelemetry
+dependency stays off.
 
 ## Agent for Mac 0.5.30 – 0.5.82 - shipped
 

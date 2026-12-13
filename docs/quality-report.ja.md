@@ -172,7 +172,7 @@ CriticalまたはHighの不具合は見つかりませんでした。前サイ�
 | License | 10 | AGPL-3.0-only |
 | SAST | 10 | ASH、secret scan、ESLint、HTML挿入監査、npm audit、Windowsエージェント向けNuGet監査 |
 | Vulnerabilities | 10 | CIで本番 `npm audit` と `dotnet package list --vulnerable`、加えて毎日の本番依存監査がissueを開く。本レビューでは0件 |
-| Dependency updates | 10 | npmとActionsへの週次Dependabot、`npm` の `min-release-age` によるinstall時下限 |
+| Dependency updates | 10 | npmとActionsへの週次Dependabot、`npm` の `min-release-age` によるinstall時下限。*評価後に追加:* WindowsエージェントのNuGetとコンテナのベースイメージもDependabotの対象にした（メジャー版は手で上げる）。毎日の監査は、WindowsのNuGetのlockファイル8件もOSV-Scannerで調べる |
 | CI tests | 10 | PRごとにunit/coverage、parser fuzz、browser smoke（スマホ幅を含む）。LinuxでNode 22/24/26、Windowsで22。本番imageレーン、実conntrack統合、System Extension identity gate付きの専用macOS workflow |
 | Maintained | 10 | 評価コミットまで活発なリリース・PR履歴 |
 | Code review | 8 | 必須checkつきPRワークフロー。RBACとpermission matrixがレビュー基準を強制 |

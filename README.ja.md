@@ -6,7 +6,7 @@
 
 [English](README.md) · [公式サイト](https://www.egressview.com/) · [Agentのダウンロード](https://dl.egressview.com/) · [リリース](https://github.com/yo1t/egressview/releases)
 
-![ライセンス](https://img.shields.io/badge/license-AGPL--3.0-blue) ![Hubリリース](https://img.shields.io/badge/Hub_release-v2.2.1-3fb950)
+![ライセンス](https://img.shields.io/badge/license-AGPL--3.0-blue) ![Hubリリース](https://img.shields.io/badge/Hub_release-v2.2.2-3fb950)
 
 ## どこから始める？
 
