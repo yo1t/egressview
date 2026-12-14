@@ -110,8 +110,8 @@
     "api:check-responses": "node scripts/check-response-contracts.js"
   },
   "dependencies": {
-    "@aws-sdk/client-bedrock": "^3.1188.0",
-    "@aws-sdk/client-bedrock-runtime": "^3.1188.0",
+    "@aws-sdk/client-bedrock": "^3.1189.0",
+    "@aws-sdk/client-bedrock-runtime": "^3.1189.0",
     "@modelcontextprotocol/node": "^2.1.2",
     "@modelcontextprotocol/server": "^2.5.0",
     "axios": "^1.22.0",
@@ -127,8 +127,8 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@modelcontextprotocol/client": "^2.5.0",
-    "@playwright/test": "^1.65.2",
-    "eslint": "^10.16.0",
+    "@playwright/test": "^1.66.0",
+    "eslint": "^10.17.0",
     "globals": "^17.15.0",
     "socket.io-client": "^4.8.4"
   },
