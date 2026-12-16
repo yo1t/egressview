@@ -20,6 +20,7 @@ const agentIngest = require('./agent-ingest-store');
 const { ensureHistoryIndexes } = require('./history-indexes');
 const { buildGeoCacheFromDb } = require('./agent-geo-cache');
 const { findLanScans } = require('./lan-scan-detector');
+const { findQuietDeviceChanges } = require('./quiet-device-detector');
 const { findSilentAgents } = require('./agent-silence-detector');
 const { createHistoryQueries } = require('./history-queries');
 const { createNotificationLogQuery } = require('./notification-log-query');
@@ -184,6 +185,11 @@ const operations = {
   'agentSilence.find': ({ now }) => {
     if (!reader) throw new Error('The read thread has no database open');
     return findSilentAgents(reader.db, { now });
+  },
+  // Normally quiet LAN devices reaching somewhere new (P3-203).
+  'quietDevices.find': ({ from }) => {
+    if (!reader) throw new Error('The read thread has no database open');
+    return findQuietDeviceChanges(reader.db, { from });
   },
   'agentGeoCache.build': () => {
     if (!reader) throw new Error('The read thread has no database open');

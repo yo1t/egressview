@@ -16,6 +16,9 @@ function nlTypeLabel(type) {
   if (type === 'threat') return t('notif-log.type.threat');
   if (type === 'lan_scan') return t('notif-log.type.lan_scan');
   if (type === 'agent_silent') return t('notif-log.type.agent_silent');
+  if (type === 'kev_match') return t('notif-log.type.kev_match');
+  if (type === 'router_firmware') return t('notif-log.type.router_firmware');
+  if (type === 'outbound_change') return t('notif-log.type.outbound_change');
   return t('notif-log.type.new_device');
 }
 
@@ -63,6 +66,71 @@ function nlAgentSilent(row) {
     last: Number.isFinite(last) ? new Date(last).toLocaleString(currentLang === 'ja' ? 'ja-JP' : 'en-US') : '',
     advice: t('notif-log.agentSilent.advice'),
   };
+}
+
+// The vulnerability-surge rows (P3-201..P3-203), JSON in threatTag
+// (notifier.js). Each returns a one-line summary, the detail rows and what to
+// check; the wording never claims more than is known.
+const VULN_TYPES = new Set(['kev_match', 'router_firmware', 'outbound_change']);
+
+function nlVuln(row) {
+  let d;
+  try { d = JSON.parse(row.threatTag || ''); } catch { d = null; }
+  if (!d || typeof d !== 'object') return { summary: row.threatTag || '—', rows: [], advice: '' };
+  if (d.kind === 'kev') {
+    const devices = Array.isArray(d.devices) ? d.devices.map(x => x.label && x.label !== x.ip ? `${x.label} (${x.ip})` : x.ip) : [];
+    const more = Number(d.moreDevices) || 0;
+    return {
+      summary: tVars('notif-log.kev.summary', { cve: d.cve || '?', vendor: d.vendor || '?', product: d.product || '' }),
+      rows: [
+        [t('notif-log.kev.name'), d.name],
+        [t('notif-log.kev.dateAdded'), d.dateAdded],
+        [t('notif-log.kev.devices'), devices.join(', ') + (more ? tVars('notif-log.kev.more', { n: more }) : '')],
+        [t('notif-log.kev.ransomware'), String(d.ransomware || '').toLowerCase() === 'known' ? t('notif-log.kev.ransomwareKnown') : ''],
+        [t('notif-log.kev.requiredAction'), d.requiredAction],
+      ],
+      advice: t('notif-log.kev.advice'),
+    };
+  }
+  if (d.kind === 'router-firmware') {
+    return {
+      summary: tVars('notif-log.firmware.summary', { model: d.model || '?', version: d.version || '?', advisory: d.advisory || '?' }),
+      rows: [
+        ['CVE', Array.isArray(d.cve) ? d.cve.join(', ') : ''],
+        [t('notif-log.firmware.fixedIn'), d.fixedIn ? `Rev.${d.fixedIn}` : ''],
+        [t('notif-log.firmware.url'), d.url],
+      ],
+      advice: t('notif-log.firmware.advice'),
+    };
+  }
+  if (d.kind === 'router-kev') {
+    return {
+      summary: tVars('notif-log.firmware.kevSummary', { cve: d.cve || '?', train: d.train || '?', version: d.version || '?' }),
+      rows: [
+        [t('notif-log.kev.name'), d.name],
+        [t('notif-log.kev.dateAdded'), d.dateAdded],
+        [t('notif-log.firmware.checker'), d.url],
+      ],
+      advice: t('notif-log.firmware.kevAdvice'),
+    };
+  }
+  if (d.kind === 'outbound-change') {
+    const parts = [];
+    if (Array.isArray(d.countries) && d.countries.length) parts.push(tVars('notif-log.outbound.countries', { list: d.countries.join(', ') }));
+    if (Array.isArray(d.ports) && d.ports.length) parts.push(tVars('notif-log.outbound.ports', { list: d.ports.join(', ') }));
+    if (d.burst) parts.push(tVars('notif-log.outbound.burst', { n: d.newDestinations ?? '?' }));
+    const sample = Array.isArray(d.sample)
+      ? d.sample.map(x => `${x.host || x.dst}:${x.dport}${x.country ? ` (${x.country})` : ''}`).join(', ') : '';
+    return {
+      summary: parts.join(' / ') || '—',
+      rows: [
+        [t('notif-log.outbound.baseline'), d.baselineDestinations == null ? '' : tVars('notif-log.outbound.baselineValue', { n: d.baselineDestinations })],
+        [t('notif-log.detail.lanScan.sample'), sample],
+      ],
+      advice: t('notif-log.outbound.advice'),
+    };
+  }
+  return { summary: row.threatTag || '—', rows: [], advice: '' };
 }
 
 function nlTextElement(tagName, text, { className = '', id = '' } = {}) {
@@ -217,9 +285,11 @@ function nlRender() {
     }
     const lanScan = row.type === 'lan_scan' ? nlLanScan(row) : null;
     const agentSilent = row.type === 'agent_silent' ? nlAgentSilent(row) : null;
+    const vuln = VULN_TYPES.has(row.type) ? nlVuln(row) : null;
     const threatText = lanScan ? lanScan.summary
-      : agentSilent ? agentSilent.summary : (row.threatTag || row.threatSource || '—');
-    nlAppendCell(tr, threatText, lanScan || agentSilent || row.threatTag ? 'notif-log-threat-text' : 'notif-log-subtle-text');
+      : agentSilent ? agentSilent.summary
+      : vuln ? vuln.summary : (row.threatTag || row.threatSource || '—');
+    nlAppendCell(tr, threatText, lanScan || agentSilent || vuln || row.threatTag ? 'notif-log-threat-text' : 'notif-log-subtle-text');
     nlAppendCell(tr, row.org || '—', 'notif-log-org-cell');
     nlAppendCell(
       tr,
@@ -301,7 +371,13 @@ function nlShowDetail(row) {
   }
   const lanScan = row.type === 'lan_scan' ? nlLanScan(row) : null;
   const agentSilent = row.type === 'agent_silent' ? nlAgentSilent(row) : null;
-  if (agentSilent) {
+  const vuln = VULN_TYPES.has(row.type) ? nlVuln(row) : null;
+  if (vuln) {
+    appendDetailSection(table, nlTypeLabel(row.type));
+    appendDetailRow(table, t('notif-log.detail.lanScan.what'), vuln.summary);
+    for (const [label, value] of vuln.rows) appendDetailRow(table, label, value);
+    appendDetailRow(table, t('notif-log.detail.lanScan.advice'), vuln.advice);
+  } else if (agentSilent) {
     appendDetailSection(table, t('notif-log.detail.sec.agentSilent'));
     appendDetailRow(table, t('notif-log.detail.lanScan.what'), agentSilent.summary);
     appendDetailRow(table, t('notif-log.detail.agentSilent.last'), agentSilent.last);

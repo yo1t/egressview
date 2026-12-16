@@ -8493,13 +8493,52 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "kevMatch": {
+                          "type": "object",
+                          "properties": {
+                            "slack": {
+                              "type": "boolean"
+                            },
+                            "history": {
+                              "type": "boolean"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "routerFirmware": {
+                          "type": "object",
+                          "properties": {
+                            "slack": {
+                              "type": "boolean"
+                            },
+                            "history": {
+                              "type": "boolean"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "outboundChange": {
+                          "type": "object",
+                          "properties": {
+                            "slack": {
+                              "type": "boolean"
+                            },
+                            "history": {
+                              "type": "boolean"
+                            }
+                          },
+                          "additionalProperties": false
                         }
                       },
                       "required": [
                         "threat",
                         "newDevice",
                         "lanScan",
-                        "agentSilent"
+                        "agentSilent",
+                        "kevMatch",
+                        "routerFirmware",
+                        "outboundChange"
                       ],
                       "additionalProperties": false
                     }
@@ -8609,6 +8648,42 @@
                       }
                     },
                     "additionalProperties": false
+                  },
+                  "kevMatch": {
+                    "type": "object",
+                    "properties": {
+                      "slack": {
+                        "type": "boolean"
+                      },
+                      "history": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "routerFirmware": {
+                    "type": "object",
+                    "properties": {
+                      "slack": {
+                        "type": "boolean"
+                      },
+                      "history": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "outboundChange": {
+                    "type": "object",
+                    "properties": {
+                      "slack": {
+                        "type": "boolean"
+                      },
+                      "history": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
                   }
                 },
                 "additionalProperties": false
@@ -8689,12 +8764,60 @@
                             "history",
                             "slack"
                           ]
+                        },
+                        "kevMatch": {
+                          "type": "object",
+                          "properties": {
+                            "slack": {
+                              "type": "boolean"
+                            },
+                            "history": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "history",
+                            "slack"
+                          ]
+                        },
+                        "routerFirmware": {
+                          "type": "object",
+                          "properties": {
+                            "slack": {
+                              "type": "boolean"
+                            },
+                            "history": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "history",
+                            "slack"
+                          ]
+                        },
+                        "outboundChange": {
+                          "type": "object",
+                          "properties": {
+                            "slack": {
+                              "type": "boolean"
+                            },
+                            "history": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "history",
+                            "slack"
+                          ]
                         }
                       },
                       "required": [
                         "agentSilent",
+                        "kevMatch",
                         "lanScan",
                         "newDevice",
+                        "outboundChange",
+                        "routerFirmware",
                         "threat"
                       ]
                     }
@@ -11707,6 +11830,245 @@
         }
       }
     },
+    "/api/vuln-watch": {
+      "get": {
+        "summary": "GET /api/vuln-watch",
+        "description": "Requires `settings.write`. The request body is not described here.",
+        "security": [
+          {
+            "sessionCookie": [
+              "settings.write"
+            ]
+          },
+          {
+            "apiToken": [
+              "settings.write"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Declared by the server, and checked in CI.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "kev": {
+                      "type": "object",
+                      "properties": {
+                        "catalogVersion": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "dateReleased": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "count": {
+                          "type": "number"
+                        },
+                        "lastSuccessAt": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "lastAttemptAt": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "lastError": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "url": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "catalogVersion",
+                        "dateReleased",
+                        "count",
+                        "lastSuccessAt",
+                        "lastAttemptAt",
+                        "lastError",
+                        "url"
+                      ],
+                      "additionalProperties": {}
+                    },
+                    "routers": {
+                      "maxItems": 500,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "supported": {
+                            "type": "boolean"
+                          },
+                          "firmware": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "model": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "version": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "model",
+                                  "version"
+                                ],
+                                "additionalProperties": {}
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "readAt": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "error": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "evaluation": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string"
+                                  },
+                                  "verdict": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "verdict"
+                                ],
+                                "additionalProperties": {}
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "kind",
+                          "supported",
+                          "firmware",
+                          "readAt",
+                          "error",
+                          "evaluation"
+                        ],
+                        "additionalProperties": {}
+                      }
+                    },
+                    "advisoryTable": {
+                      "type": "object",
+                      "properties": {
+                        "checkedAt": {
+                          "type": "string"
+                        },
+                        "vendorUrl": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "checkedAt",
+                        "vendorUrl"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "quietDevices": {
+                      "type": "object",
+                      "properties": {
+                        "lastCheckedWindow": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "lastCheckedWindow"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "kev",
+                    "routers",
+                    "advisoryTable",
+                    "quietDevices"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Observed under test. Shape observed under test, not a guarantee: responses are not validated on the way out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "x-observed": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No usable credential."
+          },
+          "403": {
+            "description": "Authenticated, but not permitted."
+          }
+        }
+      }
+    },
     "/api/yamaha/detect": {
       "post": {
         "summary": "POST /api/yamaha/detect",
@@ -11958,6 +12320,7 @@
       "GET /api/notes",
       "GET /api/routers",
       "GET /api/status",
+      "GET /api/vuln-watch",
       "POST /api/agent/ingest",
       "PUT /api/agent/outbound-candidates",
       "PUT /api/agents/outbound-candidates/:agentId/:candidateId/answer"

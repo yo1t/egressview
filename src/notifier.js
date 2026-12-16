@@ -2,6 +2,7 @@
 const logger = require('./logger');
 
 const https = require('https');
+const vulnMessages = require('./vuln-messages');
 
 let _enabled = false;
 let _token = '';
@@ -19,7 +20,7 @@ let _language = 'ja';
 // network is worth recording even when the operator does not want a DM for it.
 // Defaults are true so that an upgrade never silently drops a notification the
 // operator was already receiving.
-const DETECTION_KINDS = ['threat', 'newDevice', 'lanScan', 'agentSilent'];
+const DETECTION_KINDS = ['threat', 'newDevice', 'lanScan', 'agentSilent', 'kevMatch', 'routerFirmware', 'outboundChange'];
 const _detection = {
   threat:    { slack: true, history: true },
   newDevice: { slack: true, history: true },
@@ -27,6 +28,12 @@ const _detection = {
   lanScan:   { slack: true, history: true },
   // An Agent quiet while a router still sees its computer (P3-103).
   agentSilent: { slack: true, history: true },
+  // A new KEV entry from the maker of a device on this network (P3-202).
+  kevMatch: { slack: true, history: true },
+  // The router's firmware is covered by a published advisory (P3-201).
+  routerFirmware: { slack: true, history: true },
+  // A normally quiet device reaching somewhere it never has (P3-203).
+  outboundChange: { slack: true, history: true },
 };
 
 function configureDetection(input = {}) {
@@ -44,6 +51,9 @@ function getDetectionConfig() {
     newDevice: { ..._detection.newDevice },
     lanScan:   { ..._detection.lanScan },
     agentSilent: { ..._detection.agentSilent },
+    kevMatch: { ..._detection.kevMatch },
+    routerFirmware: { ..._detection.routerFirmware },
+    outboundChange: { ..._detection.outboundChange },
   };
 }
 
@@ -482,6 +492,155 @@ async function notifyAgentSilent(finding, now = Date.now()) {
   return slackSent;
 }
 
+// ─── Vulnerability-surge detections (P3-201, P3-202, P3-203) ────────────────
+
+/** Sends one Slack text for a detection kind when that channel is on. */
+async function _sendDetectionText(kind, text, label) {
+  if (!(_enabled && _token && _userId && _detection[kind].slack)) return false;
+  try {
+    const result = await _httpPost({ channel: _userId, text }, _token);
+    if (!result.ok) { logger.error(`[notifier] ${label} Slack error:`, result.error); return false; }
+    return true;
+  } catch (err) {
+    logger.error(`[notifier] ${label} failed:`, err.message);
+    return false;
+  }
+}
+
+/**
+ * New KEV entries from makers of devices on this network, as one Slack
+ * message and one history row per entry (kev-device-match.js).
+ */
+async function notifyKevMatches(matches, now = Date.now()) {
+  if (!matches?.length) return false;
+  const slackSent = await _sendDetectionText('kevMatch', vulnMessages.kevDigest(matches, _language), 'kev-match');
+  if (_logCallback) {
+    for (const match of matches) {
+      const first = match.devices[0] || {};
+      _logCallback({
+        src: first.ip || null,
+        srcMac: first.mac || null,
+        srcVendor: first.vendor || null,
+        srcDnsName: first.label && first.label !== first.ip ? first.label : null,
+        threat: {
+          source: 'CISA KEV',
+          tag: JSON.stringify({
+            kind: 'kev',
+            cve: match.entry.cveID,
+            vendor: match.entry.vendorProject,
+            product: match.entry.product,
+            name: match.entry.vulnerabilityName || null,
+            dateAdded: match.entry.dateAdded || null,
+            requiredAction: match.entry.requiredAction || null,
+            dueDate: match.entry.dueDate || null,
+            ransomware: match.entry.ransomware || null,
+            devices: match.devices.map(d => ({ ip: d.ip, label: d.label })),
+            moreDevices: match.moreDevices || 0,
+          }),
+          confidence: null,
+        },
+        lastSeen: now,
+      }, 'kev_match', slackSent, { record: _detection.kevMatch.history });
+    }
+  }
+  return slackSent;
+}
+
+/**
+ * A router whose firmware an advisory in the table covers (router-firmware.js).
+ * One history row per advisory, so each can be read back and not repeated.
+ */
+async function notifyRouterFirmware({ routerId, name, ip, firmware, affected }, now = Date.now()) {
+  if (!affected?.length) return false;
+  const slackSent = await _sendDetectionText('routerFirmware',
+    vulnMessages.firmwareAffected({ name, firmware, affected }, _language), 'router-firmware');
+  if (_logCallback) {
+    for (const advisory of affected) {
+      _logCallback({
+        src: ip || null,
+        srcDnsName: name || null,
+        threat: {
+          source: advisory.id,
+          tag: JSON.stringify({
+            kind: 'router-firmware',
+            routerId, model: firmware.model, version: firmware.version,
+            advisory: advisory.id, cve: advisory.cve || [], fixedIn: advisory.fixedIn, url: advisory.url,
+          }),
+          confidence: null,
+        },
+        lastSeen: now,
+      }, 'router_firmware', slackSent, { record: _detection.routerFirmware.history });
+    }
+  }
+  return slackSent;
+}
+
+/**
+ * New KEV entries that name a Cisco router's software family. Whether the
+ * router's version is affected is not known here, and the text says so.
+ */
+async function notifyRouterKev({ routerId, name, ip, firmware, entries, checkerUrl }, now = Date.now()) {
+  if (!entries?.length) return false;
+  const slackSent = await _sendDetectionText('routerFirmware',
+    vulnMessages.firmwareKev({ name, firmware, entries, checkerUrl }, _language), 'router-kev');
+  if (_logCallback) {
+    for (const entry of entries) {
+      _logCallback({
+        src: ip || null,
+        srcDnsName: name || null,
+        threat: {
+          source: 'CISA KEV',
+          tag: JSON.stringify({
+            kind: 'router-kev',
+            routerId, model: firmware.model || null, version: firmware.version, train: firmware.train,
+            cve: entry.cveID, product: entry.product, name: entry.vulnerabilityName || null,
+            dateAdded: entry.dateAdded || null, url: checkerUrl,
+          }),
+          confidence: null,
+        },
+        lastSeen: now,
+      }, 'router_firmware', slackSent, { record: _detection.routerFirmware.history });
+    }
+  }
+  return slackSent;
+}
+
+/** A normally quiet device reaching somewhere new (quiet-device-detector.js). */
+async function notifyOutboundChange(finding) {
+  const slackSent = await _sendDetectionText('outboundChange',
+    vulnMessages.outboundChange(finding, _language), 'outbound-change');
+  if (_logCallback) {
+    const first = finding.sample?.[0] || {};
+    _logCallback({
+      src: finding.src,
+      srcMac: finding.mac || null,
+      srcVendor: finding.vendor || null,
+      srcDnsName: finding.label && finding.label !== finding.src ? finding.label : null,
+      dst: first.dst || null,
+      dstHost: first.host || null,
+      dport: first.dport ?? null,
+      proto: first.proto || null,
+      country: first.country || null,
+      threat: {
+        source: null,
+        tag: JSON.stringify({
+          kind: 'outbound-change',
+          countries: finding.newCountries || [],
+          ports: finding.newPorts || [],
+          burst: !!finding.burst,
+          newDestinations: finding.newDestinations || 0,
+          baselineDestinations: finding.baselineDestinations ?? null,
+          windowMs: finding.windowMs,
+          sample: (finding.sample || []).map(s => ({ dst: s.dst, host: s.host || null, dport: s.dport, country: s.country || null })),
+        }),
+        confidence: null,
+      },
+      lastSeen: finding.detectedAt,
+    }, 'outbound_change', slackSent, { record: _detection.outboundChange.history });
+  }
+  return slackSent;
+}
+
 async function test() {
   if (!_token || !_userId) return { ok: false, error: 'token_or_userid_missing' };
   try {
@@ -580,6 +739,10 @@ async function lookupUser(username, token) {
 }
 
 module.exports = {
+  notifyKevMatches,
+  notifyRouterFirmware,
+  notifyRouterKev,
+  notifyOutboundChange,
   notifyLanScan,
   notifyAgentSilent,
   configure,

@@ -12,10 +12,16 @@ const { isAllowedRouterIp } = require('./utils');
 const { normalizeRouterHostName } = require('./pollers/router-prompt');
 const logger = require('./logger');
 
+// `show environment` / `show version` answer at once; a router that takes
+// longer is busy, and tomorrow will do.
+const FIRMWARE_COMMAND_TIMEOUT_MS = 15000;
+
 function createRouterManager({
   records = [], tombstones = [], persist = () => {}, pollIntervalMs = 60_000,
   runtime, history, devices, beacons, enrichmentQueue, investigation, appState, io,
   createAdapter, schedulerOptions = {},
+  // Reads each router's firmware once a day (P3-201); optional.
+  firmwareWatch = null, onFirmware = null,
 } = {}) {
   const registry = createRouterRegistry({ tombstones });
   const configs = new Map();
@@ -131,6 +137,36 @@ function createRouterManager({
     const status = statuses.get(id) || {};
     statuses.set(id, { ...status, ready: true, state: 'ready', message: '', sessionCount: sessions.length, lastSuccessAt: now, lastError: null });
     emitStatus();
+    await readFirmwareIfDue(entry, signal);
+  }
+
+  // The firmware revision, once a day (P3-201), after the cycle's real work
+  // so it never delays recording connections. One read-only command; a
+  // failure is recorded and never fails the poll.
+  async function readFirmwareIfDue({ adapter, id, kind }, signal) {
+    if (!firmwareWatch?.isDue(id, kind) || typeof adapter.exec !== 'function') return;
+    const command = firmwareWatch.commandFor(kind);
+    try {
+      const raw = await runtimeProfiler.measureAsync(
+        `router.${kind}.poll.firmware`,
+        () => adapter.exec(command, FIRMWARE_COMMAND_TIMEOUT_MS, { signal }),
+      );
+      const firmware = firmwareWatch.record(id, kind, raw);
+      if (!firmware) {
+        logger.warn(`[router-firmware] ${id} (${kind}): \`${command}\` output not recognised`);
+        return;
+      }
+      const record = configs.get(id) || {};
+      logger.info(`[router-firmware] ${id} (${kind}): ${firmware.model || '?'} ${firmware.version}`);
+      // Not awaited: a Slack post must not hold this router's poll slot.
+      Promise.resolve()
+        .then(() => onFirmware?.({ id, kind, firmware, name: record.displayName || record.hostName || id, ip: record.ip || null }))
+        .catch(error => logger.warn(`[router-firmware] ${id}: could not evaluate: ${error.message}`));
+    } catch (error) {
+      if (signal?.aborted) return;
+      firmwareWatch.recordError(id, kind, error);
+      logger.warn(`[router-firmware] ${id} (${kind}): could not read firmware: ${error.message}`);
+    }
   }
 
   const scheduler = createRouterPollScheduler({
@@ -246,6 +282,8 @@ function createRouterManager({
       const old = registry.get(existing.id);
       old?.adapter.disconnect();
       registry.replace({ id: existing.id, adapter, displayName: record.displayName });
+      // The address or credentials may now reach a different router.
+      firmwareWatch?.forget(existing.id);
       const entry = registry.get(existing.id);
       configureAdapter(record, entry.adapter);
       configs.set(record.id, record);
@@ -272,6 +310,7 @@ function createRouterManager({
     configs.delete(id);
     statuses.delete(id);
     previousKeys.delete(id);
+    firmwareWatch?.forget(id);
     history?.tombstoneRouterMetadata?.(id);
     emitStatus();
     return true;

@@ -253,6 +253,7 @@ All 101 implemented HTTP endpoints are listed below. **Public** means no browser
 | Slack | `POST /api/config/slack` | Protected |
 | Notifications | `GET /api/config/detection-notifications` | Protected |
 | Notifications | `POST /api/config/detection-notifications` | Protected |
+| Notifications | `GET /api/vuln-watch` | Protected |
 | Manual threat investigation | `GET /api/config/manual-threat` | Protected; returns key-set flags, never key values |
 | Manual threat investigation | `POST /api/config/manual-threat` | Protected; saves API keys, cache, and provider cooldown |
 | Manual threat investigation | `POST /api/threat/manual-lookup` | Protected; explicitly sends one public IP to selected providers |

@@ -1,0 +1,63 @@
+{
+  "checkedAt": "2026-12-17",
+  "note": "Only Yamaha advisories whose pages give a fixed firmware revision per router model. Revisions read from each page on 2026-12-17. Advisories that depend on configuration or have no fixed firmware are left out because a revision cannot answer them.",
+  "indexUrl": "https://www.rtpro.yamaha.co.jp/RT/FAQ/Security/",
+  "yamaha": [
+    {
+      "id": "JVNVU#91161784",
+      "cve": ["CVE-2021-20843", "CVE-2021-20844"],
+      "published": "2021-11-09",
+      "url": "https://www.rtpro.yamaha.co.jp/RT/FAQ/Security/JVNVU91161784.html",
+      "fixed": {
+        "RTX830": "15.02.20",
+        "NVR510": "15.01.21",
+        "NVR700W": "15.00.22",
+        "RTX1210": "14.01.40"
+      }
+    },
+    {
+      "id": "JVN#38732359",
+      "cve": ["CVE-2020-5548"],
+      "published": "2020-03-31",
+      "url": "https://www.rtpro.yamaha.co.jp/RT/FAQ/Security/JVN38732359.html",
+      "fixed": {
+        "RTX830": "15.02.10",
+        "NVR510": "15.01.15",
+        "NVR700W": "15.00.16",
+        "RTX1210": "14.01.34",
+        "RTX5000": "14.00.27",
+        "RTX3500": "14.00.27",
+        "FWX120": "11.03.29",
+        "RTX810": "11.01.34",
+        "NVR500": "11.00.41",
+        "RTX1200": "10.01.78"
+      }
+    },
+    {
+      "id": "JVN#69967692",
+      "cve": ["CVE-2018-0665", "CVE-2018-0666"],
+      "published": "2018-08-29",
+      "url": "https://www.rtpro.yamaha.co.jp/RT/FAQ/Security/JVN69967692.html",
+      "fixed": {
+        "RT57i": "8.00.98",
+        "RT58i": "9.01.53",
+        "NVR500": "11.00.38",
+        "RTX810": "11.01.33",
+        "FWX120": "11.03.27"
+      }
+    },
+    {
+      "id": "JVN#48135658",
+      "cve": [],
+      "published": "2015-10-30",
+      "url": "https://www.rtpro.yamaha.co.jp/RT/FAQ/Security/JVN48135658.html",
+      "fixed": {
+        "RTX1210": "14.01.11",
+        "FWX120": "11.03.13",
+        "RTX810": "11.01.25",
+        "NVR500": "11.00.28",
+        "RTX1200": "10.01.65"
+      }
+    }
+  ]
+}

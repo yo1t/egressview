@@ -35,7 +35,7 @@ function setup() {
   const logged = [];
   notifier._setHttpPost(async (body) => { posts.push(body); return { ok: true }; });
   notifier.setLogCallback((entry, type, slackSent, options) => {
-    logged.push({ type, slackSent, options });
+    logged.push({ entry, type, slackSent, options });
   });
   notifier.configure({
     enabled: true, token: 'xoxb-test', userId: 'U1', cooldownMinutes: 1440,
@@ -46,6 +46,9 @@ function setup() {
     newDevice: { slack: true, history: true },
     lanScan: { slack: true, history: true },
     agentSilent: { slack: true, history: true },
+    kevMatch: { slack: true, history: true },
+    routerFirmware: { slack: true, history: true },
+    outboundChange: { slack: true, history: true },
   });
   return { posts, logged };
 }
@@ -53,13 +56,16 @@ function setup() {
 describe('検出イベント通知の配信スイッチ', () => {
   beforeEach(() => { setup(); });
 
-  it('既定では脅威・新規デバイス・LAN内の探索・Agentから届かないとも Slack と履歴の両方が有効', () => {
+  it('既定では脅威・新規デバイス・LAN内の探索・Agentから届かない・脆弱性の3種とも Slack と履歴の両方が有効', () => {
     const config = notifier.getDetectionConfig();
     assert.deepEqual(config, {
       threat: { slack: true, history: true },
       newDevice: { slack: true, history: true },
       lanScan: { slack: true, history: true },
       agentSilent: { slack: true, history: true },
+      kevMatch: { slack: true, history: true },
+      routerFirmware: { slack: true, history: true },
+      outboundChange: { slack: true, history: true },
     });
   });
 
@@ -126,7 +132,92 @@ describe('検出イベント通知の配信スイッチ', () => {
       newDevice: { slack: true, history: true },
       lanScan: { slack: true, history: true },
       agentSilent: { slack: true, history: true },
+      kevMatch: { slack: true, history: true },
+      routerFirmware: { slack: true, history: true },
+      outboundChange: { slack: true, history: true },
     });
+  });
+
+  it('KEVの一致は1通にまとめて送り、履歴は項目ごとに kev_match で残す', async () => {
+    const { posts, logged } = setup();
+    const entry = (cveID) => ({
+      cveID, vendorProject: 'QNAP', product: 'QTS', vulnerabilityName: 'QNAP QTS Command Injection',
+      dateAdded: '2026-12-16', ransomware: 'Known',
+    });
+    const devices = [{ ip: '192.168.1.20', mac: 'aa:bb:cc:00:00:01', vendor: 'QNAP Systems', label: 'nas' }];
+    await notifier.notifyKevMatches([
+      { entry: entry('CVE-2026-0001'), devices, moreDevices: 0 },
+      { entry: entry('CVE-2026-0002'), devices, moreDevices: 2 },
+    ]);
+    assert.equal(posts.length, 1);
+    assert.match(posts[0].text, /CVE-2026-0001/);
+    assert.match(posts[0].text, /型番と版/);
+    assert.match(posts[0].text, /ほか2台/);
+    assert.doesNotMatch(posts[0].text, /脆弱です|影響を受けます/, 'メーカーが同じというだけで当たるとは書かない');
+    assert.deepEqual(logged.map(l => l.type), ['kev_match', 'kev_match']);
+  });
+
+  it('kevMatch.slack を false にすると送らず履歴だけ残す', async () => {
+    const { posts, logged } = setup();
+    notifier.configureDetection({ kevMatch: { slack: false } });
+    await notifier.notifyKevMatches([{
+      entry: { cveID: 'CVE-2026-0003', vendorProject: 'Apple', product: 'iOS', dateAdded: '2026-12-16' },
+      devices: [{ ip: '192.168.1.30', label: 'phone' }], moreDevices: 0,
+    }]);
+    assert.equal(posts.length, 0);
+    assert.equal(logged.length, 1);
+    assert.equal(logged[0].slackSent, false);
+  });
+
+  it('ルーターのファームウェアの通知は勧告ごとに router_firmware で残す', async () => {
+    const { posts, logged } = setup();
+    await notifier.notifyRouterFirmware({
+      routerId: 'r1', name: 'rtx', ip: '192.168.1.1',
+      firmware: { model: 'RTX830', version: '15.02.17' },
+      affected: [
+        { id: 'JVNVU#91161784', cve: ['CVE-2024-0001'], fixedIn: '15.02.31', url: 'https://example.invalid/a' },
+        { id: 'JVN#38732359', cve: [], fixedIn: '15.02.29', url: 'https://example.invalid/b' },
+      ],
+    });
+    assert.equal(posts.length, 1);
+    assert.match(posts[0].text, /RTX830 Rev\.15\.02\.17/);
+    assert.deepEqual(logged.map(l => l.type), ['router_firmware', 'router_firmware']);
+  });
+
+  it('CiscoのKEV通知はSoftware Checkerで確かめるよう促し、当たるとは書かない', async () => {
+    const { posts } = setup();
+    await notifier.notifyRouterKev({
+      routerId: 'c1', name: 'isr', ip: '192.168.1.2',
+      firmware: { model: 'ISR4331/K9', version: '17.03.04a', train: 'IOS XE' },
+      entries: [{ cveID: 'CVE-2026-0004', product: 'IOS XE Software', dateAdded: '2026-12-16' }],
+      checkerUrl: 'https://sec.cloudapps.cisco.com/security/center/softwarechecker.x',
+    });
+    assert.equal(posts.length, 1);
+    assert.match(posts[0].text, /Software Checker/);
+    assert.match(posts[0].text, /ここからは分かりません/);
+  });
+
+  it('ふだん静かな機器の変化は outbound_change で残し、乗っ取りと断定しない', async () => {
+    const { posts, logged } = setup();
+    await notifier.notifyOutboundChange({
+      src: '192.168.1.40', label: 'printer', newCountries: ['RO'], newPorts: [], burst: false,
+      newDestinations: 1, baselineDestinations: 4, windowMs: 3600000, detectedAt: Date.now(),
+      sample: [{ dst: '203.0.113.5', host: null, dport: 443, country: 'RO' }],
+    });
+    assert.equal(posts.length, 1);
+    assert.match(posts[0].text, /ふだんと違う外への通信/);
+    assert.match(posts[0].text, /決まったわけではありません/);
+    assert.equal(logged[0].type, 'outbound_change');
+    assert.equal(JSON.parse(logged[0].entry.threat.tag).countries[0], 'RO');
+  });
+
+  it('outboundChange.slack を false にすると送らない', async () => {
+    const { posts } = setup();
+    notifier.configureDetection({ outboundChange: { slack: false } });
+    await notifier.notifyOutboundChange({
+      src: '192.168.1.40', newCountries: [], newPorts: [7000], burst: false, detectedAt: Date.now(), sample: [],
+    });
+    assert.equal(posts.length, 0);
   });
 
   it('getDetectionConfig の戻り値を書き換えても内部状態は変わらない', () => {
