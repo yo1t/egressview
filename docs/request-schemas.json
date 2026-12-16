@@ -1182,6 +1182,42 @@
             }
           },
           "additionalProperties": false
+        },
+        "kevMatch": {
+          "type": "object",
+          "properties": {
+            "slack": {
+              "type": "boolean"
+            },
+            "history": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
+        "routerFirmware": {
+          "type": "object",
+          "properties": {
+            "slack": {
+              "type": "boolean"
+            },
+            "history": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
+        "outboundChange": {
+          "type": "object",
+          "properties": {
+            "slack": {
+              "type": "boolean"
+            },
+            "history": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false
@@ -4449,12 +4485,60 @@
                   "history",
                   "slack"
                 ]
+              },
+              "kevMatch": {
+                "type": "object",
+                "properties": {
+                  "slack": {
+                    "type": "boolean"
+                  },
+                  "history": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "history",
+                  "slack"
+                ]
+              },
+              "routerFirmware": {
+                "type": "object",
+                "properties": {
+                  "slack": {
+                    "type": "boolean"
+                  },
+                  "history": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "history",
+                  "slack"
+                ]
+              },
+              "outboundChange": {
+                "type": "object",
+                "properties": {
+                  "slack": {
+                    "type": "boolean"
+                  },
+                  "history": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "history",
+                  "slack"
+                ]
               }
             },
             "required": [
               "agentSilent",
+              "kevMatch",
               "lanScan",
               "newDevice",
+              "outboundChange",
+              "routerFirmware",
               "threat"
             ]
           }
@@ -4614,6 +4698,18 @@
           "total": {
             "type": "integer"
           },
+          "timelineBasis": {
+            "type": "string"
+          },
+          "timelineBucketMs": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "timelineScopeFallback": {
+            "type": "boolean"
+          },
           "serverTime": {
             "type": "integer"
           },
@@ -4745,15 +4841,6 @@
               ]
             }
           },
-          "timelineBasis": {
-            "type": "string"
-          },
-          "timelineBucketMs": {
-            "type": "integer"
-          },
-          "timelineScopeFallback": {
-            "type": "boolean"
-          },
           "buckets": {
             "type": "integer"
           },
@@ -4769,6 +4856,9 @@
           "byDst",
           "cached",
           "serverTime",
+          "timelineBasis",
+          "timelineBucketMs",
+          "timelineScopeFallback",
           "total"
         ]
       }
@@ -5071,6 +5161,165 @@
           "enrichment",
           "routerIp",
           "threatIntel"
+        ]
+      }
+    },
+    "GET /api/vuln-watch": {
+      "200": {
+        "type": "object",
+        "properties": {
+          "kev": {
+            "type": "object",
+            "properties": {
+              "catalogVersion": {
+                "type": "string"
+              },
+              "dateReleased": {
+                "type": "string"
+              },
+              "count": {
+                "type": "integer"
+              },
+              "lastSuccessAt": {
+                "type": "integer"
+              },
+              "lastAttemptAt": {
+                "type": "integer"
+              },
+              "lastError": {
+                "type": "null"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "catalogVersion",
+              "count",
+              "dateReleased",
+              "lastAttemptAt",
+              "lastError",
+              "lastSuccessAt",
+              "url"
+            ]
+          },
+          "routers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "supported": {
+                  "type": "boolean"
+                },
+                "firmware": {
+                  "type": "object",
+                  "properties": {
+                    "model": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "model",
+                    "version"
+                  ]
+                },
+                "readAt": {
+                  "type": "integer"
+                },
+                "error": {
+                  "type": "null"
+                },
+                "evaluation": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "verdict": {
+                      "type": "string"
+                    },
+                    "affected": {
+                      "type": "array"
+                    },
+                    "tableCheckedAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "affected",
+                    "kind",
+                    "tableCheckedAt",
+                    "verdict"
+                  ]
+                }
+              },
+              "required": [
+                "error",
+                "evaluation",
+                "firmware",
+                "id",
+                "kind",
+                "name",
+                "readAt",
+                "supported"
+              ]
+            }
+          },
+          "advisoryTable": {
+            "type": "object",
+            "properties": {
+              "checkedAt": {
+                "type": "string"
+              },
+              "vendorUrl": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "checkedAt",
+              "vendorUrl"
+            ]
+          },
+          "quietDevices": {
+            "type": "object",
+            "properties": {
+              "lastCheckedWindow": {
+                "type": "null"
+              }
+            },
+            "required": [
+              "lastCheckedWindow"
+            ]
+          }
+        },
+        "required": [
+          "advisoryTable",
+          "kev",
+          "quietDevices",
+          "routers"
+        ]
+      },
+      "400": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
         ]
       }
     },
@@ -7060,12 +7309,60 @@
                   "history",
                   "slack"
                 ]
+              },
+              "kevMatch": {
+                "type": "object",
+                "properties": {
+                  "slack": {
+                    "type": "boolean"
+                  },
+                  "history": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "history",
+                  "slack"
+                ]
+              },
+              "routerFirmware": {
+                "type": "object",
+                "properties": {
+                  "slack": {
+                    "type": "boolean"
+                  },
+                  "history": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "history",
+                  "slack"
+                ]
+              },
+              "outboundChange": {
+                "type": "object",
+                "properties": {
+                  "slack": {
+                    "type": "boolean"
+                  },
+                  "history": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "history",
+                  "slack"
+                ]
               }
             },
             "required": [
               "agentSilent",
+              "kevMatch",
               "lanScan",
               "newDevice",
+              "outboundChange",
+              "routerFirmware",
               "threat"
             ]
           }

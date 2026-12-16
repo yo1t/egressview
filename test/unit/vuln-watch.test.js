@@ -1,0 +1,136 @@
+'use strict';
+
+const { describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+const { createVulnWatch } = require('../../src/vuln-watch');
+const { createFirmwareWatch } = require('../../src/router-firmware');
+
+const NOW = Date.parse('2026-12-17T06:00:00Z');
+const H = 60 * 60 * 1000;
+
+function makeWatch({ logRows = {}, added = [], devices = [], routers = [], findings = [] } = {}) {
+  const sent = { kev: [], firmware: [], routerKev: [], outbound: [] };
+  const firmwareWatch = createFirmwareWatch({ now: () => NOW });
+  const notifier = {
+    notifyKevMatches: async m => { sent.kev.push(m); },
+    notifyRouterFirmware: async x => { sent.firmware.push(x); },
+    notifyRouterKev: async x => { sent.routerKev.push(x); },
+    notifyOutboundChange: async x => { sent.outbound.push(x); },
+  };
+  let pending = added;
+  const kevCatalog = {
+    refresh: async () => { const out = pending; pending = []; return out; },
+    findEntries: () => [],
+    getStats: () => ({ count: 0 }),
+  };
+  const watch = createVulnWatch({
+    kevCatalog, notifier, firmwareWatch,
+    devices: { getAll: () => devices },
+    history: { getRecentNotifications: type => logRows[type] || [] },
+    logger: { info() {}, warn() {} },
+    dbReadWorker: { run: async () => findings },
+    getRouters: () => routers,
+    now: () => NOW,
+  });
+  return { watch, sent, firmwareWatch };
+}
+
+const RTX = { model: 'RTX830', version: '15.02.17' };
+
+describe('vuln-watch: ルーターのファームウェア', () => {
+  it('当たる勧告を1回だけ知らせる', async () => {
+    const { watch, sent } = makeWatch();
+    await watch.onFirmware({ id: 'r1', kind: 'yamaha', firmware: RTX, name: 'rtx', ip: '192.168.1.1' });
+    await watch.onFirmware({ id: 'r1', kind: 'yamaha', firmware: RTX, name: 'rtx', ip: '192.168.1.1' });
+    assert.equal(sent.firmware.length, 1);
+    assert.deepEqual(sent.firmware[0].affected.map(a => a.id), ['JVNVU#91161784']);
+  });
+
+  it('再起動の前に知らせた勧告は、通知履歴から読み戻して繰り返さない', async () => {
+    const { watch, sent } = makeWatch({
+      logRows: {
+        router_firmware: [{ threatTag: JSON.stringify({ kind: 'router-firmware', routerId: 'r1', advisory: 'JVNVU#91161784', version: '15.02.17' }) }],
+      },
+    });
+    await watch.onFirmware({ id: 'r1', kind: 'yamaha', firmware: RTX, name: 'rtx' });
+    assert.equal(sent.firmware.length, 0);
+  });
+
+  it('対策済みの版なら知らせない', async () => {
+    const { watch, sent } = makeWatch();
+    await watch.onFirmware({ id: 'r1', kind: 'yamaha', firmware: { model: 'RTX830', version: '15.02.31' }, name: 'rtx' });
+    assert.equal(sent.firmware.length, 0);
+  });
+});
+
+describe('vuln-watch: KEV', () => {
+  const qnap = { cveID: 'CVE-2026-1', vendorProject: 'QNAP', product: 'QTS', dateAdded: '2026-12-16' };
+  const iosxe = { cveID: 'CVE-2026-2', vendorProject: 'Cisco', product: 'IOS XE Software', dateAdded: '2026-12-16' };
+
+  it('新しい項目を、同じメーカーの機器があるときだけ知らせる', async () => {
+    const { watch, sent } = makeWatch({
+      added: [qnap, { ...qnap, cveID: 'CVE-2026-3', vendorProject: 'Ivanti', product: 'Connect Secure' }],
+      devices: [{ ip: '192.168.1.20', vendor: 'QNAP Systems, Inc.', lastSeen: NOW - H }],
+    });
+    const result = await watch.checkKev();
+    assert.deepEqual(result, { added: 2, matched: 1 });
+    assert.equal(sent.kev.length, 1);
+    assert.deepEqual(sent.kev[0].map(m => m.entry.cveID), ['CVE-2026-1']);
+  });
+
+  it('Cisco のルーターには同じ系列の新しい項目を知らせ、2回目は知らせない', async () => {
+    const routers = [{ id: 'c1', kind: 'cisco', displayName: 'isr', ip: '192.168.1.2' }];
+    const { watch, sent, firmwareWatch } = makeWatch({ added: [iosxe], routers });
+    firmwareWatch.record('c1', 'cisco', 'Cisco IOS XE Software, Version 17.03.04a\ncisco ISR4331/K9 (1RU) processor');
+    await watch.checkKev();
+    assert.equal(sent.routerKev.length, 1);
+    assert.equal(sent.routerKev[0].entries[0].cveID, 'CVE-2026-2');
+    await watch.checkKev();
+    assert.equal(sent.routerKev.length, 1);
+  });
+
+  it('IOS XE の項目は classic IOS のルーターには知らせない', async () => {
+    const routers = [{ id: 'c1', kind: 'cisco', displayName: 'c891' }];
+    const { watch, sent, firmwareWatch } = makeWatch({ added: [iosxe], routers });
+    firmwareWatch.record('c1', 'cisco', 'Cisco IOS Software, C800 Software, Version 15.4(3)M2\ncisco C891FJ-K9 (revision 1.0) with');
+    await watch.checkKev();
+    assert.equal(sent.routerKev.length, 0);
+  });
+});
+
+describe('vuln-watch: ふだん静かな機器', () => {
+  it('同じ機器・同じ種類は1日1回まで。再起動前の分も数える', async () => {
+    const finding = { src: '192.168.1.40', label: 'printer', newCountries: ['RO'], newPorts: [], burst: false };
+    const { watch, sent } = makeWatch({
+      findings: [finding],
+      logRows: {
+        outbound_change: [{
+          src: '192.168.1.40', detectedAt: NOW - 2 * H,
+          threatTag: JSON.stringify({ kind: 'outbound-change', countries: ['RO'], ports: [], burst: false }),
+        }],
+      },
+    });
+    await watch.checkQuietDevices();
+    assert.equal(sent.outbound.length, 0);
+  });
+
+  it('知らせていない機器は知らせる', async () => {
+    const finding = { src: '192.168.1.41', label: 'camera', newCountries: [], newPorts: [7000], burst: false };
+    const { watch, sent } = makeWatch({ findings: [finding] });
+    await watch.checkQuietDevices();
+    assert.equal(sent.outbound.length, 1);
+    assert.deepEqual(sent.outbound[0].newPorts, [7000]);
+  });
+});
+
+describe('vuln-watch: 状態', () => {
+  it('ルーターごとの版と判定、勧告の表の日付を返す', async () => {
+    const routers = [{ id: 'r1', kind: 'yamaha', displayName: 'rtx' }, { id: 'a1', kind: 'asus', displayName: 'asus' }];
+    const { watch, firmwareWatch } = makeWatch({ routers });
+    firmwareWatch.record('r1', 'yamaha', 'RTX830 Rev.15.02.17 (Wed Jan 20 2021)');
+    const status = watch.status();
+    assert.equal(status.routers[0].evaluation.verdict, 'affected');
+    assert.equal(status.routers[1].supported, false);
+    assert.match(status.advisoryTable.checkedAt, /^\d{4}-\d{2}-\d{2}$/);
+  });
+});

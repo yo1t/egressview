@@ -15,12 +15,12 @@
  *   dbPath: string,
  *   sourceRouterMap?: { yamaha: string, cisco: string },
  *   history, sessions, devices, enrichment, beacons, authAudit, apiIdentities,
- *   agentIdentities, agentIngest, threatIntel,
+ *   agentIdentities, agentIngest, threatIntel, kevCatalog,
  * }} deps
  */
 function runDbBootstrap({
   dbPath, sourceRouterMap, onProgress, history, sessions, devices, enrichment, beacons, authAudit,
-  apiIdentities, agentIdentities, agentIngest, threatIntel,
+  apiIdentities, agentIdentities, agentIngest, threatIntel, kevCatalog,
 }) {
   // 1. history first: runs the versioned migrations (with the P2-33
   //    fail-closed backup). Throws on failure — nothing below runs.
@@ -43,6 +43,9 @@ function runDbBootstrap({
   // while a feed is down starts with that feed absent and stays that way --
   // which production did, twice, on 2026-08-29.
   if (threatIntel) threatIntel.initDb(dbPath);
+  // CISA's KEV catalogue, kept so a restart while CISA is unreachable still
+  // has yesterday's copy (P3-202).
+  if (kevCatalog) kevCatalog.initDb(dbPath);
   return { staleEnrichmentIps: enrichResult?.staleIps || [] };
 }
 

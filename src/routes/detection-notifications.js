@@ -21,6 +21,9 @@ const detectionConfigSchema = z.object({
   newDevice: channelsSchema.optional(),
   lanScan: channelsSchema.optional(),
   agentSilent: channelsSchema.optional(),
+  kevMatch: channelsSchema.optional(),
+  routerFirmware: channelsSchema.optional(),
+  outboundChange: channelsSchema.optional(),
 }).strict();
 
 const emptyQuerySchema = z.object({}).strict();

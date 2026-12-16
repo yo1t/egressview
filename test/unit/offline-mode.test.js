@@ -192,6 +192,7 @@ describe('outbound-dependent modules consult the policy', () => {
   const gated = {
     'src/enrichment.js': ['rdap', 'geoip', 'dns-ptr'],
     'src/threat-intel.js': ['threat-intel'],
+    'src/kev-catalog.js': ['threat-intel'],
     'src/device-identify.js': ['oui-update'],
     'src/manual-threat-lookup.js': ['manual-threat-lookup'],
     'src/oidc-google.js': ['google-oidc'],
@@ -221,6 +222,7 @@ describe('outbound-dependent modules consult the policy', () => {
     for (const call of [
       'enrichment.setOfflinePolicy',
       'threatIntel.setOfflinePolicy',
+      'kevCatalog.setOfflinePolicy',
       'deviceId.setOfflinePolicy',
       'manualThreatModule.setOfflinePolicy',
       'aiProviderModule.setOfflinePolicy',

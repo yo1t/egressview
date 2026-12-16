@@ -504,7 +504,37 @@ function createRegistry() {
       newDevice: detectionChannels,
       lanScan: detectionChannels,
       agentSilent: detectionChannels,
+      kevMatch: detectionChannels,
+      routerFirmware: detectionChannels,
+      outboundChange: detectionChannels,
     }),
+  }).loose());
+
+  // GET /api/vuln-watch -- KEV catalogue state, router firmware and the
+  // quiet-device check (P3-201..P3-203). Read-only; the router list is as
+  // long as the configured routers (capped by MAX_ROUTERS).
+  registry.declare('GET /api/vuln-watch', 200, z.object({
+    kev: z.object({
+      catalogVersion: z.string().nullable(),
+      dateReleased: z.string().nullable(),
+      count: z.number(),
+      lastSuccessAt: z.number().nullable(),
+      lastAttemptAt: z.number().nullable(),
+      lastError: z.string().nullable(),
+      url: z.string(),
+    }).loose(),
+    routers: z.array(z.object({
+      id: z.string(),
+      name: z.string(),
+      kind: z.string(),
+      supported: z.boolean(),
+      firmware: z.object({ model: z.string().nullable(), version: z.string() }).loose().nullable(),
+      readAt: z.number().nullable(),
+      error: z.string().nullable(),
+      evaluation: z.object({ kind: z.string(), verdict: z.string() }).loose().nullable(),
+    }).loose()).max(BOUNDED_ARRAY_LIMIT),
+    advisoryTable: z.object({ checkedAt: z.string(), vendorUrl: z.string() }),
+    quietDevices: z.object({ lastCheckedWindow: z.number().nullable() }),
   }).loose());
 
   // GET /api/beacons -- suspected beaconing, one row per destination.

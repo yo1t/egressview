@@ -231,6 +231,8 @@
   .settings-form-top-12 { margin-top: 12px; }
   .settings-form-top-8 { margin-top: 8px; }
   .threat-feed-status { margin-top: 12px; font-size: 10px; color: var(--muted); line-height: 1.5; }
+  /* Router names and versions can be long; wrap them on a phone. */
+  .vuln-watch-status p { margin: 2px 0; overflow-wrap: anywhere; }
   .manual-threat-keys { display: grid; gap: 8px; }
   .manual-threat-clear { margin-top: 5px; font-size: 9px; color: var(--muted); }
   .manual-threat-lookup { margin-top: 14px; padding: 14px; border: 1px solid var(--border); border-radius: 8px; background: rgba(0,0,0,.12); }

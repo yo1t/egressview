@@ -27,6 +27,9 @@ const enrichment      = require('./src/enrichment');
 const history         = require('./src/history');
 const deviceId        = require('./src/device-identify');
 const threatIntel     = require('./src/threat-intel');
+const kevCatalog      = require('./src/kev-catalog');
+const { createFirmwareWatch } = require('./src/router-firmware');
+const { createVulnWatch } = require('./src/vuln-watch');
 const manualThreatModule = require('./src/manual-threat-lookup');
 const { manualThreatLookup } = manualThreatModule;
 const aiProviderModule = require('./src/ai-provider');
@@ -144,6 +147,14 @@ const appState = createDefaultAppState();
 const healthState = createHealthState();
 let routerConfigState = { routers: [], tombstones: [], migrated: false };
 let routerManager = null;
+// Router firmware, KEV and quiet-device detections (P3-201..P3-203).
+const firmwareWatch = createFirmwareWatch();
+const vulnWatch = createVulnWatch({
+  kevCatalog, devices, notifier, history, logger, firmwareWatch,
+  dbReadWorker: { run: (op, args) => dbReadWorker.run(op, args) },
+  getRouters: () => routerManagerApi.list(),
+  measureAsync: (name, fn) => runtimeProfiler.measureAsync(name, fn),
+});
 const routerManagerApi = {
   list: () => routerManager?.list() || routerConfigState.routers.map(router => publicRouter(router)),
   detect: input => {
@@ -543,6 +554,7 @@ const routeCtx = {
   startYamahaPolling: pollScheduler.startYamahaPolling,
   startCiscoPolling:  pollScheduler.startCiscoPolling,
   routerManager:      routerManagerApi,
+  vulnWatch,
   manualThreat:       manualThreatLookup,
   aiProvider,
   aiNotificationService,
@@ -712,6 +724,7 @@ startStartupListener({ port: PORT, host: HOST, tlsOptions, subpath: SUBPATH }).t
     appState.offlinePolicy = offlinePolicy;
     enrichment.setOfflinePolicy(offlinePolicy);
     threatIntel.setOfflinePolicy(offlinePolicy);
+    kevCatalog.setOfflinePolicy(offlinePolicy);
     threatIntel.setProfiler(runtimeProfiler);
     deviceId.setOfflinePolicy(offlinePolicy);
     manualThreatModule.setOfflinePolicy(offlinePolicy);
@@ -812,6 +825,7 @@ startStartupListener({ port: PORT, host: HOST, tlsOptions, subpath: SUBPATH }).t
     agentIdentities,
     agentIngest,
     threatIntel,
+    kevCatalog,
   });
   authAudit.setWriteStatusHandler((status) => {
     if (status.ok) healthState.clearDegraded('authentication_audit');
@@ -1105,6 +1119,8 @@ startStartupListener({ port: PORT, host: HOST, tlsOptions, subpath: SUBPATH }).t
     persist: persistRouterConfigs,
     pollIntervalMs: POLL_INTERVAL,
     runtime, history, devices, beacons, enrichmentQueue, investigation, appState, io,
+    firmwareWatch,
+    onFirmware: event => vulnWatch.onFirmware(event),
   });
   runtime.setRouterRegistry(routerManager.registry);
   aiNotificationService.start();
@@ -1165,6 +1181,7 @@ startStartupListener({ port: PORT, host: HOST, tlsOptions, subpath: SUBPATH }).t
   }, 60 * 60 * 1000);
 
   if (!DEMO_MODE) beaconScanRunner.scheduleBeaconScan();
+  if (!DEMO_MODE) vulnWatch.start();
 
   backup.startPeriodicBackup();
 
@@ -1270,6 +1287,7 @@ function finishShutdown(exitCode) {
     ['agentIngest', () => agentIngest.closeDb()],
     ['enrichment', () => enrichment.closeDb()],
     ['threatIntel', () => threatIntel.closeDb()],
+    ['kevCatalog', () => { vulnWatch.stop(); kevCatalog.closeDb(); }],
     ['devices', () => devices.closeDb()],
     ['beacons', () => beacons.closeDb()],
     ['sessions', () => sessions.closeDb()],

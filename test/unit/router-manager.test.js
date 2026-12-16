@@ -213,3 +213,74 @@ describe('router manager poll cancellation', () => {
     assert.equal(recordCalls, 0);
   });
 });
+
+describe('router manager firmware read (P3-201)', () => {
+  function pollOnce({ exec, firmwareWatch, onFirmware }) {
+    const tasks = [];
+    const record = {
+      id: 'yamaha-12345678', kind: 'yamaha', displayName: 'Office RTX',
+      ip: '192.168.1.1', user: 'admin', pass: 'secret', nat: '100', enabled: true, createdAt: 1,
+    };
+    const statuses = [];
+    const adapter = {
+      ...fakeAdapter(record),
+      connect(onReady) { onReady(); },
+      isReady: () => true,
+      fetchSessions: async () => [{ src: '192.168.1.10', dst: '203.0.113.1', dport: 443, proto: 'tcp' }],
+      exec,
+    };
+    const manager = createRouterManager({
+      records: [record],
+      createAdapter: () => adapter,
+      persist() {},
+      runtime: { recordConnection: () => ({ key: 'k', entry: {} }), resolveMacByIp: () => null },
+      history: { getConnectionHistory: () => new Map(), pruneHistory() {}, upsertRouterMetadata() {} },
+      io: { emit(event, payload) { if (event === 'routers-status') statuses.push(payload); } },
+      firmwareWatch,
+      onFirmware,
+      schedulerOptions: {
+        cycleTimeoutMs: 1000,
+        staggerStepMs: 0,
+        schedulePoll(fn, delay) { const task = { fn, delay }; tasks.push(task); return task; },
+        cancelPoll() {},
+      },
+    });
+    return { manager, tasks, record };
+  }
+
+  async function runFirstCycle(tasks) {
+    await new Promise(resolve => setImmediate(resolve));
+    tasks.find(task => task.delay === 0).fn();
+    for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve));
+  }
+
+  it('reads the firmware after the poll and passes it on', async () => {
+    const { createFirmwareWatch } = require('../../src/router-firmware');
+    const commands = [];
+    const seen = [];
+    const firmwareWatch = createFirmwareWatch();
+    const { manager, tasks, record } = pollOnce({
+      exec: async (command) => { commands.push(command); return 'RTX830 Rev.15.02.17 (Wed Jan 20 2021)'; },
+      firmwareWatch,
+      onFirmware: event => seen.push(event),
+    });
+    await runFirstCycle(tasks);
+    assert.deepEqual(commands, ['show environment']);
+    assert.equal(firmwareWatch.get(record.id).firmware.version, '15.02.17');
+    assert.equal(seen[0].name, 'Office RTX');
+    assert.equal(manager.list()[0].state, 'ready');
+  });
+
+  it('a failed firmware read leaves the poll successful', async () => {
+    const { createFirmwareWatch } = require('../../src/router-firmware');
+    const firmwareWatch = createFirmwareWatch();
+    const { manager, tasks, record } = pollOnce({
+      exec: async () => { throw new Error('Yamaha command timeout'); },
+      firmwareWatch,
+    });
+    await runFirstCycle(tasks);
+    assert.equal(manager.list()[0].state, 'ready');
+    assert.equal(manager.list()[0].lastError, null);
+    assert.equal(firmwareWatch.get(record.id).error, 'Yamaha command timeout');
+  });
+});

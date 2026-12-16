@@ -2455,3 +2455,99 @@ test('demo banner is visible in demo mode', async ({ page }) => {
 
   await expect(page.locator('#demo-banner')).toBeVisible();
 });
+
+// The vulnerability watch (P3-201..P3-203) on a phone: the settings status
+// and the three notification kinds in the log fit the screen, and nothing a
+// router or a feed supplied is parsed as markup.
+for (const viewport of [{ width: 320, height: 640 }, { width: 375, height: 812 }, { width: 740, height: 360 }]) test(`vulnerability watch fits ${viewport.width}x${viewport.height}: settings status and notification log`, async ({ page }) => {
+  if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
+
+  const errors = collectErrors(page);
+  await page.setViewportSize(viewport);
+  await page.route(/\/api\/vuln-watch(?:\?|$)/, route => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({
+      kev: {
+        catalogVersion: '2026.12.15', dateReleased: null, count: 1828, lastSuccessAt: Date.now(),
+        lastAttemptAt: Date.now(), lastError: null, url: 'https://www.cisa.gov/',
+      },
+      routers: [
+        {
+          id: 'r1', name: '<img src=x onerror=alert(1)>-a-very-long-router-name-without-spaces', kind: 'yamaha', supported: true,
+          firmware: { model: 'RTX830', version: '15.02.17' }, readAt: Date.now(), error: null,
+          evaluation: { kind: 'yamaha', verdict: 'affected', affected: [{ id: 'JVNVU#91161784' }], tableCheckedAt: '2026-12-17' },
+        },
+        {
+          id: 'c1', name: 'isr', kind: 'cisco', supported: true,
+          firmware: { model: 'ISR4331/K9', version: '17.03.04a', train: 'IOS XE' }, readAt: Date.now(), error: null,
+          evaluation: { kind: 'cisco', verdict: 'check-with-vendor', kevCount: 26 },
+        },
+      ],
+      advisoryTable: { checkedAt: '2026-12-17', vendorUrl: 'https://www.rtpro.yamaha.co.jp/RT/FAQ/Security/' },
+      quietDevices: { lastCheckedWindow: null },
+    }),
+  }));
+  const now = Date.now();
+  await page.route(/\/api\/notification-log(?:\?|$)/, route => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({
+      logs: [
+        {
+          type: 'kev_match', detectedAt: now, src: '192.0.2.20', srcVendor: 'QNAP Systems, Inc.', slackSent: true,
+          threatSource: 'CISA KEV',
+          threatTag: JSON.stringify({
+            kind: 'kev', cve: 'CVE-2026-0001', vendor: 'QNAP', product: '<b>QTS</b>', name: 'QNAP QTS Command Injection',
+            dateAdded: '2026-12-16', ransomware: 'Known', devices: [{ ip: '192.0.2.20', label: 'nas' }], moreDevices: 2,
+          }),
+        },
+        {
+          type: 'router_firmware', detectedAt: now - 1000, src: '192.0.2.1', slackSent: false, threatSource: 'JVNVU#91161784',
+          threatTag: JSON.stringify({
+            kind: 'router-firmware', routerId: 'r1', model: 'RTX830', version: '15.02.17',
+            advisory: 'JVNVU#91161784', cve: ['CVE-2024-0001'], fixedIn: '15.02.20', url: 'https://jvn.jp/vu/JVNVU91161784/',
+          }),
+        },
+        {
+          type: 'outbound_change', detectedAt: now - 2000, src: '192.0.2.40', dst: '198.51.100.7', dport: 7000, slackSent: true,
+          threatTag: JSON.stringify({
+            kind: 'outbound-change', countries: ['RO'], ports: [7000], burst: false, newDestinations: 1,
+            baselineDestinations: 4, sample: [{ dst: '198.51.100.7', host: null, dport: 7000, country: 'RO' }],
+          }),
+        },
+      ],
+    }),
+  }));
+  await authPage(page);
+
+  await page.click('#btn-notif-log');
+  const rows = page.locator('#notif-log-tbody tr');
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText('CVE-2026-0001');
+  await expect(rows.nth(1)).toContainText('JVNVU#91161784');
+  await expect(rows.nth(2)).toContainText('RO');
+  await expect(page.locator('#notif-log-tbody b, #notif-log-tbody img')).toHaveCount(0);
+  for (const index of [0, 1, 2]) {
+    await rows.nth(index).click();
+    const body = page.locator('#notif-log-detail-body');
+    await expect(body.locator('table')).toHaveCount(1);
+    expect(await body.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+    await page.click('#notif-log-detail-close');
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+  await page.evaluate(() => import('./js/settings.js').then(m => m.openSettings('notifications')));
+  await expect(page.locator('#pane-notifications')).toHaveClass(/active/);
+  const status = page.locator('#vuln-watch-status');
+  await expect(status).toContainText('1828');
+  await expect(status).toContainText('JVNVU#91161784');
+  await expect(status).toContainText('Software Checker');
+  await expect(status.locator('img')).toHaveCount(0);
+  for (const id of ['detection-kev-match-slack', 'detection-router-firmware-history', 'detection-outbound-change-slack']) {
+    await expect(page.locator(`#${id}`)).toBeAttached();
+  }
+  // Only the new block: the Slack test button already overflows at 320 px.
+  expect(await status.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+  expect(fatalErrors(errors), `Vulnerability watch errors:\n  ${fatalErrors(errors).join('\n  ')}`).toHaveLength(0);
+});

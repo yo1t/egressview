@@ -17,14 +17,14 @@ function makeNotifier() {
     newDevice: { slack: true, history: true },
     lanScan:   { slack: true, history: true },
     agentSilent: { slack: true, history: true },
+    kevMatch: { slack: true, history: true },
+    routerFirmware: { slack: true, history: true },
+    outboundChange: { slack: true, history: true },
   };
   return {
-    getDetectionConfig: () => ({
-      threat: { ...state.threat }, newDevice: { ...state.newDevice }, lanScan: { ...state.lanScan },
-      agentSilent: { ...state.agentSilent },
-    }),
+    getDetectionConfig: () => Object.fromEntries(Object.entries(state).map(([kind, v]) => [kind, { ...v }])),
     configureDetection: (input) => {
-      for (const kind of ['threat', 'newDevice', 'lanScan', 'agentSilent']) {
+      for (const kind of Object.keys(state)) {
         if (!input?.[kind]) continue;
         if (typeof input[kind].slack === 'boolean') state[kind].slack = input[kind].slack;
         if (typeof input[kind].history === 'boolean') state[kind].history = input[kind].history;
@@ -99,7 +99,22 @@ describe('detection-notifications route: GET', () => {
       newDevice: { slack: true, history: true },
       lanScan:   { slack: true, history: true },
       agentSilent: { slack: true, history: true },
+      kevMatch: { slack: true, history: true },
+      routerFirmware: { slack: true, history: true },
+      outboundChange: { slack: true, history: true },
     });
+  });
+
+  // P3-201..P3-203.
+  it('脆弱性の3種の切り替えを保存して返す', async () => {
+    const app = makeApp();
+    const { status, body } = await req(app, 'POST', '/api/config/detection-notifications', {
+      kevMatch: { slack: false }, routerFirmware: { history: false }, outboundChange: { slack: false, history: false },
+    });
+    assert.equal(status, 200);
+    assert.deepEqual(body.config.kevMatch, { slack: false, history: true });
+    assert.deepEqual(body.config.routerFirmware, { slack: true, history: false });
+    assert.deepEqual(body.config.outboundChange, { slack: false, history: false });
   });
 
   // P3-191.
