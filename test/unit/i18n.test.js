@@ -84,8 +84,9 @@ describe('shared i18n catalog', () => {
     // Grew by 1 on 2026-12-06: a Bedrock model reachable only through an inference profile.
     // Grew by 38 on 2026-12-17: the vulnerability watch -- KEV, router firmware, quiet devices (P3-201..P3-203).
     // Grew by 2 on 2026-12-17: when the quiet-device check last ran, shown above the alert log.
-    assert.equal(jaKeys.size, 1142);
-    assert.equal(enKeys.size, 1142);
+    // Grew by 18 on 2026-12-18: the vulnerability watch as cards (30 short labels replace 12 sentences).
+    assert.equal(jaKeys.size, 1160);
+    assert.equal(enKeys.size, 1160);
     assert.deepEqual([...jaKeys].sort(), [...enKeys].sort());
   });
 
