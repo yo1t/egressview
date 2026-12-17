@@ -133,4 +133,14 @@ describe('vuln-watch: 状態', () => {
     assert.equal(status.routers[1].supported, false);
     assert.match(status.advisoryTable.checkedAt, /^\d{4}-\d{2}-\d{2}$/);
   });
+
+  it('静かな機器の見張りが最後に確かめた時刻（区切りの終わり）を返す', async () => {
+    const { watch } = makeWatch({ findings: [] });
+    assert.equal(watch.status().quietDevices.checkedThrough, null);
+    await watch.checkQuietDevices();
+    const quiet = watch.status().quietDevices;
+    assert.equal(typeof quiet.lastCheckedWindow, 'number');
+    assert.equal(quiet.checkedThrough, quiet.lastCheckedWindow + H);
+    assert.ok(quiet.checkedThrough <= NOW);
+  });
 });

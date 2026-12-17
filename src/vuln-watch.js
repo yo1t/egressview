@@ -152,7 +152,11 @@ function createVulnWatch({
         checkedAt: routerFirmware.ADVISORY_TABLE_CHECKED_AT,
         vendorUrl: routerFirmware.ADVISORY_INDEX_URL,
       },
-      quietDevices: { lastCheckedWindow: quietChecked },
+      quietDevices: {
+        lastCheckedWindow: quietChecked,
+        // End of the last hour read, so the UI need not know the window size.
+        checkedThrough: quietChecked == null ? null : quietChecked + QUIET_WINDOW_MS,
+      },
     };
   }
 

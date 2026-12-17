@@ -5297,9 +5297,13 @@
             "properties": {
               "lastCheckedWindow": {
                 "type": "null"
+              },
+              "checkedThrough": {
+                "type": "null"
               }
             },
             "required": [
+              "checkedThrough",
               "lastCheckedWindow"
             ]
           }

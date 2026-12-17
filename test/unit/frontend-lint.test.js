@@ -58,6 +58,7 @@ const APP_SCRIPT_FILES = [
   'threat-popup.js',
   'beacon.js',
   'devices.js',
+  'vuln-watch-status.js',
   'notif-log.js',
   'log.js',
   'ai-format.js',

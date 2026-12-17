@@ -142,6 +142,8 @@ function makeHarness({ logs = [], apiFetch = null } = {}) {
     t: key => key,
     tVars: (_key, vars) => String(vars.n ?? vars.value ?? ''),
     appendDisplayScope: params => params,
+    // The status above the log has its own module and test (smoke).
+    loadVulnWatchStatus: () => {},
     apiFetch: apiFetch || (async () => ({ ok: true, json: async () => ({ logs }) })),
   };
 

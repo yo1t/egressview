@@ -36,6 +36,8 @@ entry point; imports determine evaluation order and cache-busted asset URLs.
 15. `threat-popup.js`
 16. `devices.js`
 17. `notif-log.js`
+   - `vuln-watch-status.js` — the vulnerability watch status shown above the
+     alert log: router firmware verdicts, KEV, quiet-device check (P3-201..P3-203)
 18. `ai-insights.js` — the AI panel, split by responsibility (P2-97):
     - `ai-format.js` — numbers, dates and identifiers
     - `ai-providers.js` — which provider is in use and what to call it
