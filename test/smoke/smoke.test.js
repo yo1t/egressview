@@ -2456,10 +2456,11 @@ test('demo banner is visible in demo mode', async ({ page }) => {
   await expect(page.locator('#demo-banner')).toBeVisible();
 });
 
-// The vulnerability watch (P3-201..P3-203) on a phone: the settings status
-// and the three notification kinds in the log fit the screen, and nothing a
-// router or a feed supplied is parsed as markup.
-for (const viewport of [{ width: 320, height: 640 }, { width: 375, height: 812 }, { width: 740, height: 360 }]) test(`vulnerability watch fits ${viewport.width}x${viewport.height}: settings status and notification log`, async ({ page }) => {
+// The vulnerability watch (P3-201..P3-203) on a phone: the status above the
+// alert log and the three notification kinds in the log fit the screen, the
+// log stays usable under the status on a short landscape screen, and nothing
+// a router or a feed supplied is parsed as markup.
+for (const viewport of [{ width: 320, height: 640 }, { width: 375, height: 812 }, { width: 740, height: 360 }]) test(`vulnerability watch fits ${viewport.width}x${viewport.height}: status above the alert log`, async ({ page }) => {
   if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
 
   const errors = collectErrors(page);
@@ -2484,7 +2485,7 @@ for (const viewport of [{ width: 320, height: 640 }, { width: 375, height: 812 }
         },
       ],
       advisoryTable: { checkedAt: '2026-12-17', vendorUrl: 'https://www.rtpro.yamaha.co.jp/RT/FAQ/Security/' },
-      quietDevices: { lastCheckedWindow: null },
+      quietDevices: { lastCheckedWindow: Date.now() - 2 * 3600000, checkedThrough: Date.now() - 3600000 },
     }),
   }));
   const now = Date.now();
@@ -2520,6 +2521,17 @@ for (const viewport of [{ width: 320, height: 640 }, { width: 375, height: 812 }
   await authPage(page);
 
   await page.click('#btn-notif-log');
+  const status = page.locator('#notif-log-container #vuln-watch-status');
+  await expect(status).toBeVisible();
+  await expect(status).toContainText('1828');
+  await expect(status).toContainText('JVNVU#91161784');
+  await expect(status).toContainText('Software Checker');
+  await expect(status.locator('.vuln-watch-alert')).toHaveCount(1);
+  await expect(status.locator('img')).toHaveCount(0);
+  expect(await status.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  // The status scrolls on its own; the table keeps room for rows below it.
+  expect(await page.locator('#notif-log-container .log-table-wrap').evaluate(element => element.clientHeight)).toBeGreaterThan(60);
+
   const rows = page.locator('#notif-log-tbody tr');
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(0)).toContainText('CVE-2026-0001');
@@ -2537,17 +2549,10 @@ for (const viewport of [{ width: 320, height: 640 }, { width: 375, height: 812 }
 
   await page.evaluate(() => import('./js/settings.js').then(m => m.openSettings('notifications')));
   await expect(page.locator('#pane-notifications')).toHaveClass(/active/);
-  const status = page.locator('#vuln-watch-status');
-  await expect(status).toContainText('1828');
-  await expect(status).toContainText('JVNVU#91161784');
-  await expect(status).toContainText('Software Checker');
-  await expect(status.locator('img')).toHaveCount(0);
+  // Settings keep only the switches; the status lives with the alert log.
+  await expect(page.locator('#pane-notifications #vuln-watch-status')).toHaveCount(0);
   for (const id of ['detection-kev-match-slack', 'detection-router-firmware-history', 'detection-outbound-change-slack']) {
     await expect(page.locator(`#${id}`)).toBeAttached();
   }
-  // Only the new block: the Slack test button already overflows at 320 px.
-  expect(await status.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-
   expect(fatalErrors(errors), `Vulnerability watch errors:\n  ${fatalErrors(errors).join('\n  ')}`).toHaveLength(0);
 });

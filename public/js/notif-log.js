@@ -5,6 +5,7 @@ import { selectedMac, selectedIp, updateSideHighlight, clearSelection } from './
 import { apiFetch } from './auth-socket.js?v=__ASSET_VERSION__';
 import { appendDisplayScope } from './display-scope.js?v=__ASSET_VERSION__';
 import { nlMode } from './view-tabs.js?v=__ASSET_VERSION__';
+import { loadVulnWatchStatus } from './vuln-watch-status.js?v=__ASSET_VERSION__';
 
 var nlAllRows = [];
 var nlSortState = { col: 'detectedAt', dir: 'desc' };
@@ -512,6 +513,7 @@ function nlSetLoading(loading) {
 
 async function loadNotifLog() {
   if (!nlMode) return;
+  loadVulnWatchStatus();
   nlSetLoading(true);
   try {
     const params = appendDisplayScope(new URLSearchParams());

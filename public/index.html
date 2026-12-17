@@ -449,7 +449,6 @@
               <label><input id="detection-outbound-change-slack" type="checkbox"> <span data-i18n="settings.detection.slack">Slackへ通知</span></label>
               <label><input id="detection-outbound-change-history" type="checkbox"> <span data-i18n="settings.detection.history">UI履歴に記録</span></label>
             </fieldset>
-            <div class="threat-feed-status settings-copy-section vuln-watch-status" id="vuln-watch-status" aria-live="polite"></div>
             <p class="settings-copy settings-copy-section" data-i18n="settings.detection.note">
               Slackへの通知は、上のSlack通知が有効な場合にだけ送信されます。UI履歴を無効にしても、AIイベント通知の判定には影響しません。
             </p>
@@ -1383,6 +1382,7 @@
       <span class="data-fetching-hdr" id="data-fetching-notif"><span class="spinner-xs"></span><span data-i18n="data.loading">読み込み中</span></span>
       <button id="notif-log-refresh-btn" class="activity-refresh" data-i18n="notif-log.refresh">更新</button>
     </div>
+    <section class="vuln-watch-status" id="vuln-watch-status" aria-live="polite" hidden></section>
     <div class="log-table-wrap">
       <table class="log-table" id="notif-log-table">
         <thead>

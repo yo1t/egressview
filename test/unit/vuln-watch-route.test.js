@@ -22,7 +22,7 @@ function status() {
       evaluation: { kind: 'yamaha', verdict: 'none-in-table', affected: [], tableCheckedAt: '2026-12-17' },
     }],
     advisoryTable: { checkedAt: '2026-12-17', vendorUrl: 'https://www.rtpro.yamaha.co.jp/RT/FAQ/Security/' },
-    quietDevices: { lastCheckedWindow: null },
+    quietDevices: { lastCheckedWindow: null, checkedThrough: null },
   };
 }
 

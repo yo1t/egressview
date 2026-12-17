@@ -534,7 +534,7 @@ function createRegistry() {
       evaluation: z.object({ kind: z.string(), verdict: z.string() }).loose().nullable(),
     }).loose()).max(BOUNDED_ARRAY_LIMIT),
     advisoryTable: z.object({ checkedAt: z.string(), vendorUrl: z.string() }),
-    quietDevices: z.object({ lastCheckedWindow: z.number().nullable() }),
+    quietDevices: z.object({ lastCheckedWindow: z.number().nullable(), checkedThrough: z.number().nullable() }),
   }).loose());
 
   // GET /api/beacons -- suspected beaconing, one row per destination.

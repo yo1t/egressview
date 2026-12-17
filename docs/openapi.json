@@ -12022,10 +12022,17 @@
                             "number",
                             "null"
                           ]
+                        },
+                        "checkedThrough": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
-                        "lastCheckedWindow"
+                        "lastCheckedWindow",
+                        "checkedThrough"
                       ],
                       "additionalProperties": false
                     }
