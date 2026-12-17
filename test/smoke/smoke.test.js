@@ -2523,10 +2523,20 @@ for (const viewport of [{ width: 320, height: 640 }, { width: 375, height: 812 }
   await page.click('#btn-notif-log');
   const status = page.locator('#notif-log-container #vuln-watch-status');
   await expect(status).toBeVisible();
-  await expect(status).toContainText('1828');
+  await expect(status).toContainText('1,828');
   await expect(status).toContainText('JVNVU#91161784');
   await expect(status).toContainText('Software Checker');
-  await expect(status.locator('.vuln-watch-alert')).toHaveCount(1);
+  // One card per router, then KEV and the quiet-device check.
+  await expect(status.locator('.vuln-card')).toHaveCount(4);
+  await expect(status.locator('.vuln-card[data-tone="bad"]')).toHaveCount(1);
+  await expect(status.locator('.vuln-card[data-tone="bad"] .vuln-badge')).not.toBeEmpty();
+  for (const rel of await status.locator('a').evaluateAll(links => links.map(a => a.rel))) expect(rel).toContain('noopener');
+  // The block comes before the log's own header, so the table is not read as part of it.
+  expect(await status.evaluate(element => !!(element.compareDocumentPosition(
+    document.querySelector('#notif-log-container .log-header')) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
+  for (const card of await status.locator('.vuln-card').all()) {
+    expect(await card.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+  }
   await expect(status.locator('img')).toHaveCount(0);
   expect(await status.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
   // The status scrolls on its own; the table keeps room for rows below it.

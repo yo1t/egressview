@@ -875,14 +875,25 @@
   .log-live-new:hover { filter: brightness(1.1); }
   .log-live-new[hidden] { display: none; }
   .log-table-wrap { flex: 1; overflow: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
-  /* Vulnerability watch summary above the alert log. It must not squeeze
-     the table out on a short landscape phone, so it scrolls on its own. */
-  .vuln-watch-status { flex-shrink: 0; max-height: 30vh; overflow: auto; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); font-size: 11px; line-height: 1.5; color: var(--muted); }
+  /* Vulnerability watch cards above the alert log. The block comes before
+     the log's own header, so the table reads as the log's, not the block's.
+     It scrolls on its own so a short landscape phone keeps room for the log. */
+  .vuln-watch-status { flex-shrink: 0; max-height: 45vh; overflow: auto; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
   .vuln-watch-status[hidden] { display: none; }
-  /* Router names and versions can be long; wrap them on a phone. */
-  .vuln-watch-status p { margin: 2px 0; overflow-wrap: anywhere; }
-  .vuln-watch-status .vuln-watch-title { color: var(--text); font-weight: 600; font-size: 12px; }
-  .vuln-watch-status .vuln-watch-alert { color: var(--red); }
+  .vuln-watch-title { margin: 0 0 6px; font-size: 12px; font-weight: 700; color: var(--text); }
+  .vuln-watch-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
+  .vuln-card { --tone: var(--muted); display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 8px 10px; border: 1px solid var(--border); border-left: 3px solid var(--tone); border-radius: 8px; background: var(--bg); }
+  .vuln-card[data-tone="bad"] { --tone: var(--red); }
+  .vuln-card[data-tone="warn"] { --tone: var(--yellow); }
+  .vuln-card[data-tone="ok"] { --tone: var(--green); }
+  .vuln-card[data-tone="info"] { --tone: var(--accent); }
+  .vuln-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+  .vuln-card-name { min-width: 0; font-size: 11px; font-weight: 600; color: var(--muted); overflow-wrap: anywhere; }
+  .vuln-card-tag { flex-shrink: 0; padding: 0 4px; border: 1px solid var(--border); border-radius: 4px; font-size: 9px; color: var(--muted); }
+  .vuln-card-main { font-size: 14px; font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
+  .vuln-badge { align-self: flex-start; padding: 1px 8px; border: 1px solid var(--tone); border-radius: 999px; font-size: 10px; font-weight: 700; color: var(--tone); }
+  .vuln-card-sub { font-size: 10px; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
+  .vuln-card-link { display: inline-block; align-self: flex-start; padding: 6px 0; font-size: 11px; color: var(--accent); }
   .log-table { width: 100%; border-collapse: collapse; font-size: 11px; }
   .log-table th { position: sticky; top: 0; background: var(--bg); border-bottom: 1px solid var(--border); padding: 6px 8px; text-align: left; font-weight: 600; color: var(--muted); white-space: nowrap; }
   .log-table td { padding: 5px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
