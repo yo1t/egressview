@@ -180,6 +180,10 @@ What it does, and what it does not:
   sender that reached five ports or more is sent to your Hub (only if the Hub
   says it accepts it) as: the sender's address, this Mac's address, TCP or
   UDP, the number of ports and packets, and up to ten of the port numbers.
+  A sender that tried even one of five ports nobody should need on this Mac
+  (TCP 23, 2323, 3389, 5985 and 5986: Telnet, Remote Desktop and Windows remote
+  management) is sent the same way, if the Hub says it accepts that too. The
+  agent opens no port for this.
   No packet content is read. This is how a phone probing devices on the LAN
   is noticed.
 - **Every packet passes.** The filter never blocks, delays or changes a

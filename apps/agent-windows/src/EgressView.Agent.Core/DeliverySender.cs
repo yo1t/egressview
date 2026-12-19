@@ -93,7 +93,7 @@ public sealed class DeliverySender
         if (batch is null) return new(DeliveryAttemptKind.Empty);
         // Taken now and handed back unless this batch is acknowledged, so a
         // failed send loses none of them.
-        IReadOnlyList<InboundProbeSummary> probes = outcome.IncludeInboundProbes && InboundProbes is { } outbox ? outbox.Take() : [];
+        IReadOnlyList<InboundProbeSummary> probes = outcome.IncludeInboundProbes && InboundProbes is { } outbox ? outbox.Take(outcome.IncludeDecoyProbes) : [];
         var acknowledged = false;
         try
         {

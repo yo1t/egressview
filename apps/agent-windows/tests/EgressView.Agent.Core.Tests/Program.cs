@@ -365,6 +365,22 @@ try
                && mixed.Single(s => s.NetworkProtocol == "tcp") is { SourceAddress: "192.168.20.45", DistinctPorts: 6 },
             "UDP is counted apart from TCP, its port-0 rows are not ports, and three TCP and two UDP ports are not five");
 
+        // P3-208: one attempt on a port nobody should try is reported, and
+        // leaves only for a Hub that asks for it.
+        probes.Record("tcp", "192.168.20.61", "192.168.20.50", 3389, w0.AddSeconds(850));
+        probes.Record("tcp", "192.168.20.62", "192.168.20.50", 22, w0.AddSeconds(850));
+        probes.Record("udp", "192.168.20.63", "192.168.20.50", 3389, w0.AddSeconds(850));
+        probes.Record("tcp", "203.0.113.9", "192.168.20.50", 23, w0.AddSeconds(850));
+        var decoys = probes.TakeCompleted(w0.AddSeconds(1000));
+        Assert(decoys is [{ SourceAddress: "192.168.20.61", DistinctPorts: 1, IsDecoyOnly: true }] && decoys[0].SamplePorts.SequenceEqual([3389]),
+            "one TCP attempt from the LAN on a decoy port is reported; another port, UDP or an outside sender is not");
+        var decoyOutbox = new InboundProbeOutbox();
+        decoyOutbox.Add([decoys[0], summaries[0]]);
+        Assert(decoyOutbox.Take(includeDecoys: true).Count == 2, "a Hub that takes decoy reports gets them");
+        decoyOutbox.Add([decoys[0], summaries[0]]);
+        Assert(decoyOutbox.Take() is [{ IsDecoyOnly: false }] && decoyOutbox.Pending == 0,
+            "a Hub that does not is sent only the probes, and the decoy report does not wait for ever");
+
         // Sent to everyone, not to this PC: one device's discovery on twelve
         // ports is neither counted nor reported, wherever it was addressed.
         var countedBefore = probes.CountedPackets;
@@ -413,6 +429,10 @@ try
         Assert(AgentCapabilityNegotiation.Decide(new AgentHubCapabilities([1], InboundProbes: true)).IncludeInboundProbes
                && !AgentCapabilityNegotiation.Decide(new AgentHubCapabilities([1])).IncludeInboundProbes,
             "inbound probes are sent only to a Hub that says it takes them");
+        Assert(AgentCapabilityNegotiation.Decide(new AgentHubCapabilities([1], InboundProbes: true, DecoyProbes: true)).IncludeDecoyProbes
+               && !AgentCapabilityNegotiation.Decide(new AgentHubCapabilities([1], InboundProbes: true)).IncludeDecoyProbes
+               && !AgentCapabilityNegotiation.Decide(new AgentHubCapabilities([1], DecoyProbes: true)).IncludeDecoyProbes,
+            "decoy reports need their own yes, on top of inbound probes (P3-208)");
     }
 
     {

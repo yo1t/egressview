@@ -27,6 +27,10 @@ public struct InboundProbeSummary: Codable, Equatable, Sendable {
         self.packets = packets
         self.samplePorts = samplePorts
     }
+
+    /// Below the probe threshold, and so reported only because a decoy port
+    /// was reached (P3-208). Sent only to a Hub that asks for these.
+    public var isDecoyOnly: Bool { distinctPorts < InboundProbeCounter.reportMinPorts }
 }
 
 /// Counts, from packet headers, how many of this Mac's ports each LAN sender
@@ -56,6 +60,14 @@ public struct InboundProbeCounter: Sendable {
     public static let ephemeralFloor: UInt16 = 49152
     /// How long a datagram this Mac sent makes the answers to it replies.
     public static let replySeconds = 120
+    /// TCP ports nobody on a home or small-office LAN has a reason to try on
+    /// this Mac: Telnet, Remote Desktop and Windows remote management. One
+    /// connection request to one of them is reported (P3-208). Nothing is
+    /// opened: the request is seen in the packet headers whether or not
+    /// anything listens. SSH, file sharing and screen sharing are left out,
+    /// because a Mac may well offer those. Same list as the Windows Agent and
+    /// the Hub (src/decoy-ports.js).
+    public static let decoyPorts: Set<UInt16> = [23, 2323, 3389, 5985, 5986]
     static let maxOutbound = 16384
     static let maxSenders = 4096
     static let maxPortsPerSender = 4096
@@ -88,7 +100,8 @@ public struct InboundProbeCounter: Sendable {
         public var countedPackets: UInt64 = 0
         /// UDP datagrams left out as answers to this Mac's own.
         public var repliesSetAside: UInt64 = 0
-        /// Senders that reached the report threshold in a finished window.
+        /// Senders that reached the report threshold, or a decoy port, in a
+        /// finished window.
         public var sendersReported: UInt64 = 0
         public var lastReportAt: Date?
 
@@ -179,7 +192,8 @@ public struct InboundProbeCounter: Sendable {
         var summaries: [InboundProbeSummary] = []
         for (key, tally) in tallies where key.windowStart < current {
             tallies[key] = nil
-            guard tally.ports.count >= Self.reportMinPorts else { continue }
+            let reachedDecoy = key.networkProtocol == .tcp && !tally.ports.isDisjoint(with: Self.decoyPorts)
+            guard tally.ports.count >= Self.reportMinPorts || reachedDecoy else { continue }
             summaries.append(InboundProbeSummary(
                 windowStart: Date(timeIntervalSince1970: TimeInterval(key.windowStart)),
                 windowSeconds: Self.windowSeconds,
