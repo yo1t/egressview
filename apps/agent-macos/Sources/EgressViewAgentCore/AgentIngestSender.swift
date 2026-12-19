@@ -394,7 +394,8 @@ public actor AgentIngestSender {
                 ),
                 schemaVersion: schemaVersion,
                 includeHostname: includeHostname,
-                includeInboundProbes: AgentCapabilityNegotiation.acceptsInboundProbes(capabilities: hubCapabilities)
+                includeInboundProbes: AgentCapabilityNegotiation.acceptsInboundProbes(capabilities: hubCapabilities),
+                includeDecoyProbes: AgentCapabilityNegotiation.acceptsDecoyProbes(capabilities: hubCapabilities)
             ) else {
                 sendTask = nil
                 publish(.idle)

@@ -22,6 +22,7 @@ function makeNotifier() {
     outboundChange: { slack: true, history: true },
     relayService: { slack: true, history: true, ignored: [] },
     routerExposure: { slack: true, history: true },
+    decoyPort: { slack: false, history: true },
   };
   return {
     getDetectionConfig: () => Object.fromEntries(Object.entries(state).map(([kind, v]) => [kind, { ...v }])),
@@ -107,6 +108,7 @@ describe('detection-notifications route: GET', () => {
       outboundChange: { slack: true, history: true },
       relayService: { slack: true, history: true, ignored: [] },
       routerExposure: { slack: true, history: true },
+      decoyPort: { slack: false, history: true },
     });
   });
 

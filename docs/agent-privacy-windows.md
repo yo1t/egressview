@@ -82,7 +82,10 @@ so a program sweeping the LAN can be noticed. When the Hub advertises support
 for it, `inboundProbes` is sent as well: per LAN sender and two-minute window,
 how many of this PC's closed ports it tried (`windowStart`, `windowSeconds`,
 `localAddress`, `sourceAddress`, `networkProtocol`, `distinctPorts`, `packets`,
-`samplePorts`). No contents.
+`samplePorts`). No contents. A sender is included from five ports up, or from
+one attempt on TCP 23, 2323, 3389, 5985 or 5986 (Telnet, Remote Desktop and
+Windows remote management) if the Hub advertises support for that too. The agent
+opens no port for this.
 
 `remoteHostname` is added only when the Hub advertises support for it. `agent` also carries `manufacturer` and `model`
 (the maker and model of this computer, such as Apple and Mac14,2) only when the

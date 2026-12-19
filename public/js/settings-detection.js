@@ -23,6 +23,8 @@ const FIELDS = [
   ['outboundChange', 'history', 'detection-outbound-change-history'],
   ['routerExposure', 'slack', 'detection-router-exposure-slack'],
   ['routerExposure', 'history', 'detection-router-exposure-history'],
+  ['decoyPort', 'slack', 'detection-decoy-port-slack'],
+  ['decoyPort', 'history', 'detection-decoy-port-history'],
   ['relayService', 'slack', 'detection-relay-service-slack'],
   ['relayService', 'history', 'detection-relay-service-history'],
 ];

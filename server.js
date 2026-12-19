@@ -32,6 +32,7 @@ const { createFirmwareWatch } = require('./src/router-firmware');
 const { createExposureWatch } = require('./src/router-exposure');
 const { createVulnWatch } = require('./src/vuln-watch');
 const { createRelayServiceWatch } = require('./src/relay-service-watch');
+const { createDecoyWatch } = require('./src/decoy-ports');
 const manualThreatModule = require('./src/manual-threat-lookup');
 const { manualThreatLookup } = manualThreatModule;
 const aiProviderModule = require('./src/ai-provider');
@@ -477,6 +478,8 @@ const ingestAuditSummary = createIngestAuditSummary({ append: event => authAudit
 // or above PROBE_NOTIFY_MIN_PORTS are reported, once an hour per computer,
 // sender and protocol.
 const inboundProbeCooldown = new Map();
+// One attempt on a port nobody should need (P3-208).
+const decoyWatch = createDecoyWatch({ notifier, history, logger });
 // A program on an Agent's computer looking around the LAN: one notification
 // per program and kind an hour (the check itself runs after startup below).
 const lanScanCooldown = createLanScanCooldown();
@@ -504,6 +507,8 @@ function restoreLanScanCooldowns() {
   }
 }
 function reportInboundProbes({ agentId, hostName, probes }) {
+  decoyWatch.report({ agentId, hostName, probes })
+    .catch(error => logger.error('[decoy-port] notify failed:', error.message));
   restoreLanScanCooldowns();
   const now = Date.now();
   for (const [key, at] of inboundProbeCooldown) if (now - at >= LAN_SCAN_COOLDOWN_MS) inboundProbeCooldown.delete(key);

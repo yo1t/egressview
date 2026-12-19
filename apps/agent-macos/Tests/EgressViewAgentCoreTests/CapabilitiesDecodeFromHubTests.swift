@@ -27,4 +27,15 @@ final class CapabilitiesDecodeFromHubTests: XCTestCase {
         XCTAssertFalse(AgentCapabilityNegotiation.acceptsInboundProbes(capabilities: older))
         XCTAssertFalse(AgentCapabilityNegotiation.acceptsInboundProbes(capabilities: nil))
     }
+
+    /// P3-208: decoy reports need their own yes, on top of inbound probes.
+    func testDecoyProbesOnlyWhenTheHubSaysSo() throws {
+        func accepts(_ json: String) throws -> Bool {
+            AgentCapabilityNegotiation.acceptsDecoyProbes(
+                capabilities: try JSONDecoder().decode(AgentHubCapabilities.self, from: Data(json.utf8)))
+        }
+        XCTAssertTrue(try accepts(#"{"schemaVersions":[1],"inboundProbes":true,"decoyProbes":true}"#))
+        XCTAssertFalse(try accepts(#"{"schemaVersions":[1],"inboundProbes":true}"#))
+        XCTAssertFalse(try accepts(#"{"schemaVersions":[1],"decoyProbes":true}"#))
+    }
 }

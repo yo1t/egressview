@@ -8,12 +8,14 @@ public sealed record AgentHubCapabilities(
     IReadOnlyList<string>? Compression = null,
     IReadOnlyList<string>? ObservationFields = null,
     bool? InboundProbes = null,
-    IReadOnlyList<string>? AgentFields = null);
+    IReadOnlyList<string>? AgentFields = null,
+    bool? DecoyProbes = null);
 
 public enum AgentCapabilityOutcomeKind { Agreed, Unknown, Incompatible }
 
 public sealed record AgentCapabilityOutcome(AgentCapabilityOutcomeKind Kind, int SchemaVersion,
-    int BatchSize, bool IncludeRemoteHostname, bool IncludeInboundProbes = false, bool IncludeHardware = false);
+    int BatchSize, bool IncludeRemoteHostname, bool IncludeInboundProbes = false, bool IncludeHardware = false,
+    bool IncludeDecoyProbes = false);
 
 public sealed record DeliveryCapabilityStatus(string State, DateTimeOffset? CheckedAt = null,
     int? StatusCode = null, int? SchemaVersion = null, int? BatchSize = null,
@@ -42,6 +44,6 @@ public static class AgentCapabilityNegotiation
         var hardware = capabilities.AgentFields is { } fields
             && fields.Contains("manufacturer", StringComparer.Ordinal) && fields.Contains("model", StringComparer.Ordinal);
         return new(AgentCapabilityOutcomeKind.Agreed, CurrentSchemaVersion, batchSize, hostname, capabilities.InboundProbes == true,
-            hardware);
+            hardware, capabilities.InboundProbes == true && capabilities.DecoyProbes == true);
     }
 }

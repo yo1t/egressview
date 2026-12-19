@@ -222,4 +222,27 @@ function routerExposure({ name, opened, behindNat, now = Date.now() }, lang = 'j
   return lines.join('\n');
 }
 
-module.exports = { kevDigest, firmwareAffected, firmwareKev, outboundChange, relayService, routerExposure };
+const DECOY_NAME = { 23: 'Telnet', 2323: 'Telnet', 3389: 'RDP', 5985: 'WinRM', 5986: 'WinRM' };
+const DECOY = {
+  ja: {
+    title: (source, host) => `🪤 *ふだん使わないポートへの接続* — ${source} → ${host}`,
+    what: (source, host, ports) => `*内容:* LAN内の${source}が、${host}の${ports}へ接続しようとしました。`,
+    advice: '*確認すること:* 送り元の機器が何か、ネットワークの監視や機器の一覧を作るアプリを動かしていないか。心当たりが無ければ、その機器をネットワークから外して調べてください。「侵入された」と決まったわけではありません。',
+    time: ts => `*検出時刻:* ${fmtTime(ts, 'ja')}`,
+  },
+  en: {
+    title: (source, host) => `🪤 *Connection attempt to a port nobody should need* — ${source} → ${host}`,
+    what: (source, host, ports) => `*What happened:* ${source} on the LAN tried to connect to ${ports} on ${host}.`,
+    advice: '*What to check:* what the sending device is, and whether it runs a network monitor or an app that lists devices. If nothing explains it, take it off the network and look into it. This does not mean anything has been compromised.',
+    time: ts => `*Detected at:* ${fmtTime(ts, 'en')}`,
+  },
+};
+
+function decoyPort(finding, lang = 'ja') {
+  const L = DECOY[lang] || DECOY.ja;
+  const host = finding.hostName || finding.localAddress || '?';
+  const ports = finding.ports.map(port => `TCP ${port} (${DECOY_NAME[port] || '?'})`).join(', ');
+  return [L.title(finding.sourceAddress, host), L.what(finding.sourceAddress, host, ports), L.advice, L.time(finding.detectedAt)].join('\n');
+}
+
+module.exports = { kevDigest, firmwareAffected, firmwareKev, outboundChange, relayService, routerExposure, decoyPort };

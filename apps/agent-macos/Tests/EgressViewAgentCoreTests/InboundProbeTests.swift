@@ -56,8 +56,22 @@ final class InboundProbeCounterTests: XCTestCase {
 
     func test5ポート未満は報告しない() {
         var counter = InboundProbeCounter()
-        for port in UInt16(20)..<UInt16(24) { syn(&counter, to: port) }
+        for port in UInt16(40)..<UInt16(44) { syn(&counter, to: port) }
         XCTAssertTrue(counter.takeCompleted(now: windowStart.addingTimeInterval(121)).isEmpty)
+    }
+
+    /// P3-208: a port nobody should try is reported from a single request.
+    func testおとりのポートへは1回のTCPの接続要求でも報告する() {
+        var counter = InboundProbeCounter()
+        syn(&counter, to: 3389)
+        syn(&counter, from: "192.168.1.78", to: 22)                  // SSH is not a decoy
+        syn(&counter, from: "192.168.1.79", to: 3389, flags: 0x12)   // an answer, not a request
+        syn(&counter, from: "198.51.100.9", to: 23)                  // not from the LAN
+        udp(&counter, from: "192.168.1.80", port: 40_000, to: 3389)  // UDP is not counted as a decoy
+        let summaries = counter.takeCompleted(now: windowStart.addingTimeInterval(121))
+        XCTAssertEqual(summaries.map(\.sourceAddress), ["192.168.1.77"])
+        XCTAssertEqual(summaries.first?.samplePorts, [3389])
+        XCTAssertEqual(summaries.first?.isDecoyOnly, true)
     }
 
     func testTCPとUDPは別々に数える() {

@@ -20,6 +20,7 @@ function nlTypeLabel(type) {
   if (type === 'kev_match') return t('notif-log.type.kev_match');
   if (type === 'router_firmware') return t('notif-log.type.router_firmware');
   if (type === 'outbound_change') return t('notif-log.type.outbound_change');
+  if (type === 'decoy_port') return t('notif-log.type.decoy_port');
   if (type === 'router_exposure') return t('notif-log.type.router_exposure');
   if (type === 'relay_service') return t('notif-log.type.relay_service');
   return t('notif-log.type.new_device');
@@ -77,7 +78,7 @@ function nlAgentSilent(row) {
 // The vulnerability-surge rows (P3-201..P3-203) and relay services (P3-206), JSON in threatTag
 // (notifier.js). Each returns a one-line summary, the detail rows and what to
 // check; the wording never claims more than is known.
-const VULN_TYPES = new Set(['kev_match', 'router_firmware', 'outbound_change', 'relay_service', 'router_exposure']);
+const VULN_TYPES = new Set(['kev_match', 'router_firmware', 'outbound_change', 'relay_service', 'router_exposure', 'decoy_port']);
 
 function nlVuln(row) {
   let d;
@@ -147,6 +148,15 @@ function nlVuln(row) {
         [t('notif-log.detail.lanScan.sample'), sample],
       ],
       advice: t('notif-log.outbound.advice'),
+    };
+  }
+  if (d.kind === 'decoy-port') {
+    return {
+      summary: tVars('notif-log.decoy.summary', {
+        source: row.src || '?', host: d.host || row.dst || '?', ports: Array.isArray(d.ports) ? d.ports.join(', ') : '?',
+      }),
+      rows: [],
+      advice: t('notif-log.decoy.advice'),
     };
   }
   if (d.kind === 'router-exposure') {

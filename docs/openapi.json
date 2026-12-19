@@ -8562,6 +8562,18 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "decoyPort": {
+                          "type": "object",
+                          "properties": {
+                            "slack": {
+                              "type": "boolean"
+                            },
+                            "history": {
+                              "type": "boolean"
+                            }
+                          },
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -8573,7 +8585,8 @@
                         "routerFirmware",
                         "outboundChange",
                         "relayService",
-                        "routerExposure"
+                        "routerExposure",
+                        "decoyPort"
                       ],
                       "additionalProperties": false
                     },
@@ -8728,6 +8741,18 @@
                     "additionalProperties": false
                   },
                   "routerExposure": {
+                    "type": "object",
+                    "properties": {
+                      "slack": {
+                        "type": "boolean"
+                      },
+                      "history": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "decoyPort": {
                     "type": "object",
                     "properties": {
                       "slack": {
@@ -8936,10 +8961,26 @@
                             "history",
                             "slack"
                           ]
+                        },
+                        "decoyPort": {
+                          "type": "object",
+                          "properties": {
+                            "slack": {
+                              "type": "boolean"
+                            },
+                            "history": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "history",
+                            "slack"
+                          ]
                         }
                       },
                       "required": [
                         "agentSilent",
+                        "decoyPort",
                         "kevMatch",
                         "lanScan",
                         "newDevice",

@@ -6,7 +6,12 @@ namespace EgressView.Agent.Core;
 /// One LAN sender reaching this PC's closed ports in one window (P3-191), in
 /// the shape the Hub stores and the Mac Agent sends.
 public sealed record InboundProbeSummary(DateTimeOffset WindowStart, int WindowSeconds, string LocalAddress,
-    string SourceAddress, string NetworkProtocol, int DistinctPorts, int Packets, IReadOnlyList<int> SamplePorts);
+    string SourceAddress, string NetworkProtocol, int DistinctPorts, int Packets, IReadOnlyList<int> SamplePorts)
+{
+    /// Below the probe threshold, and so reported only because a decoy port
+    /// was reached (P3-208). Sent only to a Hub that asks for these.
+    public bool IsDecoyOnly => DistinctPorts < InboundProbeCounter.ReportMinPorts;
+}
 
 /// Counts, per LAN sender and two-minute window, how many of this PC's ports
 /// it tried and was turned away from (P3-191).
@@ -40,6 +45,13 @@ public sealed class InboundProbeCounter
     /// Reported from this many distinct ports; the Hub notifies from 10.
     public const int ReportMinPorts = 5;
     public const int EphemeralFloor = 49152;
+    /// TCP ports nobody on a home or small-office LAN has a reason to try on
+    /// this PC: Telnet, Remote Desktop and Windows remote management. One
+    /// attempt on one of them is reported (P3-208). Nothing is opened, and a
+    /// PC that does offer one of them is not affected: an accepted connection
+    /// is not a drop. Same list as the Mac Agent and the Hub
+    /// (src/decoy-ports.js).
+    public static readonly IReadOnlySet<int> DecoyPorts = new HashSet<int> { 23, 2323, 3389, 5985, 5986 };
     const int MaxSenders = 4096;
     const int MaxPortsPerSender = 4096;
     const int SampleSize = 10;
@@ -86,7 +98,8 @@ public sealed class InboundProbeCounter
             foreach (var (key, tally) in tallies.Where(pair => pair.Key.Window < current).ToList())
             {
                 tallies.Remove(key);
-                if (tally.Ports.Count < ReportMinPorts) continue;
+                var reachedDecoy = key.Protocol == "tcp" && tally.Ports.Overlaps(DecoyPorts);
+                if (tally.Ports.Count < ReportMinPorts && !reachedDecoy) continue;
                 summaries.Add(new(DateTimeOffset.FromUnixTimeSeconds(key.Window), WindowSeconds, key.Local, key.Source, key.Protocol,
                     tally.Ports.Count, tally.Packets, [.. tally.Ports.Order().Take(SampleSize)]));
             }
@@ -151,10 +164,13 @@ public sealed class InboundProbeOutbox
         }
     }
 
-    public IReadOnlyList<InboundProbeSummary> Take()
+    /// A Hub that does not take decoy reports never will from this outbox;
+    /// they are let go rather than crowding out real probes.
+    public IReadOnlyList<InboundProbeSummary> Take(bool includeDecoys = false)
     {
         lock (gate)
         {
+            if (!includeDecoys) waiting.RemoveAll(summary => summary.IsDecoyOnly);
             var taken = waiting.Take(MaxPerBatch).ToList();
             waiting.RemoveRange(0, taken.Count);
             return taken;

@@ -30,6 +30,9 @@ public struct AgentHubCapabilities: Sendable, Equatable, Decodable {
     /// Whether this Hub stores summaries of LAN senders probing this Mac
     /// (P3-191). Absent, they are not sent.
     public let inboundProbes: Bool?
+    /// Whether this Hub also takes a sender that reached only a decoy port
+    /// (P3-208). Absent, only probes of five ports or more are sent.
+    public let decoyProbes: Bool?
     /// Optional fields about this computer the Hub reads in `agent`
     /// (P3-199). Absent on older Hubs, and absence means send none.
     public let agentFields: [String]?
@@ -44,6 +47,7 @@ public struct AgentHubCapabilities: Sendable, Equatable, Decodable {
         observationUpdates: Bool? = nil,
         unmeasuredClosings: Bool? = nil,
         inboundProbes: Bool? = nil,
+        decoyProbes: Bool? = nil,
         agentFields: [String]? = nil
     ) {
         self.schemaVersions = schemaVersions
@@ -55,6 +59,7 @@ public struct AgentHubCapabilities: Sendable, Equatable, Decodable {
         self.observationUpdates = observationUpdates
         self.unmeasuredClosings = unmeasuredClosings
         self.inboundProbes = inboundProbes
+        self.decoyProbes = decoyProbes
         self.agentFields = agentFields
     }
 }
@@ -96,6 +101,10 @@ public enum AgentCapabilityNegotiation {
 
     public static func acceptsInboundProbes(capabilities: AgentHubCapabilities?) -> Bool {
         capabilities?.inboundProbes == true
+    }
+
+    public static func acceptsDecoyProbes(capabilities: AgentHubCapabilities?) -> Bool {
+        acceptsInboundProbes(capabilities: capabilities) && capabilities?.decoyProbes == true
     }
 
     /// Whether this Hub reads the maker and model of this computer. Both

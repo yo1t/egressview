@@ -302,7 +302,9 @@ public final class AgentDeliveryQueue: @unchecked Sendable {
         // the field by omission (P3-14 stage 2).
         includeHostname: Bool = false,
         // Only after the Hub has said `inboundProbes: true` (P3-191).
-        includeInboundProbes: Bool = false
+        includeInboundProbes: Bool = false,
+        // Only after the Hub has said `decoyProbes: true` (P3-208).
+        includeDecoyProbes: Bool = false
     ) throws -> AgentIngestEnvelope? {
         try lock.withLock {
             try discardStampedAfter(sentAt.addingTimeInterval(AgentIngestSender.hubFutureBound))
@@ -313,6 +315,11 @@ public final class AgentDeliveryQueue: @unchecked Sendable {
                 active = existing
             } else {
                 var probes: [InboundProbeSummary]?
+                // A Hub that does not take decoy reports never will from this
+                // queue; they are let go rather than crowding out real probes.
+                if includeInboundProbes, !includeDecoyProbes {
+                    state.pendingInboundProbes?.removeAll(where: \.isDecoyOnly)
+                }
                 if includeInboundProbes, let waiting = state.pendingInboundProbes, !waiting.isEmpty {
                     probes = Array(waiting.prefix(Self.inboundProbesPerBatch))
                     state.pendingInboundProbes = Array(waiting.dropFirst(Self.inboundProbesPerBatch))

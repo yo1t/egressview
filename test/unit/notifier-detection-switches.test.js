@@ -51,6 +51,7 @@ function setup() {
     outboundChange: { slack: true, history: true },
     relayService: { slack: true, history: true, ignored: [] },
     routerExposure: { slack: true, history: true },
+    decoyPort: { slack: false, history: true },
   });
   return { posts, logged };
 }
@@ -70,6 +71,7 @@ describe('検出イベント通知の配信スイッチ', () => {
       outboundChange: { slack: true, history: true },
     relayService: { slack: true, history: true, ignored: [] },
     routerExposure: { slack: true, history: true },
+    decoyPort: { slack: false, history: true },
     });
   });
 
@@ -141,6 +143,7 @@ describe('検出イベント通知の配信スイッチ', () => {
       outboundChange: { slack: true, history: true },
     relayService: { slack: true, history: true, ignored: [] },
     routerExposure: { slack: true, history: true },
+    decoyPort: { slack: false, history: true },
     });
   });
 
@@ -264,6 +267,22 @@ describe('検出イベント通知の配信スイッチ', () => {
     assert.match(posts[0].text, /実際に届くかは確かめていません/);
     assert.deepEqual(logged.map(l => l.type), Array(4).fill('router_exposure'));
     assert.equal(JSON.parse(logged[0].entry.threat.tag).opening.insidePort, '22');
+  });
+
+  it('おとりのポートは既定では履歴だけ。Slackを入にすると、侵入と断定せずに送る', async () => {
+    const { posts, logged } = setup();
+    const finding = { agentId: 'a1', hostName: 'JAMESBOND', sourceAddress: '192.168.1.77', localAddress: '192.168.1.50', ports: [3389], detectedAt: Date.now() };
+    notifier.configureDetection({ decoyPort: { slack: false } });
+    assert.equal(await notifier.notifyDecoyPort(finding), false);
+    assert.equal(posts.length, 0);
+    assert.equal(logged[0].type, 'decoy_port');
+    assert.equal(logged[0].entry.dport, 3389);
+    notifier.configureDetection({ decoyPort: { slack: true } });
+    await notifier.notifyDecoyPort(finding);
+    assert.match(posts[0].text, /192\.168\.1\.77 → JAMESBOND/);
+    assert.match(posts[0].text, /TCP 3389 \(RDP\)/);
+    assert.match(posts[0].text, /決まったわけではありません/);
+    notifier.configureDetection({ decoyPort: { slack: false } });
   });
 
   it('知らせないサービスは、知っている名前だけを保つ', () => {

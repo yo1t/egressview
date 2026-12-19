@@ -87,8 +87,9 @@ describe('shared i18n catalog', () => {
     // Grew by 18 on 2026-12-18: the vulnerability watch as cards (30 short labels replace 12 sentences).
     // Grew by 9 on 2026-12-19: relay services and administration-port fan-out (P3-206).
     // Grew by 25 on 2026-12-19: ways in left open on routers (P3-207).
-    assert.equal(jaKeys.size, 1208);
-    assert.equal(enKeys.size, 1208);
+    // Grew by 4 on 2026-12-19: attempts on ports nobody should need (P3-208).
+    assert.equal(jaKeys.size, 1212);
+    assert.equal(enKeys.size, 1212);
     assert.deepEqual([...jaKeys].sort(), [...enKeys].sort());
   });
 

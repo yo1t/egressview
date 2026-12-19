@@ -2742,6 +2742,9 @@ for (const viewport of [{ width: 320, height: 640 }, { width: 375, height: 812 }
   await page.route(/\/api\/notification-log(?:\?|$)/, route => route.fulfill({
     contentType: 'application/json',
     body: JSON.stringify({ logs: [{
+      type: 'decoy_port', detectedAt: now + 1000, src: '192.168.1.77', dst: '192.168.1.50', dport: 3389, proto: 'tcp', slackSent: false,
+      threatTag: JSON.stringify({ kind: 'decoy-port', agentId: 'a1', host: '<b>a-very-long-computer-name-without-spaces</b>', ports: [3389, 5985] }),
+    }, {
       type: 'router_exposure', detectedAt: now, src: '192.168.1.1', srcDnsName: 'rtx', slackSent: true,
       threatTag: JSON.stringify({
         kind: 'router-exposure', routerId: 'rtx', behindNat: false,
@@ -2768,8 +2771,15 @@ for (const viewport of [{ width: 320, height: 640 }, { width: 375, height: 812 }
   await expect(page.locator('#vuln-watch-status img')).toHaveCount(0);
 
   const rows = page.locator('#notif-log-tbody tr');
-  await expect(rows.nth(0)).toContainText('TCP 8022 → 192.168.1.30:22 (nas)');
+  await expect(rows.nth(0)).toContainText('3389, 5985');
+  await expect(page.locator('#notif-log-tbody b')).toHaveCount(0);
   await rows.nth(0).click();
+  await expect(page.locator('#notif-log-detail-body')).toContainText(/侵入されたと決まったわけではありません|does not mean anything has been compromised/);
+  expect(await page.locator('#notif-log-detail-body').evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+  await page.click('#notif-log-detail-close');
+  await expect(page.locator('#detection-decoy-port-slack')).toBeAttached();
+  await expect(rows.nth(1)).toContainText('TCP 8022 → 192.168.1.30:22 (nas)');
+  await rows.nth(1).click();
   const body = page.locator('#notif-log-detail-body');
   await expect(body).toContainText(/外から実際に届くかは確かめていません|was not tested/);
   expect(await body.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
