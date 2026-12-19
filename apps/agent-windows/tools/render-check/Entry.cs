@@ -541,25 +541,81 @@ internal static class Entry
             || logRows[0].DataVolumeText == "—")
             throw new InvalidOperationException("The log must show localized country names and total data volume.");
 
-        var threatWindow = new MainWindow();
-        var threatTab = (TabItem)threatWindow.MainTabs.Items[3];
-        var threatPage = (ScrollViewer)threatTab.Content;
-        ((Border)threatWindow.FindName("ThreatEmptyNote")!).Visibility = Visibility.Collapsed;
-        ((Border)threatWindow.FindName("ThreatTableCard")!).Visibility = Visibility.Visible;
-        ((Border)threatWindow.FindName("ThreatDetailCard")!).Visibility = Visibility.Visible;
-        ((DataGrid)threatWindow.FindName("ThreatGrid")!).ItemsSource = new[] { new ThreatRow(new ThreatFinding(
-            "api.github.com", "20.27.177.116", "api.github.com", "chrome", 12, 28_672, 0,
-            DateTimeOffset.Now.AddHours(-2), DateTimeOffset.Now, "domain", "github.com", "Sample feed", "listed", "low")) };
-        ((TextBlock)threatWindow.FindName("ThreatStatus")!).Text = "脅威情報と一致する通信を1件確認しました。";
-        ((TextBlock)threatWindow.FindName("ThreatStatus")!).Visibility = Visibility.Visible;
-        ((DataGrid)threatWindow.FindName("ThreatGrid")!).SelectedIndex = 0;
-        var threatFields = (ItemsControl)threatWindow.FindName("ThreatDetailFields")!;
-        if (threatFields.Items.Count != 11 || threatFields.Visibility != Visibility.Visible)
-            throw new InvalidOperationException("Threat evidence must render as eleven vertical fields.");
-        threatTab.Content = null;
-        threatPage.SetResourceReference(Control.ForegroundProperty, "TextPrimaryBrush");
-        threatPage.SetResourceReference(Control.BackgroundProperty, "AppBackgroundBrush");
-        Save(threatPage, 1400, 900, Path.Combine(output, "threats-1400x900.png"));
+        foreach (var (width, height) in new[] { (1400, 900), (960, 680) })
+        {
+            var threatWindow = new MainWindow();
+            var threatTab = (TabItem)threatWindow.MainTabs.Items[3];
+            var threatPage = (ScrollViewer)threatTab.Content;
+            ((Border)threatWindow.FindName("ThreatEmptyNote")!).Visibility = Visibility.Collapsed;
+            ((Border)threatWindow.FindName("ThreatTableCard")!).Visibility = Visibility.Visible;
+            ((Border)threatWindow.FindName("ThreatDetailCard")!).Visibility = Visibility.Visible;
+            ((DataGrid)threatWindow.FindName("ThreatGrid")!).ItemsSource = new[] { new ThreatRow(new ThreatFinding(
+                "api.github.com", "20.27.177.116", "api.github.com", "chrome", 12, 28_672, 0,
+                DateTimeOffset.Now.AddHours(-2), DateTimeOffset.Now, "domain", "github.com", "Sample feed", "listed", "low")),
+                new ThreatRow(new ThreatFinding(
+                "release-assets.githubusercontent.com (2606:50c0:8003::154)", "2606:50c0:8003::154", "release-assets.githubusercontent.com", "Creative Cloud UI Helper", 1_204, 1_987_000_000, 3,
+                DateTimeOffset.Now.AddHours(-2), DateTimeOffset.Now, "domain", "release-assets.githubusercontent.com", "URLhaus", "malware hosted on a shared service", "low")) };
+            ((TextBlock)threatWindow.FindName("ThreatStatus")!).Text = "脅威情報と一致する通信を1件確認しました。";
+            ((TextBlock)threatWindow.FindName("ThreatStatus")!).Visibility = Visibility.Visible;
+            ((DataGrid)threatWindow.FindName("ThreatGrid")!).SelectedIndex = 0;
+            var threatFields = (ItemsControl)threatWindow.FindName("ThreatDetailFields")!;
+            if (threatFields.Items.Count != 11 || threatFields.Visibility != Visibility.Visible)
+                throw new InvalidOperationException("Threat evidence must render as eleven vertical fields.");
+            threatTab.Content = null;
+            threatPage.SetResourceReference(Control.ForegroundProperty, "TextPrimaryBrush");
+            threatPage.SetResourceReference(Control.BackgroundProperty, "AppBackgroundBrush");
+            Save(threatPage, width, height, Path.Combine(output, $"threats-{width}x{height}.png"));
+            {
+                // Whole values in the table, not only in the details below it.
+                var grid = (DataGrid)threatWindow.FindName("ThreatGrid")!;
+                foreach (var column in Enumerable.Range(0, grid.Columns.Count))
+                {
+                    var cell = (TextBlock)grid.Columns[column].GetCellContent(grid.Items[1]);
+                    var needed = new TextBlock { Text = cell.Text, FontSize = cell.FontSize, FontFamily = cell.FontFamily, TextWrapping = TextWrapping.Wrap };
+                    needed.Measure(new Size(cell.ActualWidth, double.PositiveInfinity));
+                    if (cell.ActualHeight + 0.5 < needed.DesiredSize.Height || cell.ActualWidth < WidestWord(cell.Text, cell, FontWeights.Normal))
+                        throw new InvalidOperationException($"Threat column {column} cuts \"{cell.Text}\" short.");
+                    foreach (var heading in new[] { (string)grid.Columns[column].Header, column == 6 ? "Connections" : "" })
+                        if (grid.Columns[column].ActualWidth < WidestWord(heading, cell, FontWeights.SemiBold) + 12)
+                            throw new InvalidOperationException($"Threat column {column} cuts its heading \"{heading}\" short.");
+                }
+            }
+        }
+
+        // A primary button must look different under the pointer, and its label
+        // must stay readable, for any accent in either theme.
+        foreach (var (dark, suffix) in new[] { (false, "light"), (true, "dark") })
+        {
+            var samples = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, Margin = new Thickness(12) };
+            foreach (var tint in new[] { Color.FromRgb(0x00, 0x67, 0xC0), Color.FromRgb(0x4D, 0x94, 0xFF), Color.FromRgb(0xFF, 0xB9, 0x00), Color.FromRgb(0x10, 0x7C, 0x10), Color.FromRgb(0x80, 0x80, 0x80) })
+            {
+                ThemeManager.ApplyTheme(application.Resources, dark, tint);
+                Color Brush(string key) => ((SolidColorBrush)application.Resources[key]).Color;
+                var (text, rest, hover) = (Brush("PrimaryButtonTextBrush"), Brush("AccentBrush"), Brush("AccentHoverBrush"));
+                if (Contrast(text, hover) < 4.5 || Contrast(rest, hover) < 1.1)
+                    throw new InvalidOperationException($"The hover of a primary button is unreadable or looks the same ({tint}, {suffix}).");
+                foreach (var over in new[] { false, true })
+                {
+                    var button = new System.Windows.Controls.Button { Content = over ? "Hover" : "Rest", Style = (Style)application.Resources["PrimaryButtonStyle"], Margin = new Thickness(0, 0, 8, 0) };
+                    button.Measure(new Size(200, 60));
+                    // The pointer is not here, so its effect is set directly.
+                    if (over)
+                    {
+                        var key = (DependencyPropertyKey)typeof(UIElement).GetField("IsMouseOverPropertyKey",
+                            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
+                        button.SetValue(key, true);
+                    }
+                    if (((SolidColorBrush)button.Background).Color != (over ? hover : rest))
+                        throw new InvalidOperationException("A primary button does not show the pointer over it.");
+                    button.Background = button.Background.CloneCurrentValue();
+                    button.Foreground = button.Foreground.CloneCurrentValue();
+                    button.BorderBrush = button.BorderBrush.CloneCurrentValue();
+                    samples.Children.Add(button);
+                }
+            }
+            samples.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty, "AppBackgroundBrush");
+            Save(samples, 860, 58, Path.Combine(output, $"primary-button-hover-{suffix}.png"));
+        }
 
         // The notice of a newer version, as it sits across the top of every tab,
         // at a full window's width and at a narrow one where its text wraps.
@@ -784,6 +840,26 @@ internal static class Entry
 
     /// A detail panel as its tooltip draws it: the card's ground and edge,
     /// as tall as its content.
+    /// The width of the longest run without a space, up to a name long enough
+    /// to be broken inside.
+    private static double WidestWord(string text, TextBlock like, FontWeight weight) => text.Split(' ').Where(word => word.Length <= 12).Select(word =>
+    {
+        var block = new TextBlock { Text = word, FontSize = like.FontSize, FontFamily = like.FontFamily, FontWeight = weight };
+        block.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        return block.DesiredSize.Width;
+    }).DefaultIfEmpty(0).Max();
+
+    private static double Contrast(Color first, Color second)
+    {
+        static double Luminance(Color color)
+        {
+            static double Channel(byte value) => value / 255.0 is var part && part <= 0.04045 ? part / 12.92 : Math.Pow((part + 0.055) / 1.055, 2.4);
+            return 0.2126 * Channel(color.R) + 0.7152 * Channel(color.G) + 0.0722 * Channel(color.B);
+        }
+        var (a, b) = (Luminance(first), Luminance(second));
+        return (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
+    }
+
     private static FrameworkElement Width(FrameworkElement content)
     {
         content.Width = 640;

@@ -229,6 +229,11 @@
     <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
     <Setter Property="Foreground" Value="{DynamicResource PrimaryButtonTextBrush}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+    <!-- The shared hover draws an accent border, which cannot be seen around
+         an accent fill. -->
+    <Style.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource AccentHoverBrush}"/></Trigger>
+    </Style.Triggers>
   </Style>
   <Style x:Key="PeriodButtonStyle" TargetType="Button" BasedOn="{StaticResource FluentButtonStyle}">
     <Setter Property="Padding" Value="13,6"/>
