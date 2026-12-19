@@ -33,6 +33,7 @@ const { createExposureWatch } = require('./src/router-exposure');
 const { createVulnWatch } = require('./src/vuln-watch');
 const { createRelayServiceWatch } = require('./src/relay-service-watch');
 const { createDecoyWatch } = require('./src/decoy-ports');
+const { createMetadataWatch } = require('./src/cloud-metadata');
 const manualThreatModule = require('./src/manual-threat-lookup');
 const { manualThreatLookup } = manualThreatModule;
 const aiProviderModule = require('./src/ai-provider');
@@ -632,6 +633,7 @@ notifier.setThreatHistoryLoader(since => history.getRecentNotifications('threat'
 runtime.init({
   io, history, enrichment, threatIntel, notifier, deviceId, devices,
   asus, yamaha, cisco, dhcpdSyslog, beacons,
+  metadataWatch: createMetadataWatch({ notifier, history, logger }),
 });
 
 pollScheduler.init({

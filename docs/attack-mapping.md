@@ -125,6 +125,14 @@ Related: [T1021 Remote Services](https://attack.mitre.org/techniques/T1021/) and
 - Checked: automated tests (`test/unit/decoy-ports.test.js`, Mac `InboundProbeTests`, Windows Agent tests). Not yet tried on real machines, and how often ordinary devices do this has not been measured.
 - Misses: other ports, a Windows PC where that service is really on, and computers without an Agent. Network monitors and apps that list devices can trigger it.
 
+## Connection to a cloud credential address
+
+Related: [T1552.005 Unsecured Credentials: Cloud Instance Metadata API](https://attack.mitre.org/techniques/T1552/005/).
+
+- Rule: a device connects to an address where a cloud server or container picks up its own temporary credentials (`169.254.169.254`, `169.254.170.2`, `169.254.170.23`, `fd00:ec2::254`, `fd00:ec2::23`). The Hub works this out from router or Agent records and notifies at most once a day per device and program.
+- Checked: automated tests (`test/unit/cloud-metadata.test.js`). On a real network several devices connect to this address almost daily; the program that could be named was an AWS development tool.
+- Misses: whether any credentials were handed out, and connections inside a cloud server that no router or Agent reports. Cloud development tools looking for credentials trigger it too.
+
 ## No reports from an Agent
 
 Related, as one possible cause: [T1562.001 Impair Defenses: Disable or Modify Tools](https://attack.mitre.org/techniques/T1562/001/).

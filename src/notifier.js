@@ -21,7 +21,7 @@ let _language = 'ja';
 // network is worth recording even when the operator does not want a DM for it.
 // Defaults are true so that an upgrade never silently drops a notification the
 // operator was already receiving.
-const DETECTION_KINDS = ['threat', 'newDevice', 'lanScan', 'agentSilent', 'kevMatch', 'routerFirmware', 'outboundChange', 'relayService', 'routerExposure', 'decoyPort'];
+const DETECTION_KINDS = ['threat', 'newDevice', 'lanScan', 'agentSilent', 'kevMatch', 'routerFirmware', 'outboundChange', 'relayService', 'routerExposure', 'decoyPort', 'cloudMetadata'];
 const _detection = {
   threat:    { slack: true, history: true },
   newDevice: { slack: true, history: true },
@@ -43,6 +43,8 @@ const _detection = {
   // A LAN device tried a port nobody should need (P3-208). Recorded, and not
   // sent to Slack until asked: how often ordinary devices do this is not known.
   decoyPort: { slack: false, history: true },
+  // A device asked a cloud metadata address for credentials (cloud-metadata.js).
+  cloudMetadata: { slack: true, history: true },
 };
 
 function configureDetection(input = {}) {
@@ -70,6 +72,7 @@ function getDetectionConfig() {
     relayService: { ..._detection.relayService, ignored: [..._detection.relayService.ignored] },
     routerExposure: { ..._detection.routerExposure },
     decoyPort: { ..._detection.decoyPort },
+    cloudMetadata: { ..._detection.cloudMetadata },
   };
 }
 
@@ -740,6 +743,21 @@ async function notifyDecoyPort(finding) {
   return slackSent;
 }
 
+/** A device that asked a cloud metadata address for credentials (cloud-metadata.js). */
+async function notifyCloudMetadata({ entry, program, detectedAt }) {
+  const name = entry.srcMdnsName || entry.srcDnsName || entry.agentHost || entry.src;
+  const slackSent = await _sendDetectionText('cloudMetadata',
+    vulnMessages.cloudMetadata({ name, src: entry.src, dst: entry.dst, program, detectedAt }, _language), 'cloud-metadata');
+  if (_logCallback) {
+    _logCallback({
+      ...entry,
+      threat: { source: program, tag: JSON.stringify({ kind: 'cloud-metadata' }), confidence: null },
+      lastSeen: detectedAt,
+    }, 'cloud_metadata', slackSent, { record: _detection.cloudMetadata.history });
+  }
+  return slackSent;
+}
+
 async function test() {
   if (!_token || !_userId) return { ok: false, error: 'token_or_userid_missing' };
   try {
@@ -845,6 +863,7 @@ module.exports = {
   notifyRelayService,
   notifyRouterExposure,
   notifyDecoyPort,
+  notifyCloudMetadata,
   notifyLanScan,
   notifyAgentSilent,
   configure,

@@ -52,6 +52,7 @@ function setup() {
     relayService: { slack: true, history: true, ignored: [] },
     routerExposure: { slack: true, history: true },
     decoyPort: { slack: false, history: true },
+    cloudMetadata: { slack: true, history: true },
   });
   return { posts, logged };
 }
@@ -72,6 +73,7 @@ describe('検出イベント通知の配信スイッチ', () => {
     relayService: { slack: true, history: true, ignored: [] },
     routerExposure: { slack: true, history: true },
     decoyPort: { slack: false, history: true },
+    cloudMetadata: { slack: true, history: true },
     });
   });
 
@@ -144,6 +146,7 @@ describe('検出イベント通知の配信スイッチ', () => {
     relayService: { slack: true, history: true, ignored: [] },
     routerExposure: { slack: true, history: true },
     decoyPort: { slack: false, history: true },
+    cloudMetadata: { slack: true, history: true },
     });
   });
 
@@ -283,6 +286,21 @@ describe('検出イベント通知の配信スイッチ', () => {
     assert.match(posts[0].text, /TCP 3389 \(RDP\)/);
     assert.match(posts[0].text, /決まったわけではありません/);
     notifier.configureDetection({ decoyPort: { slack: false } });
+  });
+
+  it('クラウドの認証情報の取得先への接続は、マルウェアとも盗まれたとも言わない', async () => {
+    const { posts, logged } = setup();
+    const entry = { src: '192.168.1.20', srcMac: 'aa:bb:cc:00:00:01', srcDnsName: 'macbook', dst: '169.254.169.254', dport: 80, proto: 'tcp', lastSeen: 1 };
+    await notifier.notifyCloudMetadata({ entry, program: 'aws', detectedAt: Date.now() });
+    await notifier.notifyCloudMetadata({ entry, program: null, detectedAt: Date.now() });
+    assert.match(posts[0].text, /macbook/);
+    assert.match(posts[0].text, /aws/);
+    assert.match(posts[0].text, /決まったわけではありません/);
+    assert.doesNotMatch(posts[0].text, /マルウェア|malware/i);
+    assert.match(posts[1].text, /名前の分からないプログラム/);
+    assert.equal(logged[0].type, 'cloud_metadata');
+    assert.equal(logged[0].entry.srcMac, 'aa:bb:cc:00:00:01');
+    assert.equal(logged[0].entry.threat.source, 'aws');
   });
 
   it('知らせないサービスは、知っている名前だけを保つ', () => {

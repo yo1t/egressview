@@ -510,6 +510,7 @@ function createRegistry() {
       relayService: detectionChannels.extend({ ignored: z.array(z.string()) }),
       routerExposure: detectionChannels,
       decoyPort: detectionChannels,
+      cloudMetadata: detectionChannels,
     }),
     relayServices: z.array(z.string()),
   }).loose());

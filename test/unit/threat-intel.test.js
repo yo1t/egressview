@@ -11,6 +11,7 @@ const {
   parseUrlhaus,
   parseSpamhausDrop,
   matchThreatIntel,
+  listIndicators,
   ipToNum,
   _applyFeedResults,
   _isFetching,
@@ -371,6 +372,16 @@ describe('_applyFeedResults: URLhaus fetch failure keeps previous domain data', 
     const hit = matchThreatIntel('185.199.108.133', 'raw.githubusercontent.com');
     assert.ok(hit, 'domain match should still exist after URLhaus failure');
     assert.equal(hit.confidence, 'low');
+  });
+
+  it('a cloud metadata address is never a threat, nor sent to Agents, though a feed lists it', () => {
+    _resetForTest();
+    const csv = '"1","2026-12-19","http://169.254.169.254/opc/v1/instance/","online","","malware_download","","https://urlhaus.abuse.ch/url/1/","x"\n'
+      + '"2","2026-12-19","http://203.0.113.50/a.sh","online","","malware_download","","https://urlhaus.abuse.ch/url/2/","x"\n';
+    _applyFeedResults([empty, empty, ok(csv), empty]);
+    assert.equal(matchThreatIntel('169.254.169.254', null), null);
+    assert.ok(matchThreatIntel('203.0.113.50', null));
+    assert.deepEqual(listIndicators().ips.map(row => row[0]), ['203.0.113.50']);
   });
 
   it('URLhaus fetch failure does not affect non-URLhaus IP data', () => {

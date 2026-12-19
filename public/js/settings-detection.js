@@ -25,6 +25,8 @@ const FIELDS = [
   ['routerExposure', 'history', 'detection-router-exposure-history'],
   ['decoyPort', 'slack', 'detection-decoy-port-slack'],
   ['decoyPort', 'history', 'detection-decoy-port-history'],
+  ['cloudMetadata', 'slack', 'detection-cloud-metadata-slack'],
+  ['cloudMetadata', 'history', 'detection-cloud-metadata-history'],
   ['relayService', 'slack', 'detection-relay-service-slack'],
   ['relayService', 'history', 'detection-relay-service-history'],
 ];

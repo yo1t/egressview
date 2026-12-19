@@ -27,6 +27,7 @@ const detectionConfigSchema = z.object({
   outboundChange: channelsSchema.optional(),
   routerExposure: channelsSchema.optional(),
   decoyPort: channelsSchema.optional(),
+  cloudMetadata: channelsSchema.optional(),
   relayService: channelsSchema.extend({
     ignored: z.array(z.enum(SERVICE_NAMES)).max(SERVICE_NAMES.length).optional(),
   }).optional(),

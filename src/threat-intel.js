@@ -1,6 +1,7 @@
 // Threat Intelligence: fetch external feeds and match against NAT sessions
 'use strict';
 const logger = require('./logger');
+const { isCloudMetadataAddress } = require('./cloud-metadata');
 
 // Injected at startup; see src/offline-mode.js.
 let _offline = null;
@@ -661,6 +662,9 @@ function missingAbuseChKey() {
 // ─── Match a connection against threat intel ──────────────────────────────────
 
 function matchThreatIntel(dstIp, dstHost) {
+  // Not a server on the internet, whatever a feed says (cloud-metadata.js).
+  if (isCloudMetadataAddress(dstIp)) return null;
+
   // 1. Exact IP match
   const ipHit = threatIps.get(dstIp);
   if (ipHit) return { ...ipHit, matchType: 'ip', matchValue: dstIp };
@@ -722,7 +726,7 @@ function listIndicators() {
   // older Agent ignores a fourth element it does not know about.
   const confidenceOf = (meta) => (meta.confidence === 'low' ? 'low' : 'high');
   return {
-    ips: Array.from(threatIps, ([ip, meta]) => [
+    ips: Array.from(threatIps).filter(([ip]) => !isCloudMetadataAddress(ip)).map(([ip, meta]) => [
       ip, meta.source || null, meta.tag || null, confidenceOf(meta),
     ]),
     domains: Array.from(threatDomains, ([domain, meta]) => [

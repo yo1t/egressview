@@ -9,6 +9,7 @@ let _io, _history, _enrichment, _threatIntel, _notifier, _deviceId, _devices;
 let _asus, _yamaha, _cisco, _dhcpdSyslog;
 let _beacons = null; // optional: injected when beacons module is available
 let _routerRegistry = null;
+let _metadataWatch = null;
 
 // ─── Module state ─────────────────────────────────────────────────────────────
 let knownMacs = new Set();
@@ -38,6 +39,7 @@ function init(deps) {
   _dhcpdSyslog = deps.dhcpdSyslog;
   _beacons     = deps.beacons || null;
   _routerRegistry = deps.routerRegistry || null;
+  _metadataWatch = deps.metadataWatch || null;
 }
 
 function setRouterRegistry(registry) { _routerRegistry = registry || null; }
@@ -194,6 +196,7 @@ function _cacheConnection(key, entry) {
 
 function _publishConnection({ entry }) {
   if (entry.threat) _notifier.notify(entry);
+  _metadataWatch?.observe(entry).catch(error => console.error('[cloud-metadata] notify failed:', error.message));
   if (entry.srcMac && !knownMacs.has(entry.srcMac)) {
     knownMacs.add(entry.srcMac);
     _notifier.notifyNewDevice(entry);
