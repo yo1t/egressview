@@ -2698,3 +2698,86 @@ for (const viewport of [{ width: 320, height: 640 }, { width: 375, height: 812 }
   await expect(page.locator('#detection-relay-ignored input:checked')).toHaveCount(2);
   expect(fatalErrors(errors), `Relay service errors:\n  ${fatalErrors(errors).join('\n  ')}`).toHaveLength(0);
 });
+
+// P3-207: what each router leaves open, under the vulnerability cards, and a
+// new way in in the alert log. Names come from devices and routers.
+for (const viewport of [{ width: 320, height: 640 }, { width: 375, height: 812 }, { width: 740, height: 360 }]) test(`open ways in on routers fit ${viewport.width}x${viewport.height}`, async ({ page }) => {
+  if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
+
+  await page.setViewportSize(viewport);
+  const errors = collectErrors(page);
+  const now = Date.now();
+  const entry = (extra) => ({
+    id: 'x', kind: 'port', protocol: 'tcp', outsidePort: '443', insideAddress: '192.168.1.30', insidePort: '443',
+    insideName: null, sensitive: false, filtered: false, ...extra,
+  });
+  const router = (id, kind, reading, error = null) => ({
+    id, name: id, kind, supported: true, firmware: null, readAt: null, error: null, evaluation: null,
+    exposure: { readAt: reading ? now : null, error, reading },
+  });
+  await page.route(/\/api\/vuln-watch(?:\?|$)/, route => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({
+      kev: { catalogVersion: null, dateReleased: null, count: 0, lastSuccessAt: null, lastAttemptAt: null, lastError: null, url: 'https://www.cisa.gov/' },
+      routers: [
+        router('rtx', 'yamaha', {
+          entries: [
+            ...Array.from({ length: 9 }, (_, i) => entry({ id: `w${i}`, outsidePort: String(8000 + i) })),
+            entry({ id: 's', outsidePort: '8022', insidePort: '22', sensitive: true, insideName: '<img src=x onerror=alert(1)>-a-very-long-device-name-without-spaces' }),
+          ],
+          entryCount: 10, services: [], upnp: true, behindNat: false,
+        }),
+        router('isr', 'cisco', {
+          entries: [entry({ id: 'h', kind: 'host', protocol: null, outsidePort: null, insidePort: null })], entryCount: 1,
+          services: [{ service: 'ssh', restricted: true, filtered: true }, { service: 'snmp', restricted: null, filtered: true }],
+          upnp: false, behindNat: true,
+        }),
+        router('empty', 'yamaha', { entries: [], entryCount: 0, services: [], upnp: false, behindNat: null }),
+        router('failed', 'cisco', null, 'configuration not readable'),
+      ],
+      advisoryTable: { checkedAt: '2026-12-17', vendorUrl: 'https://www.rtpro.yamaha.co.jp/RT/FAQ/Security/' },
+      quietDevices: { lastCheckedWindow: null, checkedThrough: null },
+    }),
+  }));
+  await page.route(/\/api\/notification-log(?:\?|$)/, route => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({ logs: [{
+      type: 'router_exposure', detectedAt: now, src: '192.168.1.1', srcDnsName: 'rtx', slackSent: true,
+      threatTag: JSON.stringify({
+        kind: 'router-exposure', routerId: 'rtx', behindNat: false,
+        opening: { type: 'entry', ...entry({ outsidePort: '8022', insidePort: '22', insideName: 'nas' }) },
+      }),
+    }] }),
+  }));
+  await authPage(page);
+
+  await page.click('#btn-notif-log');
+  const cards = page.locator('#vuln-watch-status .vuln-watch-cards').nth(1).locator('.vuln-card');
+  await expect(cards).toHaveCount(4);
+  await expect(cards.nth(0)).toHaveAttribute('data-tone', 'warn');
+  // The ones worth a look come first; the rest are counted.
+  await expect(cards.nth(0).locator('.vuln-card-item')).toHaveCount(8);
+  await expect(cards.nth(0).locator('.vuln-card-item').nth(1)).toContainText('192.168.1.30:22');
+  await expect(cards.nth(0)).toContainText('3');
+  await expect(cards.nth(1)).toHaveAttribute('data-tone', 'info');
+  await expect(cards.nth(2)).toHaveAttribute('data-tone', 'info');
+  await expect(cards.nth(3)).toHaveAttribute('data-tone', 'warn');
+  for (const card of await cards.all()) {
+    expect(await card.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+  }
+  await expect(page.locator('#vuln-watch-status img')).toHaveCount(0);
+
+  const rows = page.locator('#notif-log-tbody tr');
+  await expect(rows.nth(0)).toContainText('TCP 8022 → 192.168.1.30:22 (nas)');
+  await rows.nth(0).click();
+  const body = page.locator('#notif-log-detail-body');
+  await expect(body).toContainText(/外から実際に届くかは確かめていません|was not tested/);
+  expect(await body.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+  await page.click('#notif-log-detail-close');
+  await expect(page.locator('#detection-router-exposure-slack')).toBeAttached();
+  if (process.env.SMOKE_SHOTS) {
+    await cards.nth(0).scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${process.env.SMOKE_SHOTS}/expo-${viewport.width}.png` });
+  }
+  expect(fatalErrors(errors), `Router exposure errors:\n  ${fatalErrors(errors).join('\n  ')}`).toHaveLength(0);
+});

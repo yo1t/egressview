@@ -55,4 +55,4 @@ function matchNewEntries(entries, devices, { now = Date.now() } = {}) {
   return matches;
 }
 
-module.exports = { matchNewEntries, DEVICE_RECENT_MS, ENTRY_RECENT_DAYS };
+module.exports = { matchNewEntries, deviceLabel, DEVICE_RECENT_MS, ENTRY_RECENT_DAYS };

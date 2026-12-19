@@ -29,6 +29,7 @@ const deviceId        = require('./src/device-identify');
 const threatIntel     = require('./src/threat-intel');
 const kevCatalog      = require('./src/kev-catalog');
 const { createFirmwareWatch } = require('./src/router-firmware');
+const { createExposureWatch } = require('./src/router-exposure');
 const { createVulnWatch } = require('./src/vuln-watch');
 const { createRelayServiceWatch } = require('./src/relay-service-watch');
 const manualThreatModule = require('./src/manual-threat-lookup');
@@ -150,8 +151,10 @@ let routerConfigState = { routers: [], tombstones: [], migrated: false };
 let routerManager = null;
 // Router firmware, KEV and quiet-device detections (P3-201..P3-203).
 const firmwareWatch = createFirmwareWatch();
+// Entrances the routers' settings leave open (P3-207).
+const exposureWatch = createExposureWatch();
 const vulnWatch = createVulnWatch({
-  kevCatalog, devices, notifier, history, logger, firmwareWatch,
+  kevCatalog, devices, notifier, history, logger, firmwareWatch, exposureWatch,
   dbReadWorker: { run: (op, args) => dbReadWorker.run(op, args) },
   getRouters: () => routerManagerApi.list(),
   measureAsync: (name, fn) => runtimeProfiler.measureAsync(name, fn),
@@ -833,6 +836,7 @@ startStartupListener({ port: PORT, host: HOST, tlsOptions, subpath: SUBPATH }).t
     agentIngest,
     threatIntel,
     kevCatalog,
+    exposureWatch,
   });
   authAudit.setWriteStatusHandler((status) => {
     if (status.ok) healthState.clearDegraded('authentication_audit');
@@ -1128,6 +1132,8 @@ startStartupListener({ port: PORT, host: HOST, tlsOptions, subpath: SUBPATH }).t
     runtime, history, devices, beacons, enrichmentQueue, investigation, appState, io,
     firmwareWatch,
     onFirmware: event => vulnWatch.onFirmware(event),
+    exposureWatch,
+    onExposure: event => vulnWatch.onExposure(event),
   });
   runtime.setRouterRegistry(routerManager.registry);
   aiNotificationService.start();
@@ -1295,7 +1301,7 @@ function finishShutdown(exitCode) {
     ['agentIngest', () => agentIngest.closeDb()],
     ['enrichment', () => enrichment.closeDb()],
     ['threatIntel', () => threatIntel.closeDb()],
-    ['kevCatalog', () => { vulnWatch.stop(); kevCatalog.closeDb(); }],
+    ['kevCatalog', () => { vulnWatch.stop(); kevCatalog.closeDb(); exposureWatch.closeDb(); }],
     ['devices', () => devices.closeDb()],
     ['beacons', () => beacons.closeDb()],
     ['sessions', () => sessions.closeDb()],

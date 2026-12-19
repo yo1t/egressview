@@ -17,6 +17,7 @@ EgressView does not decide that something is malware, and it does not block anyt
 | [Unusual outbound traffic](#unusual-outbound-traffic) | T1041 | Agent |
 | [Worth a look (last 14 days)](#worth-a-look-last-14-days) | T1567, T1030 | Agent |
 | [Router firmware with a published vulnerability](#router-firmware-with-a-published-vulnerability) | T1190 | Hub and a router |
+| [Ways in left open on a router](#ways-in-left-open-on-a-router) | T1190, T1133 | Hub and a router |
 | [Connection to a relay service](#connection-to-a-relay-service) | T1572, T1567.004 | Hub; Agents to name the program |
 | [A quiet device behaving differently](#a-quiet-device-behaving-differently) | T1071, T1571 | Hub and a router |
 | [LAN scanning by a program on this computer](#lan-scanning-by-a-program-on-this-computer) | T1046, T1018 | Hub and Agents |
@@ -66,6 +67,14 @@ Related: [T1190 Exploit Public-Facing Application](https://attack.mitre.org/tech
 - Rule: once a day the Hub reads the router's release. A Yamaha RTX is compared with Yamaha's advisories, and a Cisco IOS router with the affected releases Cisco publishes for vulnerabilities on CISA's KEV list. It notifies on a match.
 - Checked: automated tests (`test/unit/router-firmware.test.js`). On the maintainer's network it found two listed vulnerabilities on a Cisco C841M in December 2026.
 - Misses: whether the vulnerable feature is in use, vulnerabilities published after the bundled tables were made, and other makes of router.
+
+## Ways in left open on a router
+
+Related: [T1190 Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/) and [T1133 External Remote Services](https://attack.mitre.org/techniques/T1133/), as ways in to close before they are used. This is not a sign of an attack.
+
+- Rule: every hour the Hub reads the router's settings with `show` commands and lists port forwards and devices exposed as a whole. On a Yamaha RTX it also lists UPnP; on Cisco IOS, the SSH, Telnet, HTTP(S) and SNMP services of the router itself. It notifies when one is added. The first reading is shown but not notified. The router returns only the lines asked for, so passwords and keys are not read.
+- Checked: automated tests (`test/unit/router-exposure.test.js`) and one read-only reading of a Yamaha RTX and a Cisco C841M on the maintainer's network. Other models and PPPoE settings have not been tried on real equipment.
+- Misses: whether an entrance can really be reached from outside, IPv6, ports a device opened through UPnP, what an incoming filter allows, and other makes of router. If the router refuses to show its settings, the card says so.
 
 ## Connection to a relay service
 

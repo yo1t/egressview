@@ -50,6 +50,7 @@ function setup() {
     routerFirmware: { slack: true, history: true },
     outboundChange: { slack: true, history: true },
     relayService: { slack: true, history: true, ignored: [] },
+    routerExposure: { slack: true, history: true },
   });
   return { posts, logged };
 }
@@ -68,6 +69,7 @@ describe('検出イベント通知の配信スイッチ', () => {
       routerFirmware: { slack: true, history: true },
       outboundChange: { slack: true, history: true },
     relayService: { slack: true, history: true, ignored: [] },
+    routerExposure: { slack: true, history: true },
     });
   });
 
@@ -138,6 +140,7 @@ describe('検出イベント通知の配信スイッチ', () => {
       routerFirmware: { slack: true, history: true },
       outboundChange: { slack: true, history: true },
     relayService: { slack: true, history: true, ignored: [] },
+    routerExposure: { slack: true, history: true },
     });
   });
 
@@ -243,6 +246,24 @@ describe('検出イベント通知の配信スイッチ', () => {
     notifier.configureDetection({ relayService: { slack: false } });
     assert.equal(await notifier.notifyRelayService(finding), false);
     assert.equal(posts.length, 2);
+  });
+
+  it('ルーターの入口は1件ずつ履歴に残し、外から届くとは言い切らない', async () => {
+    const { posts, logged } = setup();
+    const opened = [
+      { type: 'entry', kind: 'port', protocol: 'tcp', outsidePort: '8022', insideAddress: '192.168.1.5', insidePort: '22', insideName: 'nas' },
+      { type: 'entry', kind: 'host', insideAddress: '192.168.1.7' },
+      { type: 'service', service: 'telnet', restricted: false },
+      { type: 'upnp' },
+    ];
+    await notifier.notifyRouterExposure({ routerId: 'r1', name: 'rtx', ip: '192.168.1.1', opened, behindNat: true });
+    assert.match(posts[0].text, /TCP 8022 → 192\.168\.1\.5:22 \(nas\)/);
+    assert.match(posts[0].text, /すべてのポート → 192\.168\.1\.7/);
+    assert.match(posts[0].text, /Telnet（接続元の制限なし）/);
+    assert.match(posts[0].text, /別のルーターの内側/);
+    assert.match(posts[0].text, /実際に届くかは確かめていません/);
+    assert.deepEqual(logged.map(l => l.type), Array(4).fill('router_exposure'));
+    assert.equal(JSON.parse(logged[0].entry.threat.tag).opening.insidePort, '22');
   });
 
   it('知らせないサービスは、知っている名前だけを保つ', () => {

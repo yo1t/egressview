@@ -5,7 +5,7 @@ import { selectedMac, selectedIp, updateSideHighlight, clearSelection } from './
 import { apiFetch } from './auth-socket.js?v=__ASSET_VERSION__';
 import { appendDisplayScope } from './display-scope.js?v=__ASSET_VERSION__';
 import { nlMode } from './view-tabs.js?v=__ASSET_VERSION__';
-import { loadVulnWatchStatus } from './vuln-watch-status.js?v=__ASSET_VERSION__';
+import { loadVulnWatchStatus, openingText } from './vuln-watch-status.js?v=__ASSET_VERSION__';
 
 var nlAllRows = [];
 var nlSortState = { col: 'detectedAt', dir: 'desc' };
@@ -20,6 +20,7 @@ function nlTypeLabel(type) {
   if (type === 'kev_match') return t('notif-log.type.kev_match');
   if (type === 'router_firmware') return t('notif-log.type.router_firmware');
   if (type === 'outbound_change') return t('notif-log.type.outbound_change');
+  if (type === 'router_exposure') return t('notif-log.type.router_exposure');
   if (type === 'relay_service') return t('notif-log.type.relay_service');
   return t('notif-log.type.new_device');
 }
@@ -76,7 +77,7 @@ function nlAgentSilent(row) {
 // The vulnerability-surge rows (P3-201..P3-203) and relay services (P3-206), JSON in threatTag
 // (notifier.js). Each returns a one-line summary, the detail rows and what to
 // check; the wording never claims more than is known.
-const VULN_TYPES = new Set(['kev_match', 'router_firmware', 'outbound_change', 'relay_service']);
+const VULN_TYPES = new Set(['kev_match', 'router_firmware', 'outbound_change', 'relay_service', 'router_exposure']);
 
 function nlVuln(row) {
   let d;
@@ -146,6 +147,13 @@ function nlVuln(row) {
         [t('notif-log.detail.lanScan.sample'), sample],
       ],
       advice: t('notif-log.outbound.advice'),
+    };
+  }
+  if (d.kind === 'router-exposure') {
+    return {
+      summary: openingText(d.opening || {}),
+      rows: [],
+      advice: [t('notif-log.exposure.advice'), d.behindNat ? t('exposure.behindNat') : ''].filter(Boolean).join(' '),
     };
   }
   if (d.kind === 'relay-service') {

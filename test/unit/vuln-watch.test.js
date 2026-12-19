@@ -8,13 +8,14 @@ const { createFirmwareWatch } = require('../../src/router-firmware');
 const NOW = Date.parse('2026-12-17T06:00:00Z');
 const H = 60 * 60 * 1000;
 
-function makeWatch({ logRows = {}, added = [], devices = [], routers = [], findings = [] } = {}) {
-  const sent = { kev: [], firmware: [], routerKev: [], outbound: [] };
+function makeWatch({ exposureWatch = null, logRows = {}, added = [], devices = [], routers = [], findings = [] } = {}) {
+  const sent = { exposure: [], kev: [], firmware: [], routerKev: [], outbound: [] };
   const firmwareWatch = createFirmwareWatch({ now: () => NOW });
   const notifier = {
     notifyKevMatches: async m => { sent.kev.push(m); },
     notifyRouterFirmware: async x => { sent.firmware.push(x); },
     notifyRouterKev: async x => { sent.routerKev.push(x); },
+    notifyRouterExposure: async x => { sent.exposure.push(x); },
     notifyOutboundChange: async x => { sent.outbound.push(x); },
   };
   let pending = added;
@@ -24,7 +25,7 @@ function makeWatch({ logRows = {}, added = [], devices = [], routers = [], findi
     getStats: () => ({ count: 0 }),
   };
   const watch = createVulnWatch({
-    kevCatalog, notifier, firmwareWatch,
+    kevCatalog, notifier, firmwareWatch, exposureWatch,
     devices: { getAll: () => devices },
     history: { getRecentNotifications: type => logRows[type] || [] },
     logger: { info() {}, warn() {} },
@@ -173,5 +174,34 @@ describe('vuln-watch: 状態', () => {
     assert.equal(typeof quiet.lastCheckedWindow, 'number');
     assert.equal(quiet.checkedThrough, quiet.lastCheckedWindow + H);
     assert.ok(quiet.checkedThrough <= NOW);
+  });
+});
+
+describe('vuln-watch: ルーターで外に開いている入口（P3-207）', () => {
+  const { createExposureWatch } = require('../../src/router-exposure');
+  const { deviceLabel } = require('../../src/kev-device-match');
+  const entry = {
+    id: 'x', kind: 'port', protocol: 'tcp', outsidePort: '22', insideAddress: '192.168.1.5', insidePort: '22', sensitive: true, filtered: false,
+  };
+  const nas = { ip: '192.168.1.5', mac: 'aa:bb:cc:00:00:01', hostname: 'nas', dnsName: 'nas', name: 'nas' };
+
+  it('増えた入口に、行き先の機器の名前を添えて知らせる', async () => {
+    const { watch, sent } = makeWatch({ devices: [nas] });
+    await watch.onExposure({ id: 'r1', name: 'rtx', ip: '192.168.1.1', opened: [{ type: 'entry', ...entry }], behindNat: false });
+    assert.equal(sent.exposure[0].opened[0].insideName, deviceLabel(nas) === nas.ip ? null : deviceLabel(nas));
+  });
+
+  it('状態に入口を載せ、まだ読んでいないルーターは空、読まない種類は無しにする', () => {
+    const exposureWatch = createExposureWatch({ now: () => NOW });
+    exposureWatch.record('r1', 'yamaha', { entries: [entry], services: [], upnp: false, behindNat: null });
+    const { watch } = makeWatch({
+      exposureWatch, devices: [nas],
+      routers: [{ id: 'r1', kind: 'yamaha' }, { id: 'r2', kind: 'cisco' }, { id: 'r3', kind: 'other' }],
+    });
+    const [first, second, third] = watch.status().routers;
+    assert.equal(first.exposure.readAt, NOW);
+    assert.equal(first.exposure.reading.entries[0].insideAddress, '192.168.1.5');
+    assert.deepEqual(second.exposure, { readAt: null, error: null, reading: null });
+    assert.equal(third.exposure, null);
   });
 });

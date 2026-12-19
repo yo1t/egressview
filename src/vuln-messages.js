@@ -1,8 +1,8 @@
 'use strict';
 
 // Slack wording for the vulnerability-surge detections (P3-201, P3-202,
-// P3-203) and relay services (P3-206). Kept apart from notifier.js so they can be read and reviewed
-// together: each states what is known, what is not, and what to check.
+// P3-203), relay services (P3-206) and router exposure (P3-207). Kept apart from
+// notifier.js so they can be read and reviewed together: each states what is known, what is not, and what to check.
 
 function fmtTime(ts, lang) {
   return new Date(ts).toLocaleString(lang === 'en' ? 'en-US' : 'ja-JP');
@@ -172,4 +172,54 @@ function relayService(finding, lang = 'ja') {
   ].join('\n');
 }
 
-module.exports = { kevDigest, firmwareAffected, firmwareKev, outboundChange, relayService };
+const SERVICE_LABEL = { ssh: 'SSH', telnet: 'Telnet', http: 'HTTP', https: 'HTTPS', snmp: 'SNMP' };
+const EXPOSURE_SHOWN = 10;
+
+const EXPOSURE = {
+  ja: {
+    title: (name, n) => `🚪 *ルーターの設定で、外からの入口が増えました* — ${name}（${n}件）`,
+    host: to => `すべてのポート → ${to}`,
+    default: to => `ほかに決まりのない通信すべて → ${to}`,
+    defaultSelf: 'ほかに決まりのない通信すべてを通す',
+    service: (name, restricted) => `ルーターの管理: ${name}（${restricted === null ? '接続元の制限は未確認' : '接続元の制限なし'}）`,
+    upnp: 'UPnPが有効（LAN内の機器が、自分で入口を開けられます）',
+    more: n => `…ほか${n}件は通知履歴にあります。`,
+    behindNat: '*補足:* このルーターの外側はLAN用のアドレスです。別のルーターの内側にあるので、そちらでも開けていなければ、インターネットからは届きません。',
+    advice: '*確認すること:* 自分で開けたものか、今も必要か。心当たりが無ければ、ルーターの設定から消してください。分かるのは設定だけで、外から実際に届くかは確かめていません。',
+    time: ts => `*検出時刻:* ${fmtTime(ts, 'ja')}`,
+  },
+  en: {
+    title: (name, n) => `🚪 *Router settings opened a new way in from outside* — ${name} (${n})`,
+    host: to => `every port → ${to}`,
+    default: to => `everything not covered by another rule → ${to}`,
+    defaultSelf: 'everything not covered by another rule is let through',
+    service: (name, restricted) => `router administration: ${name} (${restricted === null ? 'limits on who may connect were not read' : 'no limit on who may connect'})`,
+    upnp: 'UPnP is on (devices on the LAN can open ways in by themselves)',
+    more: n => `…and ${n} more in the notification log.`,
+    behindNat: '*Note:* the outside of this router has a LAN address, so it sits behind another router. Unless that one is open too, the Internet cannot reach this.',
+    advice: '*What to check:* whether you opened it, and whether it is still needed. If nothing explains it, remove it from the router. Only the settings were read; whether it can be reached from outside was not tested.',
+    time: ts => `*Detected at:* ${fmtTime(ts, 'en')}`,
+  },
+};
+
+function openingText(opening, L) {
+  if (opening.type === 'upnp') return L.upnp;
+  if (opening.type === 'service') return L.service(SERVICE_LABEL[opening.service] || opening.service, opening.restricted);
+  const inside = `${opening.insideAddress || ''}${opening.insidePort && opening.kind !== 'host' ? `:${opening.insidePort}` : ''}`
+    + `${opening.insideName ? ` (${opening.insideName})` : ''}`;
+  if (opening.kind === 'host') return L.host(inside);
+  if (opening.kind === 'default') return opening.insideAddress ? L.default(inside) : L.defaultSelf;
+  return `${opening.kind === 'vpn' ? 'VPN: ' : ''}${[opening.protocol?.toUpperCase(), opening.outsidePort].filter(Boolean).join(' ')} → ${inside}`;
+}
+
+function routerExposure({ name, opened, behindNat, now = Date.now() }, lang = 'ja') {
+  const L = EXPOSURE[lang] || EXPOSURE.ja;
+  const lines = [L.title(name || '?', opened.length)];
+  for (const opening of opened.slice(0, EXPOSURE_SHOWN)) lines.push(`• ${openingText(opening, L)}`);
+  if (opened.length > EXPOSURE_SHOWN) lines.push(L.more(opened.length - EXPOSURE_SHOWN));
+  if (behindNat) lines.push(L.behindNat);
+  lines.push(L.advice, L.time(now));
+  return lines.join('\n');
+}
+
+module.exports = { kevDigest, firmwareAffected, firmwareKev, outboundChange, relayService, routerExposure };

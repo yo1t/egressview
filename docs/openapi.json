@@ -8550,6 +8550,18 @@
                             "ignored"
                           ],
                           "additionalProperties": false
+                        },
+                        "routerExposure": {
+                          "type": "object",
+                          "properties": {
+                            "slack": {
+                              "type": "boolean"
+                            },
+                            "history": {
+                              "type": "boolean"
+                            }
+                          },
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -8560,7 +8572,8 @@
                         "kevMatch",
                         "routerFirmware",
                         "outboundChange",
-                        "relayService"
+                        "relayService",
+                        "routerExposure"
                       ],
                       "additionalProperties": false
                     },
@@ -8703,6 +8716,18 @@
                     "additionalProperties": false
                   },
                   "outboundChange": {
+                    "type": "object",
+                    "properties": {
+                      "slack": {
+                        "type": "boolean"
+                      },
+                      "history": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "routerExposure": {
                     "type": "object",
                     "properties": {
                       "slack": {
@@ -8896,6 +8921,21 @@
                             "ignored",
                             "slack"
                           ]
+                        },
+                        "routerExposure": {
+                          "type": "object",
+                          "properties": {
+                            "slack": {
+                              "type": "boolean"
+                            },
+                            "history": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "history",
+                            "slack"
+                          ]
                         }
                       },
                       "required": [
@@ -8905,6 +8945,7 @@
                         "newDevice",
                         "outboundChange",
                         "relayService",
+                        "routerExposure",
                         "routerFirmware",
                         "threat"
                       ]
@@ -12076,6 +12117,170 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "exposure": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "readAt": {
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
+                                  },
+                                  "error": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "reading": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "entries": {
+                                            "maxItems": 500,
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "properties": {
+                                                "id": {
+                                                  "type": "string"
+                                                },
+                                                "kind": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "port",
+                                                    "host",
+                                                    "default",
+                                                    "vpn"
+                                                  ]
+                                                },
+                                                "protocol": {
+                                                  "type": [
+                                                    "string",
+                                                    "null"
+                                                  ]
+                                                },
+                                                "outsidePort": {
+                                                  "type": [
+                                                    "string",
+                                                    "null"
+                                                  ]
+                                                },
+                                                "insideAddress": {
+                                                  "type": [
+                                                    "string",
+                                                    "null"
+                                                  ]
+                                                },
+                                                "insidePort": {
+                                                  "type": [
+                                                    "string",
+                                                    "null"
+                                                  ]
+                                                },
+                                                "insideName": {
+                                                  "type": [
+                                                    "string",
+                                                    "null"
+                                                  ]
+                                                },
+                                                "sensitive": {
+                                                  "type": "boolean"
+                                                },
+                                                "filtered": {
+                                                  "type": [
+                                                    "boolean",
+                                                    "null"
+                                                  ]
+                                                }
+                                              },
+                                              "required": [
+                                                "id",
+                                                "kind",
+                                                "protocol",
+                                                "outsidePort",
+                                                "insideAddress",
+                                                "insidePort",
+                                                "insideName",
+                                                "sensitive",
+                                                "filtered"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          "entryCount": {
+                                            "type": "number"
+                                          },
+                                          "services": {
+                                            "maxItems": 500,
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "properties": {
+                                                "service": {
+                                                  "type": "string"
+                                                },
+                                                "restricted": {
+                                                  "type": [
+                                                    "boolean",
+                                                    "null"
+                                                  ]
+                                                },
+                                                "filtered": {
+                                                  "type": [
+                                                    "boolean",
+                                                    "null"
+                                                  ]
+                                                }
+                                              },
+                                              "required": [
+                                                "service",
+                                                "restricted",
+                                                "filtered"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          "upnp": {
+                                            "type": "boolean"
+                                          },
+                                          "behindNat": {
+                                            "type": [
+                                              "boolean",
+                                              "null"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "entries",
+                                          "entryCount",
+                                          "services",
+                                          "upnp",
+                                          "behindNat"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "readAt",
+                                  "error",
+                                  "reading"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -12086,7 +12291,8 @@
                           "firmware",
                           "readAt",
                           "error",
-                          "evaluation"
+                          "evaluation",
+                          "exposure"
                         ],
                         "additionalProperties": {}
                       }
