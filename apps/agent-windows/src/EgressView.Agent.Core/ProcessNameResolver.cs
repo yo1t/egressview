@@ -265,13 +265,11 @@ public sealed class ProcessNameResolver
 
     /// Learn the name of a process that has just started.
     ///
-    /// The provider's ProcessStart event carries the PID and the create time
-    /// but **not** the image name -- that field is only on ProcessStop, which
-    /// is too late for the traffic in between. At the instant of the start
-    /// event the process is certainly alive, so querying it there is what
-    /// removes the race: by the time its first network event is processed it
-    /// may already be gone.
-    public void Learn(int processId, DateTimeOffset startedAt)
+    /// <paramref name="programName"/> is the name the start event carried
+    /// (KernelProcessStart). Without it the process is queried, which is a
+    /// race: the event is handed over up to a second after it happened, and a
+    /// short-lived process may already be gone.
+    public void Learn(int processId, DateTimeOffset startedAt, string? programName = null)
     {
         if (processId <= 0) return;
         BeginProcessInstance(processId);
@@ -280,6 +278,13 @@ public sealed class ProcessNameResolver
         // was present in the initial snapshot, even if it exits before the
         // live-process query completes.
         processesPresentAtStartup.TryRemove(processId, out _);
+        if (Sanitize(programName) is { } given)
+        {
+            startEventsWithoutName.TryRemove(processId, out _);
+            Interlocked.Increment(ref observedStarts);
+            Remember(processId, new Entry(given, startedAt, ConfirmedAt(startedAt), Generation(processId)));
+            return;
+        }
         if (SafeProbe(processId) is not { } running)
         {
             startEventsWithoutName[processId] = startedAt;
