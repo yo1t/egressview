@@ -108,6 +108,11 @@ public partial class App : System.Windows.Application
             await RefreshTrayStateAsync();
             await RefreshDeliveryNotificationAsync();
             if (DateTimeOffset.UtcNow >= nextThreatScanAt) await ScanForNewThreatsAsync();
+            // "Once a day" has to hold while the UI stays running for days:
+            // checking only at startup left a PC that is never restarted
+            // without news of a new version. This only compares a time until
+            // a check is due, and a check already running is not started twice.
+            _ = Updates.RunIfDueAsync();
         };
         trayRefresh.Start();
         activationRegistration = ThreadPool.RegisterWaitForSingleObject(

@@ -53,7 +53,9 @@ internal sealed class LocalNotificationService
     private int CountedToday => history.Count(item => item.Date.LocalDateTime.Date == DateTime.Today && item.Delivered
         && !NotificationPolicy.OutsideDailyLimit(item.Kind));
     internal int AttemptsToday => history.Count(item => item.Date.LocalDateTime.Date == DateTime.Today);
-    internal int SuppressedToday => history.Count(item => item.Date.LocalDateTime.Date == DateTime.Today && item.Outcome.StartsWith("suppressed-", StringComparison.Ordinal));
+    /// Held back by the daily limit only, as its label says: a cooldown or a
+    /// switched-off category is not the limit.
+    internal int SuppressedToday => history.Count(item => item.Date.LocalDateTime.Date == DateTime.Today && item.Outcome == "suppressed-daily-limit");
 
     internal bool Notify(string kind, string key, string title, string body, Action<string, string> show, bool bypassLimits = false,
         OutboundAnomalyRecord? anomaly = null, IReadOnlyList<ThreatFinding>? threats = null, int moreThreats = 0)
