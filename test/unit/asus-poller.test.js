@@ -78,3 +78,15 @@ describe('ASUS polling lifecycle', () => {
     assert.equal(getCalls, 3);
   });
 });
+
+describe('ASUS client makers', () => {
+  it('does not take the router\'s word for the maker of a randomised MAC', () => {
+    asus.configure({ lookupVendor: () => 'Looked Up Inc.' });
+    const clients = asus.parseClientList({ get_clientlist: {
+      '76:0B:97:00:00:01': { ip: '192.168.1.58', isOnline: '1', vendor: 'Earlier Holder Inc.' },
+      '00:11:22:33:44:55': { ip: '192.168.1.59', isOnline: '1', vendor: 'Router Says Inc.' },
+      '00:11:22:33:44:56': { ip: '192.168.1.60', isOnline: '1', vendor: '' },
+    } });
+    assert.deepEqual(clients.map(client => client.vendor), [null, 'Router Says Inc.', 'Looked Up Inc.']);
+  });
+});
