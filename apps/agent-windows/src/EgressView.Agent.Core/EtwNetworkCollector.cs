@@ -434,12 +434,12 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
             return;
         }
 
-        var stopping = processNames.ResolveIdentity(pid, At(e));
-        dnsNames.ForgetProcessInstance(stopping.InstanceId);
-        var stoppedName = processNames.Observe(pid, Payload(e, "ImageName"), createdAt);
+        var endedAt = At(e);
+        dnsNames.ForgetProcessInstance(processNames.IdentityOfStopped(pid, createdAt, endedAt).InstanceId);
+        var stoppedName = processNames.Observe(pid, Payload(e, "ImageName"), createdAt, endedAt);
         if (stoppedName is not null)
         {
-            var stoppedIdentity = processNames.ResolveIdentity(pid, At(e));
+            var stoppedIdentity = processNames.IdentityOfStopped(pid, createdAt, endedAt);
             foreach (var observation in deferredNames.Complete(pid, createdAt, stoppedName))
             {
                 var localInterface = FindInterface(observation.LocalAddress);
@@ -454,10 +454,16 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
 
     /// The process create time distinguishes one use of a PID from the next,
     /// so it is preferred over the event timestamp where the provider gives it.
-    private static DateTimeOffset? CreateTime(TraceEvent e) =>
-        Payload(e, "CreateTime") is { } raw && DateTimeOffset.TryParse(raw, out var parsed)
-            ? parsed.ToUniversalTime()
-            : null;
+    ///
+    /// Taken as a value where it is one: written out as text it lost
+    /// everything below a second, so it did not match the start time Windows
+    /// gives for the same process, and one process looked like two.
+    private static DateTimeOffset? CreateTime(TraceEvent e) => Raw(e, "CreateTime") switch
+    {
+        DateTime value => new DateTimeOffset(value).ToUniversalTime(),
+        { } raw when DateTimeOffset.TryParse(raw.ToString(), out var parsed) => parsed.ToUniversalTime(),
+        _ => null,
+    };
 
     private static string? Payload(TraceEvent e, string name)
     {
@@ -533,6 +539,7 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
             layer, localInterface?.Id, "etw", processName, remoteHostname, process.InstanceId);
         if (processName is null
             && processNames.TryGetUnresolvedStart(pid, out var processStartedAt)
+            && observation.ObservedAt >= processStartedAt
             && deferredNames.TryDefer(observation, processStartedAt, observation.ObservedAt))
             return;
         // Deferred observations go straight to the pipeline when they are

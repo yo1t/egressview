@@ -38,6 +38,13 @@ public sealed class ProcessNameResolver
     private readonly Func<DateTimeOffset> clock;
     private readonly string sessionId = Guid.NewGuid().ToString("N");
     private readonly ConcurrentDictionary<int, long> generations = new();
+    /// When the newest owner of each PID started, from its start event.
+    private readonly ConcurrentDictionary<int, DateTimeOffset> latestStarts = new();
+
+    /// How long after a process ended its name still answers. Covers events
+    /// timed just after the exit; past it, the PID may have been handed on by
+    /// a start event that never arrived.
+    private static readonly TimeSpan AfterExit = TimeSpan.FromSeconds(10);
 
     /// Do not ask Windows for the same process on every packet.
     ///
@@ -76,7 +83,8 @@ public sealed class ProcessNameResolver
     /// collector restart when Windows refuses the process start time.
     public readonly record struct ResolvedProcess(string? Name, string InstanceId);
 
-    private sealed record Entry(string Name, DateTimeOffset? StartedAt, DateTimeOffset LastSeenAlive);
+    private sealed record Entry(string Name, DateTimeOffset? StartedAt, DateTimeOffset LastSeenAlive,
+        long Generation, DateTimeOffset? EndedAt = null);
 
     public long CacheHits => Interlocked.Read(ref cacheHits);
     public long LiveLookups => Interlocked.Read(ref liveLookups);
@@ -128,7 +136,7 @@ public sealed class ProcessNameResolver
         // The observation-time retention check remains here so a synthetic or
         // delayed event far beyond the process lifetime cannot extend a name.
         cache.TryGetValue(processId, out var cached);
-        if (cached is not null && BelongsTo(cached, observedAt) &&
+        if (cached is not null && BelongsTo(processId, cached, observedAt) &&
             observedAt - cached.LastSeenAlive <= retention &&
             clock() - cached.LastSeenAlive < LiveProbeInterval)
         {
@@ -146,10 +154,15 @@ public sealed class ProcessNameResolver
             // particular event predates it. If the PID was reused while an ETW
             // backlog was draining, the cached previous owner still answers
             // this old event; the new owner answers the next current one.
-            Remember(processId, new Entry(name, running.StartedAt, ConfirmedAt(observedAt)));
-            if (running.StartedAt is { } currentStart && observedAt < currentStart)
+            //
+            // Windows refuses the start time of many processes. The start
+            // event gave it too, and using it keeps one process one identity
+            // after the first answer is confirmed.
+            var runningSince = running.StartedAt ?? KnownStart(processId);
+            Remember(processId, new Entry(name, runningSince, ConfirmedAt(observedAt), Generation(processId)));
+            if (runningSince is { } currentStart && observedAt < currentStart)
             {
-                if (cached is not null && BelongsTo(cached, observedAt))
+                if (cached is not null && BelongsTo(processId, cached, observedAt))
                 {
                     Interlocked.Increment(ref cacheHits);
                     return Identity(processId, cached);
@@ -157,7 +170,7 @@ public sealed class ProcessNameResolver
                 Interlocked.Increment(ref pidReuseRejected);
                 return new(null, FallbackInstance(processId));
             }
-            return new(name, Instance(processId, running.StartedAt));
+            return new(name, Instance(processId, runningSince));
         }
 
         // The process is gone. Its name is still the right answer for the
@@ -181,10 +194,13 @@ public sealed class ProcessNameResolver
             return new(null, FallbackInstance(processId));
         }
 
-        if (cached.StartedAt is { } startedAt && observedAt < startedAt)
+        if (!BelongsTo(processId, cached, observedAt))
         {
-            // This observation predates the process we cached, so it belongs
-            // to whatever held the PID before it.
+            // Another process held the PID then: one before the process we
+            // cached, or one that started after it and could not be named.
+            // The cached name used to answer for the second kind, so for up
+            // to two minutes a short-lived process lent its name to whatever
+            // was given its PID next.
             Interlocked.Increment(ref pidReuseRejected);
             return new(null, FallbackInstance(processId));
         }
@@ -211,17 +227,32 @@ public sealed class ProcessNameResolver
     /// The image name arrives as a path; it is reduced to the bare name so it
     /// matches what Process.ProcessName produces. Two spellings of the same
     /// program would split its traffic in the Hub's per-application view.
-    public string? Observe(int processId, string? imageName, DateTimeOffset startedAt)
+    ///
+    /// An exit event gives the same, and when the process ended.
+    public string? Observe(int processId, string? imageName, DateTimeOffset startedAt, DateTimeOffset? endedAt = null)
     {
         if (processId <= 0) return null;
         processesPresentAtStartup.TryRemove(processId, out _);
         var name = Sanitize(BareName(imageName));
         if (name is null) return null;
+        // The exit event of a process whose PID is already someone else's.
+        // It names its own traffic still waiting, not the new owner.
+        if (KnownStart(processId) > startedAt) return name;
         startEventsWithoutName.TryRemove(processId, out _);
         Interlocked.Increment(ref observedStarts);
-        Remember(processId, new Entry(name, startedAt, ConfirmedAt(startedAt)));
+        // The kernel keeps 14 characters of the name. A query gives it whole,
+        // and the two spellings would count as two applications.
+        if (cache.TryGetValue(processId, out var known) && known.Generation == Generation(processId)
+            && (known.StartedAt is null || known.StartedAt == startedAt)
+            && known.Name.StartsWith(name, StringComparison.OrdinalIgnoreCase)) name = known.Name;
+        Remember(processId, new Entry(name, startedAt, ConfirmedAt(startedAt), Generation(processId), endedAt));
         return name;
     }
+
+    /// The identity of a process that has just ended, which is not the PID's
+    /// current owner when the exit event arrives after the PID was handed on.
+    public ResolvedProcess IdentityOfStopped(int processId, DateTimeOffset startedAt, DateTimeOffset endedAt) =>
+        KnownStart(processId) > startedAt ? new(null, Instance(processId, startedAt)) : ResolveIdentity(processId, endedAt);
 
     /// Marks a lifecycle boundary before a newly assigned PID can publish
     /// DNS or network events. Even without a readable start time, the new
@@ -244,6 +275,7 @@ public sealed class ProcessNameResolver
     {
         if (processId <= 0) return;
         BeginProcessInstance(processId);
+        latestStarts[processId] = startedAt;
         // Seeing a start proves this use of the PID is not the process that
         // was present in the initial snapshot, even if it exits before the
         // live-process query completes.
@@ -261,7 +293,7 @@ public sealed class ProcessNameResolver
         }
         startEventsWithoutName.TryRemove(processId, out _);
         Interlocked.Increment(ref observedStarts);
-        Remember(processId, new Entry(name, running.StartedAt ?? startedAt, ConfirmedAt(startedAt)));
+        Remember(processId, new Entry(name, running.StartedAt ?? startedAt, ConfirmedAt(startedAt), Generation(processId)));
     }
 
     internal static string? BareName(string? imageName)
@@ -337,8 +369,17 @@ public sealed class ProcessNameResolver
 
     private static DateTimeOffset Later(DateTimeOffset a, DateTimeOffset b) => a > b ? a : b;
 
-    private static bool BelongsTo(Entry entry, DateTimeOffset observedAt) =>
-        entry.StartedAt is not { } startedAt || observedAt >= startedAt;
+    /// Whether the cached process held the PID at that time: not before it
+    /// started, not well after it ended, and not after another one started.
+    private bool BelongsTo(int processId, Entry entry, DateTimeOffset observedAt) =>
+        (entry.StartedAt is not { } startedAt || observedAt >= startedAt)
+        && (entry.EndedAt is not { } endedAt || observedAt <= endedAt + AfterExit)
+        && (entry.Generation == Generation(processId) || KnownStart(processId) is not { } next || observedAt < next);
+
+    private long Generation(int processId) => generations.GetOrAdd(processId, 0);
+
+    private DateTimeOffset? KnownStart(int processId) =>
+        latestStarts.TryGetValue(processId, out var startedAt) ? startedAt : null;
 
     private ResolvedProcess Identity(int processId, Entry entry) =>
         new(entry.Name, Instance(processId, entry.StartedAt));
@@ -348,7 +389,7 @@ public sealed class ProcessNameResolver
         : FallbackInstance(processId);
 
     private string FallbackInstance(int processId) =>
-        $"session:{sessionId}:pid:{processId}:generation:{generations.GetOrAdd(processId, 0)}";
+        $"session:{sessionId}:pid:{processId}:generation:{Generation(processId)}";
 
     /// An observation timestamped in the past still confirms the process was
     /// alive now, so the later of the two is what the retention window runs
