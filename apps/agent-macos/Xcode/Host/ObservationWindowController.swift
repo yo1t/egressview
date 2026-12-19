@@ -62,6 +62,7 @@ struct AgentMainView: View {
     @ObservedObject var model: AgentMainViewModel
     @ObservedObject private var language = AgentLanguageSettings.shared
     @ObservedObject private var notifications = AgentUserNotifier.shared
+    @ObservedObject private var decoyWatch = AgentDecoyWatchModel.shared
 
     /// What the Pickers write. The model is updated from it, not by them.
     ///
@@ -133,6 +134,7 @@ struct AgentMainView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
+                AgentDecoyBadge(state: decoyWatch.state, attempts: decoyWatch.log.attempts)
                 Group {
                     if model.selectedTab == .notifications {
                         Text(L("All local notification history"))

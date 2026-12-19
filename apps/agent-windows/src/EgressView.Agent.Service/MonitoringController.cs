@@ -40,7 +40,11 @@ internal sealed class MonitoringController : IAsyncDisposable
         // restart of the service without the service having to ask the window.
         hostnamesMarker = Path.Combine(Path.GetDirectoryName(disabledMarker) ?? ".", "hostnames.disabled");
         collector.ReadsHostnames = !File.Exists(hostnamesMarker);
+        DecoyAttempts = new DecoyAttemptLog(Path.GetDirectoryName(disabledMarker) ?? ".");
     }
+
+    /// Who tried this PC's decoy ports, for the window on this PC (P3-208).
+    internal DecoyAttemptLog DecoyAttempts { get; }
 
     private readonly string hostnamesMarker;
 
@@ -136,7 +140,9 @@ internal sealed class MonitoringController : IAsyncDisposable
                 try { store.SetCounter("etw-clock-drift-ms", (long)collector.EventClockDrift.TotalMilliseconds); } catch { }
                 collector.ReconcileConnectionEnds(now);
                 collector.ConnectionEndsToRecord.Apply(store.RecordConnectionEnds, now);
-                collector.InboundProbeOutbox.Add(collector.InboundProbes.TakeCompleted(now));
+                var probes = collector.InboundProbes.TakeCompleted(now);
+                collector.InboundProbeOutbox.Add(probes);
+                DecoyAttempts.Record(probes, now);
                 var eventsLost = collector.EventsLost;
                 var pipelineSnapshot = pipeline.Snapshot();
                 var healthy = collector.IsActive && collector.Error is null && pipelineSnapshot.PersistenceFailures == 0;

@@ -41,6 +41,10 @@ public partial class App : System.Windows.Application
     private DateTimeOffset nextThreatScanAt = DateTimeOffset.UtcNow + ThreatScanInterval;
     private static readonly TimeSpan ThreatScanInterval = TimeSpan.FromMinutes(1);
     private bool hubDeliveryHealthy;
+    private bool hubAcceptsDecoyReports;
+    private readonly DecoyNoticePlanner decoyNotices = new(AgentSettings.DecoyNotices);
+    private IReadOnlyList<DecoyAttempt> decoyAttempts = [];
+    private DateTimeOffset nextDecoyNoticeAt = DateTimeOffset.MinValue;
     internal AgentUpdateController Updates { get; } = new();
 
     internal bool IsExiting { get; private set; }
@@ -107,6 +111,9 @@ public partial class App : System.Windows.Application
         {
             await RefreshTrayStateAsync();
             await RefreshDeliveryNotificationAsync();
+            // After the delivery state: who says it, the Hub or this PC,
+            // depends on that.
+            AnnounceDecoyAttempts();
             if (DateTimeOffset.UtcNow >= nextThreatScanAt) await ScanForNewThreatsAsync();
             // "Once a day" has to hold while the UI stays running for days:
             // checking only at startup left a PC that is never restarted
@@ -382,8 +389,13 @@ public partial class App : System.Windows.Application
             // was next opened -- 21 minutes to an hour late on 2026-11-21/23.
             // Keyed on the window, so it is never announced twice.
             EgressView.Agent.Ui.MainWindow.AnnounceOutboundAnomaly(data);
+            var decoyWatch = DecoyWatchStatus.From(data);
+            decoyAttempts = decoyWatch.Attempts;
             if (MainWindow is MainWindow window)
+            {
                 window.ApplyMonitoringStatusFromTray(enabled, healthy, hasActiveCoverage, issueCode, issueAction);
+                window.SetDecoyWatch(decoyWatch);
+            }
         }
         catch
         {
@@ -413,9 +425,35 @@ public partial class App : System.Windows.Application
                 data.TryGetProperty("lastStatusCode", out var code) && code.ValueKind == JsonValueKind.Number ? code.GetInt32() : null,
                 WindowsNetwork.Parse(data.TryGetProperty("network", out var network) && network.ValueKind == JsonValueKind.String ? network.GetString() : null));
             hubDeliveryHealthy = ThreatNotificationPlanner.HubDeliveryHealthy(sample);
+            hubAcceptsDecoyReports = data.TryGetProperty("capability", out var capability) && capability.ValueKind == JsonValueKind.Object
+                && capability.TryGetProperty("DecoyReportsAccepted", out var accepts) && accepts.ValueKind == JsonValueKind.True;
             Notifications.ObserveHubDelivery(sample, ShowNotification);
         }
         catch { /* Status availability is represented separately; it is not a Hub outage. */ }
+    }
+
+    /// Tells the person that a device tried a decoy port of this PC, unless the
+    /// Hub takes those reports and delivery is working. Works with no Hub.
+    private void AnnounceDecoyAttempts()
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (decoyNotices.Due(decoyAttempts, now) is not { Count: > 0 } due) return;
+        if (!(hubDeliveryHealthy && hubAcceptsDecoyReports))
+        {
+            // One the settings or the daily limit refused is tried again, but
+            // not every few seconds.
+            if (now < nextDecoyNoticeAt) return;
+            nextDecoyNoticeAt = now + TimeSpan.FromMinutes(10);
+            var services = DecoyService.All.Where(service => due.Any(attempt => attempt.Ports.Any(service.Ports.Contains)))
+                .Select(service => LocalizationManager.Text(service.Key));
+            var body = string.Format(System.Globalization.CultureInfo.CurrentCulture, LocalizationManager.Text("DecoyNoticeFormat"),
+                due.Select(attempt => attempt.SourceAddress).Distinct().Count(), string.Join(", ", services));
+            if (!Notifications.Notify("DecoyPort", $"decoy-{now.ToUnixTimeSeconds() / 60}",
+                    LocalizationManager.Text("DecoyNoticeTitle"), body, ShowNotification, decoys: due)) return;
+            nextDecoyNoticeAt = DateTimeOffset.MinValue;
+        }
+        decoyNotices.Settle(due, now);
+        AgentSettings.DecoyNotices = decoyNotices.State;
     }
 
     /// Tells the person about destinations that newly matched threat

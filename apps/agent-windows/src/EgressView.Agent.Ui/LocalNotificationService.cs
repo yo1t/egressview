@@ -21,8 +21,12 @@ namespace EgressView.Agent.Ui;
 /// notice itself says only how many. <paramref name="MoreThreats"/> counts the
 /// rest, so a list cut short says so.
 /// </param>
+/// <param name="Decoys">
+/// The devices a decoy-port notice was about; the notice names none.
+/// </param>
 internal sealed record NotificationHistoryEntry(DateTimeOffset Date, string Kind, string Title, string Body, bool Delivered, string Outcome = "shown", int Repeats = 1,
-    OutboundAnomalyRecord? Anomaly = null, IReadOnlyList<ThreatFinding>? Threats = null, int MoreThreats = 0);
+    OutboundAnomalyRecord? Anomaly = null, IReadOnlyList<ThreatFinding>? Threats = null, int MoreThreats = 0,
+    IReadOnlyList<DecoyAttempt>? Decoys = null);
 
 internal sealed class LocalNotificationService
 {
@@ -58,7 +62,8 @@ internal sealed class LocalNotificationService
     internal int SuppressedToday => history.Count(item => item.Date.LocalDateTime.Date == DateTime.Today && item.Outcome == "suppressed-daily-limit");
 
     internal bool Notify(string kind, string key, string title, string body, Action<string, string> show, bool bypassLimits = false,
-        OutboundAnomalyRecord? anomaly = null, IReadOnlyList<ThreatFinding>? threats = null, int moreThreats = 0)
+        OutboundAnomalyRecord? anomaly = null, IReadOnlyList<ThreatFinding>? threats = null, int moreThreats = 0,
+        IReadOnlyList<DecoyAttempt>? decoys = null)
     {
         var now = DateTimeOffset.Now;
         var decision = NotificationPolicy.Evaluate(
@@ -72,14 +77,14 @@ internal sealed class LocalNotificationService
             bypassLimits);
         if (decision != NotificationDecision.Deliver)
         {
-            Add(new NotificationHistoryEntry(now, kind, title, Redact(body), false, $"suppressed-{DecisionName(decision)}", Anomaly: anomaly, Threats: threats, MoreThreats: moreThreats));
+            Add(new NotificationHistoryEntry(now, kind, title, Redact(body), false, $"suppressed-{DecisionName(decision)}", Anomaly: anomaly, Threats: threats, MoreThreats: moreThreats, Decoys: decoys));
             return false;
         }
         cooldowns[key] = now;
         var delivered = true;
         try { show(title, body); }
         catch { delivered = false; }
-        Add(new NotificationHistoryEntry(now, kind, title, Redact(body), delivered, delivered ? "shown" : "delivery-failed", Anomaly: anomaly, Threats: threats, MoreThreats: moreThreats));
+        Add(new NotificationHistoryEntry(now, kind, title, Redact(body), delivered, delivered ? "shown" : "delivery-failed", Anomaly: anomaly, Threats: threats, MoreThreats: moreThreats, Decoys: decoys));
         return delivered;
     }
 

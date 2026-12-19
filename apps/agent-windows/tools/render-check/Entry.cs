@@ -729,6 +729,9 @@ internal static class Entry
                     if (Row(2).Detail.Visibility != Visibility.Collapsed)
                         throw new InvalidOperationException("A notice with nothing more to say must not offer details.");
                 }
+                foreach (var state in new[] { DecoyWatch.Watching, DecoyWatch.MonitoringOff, DecoyWatch.NotRunning, "checking" })
+                    SaveDetail(DecoyWatchView.Detail(new(state, [new(at, "192.0.2.93", [3389]), new(at.AddDays(-1), "192.0.2.50", [23, 5985])])),
+                        Path.Combine(output, $"decoy-{state}-{suffix}.png"));
                 SaveDetail(AnomalyDetailView.List([], 0, false), Path.Combine(output, $"anomaly-card-learning-{suffix}.png"));
                 SaveDetail(AnomalyDetailView.List([], 0, false, new OutboundBaselineSummary(3.5, 5, 2, at.AddDays(-12),
                     13UL * 1024 * 1024, 57UL * 1024 * 1024, 317UL * 1024 * 1024, 0.446, 1.0, 1_249)),

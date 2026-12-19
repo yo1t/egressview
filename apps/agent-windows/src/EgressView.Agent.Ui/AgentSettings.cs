@@ -28,7 +28,9 @@ internal static class AgentSettings
 
     internal static bool NotificationCategoryEnabled(string kind) => kind switch
     {
-        "Threat" => ReadBool("NotifyThreat", true),
+        // A device trying a decoy port is a threat notice by another name,
+        // and follows the same switch.
+        "Threat" or "DecoyPort" => ReadBool("NotifyThreat", true),
         "Monitoring" => ReadBool("NotifyMonitoring", true),
         "HubDelivery" => ReadBool("NotifyHubDelivery", false),
         "ThreatIntel" => ReadBool("NotifyThreatIntel", true),
@@ -45,6 +47,10 @@ internal static class AgentSettings
         get => DateTimeOffset.TryParse(Read("LastAnnouncedAnomalyAt"), out var value) ? value : DateTimeOffset.MinValue;
         set => Write("LastAnnouncedAnomalyAt", value.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
     }
+
+    /// Which devices a decoy-port notice was already shown for
+    /// (DecoyNoticePlanner.State), so a restart does not repeat it.
+    internal static string? DecoyNotices { get => Read("DecoyNotices"); set => Write("DecoyNotices", value ?? ""); }
 
     internal static void SetNotificationCategory(string kind, bool enabled) =>
         Write(kind switch { "Threat" => "NotifyThreat", "Monitoring" => "NotifyMonitoring", "HubDelivery" => "NotifyHubDelivery", "ThreatIntel" => "NotifyThreatIntel", "Recovery" => "NotifyRecovery", "OutboundAnomaly" => "NotifyOutboundAnomaly", "Update" => "NotifyUpdate", _ => throw new ArgumentOutOfRangeException(nameof(kind)) }, enabled ? "1" : "0");

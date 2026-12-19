@@ -37,6 +37,7 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
     private var updateAvailabilityObserver: AnyCancellable?
     private let chartFoldTimer = PeriodicWork()
     private let runHeartbeatTimer = PeriodicWork()
+    private let decoyWatchTimer = PeriodicWork()
     /// Marks that this run started, so that a run which never gets to mark its
     /// own end is recognisable afterwards. A crashed agent cannot write a
     /// report; this is written before it needs one. (P3-41)
@@ -115,6 +116,9 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
                 self?.currentFlowDiagnostics = extensionDiagnostics
                 self?.currentFlowPersistenceDiagnostics = hostDiagnostics
                 self?.settingsWindow?.updateFlowDiagnostics(extensionDiagnostics, hostDiagnostics: hostDiagnostics)
+                AgentDecoyWatchModel.shared.extensionAnswered(
+                    packetFilterRunning: extensionDiagnostics.inboundProbes?.packetFilterRunning
+                )
             }
         },
         // LAN senders probing this Mac, counted by the packet filter when the
@@ -129,6 +133,9 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.async {
                 guard self?.isPreparedForRemoval == false else { return }
                 self?.hubDelivery.enqueueInboundProbes(probes)
+                // Kept and told here as well, so it works with no Hub.
+                AgentDecoyWatchModel.shared.record(probes)
+                self?.notificationCoordinator.announceDecoyAttempts()
             }
         }
     )
@@ -176,6 +183,21 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
         guard let runRecorder else { return }
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
         runRecorder.beginRun(build: build ?? "unknown")
+    }
+
+    /// Asks the extension whether the packet filter is running, for the badge
+    /// in the window. Only while the window is open: nobody else reads it.
+    private func startDecoyWatchChecks() {
+        decoyWatchTimer.start(every: 60) { [weak self] in self?.checkDecoyWatch() }
+    }
+
+    private func checkDecoyWatch() {
+        AgentDecoyWatchModel.shared.update(
+            monitoringActive: currentMonitoringStatus.usesNetworkExtension,
+            countingEnabled: PacketCountingPreferences().isEnabled
+        )
+        guard observationWindow != nil else { return }
+        controller.requestFlowCaptureDiagnostics()
     }
 
     private func startRunHeartbeat() {
@@ -278,6 +300,7 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
         }
         applyRetentionPolicy()
         startRunHeartbeat()
+        startDecoyWatchChecks()
         controller.restoreMonitoringState()
         // Asks macOS whether monitoring is really running, rather than assuming
         // that installing it was enough.
@@ -320,6 +343,7 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
 
     private func render(_ status: AgentMonitoringStatus) {
         currentMonitoringStatus = status
+        checkDecoyWatch()
         notificationCoordinator.handleMonitoringStatus(status)
         if status == .fullActive, !checkedLaunchAtLoginForActiveMonitoring {
             checkedLaunchAtLoginForActiveMonitoring = true
@@ -414,6 +438,7 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
             self.pendingStorageNotice = nil
         }
         observationWindow = controller
+        checkDecoyWatch()
         return controller
     }
 
@@ -434,7 +459,10 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
             onServerNameChanged: { [weak self] enabled in
                 self?.controller.setReadsServerName(enabled)
             },
-            onPacketCountingChanged: { [weak self] in self?.controller.applyPacketCounting() },
+            onPacketCountingChanged: { [weak self] in
+                self?.controller.applyPacketCounting()
+                self?.checkDecoyWatch()
+            },
             onRefreshQUICDiagnostics: { [weak self] in self?.controller.requestQUICDiagnostics() },
             onRefreshFlowDiagnostics: { [weak self] in self?.controller.requestFlowCaptureDiagnostics() },
             onSaveDiagnostics: { [weak self] in self?.diagnosticsExporter.export() },

@@ -16,6 +16,13 @@ enum PacketCounting {
 final class InboundProbeRecorder: @unchecked Sendable {
     private let lock = NSLock()
     private var counter = InboundProbeCounter()
+    private var filterRunning = false
+
+    /// Told by the packet filter itself, so the app can say whether the decoy
+    /// ports are really being watched rather than whether they should be.
+    func setFilterRunning(_ running: Bool) {
+        lock.withLock { filterRunning = running }
+    }
 
     func record(_ bytes: UnsafeRawBufferPointer, packetLength: Int) {
         guard let header = PacketTupleParser.header(bytes, packetLength: packetLength) else { return }
@@ -57,7 +64,11 @@ final class InboundProbeRecorder: @unchecked Sendable {
     }
 
     func stats() -> InboundProbeCounter.Stats {
-        lock.withLock { counter.stats }
+        lock.withLock {
+            var stats = counter.stats
+            stats.packetFilterRunning = filterRunning
+            return stats
+        }
     }
 }
 
@@ -82,10 +93,12 @@ final class EgressViewFilterPacketProvider: NEFilterPacketProvider {
             }
             return .allow
         }
+        PacketCounting.probes.setFilterRunning(true)
         completionHandler(nil)
     }
 
     override func stopFilter(with reason: NEProviderStopReason, completionHandler: @escaping () -> Void) {
+        PacketCounting.probes.setFilterRunning(false)
         completionHandler()
     }
 }

@@ -201,7 +201,7 @@ internal static class AnomalyDetailView
     }
 
     /// Whether a notice has more to say than its own text.
-    internal static bool HasExplanation(NotificationHistoryEntry entry) => entry.Kind is "OutboundAnomaly" or "Threat";
+    internal static bool HasExplanation(NotificationHistoryEntry entry) => entry.Kind is "OutboundAnomaly" or "Threat" or "DecoyPort";
 
     /// What a notice was about, without the text its row already shows.
     internal static FrameworkElement? Explanation(NotificationHistoryEntry entry)
@@ -214,6 +214,10 @@ internal static class AnomalyDetailView
             else panel.Children.Add(Secondary(LocalizationManager.Text("NoticeDetailsNotRecorded"), 6));
             panel.Children.Add(Secondary(LocalizationManager.Text("AnomalyHowToCheck"), 10));
             panel.Children.Add(Secondary(LocalizationManager.Text("AnomalyNotMalware"), 4));
+        }
+        else if (entry.Kind == "DecoyPort")
+        {
+            panel.Children.Add(DecoyWatchView.Attempts(entry.Decoys ?? []));
         }
         else
         {

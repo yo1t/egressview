@@ -104,6 +104,9 @@ public struct InboundProbeCounter: Sendable {
         /// finished window.
         public var sendersReported: UInt64 = 0
         public var lastReportAt: Date?
+        /// Whether macOS is running the packet filter these come from. Nil
+        /// from an extension older than the question.
+        public var packetFilterRunning: Bool?
 
         public init() {}
     }

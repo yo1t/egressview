@@ -216,6 +216,25 @@ enum RenderCheck {
                  width: 1000, height: 360,
                  to: "\(output)/outbound-candidates-row-buttons-wide-\(language).png")
 
+            // Every state of the decoy-port badge, and what is behind it.
+            let tried = [
+                DecoyAttempt(at: day, sourceAddress: "192.0.2.93", ports: [3389]),
+                DecoyAttempt(at: day.addingTimeInterval(-90_000), sourceAddress: "192.0.2.50", ports: [23, 5985]),
+            ]
+            for (name, state, attempts) in [
+                ("watching", DecoyWatchState.watching, [DecoyAttempt]()), ("tried", .watching, tried),
+                ("counting-off", .countingOff, []), ("not-running", .notRunning, tried),
+                ("checking", .checking, []), ("monitoring-off", .monitoringOff, []),
+            ] {
+                save(VStack(alignment: .leading, spacing: 14) {
+                        AgentDecoyBadge(state: state, attempts: attempts).face
+                        AgentDecoyDetail(state: state, attempts: attempts)
+                            .padding(14).frame(width: 400, alignment: .leading)
+                            .background(.background, in: RoundedRectangle(cornerRadius: 10))
+                     }.padding(16),
+                     width: 440, height: 440, to: "\(output)/decoy-\(name)-\(language).png")
+            }
+
             for (width, height) in [(1440.0, 900.0), (1100.0, 700.0), (820.0, 560.0)] {
                 save(AgentWorldMapChart(atlas: atlas, visitedCountryCodes: visited),
                      width: width, height: height,

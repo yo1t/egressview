@@ -9,7 +9,7 @@ public static class DiagnosticsReport
     public static string CurrentVersion => typeof(DiagnosticsReport).Assembly.GetName().Version?.ToString(3) ?? "unknown";
 
     public static string CreateStatus(CollectorSnapshot snapshot, ObservationStore store, string version,
-        bool monitoringEnabled = true, bool readsHostnames = true)
+        bool monitoringEnabled = true, bool readsHostnames = true, IReadOnlyList<DecoyAttempt>? decoyAttempts = null)
     {
         // Status is polled by both the tray and the open window. Keep it independent
         // of history size: full table counts belong to the explicit diagnostics and
@@ -31,6 +31,14 @@ public static class DiagnosticsReport
             // was judged unusual, and a count alone cannot tell a new finding
             // from an old one already seen.
             outboundAnomaly = SafeLatestAnomaly(store),
+            // For the badge and the notice on this PC. The addresses go only
+            // to the window over the local pipe; the diagnostics bundle is
+            // made by Create and does not carry them.
+            decoyWatch = new
+            {
+                state = DecoyWatch.Evaluate(monitoringEnabled, snapshot.EtwSessionActive, snapshot.TcpipSourceError),
+                attempts = decoyAttempts ?? [],
+            },
         });
     }
 
