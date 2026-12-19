@@ -633,7 +633,13 @@ notifier.setThreatHistoryLoader(since => history.getRecentNotifications('threat'
 runtime.init({
   io, history, enrichment, threatIntel, notifier, deviceId, devices,
   asus, yamaha, cisco, dhcpdSyslog, beacons,
-  metadataWatch: createMetadataWatch({ notifier, history, logger }),
+  metadataWatch: createMetadataWatch({
+    notifier, history, logger,
+    deviceOfAgentHost: hostName => {
+      try { return devices.getByAgentHost(hostName); }
+      catch (error) { logger.warn('[cloud-metadata] could not look up an Agent computer:', error.message); return null; }
+    },
+  }),
 });
 
 pollScheduler.init({
