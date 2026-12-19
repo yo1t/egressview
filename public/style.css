@@ -890,6 +890,12 @@
   .vuln-watch-cards + .vuln-watch-title { margin-top: 12px; }
   .vuln-watch-note { margin: 0 0 6px; font-size: 10px; line-height: 1.45; color: var(--muted); }
   .vuln-watch-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
+  /* A wide window: share the whole row between the cards there are, and let
+     each be as tall as its own text. Narrow cards beside an empty half row
+     wrapped so much that the block was cut off below the fold. */
+  @media (min-width: 900px) {
+    .vuln-watch-cards { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); align-items: start; }
+  }
   .vuln-card { --tone: var(--muted); display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 8px 10px; border: 1px solid var(--border); border-left: 3px solid var(--tone); border-radius: 8px; background: var(--bg); }
   .vuln-card[data-tone="bad"] { --tone: var(--red); }
   .vuln-card[data-tone="warn"] { --tone: var(--yellow); }
