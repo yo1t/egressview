@@ -172,9 +172,8 @@ public partial class App : System.Windows.Application
         return icon;
     }
 
-    /// The same icon with a yellow dot over its corner, while an attempt on a
-    /// decoy port waits to be looked at. It does not move: the taskbar is
-    /// always in sight.
+    /// The same icon with a yellow dot, while an attempt on a decoy port waits
+    /// to be looked at. It does not move: the taskbar is always in sight.
     private System.Drawing.Icon TrayIcon(string name, bool marked)
     {
         if (!marked) return TrayIcon(name);
@@ -191,8 +190,10 @@ public partial class App : System.Windows.Application
         using (var graphics = System.Drawing.Graphics.FromImage(bitmap))
         {
             graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            var size = bitmap.Width * 0.5f;
-            var corner = new System.Drawing.RectangleF(bitmap.Width - size - 0.5f, 0.5f, size, size);
+            // Beside the foot of the E. The dot at the top right is what tells
+            // the monitoring states apart, and must stay in sight.
+            var unit = bitmap.Width / 512f;
+            var corner = new System.Drawing.RectangleF((386 - 88) * unit, (386 - 88) * unit, 176 * unit, 176 * unit);
             using var fill = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(0xFF, 0xCC, 0x00));
             // A dark rim, so it can be told from a light taskbar.
             using var rim = new System.Drawing.Pen(System.Drawing.Color.FromArgb(0x33, 0x2A, 0x00));

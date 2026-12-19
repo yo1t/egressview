@@ -13,6 +13,48 @@ import SwiftUI
 // makes it invisible to every screen-control tool -- so the choice was between
 // this and asking a person every time.
 enum RenderCheck {
+    /// The menu bar icons with the yellow mark, on a light and a dark bar. The
+    /// dot at the top right is all that tells the states apart, so the mark
+    /// must leave the upper half of each as it was.
+    @MainActor
+    private static func saveMenuBarMarks(to output: String) {
+        let scale = 8, side = 18
+        func draw(_ name: String, dark: Bool, marked: Bool) -> NSBitmapImageRep {
+            let assets = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+                .appendingPathComponent("Xcode/Host/Assets.xcassets/\(name).imageset/\(name)@3x.png")
+            guard let icon = NSImage(contentsOf: assets) else { fatalError("no icon at \(assets.path)") }
+            let bitmap = NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: side * scale, pixelsHigh: side * scale, bitsPerSample: 8,
+                samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+            )!
+            bitmap.size = NSSize(width: side, height: side)
+            let whole = NSRect(x: 0, y: 0, width: side, height: side)
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+            // What macOS does with a template image.
+            (dark ? NSColor.white : .black).setFill()
+            whole.fill()
+            icon.draw(in: whole, from: .zero, operation: .destinationIn, fraction: 1)
+            if marked { AgentAttentionMark.draw(onIcon: whole) }
+            (dark ? NSColor.black : .white).setFill()
+            whole.fill(using: .destinationOver)
+            NSGraphicsContext.restoreGraphicsState()
+            return bitmap
+        }
+        for name in ["MenuBar", "MenuBarPaused", "MenuBarAttention"] {
+            for dark in [false, true] {
+                let plain = draw(name, dark: dark, marked: false), marked = draw(name, dark: dark, marked: true)
+                for y in 0..<(side * scale / 2) {
+                    for x in 0..<(side * scale) where plain.colorAt(x: x, y: y) != marked.colorAt(x: x, y: y) {
+                        fatalError("the yellow mark covers the state in \(name)")
+                    }
+                }
+                let file = "\(output)/menubar-attempt-\(name)-\(dark ? "dark" : "light").png"
+                try? marked.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: file))
+            }
+        }
+    }
+
     @MainActor
     static func main() {
         let output = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "render-check"
@@ -215,6 +257,8 @@ enum RenderCheck {
                  ).padding(16),
                  width: 1000, height: 360,
                  to: "\(output)/outbound-candidates-row-buttons-wide-\(language).png")
+
+            if language == "en" { saveMenuBarMarks(to: output) }
 
             // Every state of the decoy-port badge, and what is behind it.
             let tried = [

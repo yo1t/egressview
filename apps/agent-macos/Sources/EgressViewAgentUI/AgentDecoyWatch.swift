@@ -152,6 +152,27 @@ public enum AgentAttentionColor {
     static let weak = NSColor(srgbRed: 1.0, green: 0.93, blue: 0.62, alpha: 1)
 }
 
+/// The yellow dot on the menu bar icon.
+public enum AgentAttentionMark {
+    /// Beside the foot of the E. The dot at the top right is what tells
+    /// monitoring, paused and needs attention apart, and must stay in sight.
+    static func rect(onIcon icon: NSRect) -> NSRect {
+        let unit = icon.width / 18
+        return NSRect(x: icon.minX + 10.9 * unit, y: icon.minY + 1.8 * unit, width: 6 * unit, height: 6 * unit)
+    }
+
+    public static func draw(onIcon icon: NSRect) {
+        guard icon.width > 0 else { return }
+        // A dark rim, so it can be told from a light menu bar.
+        let circle = NSBezierPath(ovalIn: rect(onIcon: icon).insetBy(dx: 0.4, dy: 0.4))
+        AgentAttentionColor.strong.setFill()
+        circle.fill()
+        NSColor.black.withAlphaComponent(0.55).setStroke()
+        circle.lineWidth = 0.75
+        circle.stroke()
+    }
+}
+
 /// A yellow capsule that goes between two yellows, two seconds there and back.
 /// Only the background moves, so the words stay readable throughout. Drawn by
 /// Core Animation, which costs this process nothing while it runs.

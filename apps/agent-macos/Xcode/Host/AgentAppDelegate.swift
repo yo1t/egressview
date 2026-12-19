@@ -436,20 +436,16 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
         showAttemptMark(unseenDevices > 0, on: button)
     }
 
-    /// A yellow dot over the icon's corner. A view of its own, because the
-    /// image has to stay a template for macOS to draw it right on a light and
-    /// on a dark menu bar. It does not move: the menu bar is always in sight.
+    /// A yellow dot on the icon. A view of its own, because the image has to
+    /// stay a template for macOS to draw it right on a light and on a dark
+    /// menu bar. It does not move: the menu bar is always in sight.
     private func showAttemptMark(_ isShown: Bool, on button: NSStatusBarButton) {
         attemptMark.isHidden = !isShown
+        attemptMark.needsDisplay = true
         guard isShown, attemptMark.superview == nil else { return }
+        attemptMark.frame = button.bounds
+        attemptMark.autoresizingMask = [.width, .height]
         button.addSubview(attemptMark)
-        attemptMark.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            attemptMark.widthAnchor.constraint(equalToConstant: MenuBarAttemptMark.size),
-            attemptMark.heightAnchor.constraint(equalToConstant: MenuBarAttemptMark.size),
-            attemptMark.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -1),
-            attemptMark.topAnchor.constraint(equalTo: button.topAnchor, constant: 2),
-        ])
     }
 
     private func item(_ title: String, action: Selector, key: String = "") -> NSMenuItem {
@@ -773,18 +769,17 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
 }
 
 /// The dot that says somebody tried a decoy port and nobody has looked yet.
-/// Presses go through it to the icon.
+/// Covers the whole button, to find the icon in it with or without the words
+/// beside it. Presses go through it.
 private final class MenuBarAttemptMark: NSView {
-    static let size: CGFloat = 7
-
     override func draw(_ dirtyRect: NSRect) {
-        // A dark rim, so it can be told from a light menu bar.
-        let circle = NSBezierPath(ovalIn: bounds.insetBy(dx: 0.5, dy: 0.5))
-        AgentAttentionColor.strong.setFill()
-        circle.fill()
-        NSColor.black.withAlphaComponent(0.55).setStroke()
-        circle.lineWidth = 0.75
-        circle.stroke()
+        guard let button = superview as? NSButton, let cell = button.cell as? NSButtonCell else { return }
+        AgentAttentionMark.draw(onIcon: convert(cell.imageRect(forBounds: button.bounds), from: button))
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        needsDisplay = true
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }

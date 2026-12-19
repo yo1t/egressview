@@ -1800,7 +1800,8 @@ public partial class MainWindow : Window
 
     /// Below this header width the time of the last answer would push into the
     /// window's title, so it is left to the badge's tooltip.
-    private const double HeaderWidthForLastConfirmed = 1180;
+    /// Wide enough for a US date beside a two-digit decoy badge.
+    internal const double HeaderWidthForLastConfirmed = 1220;
 
     /// The badge's word, and when the service last answered if it no longer
     /// does. A screen reader is given both at any width.
