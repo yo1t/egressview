@@ -2591,3 +2591,78 @@ for (const viewport of [{ width: 320, height: 640 }, { width: 375, height: 812 }
   }
   expect(fatalErrors(errors), `Vulnerability watch errors:\n  ${fatalErrors(errors).join('\n  ')}`).toHaveLength(0);
 });
+
+// P3-206: relay services and administration-port fan-out in the alert log, and
+// the services the operator chose to ignore.
+for (const viewport of [{ width: 320, height: 640 }, { width: 375, height: 812 }, { width: 740, height: 360 }]) test(`relay services and admin-port fan-out fit ${viewport.width}x${viewport.height}, and a service can be ignored`, async ({ page }) => {
+  if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
+
+  await page.setViewportSize(viewport);
+  const errors = collectErrors(page);
+  const now = Date.now();
+  await page.route(/\/api\/notification-log(?:\?|$)/, route => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({ logs: [
+      {
+        type: 'relay_service', detectedAt: now, src: '192.0.2.50', srcDnsName: 'office-mac', dst: '198.51.100.9',
+        dstHost: 'a-very-long-generated-tunnel-name-0123456789.trycloudflare.com', dport: 443, proto: 'tcp', slackSent: true,
+        threatSource: 'cloudflared',
+        threatTag: JSON.stringify({ kind: 'relay-service', service: 'Cloudflare Tunnel', category: 'tunnel', agentId: 'a1', host: 'office-mac' }),
+      },
+      {
+        type: 'relay_service', detectedAt: now - 1000, src: '192.0.2.51', dst: '198.51.100.10', dstHost: 'webhook.site',
+        dport: 443, proto: 'tcp', slackSent: false,
+        threatTag: JSON.stringify({ kind: 'relay-service', service: '<img src=x onerror=alert(1)>', category: 'callback' }),
+      },
+      {
+        type: 'lan_scan', detectedAt: now - 2000, src: '192.0.2.50', srcDnsName: 'office-mac', slackSent: true, threatSource: 'ssh',
+        threatTag: JSON.stringify({ kind: 'admin-fanout', agentId: 'a1', addresses: 4, ports: 2, adminPorts: [22, 445],
+          windowMs: 600000, sample: ['192.0.2.1', '192.0.2.2', '192.0.2.3', '192.0.2.4'] }),
+      },
+    ] }),
+  }));
+  let stored = { slack: true, history: true, ignored: ['ngrok'] };
+  let saved = null;
+  await page.route(/\/api\/config\/detection-notifications$/, route => {
+    if (route.request().method() === 'POST') {
+      saved = route.request().postDataJSON();
+      stored = saved.relayService;
+      return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ success: true, config: { relayService: stored } }) });
+    }
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({
+      config: { relayService: stored }, relayServices: ['webhook.site', 'interact.sh', 'Burp Collaborator', 'ngrok', 'Cloudflare Tunnel'],
+    }) });
+  });
+  await authPage(page);
+
+  await page.click('#btn-notif-log');
+  const rows = page.locator('#notif-log-tbody tr');
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText('Cloudflare Tunnel');
+  await expect(rows.nth(2)).toContainText('22, 445');
+  for (const index of [0, 1, 2]) {
+    await rows.nth(index).click();
+    const body = page.locator('#notif-log-detail-body');
+    await expect(body).toContainText(/侵入されたと決まったわけではありません|does not mean it has been compromised/);
+    expect(await body.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+    await page.click('#notif-log-detail-close');
+  }
+  await expect(page.locator('#notif-log-tbody img')).toHaveCount(0);
+
+  await page.evaluate(() => import('./js/settings.js').then(m => m.openSettings('notifications')));
+  await page.locator('.relay-ignored summary').click();
+  const choices = page.locator('#detection-relay-ignored input');
+  await expect(choices).toHaveCount(5);
+  await expect(page.locator('#detection-relay-ignored input:checked')).toHaveValue('ngrok');
+  await page.locator('#detection-relay-ignored label', { hasText: 'Cloudflare Tunnel' }).click();
+  // The pane's own right edge, so a control elsewhere in it cannot hide or cause a failure here.
+  expect(await page.locator('.relay-ignored').evaluate(box => {
+    const edge = box.closest('.settings-pane').getBoundingClientRect().right;
+    return [box, ...box.querySelectorAll('*')].every(element => element.getBoundingClientRect().right <= edge);
+  })).toBe(true);
+  await page.click('#detection-save-btn');
+  await expect(page.locator('#detection-status')).toBeVisible();
+  expect(saved.relayService.ignored).toEqual(['ngrok', 'Cloudflare Tunnel']);
+  await expect(page.locator('#detection-relay-ignored input:checked')).toHaveCount(2);
+  expect(fatalErrors(errors), `Relay service errors:\n  ${fatalErrors(errors).join('\n  ')}`).toHaveLength(0);
+});

@@ -30,6 +30,7 @@ const threatIntel     = require('./src/threat-intel');
 const kevCatalog      = require('./src/kev-catalog');
 const { createFirmwareWatch } = require('./src/router-firmware');
 const { createVulnWatch } = require('./src/vuln-watch');
+const { createRelayServiceWatch } = require('./src/relay-service-watch');
 const manualThreatModule = require('./src/manual-threat-lookup');
 const { manualThreatLookup } = manualThreatModule;
 const aiProviderModule = require('./src/ai-provider');
@@ -153,6 +154,12 @@ const vulnWatch = createVulnWatch({
   kevCatalog, devices, notifier, history, logger, firmwareWatch,
   dbReadWorker: { run: (op, args) => dbReadWorker.run(op, args) },
   getRouters: () => routerManagerApi.list(),
+  measureAsync: (name, fn) => runtimeProfiler.measureAsync(name, fn),
+});
+// Connections to tunnel and callback services (P3-206).
+const relayServiceWatch = createRelayServiceWatch({
+  notifier, history, logger,
+  dbReadWorker: { run: (op, args) => dbReadWorker.run(op, args) },
   measureAsync: (name, fn) => runtimeProfiler.measureAsync(name, fn),
 });
 const routerManagerApi = {
@@ -899,7 +906,7 @@ startStartupListener({ port: PORT, host: HOST, tlsOptions, subpath: SUBPATH }).t
         for (const finding of findings || []) {
           if (!lanScanCooldown.admit(finding)) continue;
           logger.warn(`[lan-scan] ${finding.hostName} ${finding.processName}: ${finding.kind} `
-            + `${finding.kind === 'sweep' ? `${finding.addresses} addresses` : `${finding.ports} ports on ${finding.target}`}`);
+            + `${finding.kind !== 'port-probe' ? `${finding.addresses} addresses` : `${finding.ports} ports on ${finding.target}`}`);
           await notifier.notifyLanScan(finding);
         }
       }
@@ -1182,6 +1189,7 @@ startStartupListener({ port: PORT, host: HOST, tlsOptions, subpath: SUBPATH }).t
 
   if (!DEMO_MODE) beaconScanRunner.scheduleBeaconScan();
   if (!DEMO_MODE) vulnWatch.start();
+  if (!DEMO_MODE) relayServiceWatch.start();
 
   backup.startPeriodicBackup();
 
@@ -1282,7 +1290,7 @@ function finishShutdown(exitCode) {
   // markCleanShutdown() now also asks the OS what is still open, so a module
   // missing from this list withholds the marker rather than being ignored.
   for (const [name, closeDb] of [
-    ['history', () => history.closeDb()],
+    ['history', () => { relayServiceWatch.stop(); history.closeDb(); }],
     ['agentIdentities', () => agentIdentities.closeDb()],
     ['agentIngest', () => agentIngest.closeDb()],
     ['enrichment', () => enrichment.closeDb()],

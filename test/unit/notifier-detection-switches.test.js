@@ -49,6 +49,7 @@ function setup() {
     kevMatch: { slack: true, history: true },
     routerFirmware: { slack: true, history: true },
     outboundChange: { slack: true, history: true },
+    relayService: { slack: true, history: true, ignored: [] },
   });
   return { posts, logged };
 }
@@ -66,6 +67,7 @@ describe('検出イベント通知の配信スイッチ', () => {
       kevMatch: { slack: true, history: true },
       routerFirmware: { slack: true, history: true },
       outboundChange: { slack: true, history: true },
+    relayService: { slack: true, history: true, ignored: [] },
     });
   });
 
@@ -135,6 +137,7 @@ describe('検出イベント通知の配信スイッチ', () => {
       kevMatch: { slack: true, history: true },
       routerFirmware: { slack: true, history: true },
       outboundChange: { slack: true, history: true },
+    relayService: { slack: true, history: true, ignored: [] },
     });
   });
 
@@ -220,6 +223,36 @@ describe('検出イベント通知の配信スイッチ', () => {
     assert.equal(posts.length, 0);
   });
 
+  it('中継サービスへの接続は、使い道の両方と確認することを言い、侵入と断定しない', async () => {
+    const { posts, logged } = setup();
+    const finding = {
+      service: 'ngrok', kind: 'tunnel', host: 'connect.ngrok-agent.com', src: '192.168.1.50', dst: '203.0.113.9',
+      dport: 443, proto: 'tcp', agentId: 'a1', hostName: 'JAMESBOND', processName: 'ngrok', detectedAt: Date.now(),
+    };
+    assert.equal(await notifier.notifyRelayService(finding), true);
+    assert.match(posts[0].text, /JAMESBOND → ngrok/);
+    assert.match(posts[0].text, /開発や遠隔操作で普通に使われますが/);
+    assert.match(posts[0].text, /決まったわけではありません/);
+    assert.equal(logged[0].type, 'relay_service');
+    assert.equal(logged[0].entry.dstHost, 'connect.ngrok-agent.com');
+    assert.deepEqual(JSON.parse(logged[0].entry.threat.tag), {
+      kind: 'relay-service', service: 'ngrok', category: 'tunnel', agentId: 'a1', host: 'JAMESBOND',
+    });
+    await notifier.notifyRelayService({ ...finding, agentId: null, hostName: null, processName: null });
+    assert.match(posts[1].text, /分かりません（ルーターの記録で見つけたため）/);
+    notifier.configureDetection({ relayService: { slack: false } });
+    assert.equal(await notifier.notifyRelayService(finding), false);
+    assert.equal(posts.length, 2);
+  });
+
+  it('知らせないサービスは、知っている名前だけを保つ', () => {
+    setup();
+    notifier.configureDetection({ relayService: { ignored: ['ngrok', 'no-such-service'] } });
+    assert.deepEqual(notifier.getDetectionConfig().relayService, { slack: true, history: true, ignored: ['ngrok'] });
+    notifier.configureDetection({ relayService: { slack: false } });
+    assert.deepEqual(notifier.getDetectionConfig().relayService.ignored, ['ngrok']);
+  });
+
   it('getDetectionConfig の戻り値を書き換えても内部状態は変わらない', () => {
     setup();
     const config = notifier.getDetectionConfig();
@@ -268,6 +301,14 @@ describe('LAN内の探索の通知', () => {
     const { posts } = setup();
     await notifier.notifyLanScan({ ...finding, kind: 'port-probe', target: '192.168.1.1', ports: 25, addresses: 1, sample: [22, 80] });
     assert.match(posts[0].text, /192\.168\.1\.1の25個のポート/);
+  });
+
+  it('管理用ポートへの接続は、台数とポートを言い、侵入と断定しない', async () => {
+    const { posts, logged } = setup();
+    await notifier.notifyLanScan({ ...finding, kind: 'admin-fanout', windowMs: 600000, addresses: 4, ports: 2, adminPorts: [22, 445] });
+    assert.match(posts[0].text, /10分間に、LAN内の4個のアドレスの管理用ポート（22, 445）/);
+    assert.match(posts[0].text, /決まったわけではありません/);
+    assert.deepEqual(JSON.parse(logged[0].entry.threat.tag).adminPorts, [22, 445]);
   });
 
   it('lanScan.slackをfalseにすると送らず、履歴には残す', async () => {

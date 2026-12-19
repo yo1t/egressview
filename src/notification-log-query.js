@@ -57,7 +57,7 @@ function createNotificationLogQuery({ getDb }) {
       // it was about never listed it (P3-191, 2026-11-01).
       // A quiet-Agent notification names its Agent the same way (P3-103).
       conditions.push(`(
-        (notification_log.type IN ('lan_scan', 'agent_silent') AND json_valid(notification_log.threatTag)
+        (notification_log.type IN ('lan_scan', 'agent_silent', 'relay_service') AND json_valid(notification_log.threatTag)
           AND json_extract(notification_log.threatTag, '$.agentId') = ?)
         OR (notification_log.dst IS NOT NULL AND notification_log.dport IS NOT NULL AND EXISTS (
           SELECT 1 FROM agent_observations o

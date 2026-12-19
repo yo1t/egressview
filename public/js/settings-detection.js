@@ -21,9 +21,32 @@ const FIELDS = [
   ['routerFirmware', 'history', 'detection-router-firmware-history'],
   ['outboundChange', 'slack', 'detection-outbound-change-slack'],
   ['outboundChange', 'history', 'detection-outbound-change-history'],
+  ['relayService', 'slack', 'detection-relay-service-slack'],
+  ['relayService', 'history', 'detection-relay-service-history'],
 ];
 
+// The relay services an operator uses on purpose, one checkbox each. The server
+// names them, so this page keeps no list of its own.
+const ignoredBox = document.getElementById('detection-relay-ignored');
+let relayServicesKnown = false;
+
+function renderRelayServices(names) {
+  if (!ignoredBox || !Array.isArray(names)) return;
+  relayServicesKnown = true;
+  ignoredBox.replaceChildren(...names.map(name => {
+    const label = document.createElement('label');
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.value = name;
+    label.append(input, ` ${name}`);
+    return label;
+  }));
+}
+
 function applyConfig(config) {
+  for (const input of ignoredBox?.querySelectorAll('input') || []) {
+    input.checked = !!config?.relayService?.ignored?.includes(input.value);
+  }
   for (const [kind, channel, id] of FIELDS) {
     const input = document.getElementById(id);
     if (input) input.checked = config?.[kind]?.[channel] !== false;
@@ -36,6 +59,10 @@ function readConfig() {
   for (const [kind, channel, id] of FIELDS) {
     config[kind][channel] = !!document.getElementById(id)?.checked;
   }
+  // Left out until the list has loaded, so a save cannot clear what is stored.
+  if (relayServicesKnown) {
+    config.relayService.ignored = [...ignoredBox.querySelectorAll('input:checked')].map(input => input.value);
+  }
   return config;
 }
 
@@ -44,6 +71,7 @@ async function loadDetectionSettings({ silent = false } = {}) {
     const r = await apiFetch(_BASE + '/api/config/detection-notifications');
     const data = await r.json();
     if (!r.ok || !data?.config) throw new Error(data?.error || t('settings.detection.saveFailed'));
+    renderRelayServices(data.relayServices);
     applyConfig(data.config);
   } catch (error) {
     // The first load runs before the operator has opened this pane, so a

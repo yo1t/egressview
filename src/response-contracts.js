@@ -507,7 +507,9 @@ function createRegistry() {
       kevMatch: detectionChannels,
       routerFirmware: detectionChannels,
       outboundChange: detectionChannels,
+      relayService: detectionChannels.extend({ ignored: z.array(z.string()) }),
     }),
+    relayServices: z.array(z.string()),
   }).loose());
 
   // GET /api/vuln-watch -- KEV catalogue state, router firmware and the

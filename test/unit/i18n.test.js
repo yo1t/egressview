@@ -85,8 +85,9 @@ describe('shared i18n catalog', () => {
     // Grew by 38 on 2026-12-17: the vulnerability watch -- KEV, router firmware, quiet devices (P3-201..P3-203).
     // Grew by 2 on 2026-12-17: when the quiet-device check last ran, shown above the alert log.
     // Grew by 18 on 2026-12-18: the vulnerability watch as cards (30 short labels replace 12 sentences).
-    assert.equal(jaKeys.size, 1174);
-    assert.equal(enKeys.size, 1174);
+    // Grew by 9 on 2026-12-19: relay services and administration-port fan-out (P3-206).
+    assert.equal(jaKeys.size, 1183);
+    assert.equal(enKeys.size, 1183);
     assert.deepEqual([...jaKeys].sort(), [...enKeys].sort());
   });
 

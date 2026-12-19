@@ -16,7 +16,11 @@ EgressView does not decide that something is malware, and it does not block anyt
 | [Beacon candidates](#beacon-candidates) | T1071 | Hub and a router |
 | [Unusual outbound traffic](#unusual-outbound-traffic) | T1041 | Agent |
 | [Worth a look (last 14 days)](#worth-a-look-last-14-days) | T1567, T1030 | Agent |
+| [Router firmware with a published vulnerability](#router-firmware-with-a-published-vulnerability) | T1190 | Hub and a router |
+| [Connection to a relay service](#connection-to-a-relay-service) | T1572, T1567.004 | Hub; Agents to name the program |
+| [A quiet device behaving differently](#a-quiet-device-behaving-differently) | T1071, T1571 | Hub and a router |
 | [LAN scanning by a program on this computer](#lan-scanning-by-a-program-on-this-computer) | T1046, T1018 | Hub and Agents |
+| [One program reaching several devices' admin ports](#one-program-reaching-several-devices-admin-ports) | T1021 | Hub and Agents |
 | [Another LAN device probing this computer](#another-lan-device-probing-this-computer) | T1046 | Hub and Agents |
 | [No reports from an Agent](#no-reports-from-an-agent) | T1562.001 | Hub, a router and Agents |
 
@@ -55,6 +59,30 @@ Related, as leads to look into: [T1567 Exfiltration Over Web Service](https://at
 - On one Mac over nine days, about one item a day appeared. All came from apps the owner uses.
 - On the same Mac over 14 days (2026-11-14 to 11-27), 30 items appeared, one to three a day. Of the 24 answered, all were "expected" and none "investigate". 19 of the 30 were three pairs listed day after day, which is what the change in 0.5.147 is for.
 
+## Router firmware with a published vulnerability
+
+Related: [T1190 Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/), as a way in to close before it is used. This is not a sign of an attack.
+
+- Rule: once a day the Hub reads the router's release. A Yamaha RTX is compared with Yamaha's advisories, and a Cisco IOS router with the affected releases Cisco publishes for vulnerabilities on CISA's KEV list. It notifies on a match.
+- Checked: automated tests (`test/unit/router-firmware.test.js`). On the maintainer's network it found two listed vulnerabilities on a Cisco C841M in December 2026.
+- Misses: whether the vulnerable feature is in use, vulnerabilities published after the bundled tables were made, and other makes of router.
+
+## Connection to a relay service
+
+Related: [T1572 Protocol Tunneling](https://attack.mitre.org/techniques/T1572/) for tunnels such as ngrok and trycloudflare, and [T1567.004 Exfiltration Over Webhook](https://attack.mitre.org/techniques/T1567/004/) for receivers such as webhook.site and interact.sh. Reports on the AI-driven ARTEX framework name several of these services.
+
+- Rule: a device connects to a name belonging to one of the listed services (`src/relay-service-detector.js`). The Hub notifies once a week per device and service. Services you use yourself can be ignored in the settings.
+- Checked: automated tests (`test/unit/relay-service.test.js`). None of these names appeared in about 6 months of connections on the maintainer's network, so it has not yet fired on real traffic.
+- Misses: services not on the list, an attacker's own server, and connections whose host name is not known. In one week, an Agent knew the name for 98% of a Mac's TCP 443 connections but 31% on Windows computers. A router knows it only from its DNS log or reverse DNS.
+
+## A quiet device behaving differently
+
+Related: [T1071 Application Layer Protocol](https://attack.mitre.org/techniques/T1071/) and [T1571 Non-Standard Port](https://attack.mitre.org/techniques/T1571/), from a device with no Agent, such as a NAS or camera.
+
+- Rule: a device that reached at most 50 destinations in the past 7 days connects to a country or port it never has, or to 20 or more new destinations in an hour. The Hub notifies.
+- Checked: automated tests (`test/unit/quiet-device-detector.test.js`). Over 14 days of real data the rule matched 4 times; none was known to be an attack.
+- Misses: devices seen for under 7 days, devices that normally talk to many destinations, and new destinations on common ports in a country the device already used.
+
 ## LAN scanning by a program on this computer
 
 Related: [T1046 Network Service Discovery](https://attack.mitre.org/techniques/T1046/) and [T1018 Remote System Discovery](https://attack.mitre.org/techniques/T1018/).
@@ -62,6 +90,14 @@ Related: [T1046 Network Service Discovery](https://attack.mitre.org/techniques/T
 - Rule: within 2 minutes, one program connects to 30 or more LAN addresses, or to 10 or more ports on one LAN address. The Hub works this out from what Agents send it, and notifies.
 - Checked: automated tests (`test/unit/lan-scan-detector.test.js`). A deliberate sweep was caught end to end on a Mac and on a Windows PC.
 - Misses: slower scans, scans from devices with no Agent, and addresses outside the private ranges.
+
+## One program reaching several devices' admin ports
+
+Related: [T1021 Remote Services](https://attack.mitre.org/techniques/T1021/), moving from one computer to the next.
+
+- Rule: within 10 minutes, one program connects to the administration ports (SSH, Telnet, RPC, file sharing, Remote Desktop, VNC, WinRM) of 4 or more LAN addresses. The Hub works this out from what Agents send it, and notifies.
+- Checked: automated tests (`test/unit/lan-scan-detector.test.js`). In 12 days of real data no program reached more than 2, so normal use did not trigger it. Not yet tried end to end on a real machine.
+- Misses: 3 or fewer devices, slower movement, movement from devices with no Agent, and whether a login succeeded. Admin tools that manage many computers trigger it too.
 
 ## Another LAN device probing this computer
 

@@ -20,6 +20,7 @@ function nlTypeLabel(type) {
   if (type === 'kev_match') return t('notif-log.type.kev_match');
   if (type === 'router_firmware') return t('notif-log.type.router_firmware');
   if (type === 'outbound_change') return t('notif-log.type.outbound_change');
+  if (type === 'relay_service') return t('notif-log.type.relay_service');
   return t('notif-log.type.new_device');
 }
 
@@ -34,18 +35,21 @@ function nlLanScan(row) {
   const vars = {
     program: row.threatSource || '?',
     minutes: Math.max(1, Math.round((Number(detail.windowMs) || 120000) / 60000)),
-    n: detail.kind === 'sweep' ? detail.addresses : detail.ports,
+    n: detail.kind === 'sweep' || detail.kind === 'admin-fanout' ? detail.addresses : detail.ports,
+    ports: Array.isArray(detail.adminPorts) ? detail.adminPorts.join(', ') : '',
     target: detail.target || '',
     source: row.src || '?',
     host: detail.host || row.dstHost || row.dst || '?',
     protocol: String(detail.protocol || 'tcp').toUpperCase(),
   };
   const key = detail.kind === 'probed' ? 'notif-log.lanScan.probed'
-    : detail.kind === 'port-probe' ? 'notif-log.lanScan.probe' : 'notif-log.lanScan.sweep';
+    : detail.kind === 'port-probe' ? 'notif-log.lanScan.probe'
+    : detail.kind === 'admin-fanout' ? 'notif-log.lanScan.fanout' : 'notif-log.lanScan.sweep';
   return {
     summary: tVars(key, vars),
     sample: Array.isArray(detail.sample) ? detail.sample.join(', ') : '',
-    advice: t(detail.kind === 'probed' ? 'notif-log.lanScan.probedAdvice' : 'notif-log.lanScan.advice'),
+    advice: t(detail.kind === 'probed' ? 'notif-log.lanScan.probedAdvice'
+      : detail.kind === 'admin-fanout' ? 'notif-log.lanScan.fanoutAdvice' : 'notif-log.lanScan.advice'),
     probed: detail.kind === 'probed',
   };
 }
@@ -69,10 +73,10 @@ function nlAgentSilent(row) {
   };
 }
 
-// The vulnerability-surge rows (P3-201..P3-203), JSON in threatTag
+// The vulnerability-surge rows (P3-201..P3-203) and relay services (P3-206), JSON in threatTag
 // (notifier.js). Each returns a one-line summary, the detail rows and what to
 // check; the wording never claims more than is known.
-const VULN_TYPES = new Set(['kev_match', 'router_firmware', 'outbound_change']);
+const VULN_TYPES = new Set(['kev_match', 'router_firmware', 'outbound_change', 'relay_service']);
 
 function nlVuln(row) {
   let d;
@@ -142,6 +146,13 @@ function nlVuln(row) {
         [t('notif-log.detail.lanScan.sample'), sample],
       ],
       advice: t('notif-log.outbound.advice'),
+    };
+  }
+  if (d.kind === 'relay-service') {
+    return {
+      summary: tVars(d.category === 'tunnel' ? 'notif-log.relay.tunnel' : 'notif-log.relay.callback', { service: d.service || '?' }),
+      rows: [[t('notif-log.detail.lanScan.program'), row.threatSource || t('notif-log.relay.noProgram')]],
+      advice: t('notif-log.relay.advice'),
     };
   }
   return { summary: row.threatTag || '—', rows: [], advice: '' };

@@ -1,7 +1,7 @@
 'use strict';
 
 // Slack wording for the vulnerability-surge detections (P3-201, P3-202,
-// P3-203). Kept apart from notifier.js so the three can be read and reviewed
+// P3-203) and relay services (P3-206). Kept apart from notifier.js so they can be read and reviewed
 // together: each states what is known, what is not, and what to check.
 
 function fmtTime(ts, lang) {
@@ -137,4 +137,39 @@ function outboundChange(finding, lang = 'ja') {
   return lines.join('\n');
 }
 
-module.exports = { kevDigest, firmwareAffected, firmwareKev, outboundChange };
+const RELAY = {
+  ja: {
+    title: (device, service) => `🔀 *中継サービスへの接続* — ${device} → ${service}`,
+    tunnel: '*内容:* このサービスは、ルーターの内側のコンピューターを外から使えるようにするトンネルです。開発や遠隔操作で普通に使われますが、侵入後の遠隔操作にも使われます。',
+    callback: '*内容:* このサービスは、送られてきた通信を受け取って記録します。開発の確認で使われますが、攻撃ツールが「命令が動いたか」を確かめるためにも使います。',
+    program: name => `*プログラム:* ${name}`,
+    noProgram: '*プログラム:* 分かりません（ルーターの記録で見つけたため）',
+    to: host => `*宛先:* ${host}`,
+    advice: '*確認すること:* 自分や家族・同僚が使っているものか。使っているなら問題なく、設定の「検出イベント通知」でこのサービスを知らせないようにできます。心当たりが無ければ、その機器をネットワークから外して調べてください。「侵入された」と決まったわけではありません。',
+    time: ts => `*検出時刻:* ${fmtTime(ts, 'ja')}`,
+  },
+  en: {
+    title: (device, service) => `🔀 *Connection to a relay service* — ${device} → ${service}`,
+    tunnel: '*What happened:* this service is a tunnel that makes a computer behind the router reachable from outside. It is normal in development and remote access, and is also used for remote control after a break-in.',
+    callback: '*What happened:* this service receives and records whatever is sent to it. Developers use it for testing; attack tools use it to learn whether a command ran.',
+    program: name => `*Program:* ${name}`,
+    noProgram: '*Program:* not known (found in a router\'s records)',
+    to: host => `*Destination:* ${host}`,
+    advice: '*What to check:* whether you or someone you know uses it. If so, nothing is wrong, and you can ignore this service under Detection notifications in the settings. If nobody does, take the device off the network and look into it. This does not mean it has been compromised.',
+    time: ts => `*Detected at:* ${fmtTime(ts, 'en')}`,
+  },
+};
+
+function relayService(finding, lang = 'ja') {
+  const L = RELAY[lang] || RELAY.ja;
+  return [
+    L.title(finding.hostName || finding.src || '?', finding.service),
+    finding.kind === 'tunnel' ? L.tunnel : L.callback,
+    finding.processName ? L.program(finding.processName) : L.noProgram,
+    L.to(`${finding.host}${finding.dport ? `:${finding.dport}` : ''}`),
+    L.advice,
+    L.time(finding.detectedAt),
+  ].join('\n');
+}
+
+module.exports = { kevDigest, firmwareAffected, firmwareKev, outboundChange, relayService };
