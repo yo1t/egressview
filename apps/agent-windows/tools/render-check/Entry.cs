@@ -435,6 +435,7 @@ internal static class Entry
             throw new InvalidOperationException("Input controls lost their dark theme or selection.");
         VerifyDropDownsOpenAcrossTheirWidth();
         VerifyLabelsNotCutInEitherLanguage(application);
+        VerifyHeaderFits(application, output);
         VerifyDashboardFollowsWindowHeight();
         foreach (var width in new[] { 630, 340 })
         {
@@ -1073,6 +1074,62 @@ internal static class Entry
     /// wrap at, and ran off the card. A switch is laid out with all the room it
     /// wants, and each segment must then hold its label; a legend is laid out
     /// at 300 wide, and its text must stay inside that.
+    /// The title is whole beside the badges at the smallest window, in every
+    /// state and language, and the decoy badge follows a change of language.
+    private static void VerifyHeaderFits(Application application, string output)
+    {
+        void Use(string language)
+        {
+            var strings = application.Resources.MergedDictionaries.First(dictionary => dictionary.Source?.OriginalString.Contains("Strings.", StringComparison.Ordinal) == true);
+            application.Resources.MergedDictionaries.Remove(strings);
+            application.Resources.MergedDictionaries.Add(new ResourceDictionary
+            { Source = new Uri($"pack://application:,,,/EgressView.Agent.Ui;component/Resources/Strings.{language}.xaml") });
+        }
+        foreach (var language in new[] { "en", "ja" })
+        {
+            Use(language);
+            foreach (var width in new[] { (int)MainWindow.MinimumWindowWidth - 16, 1184, 1400 })
+            foreach (var state in new[] { DecoyWatch.Watching, DecoyWatch.MonitoringOff, DecoyWatch.NotRunning, "unavailable" })
+            {
+                var window = new MainWindow();
+                if (state == "unavailable") window.ApplyMonitoringUnavailableFromTray(new DateTimeOffset(2026, 12, 20, 22, 45, 0, TimeSpan.Zero));
+                else
+                {
+                    window.ApplyMonitoringStatusFromTray(state != DecoyWatch.MonitoringOff, state != DecoyWatch.NotRunning, true, null, null);
+                    window.SetDecoyWatch(new(state, []));
+                }
+                var header = (Border)window.FindName("HeaderBar")!;
+                ((Grid)window.Content).Children.Remove(header);
+                header.SetValue(System.Windows.Documents.TextElement.ForegroundProperty, application.Resources["TextPrimaryBrush"]);
+                header.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty, new System.Windows.Media.FontFamily("Segoe UI Variable Text"));
+                header.SetValue(System.Windows.Documents.TextElement.FontSizeProperty, 14.0);
+                Save(header, width, 84, Path.Combine(output, $"header-{state}-{language}-{width}.png"));
+                var title = (StackPanel)((Grid)header.Child).Children[1];
+                foreach (var line in title.Children.OfType<TextBlock>())
+                {
+                    var whole = new TextBlock { Text = line.Text, FontSize = line.FontSize, FontFamily = line.FontFamily, FontWeight = line.FontWeight };
+                    whole.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                    if (whole.DesiredSize.Width > title.ActualWidth)
+                        throw new InvalidOperationException($"The header cuts \"{line.Text}\" short ({state}, {language}, {width}).");
+                }
+                var time = (TextBlock)window.FindName("MonitoringLastConfirmed")!;
+                if ((time.Visibility == Visibility.Visible) != (state == "unavailable" && width >= 1180))
+                    throw new InvalidOperationException($"The last confirmed time is shown or hidden wrongly ({state}, {language}, {width}).");
+            }
+        }
+        var relabelled = new MainWindow();
+        relabelled.SetDecoyWatch(new(DecoyWatch.Watching, []));
+        var badge = (FrameworkElement)relabelled.FindName("DecoyBadge")!;
+        var (name, tip) = (System.Windows.Automation.AutomationProperties.GetName(badge), badge.ToolTip);
+        relabelled.SetDecoyWatch(new(DecoyWatch.Watching, []));
+        if (!ReferenceEquals(tip, badge.ToolTip)) throw new InvalidOperationException("The decoy tooltip is replaced with nothing changed, which closes it.");
+        Use("en");
+        relabelled.ApplyAccessibilityLabels();
+        if (name == System.Windows.Automation.AutomationProperties.GetName(badge) || ReferenceEquals(tip, badge.ToolTip))
+            throw new InvalidOperationException("The decoy badge stays in the previous language.");
+        Use("ja");
+    }
+
     private static void VerifyLabelsNotCutInEitherLanguage(Application application)
     {
         var faults = new List<string>();

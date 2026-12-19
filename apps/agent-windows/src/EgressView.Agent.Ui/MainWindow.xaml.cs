@@ -322,7 +322,7 @@ public partial class MainWindow : Window
                     MigrationState.Interrupted => "MigrationInterruptedState",
                     _ => "MigrationState",
                 };
-                MonitoringStatus.Text = LocalizationManager.Text(chip);
+                SetMonitoringBadgeText(LocalizationManager.Text(chip));
                 CoverageNote.Text = migration.Text;
                 ToolTipService.SetToolTip(CoverageNote, migration.Text);
                 AutomationProperties.SetHelpText(CoverageNote, migration.Text);
@@ -1679,7 +1679,7 @@ public partial class MainWindow : Window
 
     private void SetMonitoringState(bool healthy, bool enabled = true, string? issueCode = null, string? issueAction = null)
     {
-        MonitoringStatus.Text = enabled ? LocalizationManager.Text(healthy ? "Monitoring" : "NeedsAttention") : LocalizationManager.Text("MonitoringStopped");
+        SetMonitoringBadgeText(enabled ? LocalizationManager.Text(healthy ? "Monitoring" : "NeedsAttention") : LocalizationManager.Text("MonitoringStopped"));
         var foreground = !enabled ? "TextSecondaryBrush" : healthy ? "SuccessBrush" : "ErrorBrush";
         var background = !enabled ? "SurfaceSecondaryBrush" : healthy ? "SuccessSoftBrush" : "ErrorSoftBrush";
         MonitoringStatus.Foreground = (System.Windows.Media.Brush)FindResource(foreground);
@@ -1698,6 +1698,15 @@ public partial class MainWindow : Window
     }
 
     private DecoyWatchStatus? shownDecoyWatch;
+
+    /// The badge's tooltip and name are composed in code, so they do not follow
+    /// a change of language on their own.
+    private void RelabelDecoyWatch()
+    {
+        if (shownDecoyWatch is not { } shown) return;
+        shownDecoyWatch = null;
+        SetDecoyWatch(shown);
+    }
 
     /// The decoy-port badge: green only while an attempt would be seen. What
     /// it stands for and who tried is in its tooltip.
@@ -1724,11 +1733,30 @@ public partial class MainWindow : Window
             $"{LocalizationManager.Text("DecoyPorts")}: {LocalizationManager.Text(status.TitleKey)}");
     }
 
+    /// Below this header width the time of the last answer would push into the
+    /// window's title, so it is left to the badge's tooltip.
+    private const double HeaderWidthForLastConfirmed = 1180;
+
+    /// The badge's word, and when the service last answered if it no longer
+    /// does. A screen reader is given both at any width.
+    private void SetMonitoringBadgeText(string state, string? lastConfirmed = null)
+    {
+        MonitoringStatus.Text = state;
+        MonitoringLastConfirmed.Text = lastConfirmed is null ? "" : $" · {lastConfirmed}";
+        AutomationProperties.SetName(MonitoringStatus, state + MonitoringLastConfirmed.Text);
+        FitHeader();
+    }
+
+    private void HeaderBar_SizeChanged(object sender, SizeChangedEventArgs e) => FitHeader();
+
+    private void FitHeader() => MonitoringLastConfirmed.Visibility =
+        MonitoringLastConfirmed.Text.Length > 0 && HeaderBar.ActualWidth >= HeaderWidthForLastConfirmed ? Visibility.Visible : Visibility.Collapsed;
+
     private void SetMonitoringUnavailable(DateTimeOffset? lastConfirmedAt)
     {
-        MonitoringStatus.Text = lastConfirmedAt is { } confirmedAt
-            ? $"{LocalizationManager.Text("StatusUnavailable")} · {string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("LastConfirmedFormat"), confirmedAt.ToLocalTime().ToString("g", CultureInfo.CurrentCulture))}"
-            : LocalizationManager.Text("StatusUnavailable");
+        SetMonitoringBadgeText(LocalizationManager.Text("StatusUnavailable"), lastConfirmedAt is { } confirmedAt
+            ? string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("LastConfirmedFormat"), confirmedAt.ToLocalTime().ToString("g", CultureInfo.CurrentCulture))
+            : null);
         MonitoringStatus.Foreground = (System.Windows.Media.Brush)FindResource("WarningBrush");
         MonitoringDot.Fill = MonitoringStatus.Foreground;
         MonitoringBadge.Background = (System.Windows.Media.Brush)FindResource("WarningSoftBrush");
@@ -2287,8 +2315,9 @@ public partial class MainWindow : Window
         GlobeNoHome.Visibility = Globe.HasHome ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private void ApplyAccessibilityLabels()
+    internal void ApplyAccessibilityLabels()
     {
+        RelabelDecoyWatch();
         static void Name(FrameworkElement element, string key) => AutomationProperties.SetName(element, LocalizationManager.Text(key));
         Name(PeriodChoice, "Period");
         Name(LogGrain, "LogGrain");
