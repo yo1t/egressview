@@ -747,7 +747,7 @@ async function notifyDecoyPort(finding) {
 async function notifyCloudMetadata({ entry, program, detectedAt }) {
   const name = entry.srcMdnsName || entry.srcDnsName || entry.agentHost || entry.src;
   const slackSent = await _sendDetectionText('cloudMetadata',
-    vulnMessages.cloudMetadata({ name, src: entry.src, dst: entry.dst, program, detectedAt }, _language), 'cloud-metadata');
+    vulnMessages.cloudMetadata({ name, src: entry.src || name, dst: entry.dst, program, detectedAt }, _language), 'cloud-metadata');
   if (_logCallback) {
     _logCallback({
       ...entry,

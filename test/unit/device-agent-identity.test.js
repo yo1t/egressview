@@ -7,6 +7,9 @@
 
 const { describe, it, beforeEach, after } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const devices = require('../../src/devices');
 const {
   buildAgentDeviceIdentities, createAgentDeviceIdentityReader,
@@ -175,6 +178,28 @@ describe('アドレスが変わったら、前の行をまとめる候補に出�
     devices.upsert({ ip: '192.0.2.81', source: 'nat', lastSeen: 2_000_000 });
     assert.equal(devices.noteAgentAddress({ agentId: 'm1', ip: '192.0.2.81', at: 2_000_000 }), 0);
     assert.equal(devices.getMergeCandidates('pending').length, 0);
+  });
+
+  it('PC名から、いまのアドレスの機器を引く。同じ名前のAgentが2つあれば決めない', t => {
+    const Database = require('better-sqlite3');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'egressview-agent-host-'));
+    const file = path.join(dir, 'devices.db');
+    devices.initDb(file);
+    const db = new Database(file);
+    t.after(() => { db.close(); devices._initForTest(); fs.rmSync(dir, { recursive: true, force: true }); });
+    db.exec('CREATE TABLE agents (agentId TEXT, hostName TEXT, revokedAt INTEGER)');
+    const add = db.prepare('INSERT INTO agents VALUES (?, ?, ?)');
+    add.run('m1', 'mac1', null);
+    add.run('old', 'mac1', 5);
+    devices.upsert({ ip: '192.0.2.71', mac: 'aa:bb:cc:00:00:71', source: 'nat', lastSeen: 2_000_000 });
+    devices.noteAgentAddress({ agentId: 'm1', ip: '192.0.2.70', at: 1_000_000 });
+    devices.noteAgentAddress({ agentId: 'm1', ip: '192.0.2.71', at: 2_000_000 });
+    devices.noteAgentAddress({ agentId: 'old', ip: '192.0.2.72', at: 3_000_000 });
+    assert.equal(devices.getByAgentHost('mac1').mac, 'aa:bb:cc:00:00:71');
+    assert.equal(devices.getByAgentHost('unknown'), null);
+    add.run('m2', 'mac1', null);
+    devices.noteAgentAddress({ agentId: 'm2', ip: '192.0.2.73', at: 1_500_000 });
+    assert.equal(devices.getByAgentHost('mac1'), null);
   });
 
   it('画面を開くたびの読み込みは1分のあいだ使い回し、そのつど居場所を記録する', () => {

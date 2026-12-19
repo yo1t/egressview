@@ -627,6 +627,22 @@ function noteAgentAddress({ agentId, hostName = null, ip, at = Date.now() } = {}
 }
 
 /**
+ * The device an Agent's computer is now, by its host name: the row at the LAN
+ * address it used last. Null when that is not known, or when two Agents share
+ * the name and it could be either.
+ */
+function getByAgentHost(hostName) {
+  if (!db || !hostName) return null;
+  const rows = db.prepare(`
+    SELECT x.agentId, x.ip FROM agent_device_addresses x
+    JOIN agents a ON a.agentId = x.agentId AND a.revokedAt IS NULL
+    WHERE a.hostName = ? ORDER BY x.lastAt DESC
+  `).all(hostName);
+  if (!rows.length || rows.some(row => row.agentId !== rows[0].agentId)) return null;
+  return getByIp(rows[0].ip) || { ip: rows[0].ip };
+}
+
+/**
  * Correct what a device *is*, without claiming to have seen it.
  *
  * A DHCP lease is not a sighting. It says an address was assigned, and it
@@ -1228,6 +1244,7 @@ module.exports = {
   isAgentSideAddress,
   archiveNonDevices,
   noteAgentAddress,
+  getByAgentHost,
   updateIdentity,
   getHeldMacSwitches,
   MAC_SWITCH_CONFIRMATIONS,

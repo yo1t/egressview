@@ -20,6 +20,7 @@ const METADATA_ADDRESSES = new Set([
   'fd00:ec2::23',     // AWS EKS Pod Identity over IPv6
 ]);
 const METADATA_REPEAT_MS = 24 * 60 * 60 * 1000;
+const UNSPECIFIED_SOURCES = new Set(['', '0.0.0.0', '::']);
 
 function isCloudMetadataAddress(address) {
   return METADATA_ADDRESSES.has(String(address || '').toLowerCase());
@@ -36,11 +37,27 @@ function programName(process) {
  * restart. A router sees the same connection as an Agent but not the program,
  * so a sighting without a name is dropped once the device has been reported.
  */
-function createMetadataWatch({ notifier, history, logger, now = () => Date.now() }) {
+function createMetadataWatch({ notifier, history, logger, deviceOfAgentHost = () => null, now = () => Date.now() }) {
   const last = new Map();
   let restored = false;
   const keyOf = (device, program) => JSON.stringify([device, program || '']);
-  const deviceOf = row => row.srcMac || row.src || '';
+  const deviceOf = row => row.srcMac || row.src || row.srcDnsName || '';
+
+  // Nothing answers this address on a LAN, so a Mac's report of the attempt
+  // often has 0.0.0.0 as its source: the flow never got a local address. Left
+  // alone, every Mac would be the same device here and nameless in the log.
+  function identify(entry) {
+    if (!UNSPECIFIED_SOURCES.has(entry.src || '')) return entry;
+    const device = entry.agentHost ? deviceOfAgentHost(entry.agentHost) : null;
+    return {
+      ...entry,
+      src: device?.ip || null,
+      srcMac: device?.mac || null,
+      srcVendor: device?.vendor || null,
+      srcMdnsName: device?.mdnsName || null,
+      srcDnsName: device?.dnsName || entry.agentHost || null,
+    };
+  }
 
   function remember(device, program, at) {
     for (const key of [keyOf(device, program), keyOf(device, null)]) {
@@ -57,15 +74,16 @@ function createMetadataWatch({ notifier, history, logger, now = () => Date.now()
     return true;
   }
 
-  async function observe(entry) {
-    if (!isCloudMetadataAddress(entry.dst) || !restore()) return false;
+  async function observe(seen) {
+    if (!isCloudMetadataAddress(seen.dst) || !restore()) return false;
+    const entry = identify(seen);
     const at = now();
     for (const [key, time] of last) if (at - time >= METADATA_REPEAT_MS) last.delete(key);
     const device = deviceOf(entry);
     const program = programName(entry.process);
     if (last.has(keyOf(device, program))) return false;
     remember(device, program, at);
-    logger.warn(`[cloud-metadata] ${entry.src} (${program || 'unknown program'}) connected to ${entry.dst}`);
+    logger.warn(`[cloud-metadata] ${entry.src || entry.srcDnsName || '?'} (${program || 'unknown program'}) connected to ${entry.dst}`);
     await notifier.notifyCloudMetadata({ entry, program, detectedAt: at });
     return true;
   }
