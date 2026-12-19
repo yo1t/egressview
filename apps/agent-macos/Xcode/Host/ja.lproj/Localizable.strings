@@ -1087,6 +1087,11 @@
 "Signed in to AWS again. Finish the setup in Settings > AI." = "AWSにサインインし直しました。設定 > AI で設定を完了してください。";
 "EgressView Honeypots" = "EgressView Honeypots（おとりポート）";
 "Honeypots" = "おとりポート";
+"Honeypots: %lld new" = "おとりポート %lld台";
+"Honeypots (stopped)" = "おとりポート（停止中）";
+"Honeypots: %lld not yet looked at..." = "おとりポート: 未確認 %lld台...";
+"%lld device(s) tried since you last looked." = "前回の確認のあと、%lld台が接続を試みました。";
+"An attempt does not mean anything was broken into. Apps that look for devices on the network can cause one too." = "侵入されたと決まったわけではありません。ネットワーク上の機器を探すアプリでも起こります。";
 "The honeypot ports are being watched" = "おとりポートを見張っています";
 "Checking the honeypot ports" = "おとりポートの状態を確認しています";
 "The honeypot ports are not being watched" = "おとりポートを見張っていません";

@@ -60,6 +60,9 @@ public struct DecoyAttemptLog: Codable, Equatable, Sendable {
     /// Newest first.
     public private(set) var attempts: [DecoyAttempt] = []
     private var settled: [String: Date] = [:]
+    /// The attempts the person has looked at. Optional because a log written
+    /// before 0.5.155 has none, and must still be read.
+    private var seen: Set<String>?
 
     public init() {}
 
@@ -77,6 +80,21 @@ public struct DecoyAttemptLog: Codable, Equatable, Sendable {
         return true
     }
 
+    /// The attempts nobody has looked at yet, newest first.
+    public var unseen: [DecoyAttempt] {
+        attempts.filter { seen?.contains($0.id) != true }
+    }
+
+    /// Only what was on the screen is passed here, so one that arrived while
+    /// the person was reading stays unseen. Returns whether anything changed.
+    @discardableResult
+    public mutating func markSeen(_ shown: [DecoyAttempt]) -> Bool {
+        let before = unseen.count
+        let kept = Set(attempts.map(\.id))
+        seen = (seen ?? []).union(shown.map(\.id)).intersection(kept)
+        return unseen.count != before
+    }
+
     /// The attempts to tell the person about now, newest first.
     public func due(now: Date) -> [DecoyAttempt] {
         attempts.filter { attempt in
@@ -92,6 +110,10 @@ public struct DecoyAttemptLog: Codable, Equatable, Sendable {
         settled = settled.filter { now.timeIntervalSince($0.value) < Self.repeatAfter }
         for attempt in told { settled[attempt.sourceAddress] = now }
     }
+}
+
+public extension Array where Element == DecoyAttempt {
+    var deviceCount: Int { Set(map(\.sourceAddress)).count }
 }
 
 /// Whether the decoy ports are being watched, from what was measured rather

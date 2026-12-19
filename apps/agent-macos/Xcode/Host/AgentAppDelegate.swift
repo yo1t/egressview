@@ -14,6 +14,8 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    private let attemptMark = MenuBarAttemptMark()
+    private var decoyAttemptObserver: AnyCancellable?
     private let launchAtLoginController = LaunchAtLoginController()
     private let historyMaintenanceQueue = DispatchQueue(label: "com.egressview.agent.history-maintenance")
     private var currentMonitoringStatus = AgentMonitoringStatus.paused
@@ -339,6 +341,17 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
                 guard let self else { return }
                 DispatchQueue.main.async { self.render(self.currentMonitoringStatus) }
             }
+        // The mark on the menu bar icon follows attempts nobody has looked at.
+        decoyAttemptObserver = AgentDecoyWatchModel.shared.$log
+            .map(\.unseen.deviceCount)
+            .removeDuplicates()
+            .dropFirst()
+            .sink { [weak self] _ in
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.render(self.currentMonitoringStatus)
+                }
+            }
     }
 
     private func render(_ status: AgentMonitoringStatus) {
@@ -362,6 +375,10 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(statusRow)
         if status == .approvalRequired || status == .fullActivationRequested {
             menu.addItem(item(L("How to allow network monitoring..."), action: #selector(openApprovalGuide)))
+        }
+        let unseenDevices = AgentDecoyWatchModel.shared.log.unseen.deviceCount
+        if unseenDevices > 0 {
+            menu.addItem(item(L("Honeypots: %lld not yet looked at...", unseenDevices), action: #selector(openObservations)))
         }
         menu.addItem(.separator())
         menu.addItem(item(L("Open EgressView..."), action: #selector(openObservations), key: "o"))
@@ -412,8 +429,23 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
             ? (image == nil ? .noImage : .imageLeading)
             : .imageOnly
         button.title = showsLabel ? status.menuBarLabel : ""
-        button.setAccessibilityLabel(status.menuBarLabel)
-        button.toolTip = status.label
+        let unseenDevices = AgentDecoyWatchModel.shared.log.unseen.deviceCount
+        let waiting = unseenDevices > 0 ? L("Honeypots: %lld not yet looked at...", unseenDevices) : nil
+        button.setAccessibilityLabel([status.menuBarLabel, waiting].compactMap { $0 }.joined(separator: ", "))
+        button.toolTip = [status.label, waiting].compactMap { $0 }.joined(separator: "\n")
+        showAttemptMark(unseenDevices > 0, on: button)
+    }
+
+    /// A yellow dot on the icon. A view of its own, because the image has to
+    /// stay a template for macOS to draw it right on a light and on a dark
+    /// menu bar. It does not move: the menu bar is always in sight.
+    private func showAttemptMark(_ isShown: Bool, on button: NSStatusBarButton) {
+        attemptMark.isHidden = !isShown
+        attemptMark.needsDisplay = true
+        guard isShown, attemptMark.superview == nil else { return }
+        attemptMark.frame = button.bounds
+        attemptMark.autoresizingMask = [.width, .height]
+        button.addSubview(attemptMark)
     }
 
     private func item(_ title: String, action: Selector, key: String = "") -> NSMenuItem {
@@ -734,4 +766,21 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
 #endif
         }
     }
+}
+
+/// The dot that says somebody tried a decoy port and nobody has looked yet.
+/// Covers the whole button, to find the icon in it with or without the words
+/// beside it. Presses go through it.
+private final class MenuBarAttemptMark: NSView {
+    override func draw(_ dirtyRect: NSRect) {
+        guard let button = superview as? NSButton, let cell = button.cell as? NSButtonCell else { return }
+        AgentAttentionMark.draw(onIcon: convert(cell.imageRect(forBounds: button.bounds), from: button))
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        needsDisplay = true
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }

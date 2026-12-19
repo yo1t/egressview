@@ -24,6 +24,7 @@ public partial class App : System.Windows.Application
     private Forms.NotifyIcon? trayIcon;
     private Forms.ToolStripMenuItem? trayStatus;
     private Forms.ToolStripMenuItem? monitoringToggle;
+    private Forms.ToolStripMenuItem? decoyItem;
     private Forms.ToolStripMenuItem? openItem;
     private Forms.ToolStripMenuItem? settingsItem;
     private Forms.ToolStripMenuItem? diagnosticsItem;
@@ -171,11 +172,45 @@ public partial class App : System.Windows.Application
         return icon;
     }
 
+    /// The same icon with a yellow dot, while an attempt on a decoy port waits
+    /// to be looked at. It does not move: the taskbar is always in sight.
+    private System.Drawing.Icon TrayIcon(string name, bool marked)
+    {
+        if (!marked) return TrayIcon(name);
+        var key = name + "+attempt";
+        if (trayIcons.TryGetValue(key, out var held)) return held;
+        try { trayIcons[key] = MarkedIcon(TrayIcon(name)); }
+        catch (Exception) { trayIcons[key] = TrayIcon(name); }
+        return trayIcons[key];
+    }
+
+    internal static System.Drawing.Icon MarkedIcon(System.Drawing.Icon icon)
+    {
+        using var bitmap = icon.ToBitmap();
+        using (var graphics = System.Drawing.Graphics.FromImage(bitmap))
+        {
+            graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            // Beside the foot of the E. The dot at the top right is what tells
+            // the monitoring states apart, and must stay in sight.
+            var unit = bitmap.Width / 512f;
+            var corner = new System.Drawing.RectangleF((386 - 88) * unit, (386 - 88) * unit, 176 * unit, 176 * unit);
+            using var fill = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(0xFF, 0xCC, 0x00));
+            // A dark rim, so it can be told from a light taskbar.
+            using var rim = new System.Drawing.Pen(System.Drawing.Color.FromArgb(0x33, 0x2A, 0x00));
+            graphics.FillEllipse(fill, corner);
+            graphics.DrawEllipse(rim, corner);
+        }
+        // Held for as long as the tray is, like the others.
+        return System.Drawing.Icon.FromHandle(bitmap.GetHicon());
+    }
+
     private void CreateTrayIcon()
     {
         var menu = new Forms.ContextMenuStrip();
         trayStatus = new Forms.ToolStripMenuItem { Enabled = false };
         menu.Items.Add(trayStatus);
+        decoyItem = new Forms.ToolStripMenuItem("", null, (_, _) => Dispatcher.Invoke(() => ShowMainWindow())) { Visible = false };
+        menu.Items.Add(decoyItem);
         menu.Items.Add(new Forms.ToolStripSeparator());
         openItem = new Forms.ToolStripMenuItem("", null, (_, _) => Dispatcher.Invoke(() => ShowMainWindow()));
         settingsItem = new Forms.ToolStripMenuItem("", null, (_, _) => Dispatcher.Invoke(() => ShowMainWindow(5)));
@@ -309,15 +344,23 @@ public partial class App : System.Windows.Application
             : (ja ? "監視を停止…" : "Stop monitoring…");
         monitoringToggle.Enabled = state.Kind is not MonitoringPresentationKind.Checking and not MonitoringPresentationKind.Unavailable;
         exitItem.Text = ja ? "UIを終了（監視は継続）" : "Exit UI (monitoring continues)";
+        var unseen = DecoySeenAttempts.Devices(DecoyWatchStatus.UnseenOf(decoyAttempts));
+        var waiting = unseen == 0 ? "" : string.Format(System.Globalization.CultureInfo.CurrentCulture, LocalizationManager.Text("DecoyTrayUnseenFormat"), unseen);
+        if (decoyItem is not null)
+        {
+            decoyItem.Visible = unseen > 0;
+            decoyItem.Text = waiting + "…";
+        }
         trayIcon.Icon = TrayIcon(state.Kind switch
         {
             MonitoringPresentationKind.Monitoring => "tray-monitoring",
             MonitoringPresentationKind.NeedsAttention => "tray-attention",
             MonitoringPresentationKind.Unavailable => "tray-unavailable",
             _ => "tray-stopped",
-        });
+        }, marked: unseen > 0);
         trayIcon.Text = trayStatus.Text.Replace("状態: ", "EgressView Agent — ", StringComparison.Ordinal)
             .Replace("Status: ", "EgressView Agent — ", StringComparison.Ordinal);
+        if (unseen > 0) trayIcon.Text += "\n" + waiting;
     }
 
     private void UpdateStateChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(() =>
@@ -391,6 +434,7 @@ public partial class App : System.Windows.Application
             EgressView.Agent.Ui.MainWindow.AnnounceOutboundAnomaly(data);
             var decoyWatch = DecoyWatchStatus.From(data);
             decoyAttempts = decoyWatch.Attempts;
+            RefreshTrayText();
             if (MainWindow is MainWindow window)
             {
                 window.ApplyMonitoringStatusFromTray(enabled, healthy, hasActiveCoverage, issueCode, issueAction);

@@ -787,7 +787,8 @@ internal static class Entry
                         throw new InvalidOperationException("A notice with nothing more to say must not offer details.");
                 }
                 foreach (var state in new[] { DecoyWatch.Watching, DecoyWatch.MonitoringOff, DecoyWatch.NotRunning, "checking" })
-                    SaveDetail(DecoyWatchView.Detail(new(state, [new(at, "192.0.2.93", [3389]), new(at.AddDays(-1), "192.0.2.50", [23, 5985])])),
+                    SaveDetail(DecoyWatchView.Detail(new(state, [new(at, "192.0.2.93", [3389]), new(at.AddDays(-1), "192.0.2.50", [23, 5985])],
+                            state == DecoyWatch.Watching ? [new(at, "192.0.2.93", [3389])] : [])),
                         Path.Combine(output, $"decoy-{state}-{suffix}.png"));
                 SaveDetail(AnomalyDetailView.List([], 0, false), Path.Combine(output, $"anomaly-card-learning-{suffix}.png"));
                 SaveDetail(AnomalyDetailView.List([], 0, false, new OutboundBaselineSummary(3.5, 5, 2, at.AddDays(-12),
@@ -1078,6 +1079,7 @@ internal static class Entry
     /// state and language, and the decoy badge follows a change of language.
     private static void VerifyHeaderFits(Application application, string output)
     {
+        var originalCulture = System.Globalization.CultureInfo.CurrentCulture;
         void Use(string language)
         {
             var strings = application.Resources.MergedDictionaries.First(dictionary => dictionary.Source?.OriginalString.Contains("Strings.", StringComparison.Ordinal) == true);
@@ -1088,22 +1090,31 @@ internal static class Entry
         foreach (var language in new[] { "en", "ja" })
         {
             Use(language);
-            foreach (var width in new[] { (int)MainWindow.MinimumWindowWidth - 16, 1184, 1400 })
-            foreach (var state in new[] { DecoyWatch.Watching, DecoyWatch.MonitoringOff, DecoyWatch.NotRunning, "unavailable" })
+            // The date's format is Windows', not the app's language, and the
+            // American one is the longer.
+            foreach (var culture in new[] { "ja-JP", "en-US" })
+            foreach (var width in new[] { (int)MainWindow.MinimumWindowWidth - 16, 1184, (int)MainWindow.HeaderWidthForLastConfirmed, 1400 })
+            foreach (var state in new[] { DecoyWatch.Watching, DecoyWatch.MonitoringOff, DecoyWatch.NotRunning, "unavailable", "unseen", "unseen-unavailable" })
             {
+                System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo(culture);
                 var window = new MainWindow();
-                if (state == "unavailable") window.ApplyMonitoringUnavailableFromTray(new DateTimeOffset(2026, 12, 20, 22, 45, 0, TimeSpan.Zero));
+                // Two digits, the widest the badge gets: the service keeps 20.
+                DecoyAttempt[] tried = [.. Enumerable.Range(1, 20).Select(index => new DecoyAttempt(
+                    new DateTimeOffset(2026, 12, 20, 12, index, 0, TimeSpan.Zero), $"192.0.2.{index}", [3389]))];
+                if (state.StartsWith("unseen", StringComparison.Ordinal)) window.SetDecoyWatch(new(DecoyWatch.Watching, tried, tried));
+                if (state.EndsWith("unavailable", StringComparison.Ordinal)) window.ApplyMonitoringUnavailableFromTray(new DateTimeOffset(2026, 12, 20, 22, 45, 0, TimeSpan.Zero));
+                else if (state == "unseen") window.ApplyMonitoringStatusFromTray(true, true, true, null, null);
                 else
                 {
                     window.ApplyMonitoringStatusFromTray(state != DecoyWatch.MonitoringOff, state != DecoyWatch.NotRunning, true, null, null);
-                    window.SetDecoyWatch(new(state, []));
+                    window.SetDecoyWatch(new(state, [], []));
                 }
                 var header = (Border)window.FindName("HeaderBar")!;
                 ((Grid)window.Content).Children.Remove(header);
                 header.SetValue(System.Windows.Documents.TextElement.ForegroundProperty, application.Resources["TextPrimaryBrush"]);
                 header.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty, new System.Windows.Media.FontFamily("Segoe UI Variable Text"));
                 header.SetValue(System.Windows.Documents.TextElement.FontSizeProperty, 14.0);
-                Save(header, width, 84, Path.Combine(output, $"header-{state}-{language}-{width}.png"));
+                Save(header, width, 84, Path.Combine(output, $"header-{state}-{language}-{culture}-{width}.png"));
                 var title = (StackPanel)((Grid)header.Child).Children[1];
                 foreach (var line in title.Children.OfType<TextBlock>())
                 {
@@ -1113,20 +1124,60 @@ internal static class Entry
                         throw new InvalidOperationException($"The header cuts \"{line.Text}\" short ({state}, {language}, {width}).");
                 }
                 var time = (TextBlock)window.FindName("MonitoringLastConfirmed")!;
-                if ((time.Visibility == Visibility.Visible) != (state == "unavailable" && width >= 1180))
+                if ((time.Visibility == Visibility.Visible) != (state.EndsWith("unavailable", StringComparison.Ordinal) && width >= MainWindow.HeaderWidthForLastConfirmed))
                     throw new InvalidOperationException($"The last confirmed time is shown or hidden wrongly ({state}, {language}, {width}).");
             }
         }
+        System.Globalization.CultureInfo.CurrentCulture = originalCulture;
         var relabelled = new MainWindow();
-        relabelled.SetDecoyWatch(new(DecoyWatch.Watching, []));
+        relabelled.SetDecoyWatch(new(DecoyWatch.Watching, [], []));
         var badge = (FrameworkElement)relabelled.FindName("DecoyBadge")!;
         var (name, tip) = (System.Windows.Automation.AutomationProperties.GetName(badge), badge.ToolTip);
-        relabelled.SetDecoyWatch(new(DecoyWatch.Watching, []));
+        relabelled.SetDecoyWatch(new(DecoyWatch.Watching, [], []));
         if (!ReferenceEquals(tip, badge.ToolTip)) throw new InvalidOperationException("The decoy tooltip is replaced with nothing changed, which closes it.");
         Use("en");
         relabelled.ApplyAccessibilityLabels();
         if (name == System.Windows.Automation.AutomationProperties.GetName(badge) || ReferenceEquals(tip, badge.ToolTip))
             throw new InvalidOperationException("The decoy badge stays in the previous language.");
+        DecoyAttempt[] one = [new(new DateTimeOffset(2026, 12, 20, 12, 0, 0, TimeSpan.Zero), "192.0.2.93", [3389])];
+        var text = (TextBlock)relabelled.FindName("DecoyText")!;
+        relabelled.SetDecoyWatch(new(DecoyWatch.Watching, one, one));
+        var (waiting, open) = (text.Text, badge.ToolTip);
+        relabelled.SetDecoyWatch(new(DecoyWatch.Watching, one, []));
+        if (waiting == text.Text || !ReferenceEquals(open, badge.ToolTip))
+            throw new InvalidOperationException("Reading the decoy tooltip has to clear the badge and leave the tooltip open.");
+        foreach (var state in new[] { DecoyWatch.Watching, DecoyWatch.NotRunning })
+        {
+            Use("ja");
+            relabelled.SetDecoyWatch(new(state, one, state == DecoyWatch.Watching ? one : []));
+            relabelled.ApplyAccessibilityLabels();
+            var japanese = text.Text;
+            Use("en");
+            relabelled.ApplyAccessibilityLabels();
+            if (japanese == text.Text) throw new InvalidOperationException($"The decoy badge's words stay in the previous language ({state}).");
+        }
+        var markedIcons = new Dictionary<string, string>();
+        foreach (var name16 in new[] { "tray-monitoring", "tray-attention", "tray-stopped", "tray-unavailable" })
+        {
+            using var source = Application.GetResourceStream(new Uri($"pack://application:,,,/EgressView.Agent.Ui;component/Assets/{name16}.ico"))!.Stream;
+            using var plain = new System.Drawing.Icon(source, 16, 16);
+            // Through an icon handle as the marked one is, which alone changes
+            // the color of the half-transparent pixels at the rim.
+            using var drawn = plain.ToBitmap();
+            using var before = System.Drawing.Icon.FromHandle(drawn.GetHicon()).ToBitmap();
+            using var marked = App.MarkedIcon(plain).ToBitmap();
+            marked.Save(Path.Combine(output, $"{name16}-attempt.png"));
+            if (marked.GetPixel(12, 12).B > 0x60 || marked.GetPixel(12, 12).R < 0xC0) throw new InvalidOperationException("The tray icon has no yellow mark.");
+            // The state is told by the upper half, which the mark leaves as it is.
+            var upper = "";
+            for (var y = 0; y < 8; y++)
+            for (var x = 0; x < 16; x++)
+            {
+                if (marked.GetPixel(x, y) != before.GetPixel(x, y)) throw new InvalidOperationException($"The yellow mark covers the state in {name16}.");
+                upper += marked.GetPixel(x, y).ToArgb().ToString("x8", System.Globalization.CultureInfo.InvariantCulture);
+            }
+            if (!markedIcons.TryAdd(upper, name16)) throw new InvalidOperationException($"{name16} looks like {markedIcons[upper]} with the yellow mark.");
+        }
         Use("ja");
     }
 

@@ -191,4 +191,9 @@
   <system:String x:Key="DecoyServiceWindowsRemoteManagement">Windowsのリモート管理</system:String>
   <system:String x:Key="DecoyNoticeTitle">このPCのおとりポートに接続が試みられました</system:String>
   <system:String x:Key="DecoyNoticeFormat">LAN内の{0:N0}台の機器が、このPCの{1}に接続を試みました。どの機器かは、EgressViewの画面上部の「おとりポート」にマウスを重ねると分かります。ご自身の操作なら問題ありません。</system:String>
+  <system:String x:Key="DecoyBadgeUnseenFormat">おとりポート {0:N0}台</system:String>
+  <system:String x:Key="DecoyBadgeStopped">おとりポート（停止中）</system:String>
+  <system:String x:Key="DecoyTrayUnseenFormat">おとりポート: 未確認 {0:N0}台</system:String>
+  <system:String x:Key="DecoySinceLastLookFormat">前回の確認のあと、{0:N0}台が接続を試みました。</system:String>
+  <system:String x:Key="DecoyNotBreakIn">侵入されたと決まったわけではありません。ネットワーク上の機器を探すアプリでも起こります。</system:String>
 </ResourceDictionary>

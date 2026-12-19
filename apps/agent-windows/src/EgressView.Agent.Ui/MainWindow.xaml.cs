@@ -185,7 +185,7 @@ public partial class MainWindow : Window
     internal void ApplyMonitoringUnavailableFromTray(DateTimeOffset? lastConfirmedAt)
     {
         SetMonitoringUnavailable(lastConfirmedAt);
-        SetDecoyWatch(DecoyWatchStatus.Unknown);
+        SetDecoyWatch((shownDecoyWatch ?? DecoyWatchStatus.Unknown) with { State = null });
         // Not the last figure: it was true of a period this one cannot vouch
         // for. The badge says the status could not be read.
         SetCoverage(null);
@@ -1174,7 +1174,7 @@ public partial class MainWindow : Window
         {
             var lastConfirmedAt = (System.Windows.Application.Current as App)?.MonitoringStatus.Current.LastConfirmedAt;
             SetMonitoringUnavailable(lastConfirmedAt);
-            SetDecoyWatch(DecoyWatchStatus.Unknown);
+            SetDecoyWatch((shownDecoyWatch ?? DecoyWatchStatus.Unknown) with { State = null });
             SetCoverage(null);
             if (System.Windows.Application.Current is App app) app.UpdateTrayUnavailable();
         }
@@ -1708,34 +1708,100 @@ public partial class MainWindow : Window
         SetDecoyWatch(shown);
     }
 
-    /// The decoy-port badge: green only while an attempt would be seen. What
-    /// it stands for and who tried is in its tooltip.
+    /// The decoy-port badge: green only while an attempt would be seen, and
+    /// pulsing yellow from an attempt until somebody has looked at it. What it
+    /// stands for and who tried is in its tooltip.
     internal void SetDecoyWatch(DecoyWatchStatus status)
     {
+        var shown = shownDecoyWatch;
+        var sameTooltip = shown is not null && shown.SaysTheSameAs(status);
         // Asked every few seconds; replacing the tooltip would close it under
-        // the pointer, so only a change does.
-        if (shownDecoyWatch is { } shown && shown.State == status.State && shown.Attempts.Count == status.Attempts.Count
-            && shown.Attempts.Zip(status.Attempts).All(pair => pair.First.At == pair.Second.At && pair.First.SourceAddress == pair.Second.SourceAddress))
-            return;
+        // the pointer, so only a change in what it says does.
+        if (sameTooltip && DecoyWatchStatus.SameAttempts(shown!.Unseen, status.Unseen)) return;
         shownDecoyWatch = status;
+        var unseen = status.Unseen.Count > 0;
         var (foreground, background) = status.State switch
         {
             DecoyWatch.Watching => ("SuccessBrush", "SuccessSoftBrush"),
             DecoyWatch.NotRunning => ("WarningBrush", "WarningSoftBrush"),
             _ => ("TextSecondaryBrush", "SurfaceSecondaryBrush"),
         };
-        DecoyShield.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, foreground);
-        DecoyBadge.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, background);
-        DecoyCheck.Visibility = status.State == DecoyWatch.Watching ? Visibility.Visible : Visibility.Collapsed;
-        DecoyAlert.Visibility = status.State == DecoyWatch.NotRunning ? Visibility.Visible : Visibility.Collapsed;
-        AnomalyDetailView.Attach(DecoyBadge, DecoyWatchView.Detail(status));
+        if (unseen)
+        {
+            // Dark on yellow in both themes, and unlike the soft background of
+            // a watch that is not running.
+            DecoyShield.Fill = AttentionInk;
+            DecoyText.Foreground = AttentionInk;
+            DecoyAlert.Stroke = new System.Windows.Media.SolidColorBrush(AttentionStrong);
+        }
+        else
+        {
+            DecoyShield.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, foreground);
+            DecoyText.ClearValue(System.Windows.Controls.TextBlock.ForegroundProperty);
+            DecoyAlert.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "SurfaceBrush");
+            DecoyBadge.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, background);
+        }
+        PulseDecoyBadge();
+        DecoyText.Text = status.BadgeText;
+        DecoyCheck.Visibility = !unseen && status.State == DecoyWatch.Watching ? Visibility.Visible : Visibility.Collapsed;
+        DecoyAlert.Visibility = unseen || status.State == DecoyWatch.NotRunning ? Visibility.Visible : Visibility.Collapsed;
+        if (!sameTooltip) AttachDecoyDetail(status);
         System.Windows.Automation.AutomationProperties.SetName(DecoyBadge,
-            $"{LocalizationManager.Text("DecoyPorts")}: {LocalizationManager.Text(status.TitleKey)}");
+            $"{status.BadgeText}: {LocalizationManager.Text(status.TitleKey)}");
+    }
+
+    private static readonly System.Windows.Media.Color AttentionStrong = System.Windows.Media.Color.FromRgb(0xFF, 0xCC, 0x00);
+    private static readonly System.Windows.Media.Color AttentionWeak = System.Windows.Media.Color.FromRgb(0xFF, 0xED, 0x9E);
+    private static readonly System.Windows.Media.Brush AttentionInk = System.Windows.Media.Brushes.Black;
+
+    /// Two seconds there and back between two yellows. Only the background
+    /// moves, so the words stay readable, and nothing runs while the window is
+    /// hidden or where Windows is set not to animate.
+    private void PulseDecoyBadge()
+    {
+        if (shownDecoyWatch is not { Unseen.Count: > 0 }) return;
+        var brush = new System.Windows.Media.SolidColorBrush(AttentionStrong);
+        if (DecoyBadge.IsVisible && SystemParameters.ClientAreaAnimation)
+        {
+            var pulse = new System.Windows.Media.Animation.ColorAnimation(AttentionStrong, AttentionWeak, TimeSpan.FromSeconds(1))
+            { AutoReverse = true, RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever };
+            System.Windows.Media.Animation.Timeline.SetDesiredFrameRate(pulse, 20);
+            brush.BeginAnimation(System.Windows.Media.SolidColorBrush.ColorProperty, pulse);
+        }
+        DecoyBadge.Background = brush;
+    }
+
+    private void DecoyBadge_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e) => PulseDecoyBadge();
+
+    /// The tooltip, and the second it has to be open before what it lists
+    /// counts as seen. A tooltip opens for the keyboard's focus too.
+    private void AttachDecoyDetail(DecoyWatchStatus status)
+    {
+        AnomalyDetailView.Attach(DecoyBadge, DecoyWatchView.Detail(status));
+        if (status.Unseen.Count == 0) return;
+        var tip = (System.Windows.Controls.ToolTip)DecoyBadge.ToolTip;
+        var read = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        tip.Opened += (_, _) => read.Start();
+        tip.Closed += (_, _) =>
+        {
+            read.Stop();
+            // Once read, the next look no longer says "since you last looked".
+            // Not before it closes: replacing it would close it.
+            if (ReferenceEquals(DecoyBadge.ToolTip, tip) && shownDecoyWatch is { Unseen.Count: 0 } current) AttachDecoyDetail(current);
+        };
+        read.Tick += (_, _) =>
+        {
+            read.Stop();
+            DecoyWatchStatus.MarkSeen(status.Unseen, status.Attempts);
+            if (shownDecoyWatch is { } current) SetDecoyWatch(current with { Unseen = DecoyWatchStatus.UnseenOf(current.Attempts) });
+            (System.Windows.Application.Current as App)?.RefreshTrayText();
+        };
     }
 
     /// Below this header width the time of the last answer would push into the
     /// window's title, so it is left to the badge's tooltip.
-    private const double HeaderWidthForLastConfirmed = 1180;
+    /// Wide enough for a US date beside a two-digit decoy badge.
+    internal const double HeaderWidthForLastConfirmed = 1220;
 
     /// The badge's word, and when the service last answered if it no longer
     /// does. A screen reader is given both at any width.
