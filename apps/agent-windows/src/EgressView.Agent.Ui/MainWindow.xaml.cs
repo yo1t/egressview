@@ -139,6 +139,8 @@ public partial class MainWindow : Window
         AgentSettings.WindowHeight = ActualHeight;
     }
 
+    private const int NotificationHistoryTab = 4;
+
     internal void SelectTab(int index)
     {
         MainTabs.SelectedIndex = Math.Clamp(index, 0, MainTabs.Items.Count - 1);
@@ -574,6 +576,19 @@ public partial class MainWindow : Window
     private bool showAllCandidates;
     private bool showCheckedCandidates;
     private string? shownCandidates;
+    private string? shownAnomalies;
+
+    /// Drawn again only when something in it changed, for the same reason as
+    /// the candidates: a redraw closes what the reader had opened.
+    private void ShowOutboundAnomalies(PeriodAnalysis analysis)
+    {
+        var shown = $"{LocalizationManager.Text("AnomaliesInPeriod")}|{analysis.OutboundAnomalies}|{JsonSerializer.Serialize(analysis.OutboundAnomalyDetails)}";
+        if (shown == shownAnomalies) return;
+        shownAnomalies = shown;
+        var card = AnomalyDetailView.Card(analysis.OutboundAnomalyDetails, analysis.OutboundAnomalies);
+        OutboundAnomaliesInsight.Child = card;
+        OutboundAnomaliesInsight.Visibility = card is null ? Visibility.Collapsed : Visibility.Visible;
+    }
 
     private async Task RefreshInsightsAsync()
     {
@@ -608,6 +623,7 @@ public partial class MainWindow : Window
                 ? string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("InsightTopAppFormat"), topApp.Name, topApp.RawValue) : string.Empty;
             InsightTopDestination.Text = destinations.FirstOrDefault() is { } topDestination
                 ? string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("InsightTopDestinationFormat"), topDestination.Name, topDestination.RawValue) : string.Empty;
+            ShowOutboundAnomalies(current);
             ShowOutboundCandidates(current.OutboundCandidates);
             RefreshAiSurface();
         }
@@ -779,7 +795,11 @@ public partial class MainWindow : Window
     private void OpenCandidates()
     {
         MainTabs.SelectedIndex = 1;
-        Dispatcher.BeginInvoke(() => OutboundCandidatesCard.BringIntoView(), System.Windows.Threading.DispatcherPriority.Loaded);
+        // The card that was pressed counts the period's anomalies, so those
+        // come first where there are any.
+        if (currentAnalysis is { } analysis) ShowOutboundAnomalies(analysis);
+        Dispatcher.BeginInvoke(() => (OutboundAnomaliesInsight.Visibility == Visibility.Visible ? OutboundAnomaliesInsight : OutboundCandidatesCard).BringIntoView(),
+            System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     internal static string InsightDelta(long current, long previous)
@@ -1329,7 +1349,7 @@ public partial class MainWindow : Window
             body += " " + string.Format(CultureInfo.CurrentCulture,
                 LocalizationManager.Text(previous.Verdict == "expected" ? "NoticePreviousExpectedFormat" : "NoticePreviousInvestigateFormat"),
                 previous.JudgedAt.ToLocalTime().ToString("d", CultureInfo.CurrentCulture));
-        app.Notifications.Notify("OutboundAnomaly", $"outbound-anomaly-{windowStart:O}", "EgressView Agent", body, app.ShowNotification,
+        app.Notifications.Notify("OutboundAnomaly", $"outbound-anomaly-{windowStart:O}", "EgressView Agent", body, app.ShowAnomalyNotification,
             anomaly: record);
     }
 
@@ -2547,7 +2567,28 @@ public partial class MainWindow : Window
         NotificationPermissionCard.Text = AgentSettings.NotificationsEnabled
             ? LocalizationManager.Text("NotificationPermissionOn") : LocalizationManager.Text("NotificationPermissionOff");
         NotificationEmptyNote.Visibility = app.Notifications.History.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        NotificationList.ItemsSource = app.Notifications.History.Select(item => new NotificationRow(item)).ToArray();
+        var rows = app.Notifications.History
+            .Select(item => new NotificationRow(item) { OpensExpanded = openedNotice is not null && ReferenceEquals(item, openedNotice) }).ToArray();
+        NotificationList.ItemsSource = rows;
+        var opened = Array.FindIndex(rows, row => row.OpensExpanded);
+        if (opened >= 0)
+            Dispatcher.BeginInvoke(() => (NotificationList.ItemContainerGenerator.ContainerFromIndex(opened) as FrameworkElement)?.BringIntoView(),
+                System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    /// The notice a press on it opened. Kept rather than set on the row: the
+    /// first time the window is shown everything is read again, which redraws
+    /// the list just after the press.
+    private NotificationHistoryEntry? openedNotice;
+
+    /// Pressing an anomaly notice opens the history with that notice's
+    /// breakdown already open, which is what the notice asks the reader to
+    /// look at.
+    internal void ShowNewestAnomalyNotice()
+    {
+        SelectTab(NotificationHistoryTab);
+        openedNotice = (System.Windows.Application.Current as App)?.Notifications.History.FirstOrDefault(item => item.Kind == "OutboundAnomaly");
+        RefreshNotifications();
     }
 
     private async Task RefreshHistoryStatusAsync()
@@ -3121,6 +3162,10 @@ public partial class MainWindow : Window
         ShowPeriodWhereItApplies();
         ReconcileLogStream();
         ReconcileCountryAtlasStream();
+        // A notice that went out since the list was last drawn is the one the
+        // reader comes here for.
+        openedNotice = null;
+        if (MainTabs.SelectedIndex == NotificationHistoryTab) RefreshNotifications();
         await RefreshVisibleAsync();
     }
 
@@ -3406,6 +3451,11 @@ internal sealed class NotificationRow(NotificationHistoryEntry value)
     public string Body => value.Body;
     /// What the notice was about, where the pointer rests on it (P3-180).
     public System.Windows.Controls.ToolTip Detail => AnomalyDetailView.Wrap(AnomalyDetailView.Notice(value));
+    /// The same, opened by a press, so a keyboard or a touch screen reaches it
+    /// and the row says it is there.
+    public FrameworkElement? Explanation => AnomalyDetailView.Explanation(value);
+    public Visibility DetailVisibility => AnomalyDetailView.HasExplanation(value) ? Visibility.Visible : Visibility.Collapsed;
+    public bool OpensExpanded { get; set; }
     public string Outcome => LocalizationManager.Text(value.Outcome switch
     {
         "shown" => "Delivered",

@@ -197,13 +197,29 @@ public partial class App : System.Windows.Application
             Visible = true,
         };
         trayIcon.DoubleClick += (_, _) => Dispatcher.Invoke(ShowMainWindow);
-        // Every notification says "open the Agent", so pressing one does.
-        trayIcon.BalloonTipClicked += (_, _) => Dispatcher.Invoke(ShowMainWindow);
+        // Every notification says "open the Agent", so pressing one does. An
+        // anomaly's opens at its breakdown.
+        trayIcon.BalloonTipClicked += (_, _) => Dispatcher.Invoke(() =>
+        {
+            if (balloonIsAnomaly && MainWindow is MainWindow window) window.ShowNewestAnomalyNotice();
+            ShowMainWindow();
+        });
         RefreshTrayText();
     }
 
-    internal void ShowNotification(string title, string body) =>
+    /// Whether the notice last shown was about an anomaly. The tray icon says
+    /// only that a notice was pressed, not which.
+    private bool balloonIsAnomaly;
+
+    internal void ShowNotification(string title, string body) => ShowBalloon(title, body, false);
+
+    internal void ShowAnomalyNotification(string title, string body) => ShowBalloon(title, body, true);
+
+    private void ShowBalloon(string title, string body, bool anomaly)
+    {
+        balloonIsAnomaly = anomaly;
         trayIcon?.ShowBalloonTip(5_000, title, body, Forms.ToolTipIcon.Info);
+    }
 
     private void ShowMainWindow() => ShowMainWindow(null);
 
