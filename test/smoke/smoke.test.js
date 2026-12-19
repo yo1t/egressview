@@ -1278,6 +1278,38 @@ test('tab switching produces no console errors', async ({ page }) => {
   expect(fatalErrors(errors), `Tab switch errors:\n  ${fatalErrors(errors).join('\n  ')}`).toHaveLength(0);
 });
 
+// Two 120px buttons do not fit beside the settings tabs on a 320px phone: the
+// second one (Slack's test message, saving the AI settings, creating a backup,
+// testing OIDC) was cut off at the edge of the pane.
+for (const viewport of [{ width: 320, height: 640 }, { width: 375, height: 812 }, { width: 740, height: 360 }]) test(`settings buttons stay inside the pane at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+  if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
+
+  await page.setViewportSize(viewport);
+  await authPage(page);
+  await page.click('#settings-btn');
+  for (const lang of ['ja', 'en']) {
+    await page.evaluate(async language => {
+      const i18n = await import('/js/i18n.js?v=settings-buttons-smoke');
+      i18n.setCurrentLang(language);
+      i18n.applyI18n();
+    }, lang);
+    for (const tab of ['general', 'notifications', 'l3l4', 'l2', 'threat', 'ai', 'backup', 'datasource', 'log']) {
+      await page.click(`.settings-tab[data-tab="${tab}"]`);
+      const { shown, cutOff } = await page.locator('.settings-pane.active').evaluate(pane => {
+        const panes = pane.parentElement;
+        const edge = panes.getBoundingClientRect().right - parseFloat(getComputedStyle(panes).paddingRight);
+        const buttons = [...pane.querySelectorAll('.connect-btn')].filter(button => button.offsetWidth > 0);
+        return {
+          shown: buttons.map(button => button.id),
+          cutOff: buttons.filter(button => button.getBoundingClientRect().right > edge + 0.5).map(button => button.id),
+        };
+      });
+      if (tab === 'notifications') expect(shown).toContain('slack-test-btn');
+      expect(cutOff, `${tab} tab in ${lang}`).toEqual([]);
+    }
+  }
+});
+
 // On an iPhone Duo the AI usage card was narrow enough to split "24回" into
 // "24" and "回" on two lines, and the token total into "284,324" / "tokens".
 for (const viewport of [{ width: 320, height: 640 }, { width: 375, height: 812 }, { width: 740, height: 360 }, { width: 1000, height: 700 }]) test(`AI usage card keeps counts on one line, inside ${viewport.width}x${viewport.height}`, async ({ page }) => {
