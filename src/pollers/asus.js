@@ -2,6 +2,7 @@
 'use strict';
 const logger = require('../logger');
 const { t } = require('../i18n-server');
+const { isStableMac } = require('../mac');
 
 const axios = require('axios');
 const crypto = require('crypto');
@@ -165,7 +166,10 @@ function parseClientList(raw) {
         ipMethod: info.ipMethod || 'dhcp',
         internetMode: info.internetMode || 'allow',
         amesh_papMac: info.amesh_papMac || '',
-        vendor: info.vendor || lookupVendorFn(mac),
+        // The router names a maker for a randomised MAC too, and on the
+        // production Hub 2026-12-20 it was the maker of the device that had
+        // the address before. Such a MAC says nothing about a maker.
+        vendor: isStableMac(mac) ? (info.vendor || lookupVendorFn(mac)) : null,
       };
     })
     .filter(c => c.isOnline);
