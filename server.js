@@ -1126,6 +1126,8 @@ startStartupListener({ port: PORT, host: HOST, tlsOptions, subpath: SUBPATH }).t
   // Rows that were never devices, left by earlier versions (P3-199, P3-200).
   const nonDevices = devices.archiveNonDevices();
   if (nonDevices > 0) logger.info(`[devices] archived ${nonDevices} row(s) that are not devices (IPv6, loopback, an Agent's virtual adapters, broadcast)`);
+  const inherited = devices.clearInheritedIdentity();
+  if (inherited > 0) logger.info(`[devices] cleared a name or maker left by an address's earlier holder from ${inherited} row(s)`);
   const staleChecked = devices.checkStaleMergeCandidates();
   if (staleChecked > 0) {
     logger.info(`[devices] stale merge check: ${staleChecked} device(s) scanned for duplicates`);
