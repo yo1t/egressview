@@ -48,7 +48,7 @@ internal static class ThemeManager
                 ["TextSecondaryBrush"] = "#C7C7C7",
                 ["StrokeBrush"] = "#3D3D3D",
                 ["AccentBrush"] = Hex(accent),
-                ["AccentHoverBrush"] = Hex(Blend(accent, MediaColors.White, 0.12)),
+                ["AccentHoverBrush"] = Hex(Hover(accent)),
                 ["AccentPressedBrush"] = Hex(Blend(accent, MediaColors.Black, 0.12)),
                 ["AccentSoftBrush"] = Hex(Blend(accent, background, 0.78)),
                 ["PrimaryButtonTextBrush"] = Hex(ContrastText(accent)),
@@ -68,7 +68,7 @@ internal static class ThemeManager
                 ["TextSecondaryBrush"] = "#616161",
                 ["StrokeBrush"] = "#E5E5E5",
                 ["AccentBrush"] = Hex(accent),
-                ["AccentHoverBrush"] = Hex(Blend(accent, MediaColors.Black, 0.10)),
+                ["AccentHoverBrush"] = Hex(Hover(accent)),
                 ["AccentPressedBrush"] = Hex(Blend(accent, MediaColors.Black, 0.20)),
                 ["AccentSoftBrush"] = Hex(Blend(accent, background, 0.88)),
                 ["PrimaryButtonTextBrush"] = Hex(ContrastText(accent)),
@@ -108,6 +108,11 @@ internal static class ThemeManager
         }
         return target;
     }
+
+    /// The fill of a primary button under the pointer. Away from the text's own
+    /// colour, whatever the theme, so the label never gets harder to read.
+    private static MediaColor Hover(MediaColor accent) =>
+        Blend(accent, ContrastText(accent) == MediaColors.Black ? MediaColors.White : MediaColors.Black, 0.25);
 
     private static MediaColor ContrastText(MediaColor background) =>
         ContrastRatio(MediaColors.Black, background) >= ContrastRatio(MediaColors.White, background) ? MediaColors.Black : MediaColors.White;
