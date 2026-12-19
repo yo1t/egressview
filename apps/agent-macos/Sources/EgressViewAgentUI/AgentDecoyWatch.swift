@@ -1,3 +1,4 @@
+import AppKit
 import EgressViewAgentCore
 import SwiftUI
 
@@ -57,45 +58,77 @@ public final class AgentDecoyWatchModel: ObservableObject {
         save()
     }
 
+    public func markSeen(_ shown: [DecoyAttempt]) {
+        if log.markSeen(shown) { save() }
+    }
+
     private func save() { defaults.set(try? JSONEncoder().encode(log), forKey: Self.logKey) }
 }
 
 /// The badge at the top of the window: green while an attempt on a decoy port
-/// would be seen. What it stands for and what was tried is behind the pointer.
+/// would be seen, and pulsing yellow from an attempt until somebody has looked
+/// at it. What it stands for and what was tried is behind the pointer.
 public struct AgentDecoyBadge: View {
     let state: DecoyWatchState
     let attempts: [DecoyAttempt]
+    let unseen: [DecoyAttempt]
+    let onSeen: ([DecoyAttempt]) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    public init(state: DecoyWatchState, attempts: [DecoyAttempt]) {
+    public init(
+        state: DecoyWatchState, attempts: [DecoyAttempt], unseen: [DecoyAttempt] = [],
+        onSeen: @escaping ([DecoyAttempt]) -> Void = { _ in }
+    ) {
         self.state = state
         self.attempts = attempts
+        self.unseen = unseen
+        self.onSeen = onSeen
     }
 
     public var body: some View {
-        face
+        label
+            .background {
+                if unseen.isEmpty {
+                    Capsule().fill(tint.opacity(0.12))
+                } else {
+                    AgentAttentionPulse(isMoving: !reduceMotion)
+                }
+            }
             .contentShape(Capsule())
-            .agentHoverPopover { AgentDecoyDetail(state: state, attempts: attempts) }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(L("Honeypots"))
+            .agentHoverPopover(onRead: { onSeen(unseen) }) {
+                AgentDecoyDetail(state: state, attempts: attempts, unseen: unseen)
+            }
+            .accessibilityLabel(title)
             .accessibilityValue(AgentDecoyDetail.title(state))
     }
 
-    /// The badge without the pointer's popover, which an offscreen renderer
-    /// cannot draw.
+    /// The badge without the pointer's popover and without movement, neither
+    /// of which an offscreen renderer can draw.
     public var face: some View {
+        label.background(
+            unseen.isEmpty ? tint.opacity(0.12) : Color(nsColor: AgentAttentionColor.strong), in: Capsule()
+        )
+    }
+
+    private var label: some View {
         Label {
-            Text(L("Honeypots")).foregroundStyle(.primary)
+            Text(title).foregroundStyle(unseen.isEmpty ? Color.primary : .black)
         } icon: {
-            Image(systemName: symbol).foregroundStyle(tint)
+            Image(systemName: symbol).foregroundStyle(unseen.isEmpty ? tint : .black)
         }
         .font(.callout)
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
-        .background(tint.opacity(0.12), in: Capsule())
         .fixedSize()
     }
 
+    private var title: String {
+        if !unseen.isEmpty { return L("Honeypots: %lld new", unseen.deviceCount) }
+        return state == .notRunning ? L("Honeypots (stopped)") : L("Honeypots")
+    }
+
     private var symbol: String {
+        if !unseen.isEmpty { return "exclamationmark.shield.fill" }
         switch state {
         case .watching: return "checkmark.shield.fill"
         case .checking: return "shield"
@@ -113,14 +146,78 @@ public struct AgentDecoyBadge: View {
     }
 }
 
+/// Black text is readable on both, in light and in dark.
+public enum AgentAttentionColor {
+    public static let strong = NSColor(srgbRed: 1.0, green: 0.80, blue: 0.0, alpha: 1)
+    static let weak = NSColor(srgbRed: 1.0, green: 0.93, blue: 0.62, alpha: 1)
+}
+
+/// A yellow capsule that goes between two yellows, two seconds there and back.
+/// Only the background moves, so the words stay readable throughout. Drawn by
+/// Core Animation, which costs this process nothing while it runs.
+private struct AgentAttentionPulse: NSViewRepresentable {
+    let isMoving: Bool
+
+    final class PulseView: NSView {
+        var isMoving = false { didSet { if isMoving != oldValue { animate() } } }
+
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            wantsLayer = true
+            layer?.backgroundColor = AgentAttentionColor.strong.cgColor
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { nil }
+
+        override func layout() {
+            super.layout()
+            layer?.cornerRadius = bounds.height / 2
+        }
+
+        // An animation does not survive its layer leaving the window.
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            animate()
+        }
+
+        private func animate() {
+            layer?.removeAnimation(forKey: "pulse")
+            guard isMoving, window != nil else { return }
+            let pulse = CABasicAnimation(keyPath: "backgroundColor")
+            pulse.fromValue = AgentAttentionColor.strong.cgColor
+            pulse.toValue = AgentAttentionColor.weak.cgColor
+            pulse.duration = 1
+            pulse.autoreverses = true
+            pulse.repeatCount = .infinity
+            pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            pulse.isRemovedOnCompletion = false
+            layer?.add(pulse, forKey: "pulse")
+        }
+    }
+
+    func makeNSView(context: Context) -> PulseView { PulseView() }
+    func updateNSView(_ view: PulseView, context: Context) { view.isMoving = isMoving }
+}
+
 public struct AgentDecoyDetail: View {
     static let shownAttempts = 5
     let state: DecoyWatchState
     let attempts: [DecoyAttempt]
+    let unseen: [DecoyAttempt]
 
-    public init(state: DecoyWatchState, attempts: [DecoyAttempt]) {
+    public init(state: DecoyWatchState, attempts: [DecoyAttempt], unseen: [DecoyAttempt] = []) {
         self.state = state
         self.attempts = attempts
+        self.unseen = unseen
+    }
+
+    /// Every unseen attempt is listed, however many: opening this is what
+    /// marks them as seen.
+    private var listed: [DecoyAttempt] {
+        let waiting = Set(unseen.map(\.id))
+        let last = attempts.lastIndex { waiting.contains($0.id) } ?? -1
+        return Array(attempts.prefix(max(Self.shownAttempts, last + 1)))
     }
 
     public var body: some View {
@@ -128,6 +225,9 @@ public struct AgentDecoyDetail: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(L("EgressView Honeypots")).font(.headline)
                 Text(Self.title(state)).font(.callout.weight(.semibold))
+            }
+            if !unseen.isEmpty {
+                Text(L("%lld device(s) tried since you last looked.", unseen.deviceCount)).font(.callout)
             }
             note(Self.explanation(state))
             Divider()
@@ -145,7 +245,10 @@ public struct AgentDecoyDetail: View {
             note(L("EgressView opens no port and sends no answer. It only notices attempts by devices on your LAN, from the packet headers."))
             Divider()
             Text(L("Recent attempts")).font(.callout.weight(.semibold))
-            AgentDecoyAttemptList(attempts: Array(attempts.prefix(Self.shownAttempts)))
+            AgentDecoyAttemptList(attempts: listed)
+            if !attempts.isEmpty {
+                note(L("An attempt does not mean anything was broken into. Apps that look for devices on the network can cause one too."))
+            }
         }
     }
 
