@@ -123,16 +123,28 @@ function inferVendorCategory(vendor) {
 }
 
 // ─── Node metadata cache ──────────────────────────────────────────────────────
-const nodeMetaCache = new Map(); // ip -> { vendor, dnsName, mdnsName, lastFetched }
+// Kept per address and MAC. By address alone, a device that was given another
+// one's address took over its maker and names: a phone's random MAC names no
+// maker, so the previous device's stayed and was stored as the phone's.
+const nodeMetaCache = new Map(); // "ip mac" -> { vendor, dnsName, mdnsName, lastFetched }
+const latestMetaKey = new Map(); // ip -> the key last asked for, for callers with no MAC
 const NODE_META_TTL_MS = 30 * 60 * 1000; // 30 minutes
 
+function nodeMetaKey(ip, mac) {
+  if (!mac) return latestMetaKey.get(ip) || ip;
+  const key = `${ip} ${mac.toLowerCase()}`;
+  latestMetaKey.set(ip, key);
+  return key;
+}
+
 function getNodeMeta(ip, mac) {
-  let meta = nodeMetaCache.get(ip);
+  const key = nodeMetaKey(ip, mac);
+  let meta = nodeMetaCache.get(key);
   const now = Date.now();
   const immediateVendor = getOuiVendor(mac);
   if (!meta) {
     meta = { vendor: immediateVendor, dnsName: null, mdnsName: null, lastFetched: 0 };
-    nodeMetaCache.set(ip, meta);
+    nodeMetaCache.set(key, meta);
     refreshNodeMeta(ip, mac);
   } else if (immediateVendor && !meta.vendor) {
     meta.vendor = immediateVendor;
@@ -144,7 +156,8 @@ function getNodeMeta(ip, mac) {
 
 async function refreshNodeMeta(ip, mac) {
   if (!isAllowedRouterIp(ip)) return;
-  const meta = nodeMetaCache.get(ip) || { vendor: null, dnsName: null, mdnsName: null, lastFetched: 0 };
+  const key = nodeMetaKey(ip, mac);
+  const meta = nodeMetaCache.get(key) || { vendor: null, dnsName: null, mdnsName: null, lastFetched: 0 };
   if (mac) meta.vendor = getOuiVendor(mac) || meta.vendor;
   try {
     const arr = await Promise.race([
@@ -162,7 +175,7 @@ async function refreshNodeMeta(ip, mac) {
     }
   } catch { /* keep previous */ }
   meta.lastFetched = Date.now();
-  nodeMetaCache.set(ip, meta);
+  nodeMetaCache.set(key, meta);
 }
 
 // ─── Probes ───────────────────────────────────────────────────────────────────

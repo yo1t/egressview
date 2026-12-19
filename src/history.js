@@ -295,10 +295,12 @@ function initDb(dbPath, { sourceRouterMap: mapOverride, onProgress } = {}) {
     ON CONFLICT(src, dst, dport, proto) DO UPDATE SET
       sport = COALESCE(@sport, sport),
       ttl = COALESCE(@ttl, ttl),
+      -- The row is kept by address, and the address may have gone to another
+      -- device since: its maker and names are not the earlier one's.
+      srcVendor = CASE WHEN lower(@srcMac) <> lower(srcMac) THEN @srcVendor ELSE COALESCE(@srcVendor, srcVendor) END,
+      srcDnsName = CASE WHEN lower(@srcMac) <> lower(srcMac) THEN @srcDnsName ELSE COALESCE(@srcDnsName, srcDnsName) END,
+      srcMdnsName = CASE WHEN lower(@srcMac) <> lower(srcMac) THEN @srcMdnsName ELSE COALESCE(@srcMdnsName, srcMdnsName) END,
       srcMac = COALESCE(@srcMac, srcMac),
-      srcVendor = COALESCE(@srcVendor, srcVendor),
-      srcDnsName = COALESCE(@srcDnsName, srcDnsName),
-      srcMdnsName = COALESCE(@srcMdnsName, srcMdnsName),
       dstHost = COALESCE(@dstHost, dstHost),
       country = COALESCE(@country, country),
       org = COALESCE(@org, org),

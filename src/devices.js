@@ -248,12 +248,15 @@ function initDb(dbPath) {
       (@ip, @mac, @vendor, @dnsName, @mdnsName, @netbiosName, @ipv6Addr,
        @firstSeen, @lastSeen, @sources, @noteKey, @deviceId)
     ON CONFLICT(ip) DO UPDATE SET
+      -- An address handed to other hardware does not keep the name, maker or
+      -- IPv6 address of whatever held it before. An unknown MAC on either side
+      -- compares as NULL and keeps what is recorded.
+      vendor      = CASE WHEN lower(@mac) <> lower(mac) THEN @vendor ELSE COALESCE(@vendor, vendor) END,
+      dnsName     = CASE WHEN lower(@mac) <> lower(mac) THEN @dnsName ELSE COALESCE(@dnsName, dnsName) END,
+      mdnsName    = CASE WHEN lower(@mac) <> lower(mac) THEN @mdnsName ELSE COALESCE(@mdnsName, mdnsName) END,
+      netbiosName = CASE WHEN lower(@mac) <> lower(mac) THEN @netbiosName ELSE COALESCE(@netbiosName, netbiosName) END,
+      ipv6Addr    = CASE WHEN lower(@mac) <> lower(mac) THEN @ipv6Addr ELSE COALESCE(@ipv6Addr, ipv6Addr) END,
       mac         = COALESCE(@mac,         mac),
-      vendor      = COALESCE(@vendor,      vendor),
-      dnsName     = COALESCE(@dnsName,     dnsName),
-      mdnsName    = COALESCE(@mdnsName,    mdnsName),
-      netbiosName = COALESCE(@netbiosName, netbiosName),
-      ipv6Addr    = COALESCE(@ipv6Addr,    ipv6Addr),
       firstSeen   = MIN(firstSeen, @firstSeen),
       lastSeen    = MAX(lastSeen,  @lastSeen),
       sources     = CASE
@@ -562,6 +565,71 @@ function archiveNonDevices(now = Date.now()) {
   return archived;
 }
 
+const NAME_OBSERVED_AS = { dnsName: 'hostname', mdnsName: 'mdnsName', netbiosName: 'netbiosName' };
+
+/**
+ * Clears names and makers a row kept from hardware that held its address
+ * before. Rows no longer inherit them, but one written by an older version
+ * keeps the wrong name until something reports another. On the production Hub
+ * 2026-12-20 a phone was listed under the name of a PC that was switched off.
+ *
+ * Only what the records prove is cleared: a name seen here beside another MAC
+ * and never beside this one, the name of an Agent's computer that left before
+ * this MAC arrived, and a maker on a MAC that names none. A name that is right
+ * after all comes back with the next report of it. Runs at every start and
+ * normally finds nothing.
+ *
+ * @returns {number} rows corrected
+ */
+function clearInheritedIdentity() {
+  if (!db) return 0;
+  const seen = db.prepare(`
+    SELECT mac, hostname, mdnsName, netbiosName, MIN(observedAt) AS firstAt
+    FROM device_observations WHERE deviceId = ? AND mac IS NOT NULL
+    GROUP BY mac, hostname, mdnsName, netbiosName
+  `);
+  const agents = agentsByAddress();
+  const same = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
+  let corrected = 0;
+  db.transaction(() => {
+    for (const row of db.prepare('SELECT * FROM devices WHERE archivedAt IS NULL AND mac IS NOT NULL').all()) {
+      const wrong = row.vendor && !isStableMac(row.mac) ? ['vendor'] : [];
+      if (row.dnsName || row.mdnsName || row.netbiosName) {
+        const reports = seen.all(row.deviceId);
+        const own = reports.filter(report => _sameMac(report.mac, row.mac));
+        const arrivedAt = own.length ? Math.min(...own.map(report => report.firstAt)) : null;
+        for (const [column, reported] of Object.entries(NAME_OBSERVED_AS)) {
+          const named = reports.filter(report => same(report[reported], row[column]));
+          const otherHardware = named.length > 0 && !named.some(report => _sameMac(report.mac, row.mac));
+          const agentLeft = arrivedAt != null && (agents?.(row.ip) || [])
+            .some(agent => same(agent.hostName, row[column]) && agent.lastAt < arrivedAt);
+          if (otherHardware || agentLeft) wrong.push(column);
+        }
+      }
+      if (!wrong.length) continue;
+      // Column names come from the constants above, never from data.
+      db.prepare(`UPDATE devices SET ${wrong.map(column => `${column} = NULL`).join(', ')} WHERE deviceId = ?`)
+        .run(row.deviceId);
+      corrected++;
+    }
+  }).immediate();
+  return corrected;
+}
+
+// The Agents that used an address, when this database holds the agents table
+// too (the Hub's does; some tests open devices alone).
+function agentsByAddress() {
+  try {
+    const stmt = db.prepare(`
+      SELECT a.hostName, x.lastAt FROM agent_device_addresses x
+      JOIN agents a ON a.agentId = x.agentId WHERE x.ip = ?
+    `);
+    return ip => stmt.all(ip);
+  } catch {
+    return null;
+  }
+}
+
 // The flows recorded from an address, when this database holds the
 // connections table too (the Hub's does; some tests open devices alone).
 function connectionsBySource() {
@@ -663,19 +731,21 @@ function updateIdentity({ ip, mac = null, vendor = null, dnsName = null } = {}) 
   if (!db || !isDeviceAddress(ip)) return false;
   const existing = stmtSelectIp.get(ip);
   if (!existing || existing.archivedAt != null) return false;
+  // Every name on the row belongs to the hardware it was reported with, and the
+  // vendor is read from the MAC. A lease that gives the address to other
+  // hardware brings its own or none.
+  const handedOver = !!(mac && existing.mac && !_sameMac(mac, existing.mac));
   const next = {
     mac: mac || existing.mac,
-    // The vendor is read from the MAC, so it travels with it. A caller that
-    // corrects the MAC and leaves the old vendor states something no source
-    // reported.
-    vendor: mac && mac !== existing.mac ? vendor : (existing.vendor || vendor),
-    dnsName: dnsName || existing.dnsName,
+    vendor: handedOver || !existing.mac ? vendor : (existing.vendor || vendor),
+    dnsName: dnsName || (handedOver ? null : existing.dnsName),
   };
   if (next.mac === existing.mac && next.vendor === existing.vendor && next.dnsName === existing.dnsName) {
     return false;
   }
+  const forget = handedOver ? ', mdnsName = NULL, netbiosName = NULL, ipv6Addr = NULL' : '';
   return db.prepare(
-    'UPDATE devices SET mac = ?, vendor = ?, dnsName = ? WHERE deviceId = ?'
+    `UPDATE devices SET mac = ?, vendor = ?, dnsName = ?${forget} WHERE deviceId = ?`
   ).run(next.mac, next.vendor, next.dnsName, existing.deviceId).changes > 0;
 }
 
@@ -757,10 +827,11 @@ function observeDevice(d) {
     // The vendor is derived from the MAC, so it follows it. Keeping the new
     // vendor beside the old MAC would state something neither report made.
     vendor:      (heldBack ? existingDevice?.vendor : d.vendor) || null,
-    dnsName:     d.dnsName     || null,
-    mdnsName:    d.mdnsName    || null,
-    netbiosName: d.netbiosName || null,
-    ipv6Addr:    d.ipv6Addr    || d.ipv6 || null,
+    // So do the names: held back with the MAC they were reported beside.
+    dnsName:     (!heldBack && d.dnsName)     || null,
+    mdnsName:    (!heldBack && d.mdnsName)    || null,
+    netbiosName: (!heldBack && d.netbiosName) || null,
+    ipv6Addr:    (!heldBack && (d.ipv6Addr || d.ipv6)) || null,
     firstSeen:   d.firstSeen   ?? now,
     lastSeen:    d.lastSeen    ?? now,
     source:      d.source,
@@ -1151,6 +1222,10 @@ function pruneObservations({
 
 function seedFromConnectionHistory(connectionHistory) {
   if (!db) return;
+  // A stored connection says who held the address then, which may be a device
+  // that has left it since. So it identifies a row only until the row has a
+  // MAC; after that it can only widen the time the address was seen.
+  const identified = new Set();
   const seed = db.transaction(() => {
     for (const entry of connectionHistory.values()) {
       // The same rule as observeDevice. Without it every restart put back
@@ -1160,12 +1235,14 @@ function seedFromConnectionHistory(connectionHistory) {
       if (entry.agentHost && isAgentSideAddress(entry.src)) continue;
       const agentOnly = entry.agentHost && !(entry.observedBy || []).length;
       if (agentOnly && isReversedAgentFlow(entry.src, entry.dst)) continue;
+      if (!identified.has(entry.src) && stmtSelectIp.get(entry.src)?.mac) identified.add(entry.src);
+      const identify = !identified.has(entry.src);
       upsert({
         ip:        entry.src,
-        mac:       entry.srcMac      || null,
-        vendor:    entry.srcVendor   || null,
-        dnsName:   entry.srcDnsName  || null,
-        mdnsName:  entry.srcMdnsName || null,
+        mac:       (identify && entry.srcMac)      || null,
+        vendor:    (identify && entry.srcVendor)   || null,
+        dnsName:   (identify && entry.srcDnsName)  || null,
+        mdnsName:  (identify && entry.srcMdnsName) || null,
         firstSeen: entry.firstSeen,
         lastSeen:  entry.lastSeen,
         // A flow no router observed came from an Agent; calling it 'nat'
@@ -1243,6 +1320,7 @@ module.exports = {
   isReversedAgentFlow,
   isAgentSideAddress,
   archiveNonDevices,
+  clearInheritedIdentity,
   noteAgentAddress,
   getByAgentHost,
   updateIdentity,
