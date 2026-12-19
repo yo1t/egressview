@@ -63,6 +63,37 @@ describe('vuln-watch: ルーターのファームウェア', () => {
   });
 });
 
+describe('vuln-watch: Cisco の版が対象の一覧にあるとき（P3-204）', () => {
+  const C841M = { model: 'C841M-4X-JSEC/K9', version: '15.5(3)M9', train: 'IOS' };
+
+  it('KEVに前から載っていた脆弱性でも、1回だけ知らせる', async () => {
+    const { watch, sent } = makeWatch();
+    await watch.onFirmware({ id: 'c1', kind: 'cisco', firmware: C841M, name: 'c841m', ip: '192.168.1.2' });
+    await watch.onFirmware({ id: 'c1', kind: 'cisco', firmware: C841M, name: 'c841m', ip: '192.168.1.2' });
+    assert.equal(sent.firmware.length, 1);
+    assert.equal(sent.firmware[0].kind, 'cisco');
+    assert.deepEqual(sent.firmware[0].affected.map(a => a.id), ['CVE-2025-20352', 'CVE-2023-20109']);
+  });
+
+  it('再起動の前に知らせたものは繰り返さない', async () => {
+    const { watch, sent } = makeWatch({
+      logRows: {
+        router_firmware: [{ threatTag: JSON.stringify({ kind: 'router-firmware', routerId: 'c1', advisory: 'CVE-2025-20352', version: '15.5(3)M9' }) }],
+      },
+    });
+    await watch.onFirmware({ id: 'c1', kind: 'cisco', firmware: C841M, name: 'c841m' });
+    assert.deepEqual(sent.firmware[0].affected.map(a => a.id), ['CVE-2023-20109']);
+  });
+
+  it('一覧で答えられる項目は、「分からない」という新着通知を重ねない', async () => {
+    const entry = { cveID: 'CVE-2025-20352', vendorProject: 'Cisco', product: 'IOS and IOS XE', dateAdded: '2025-09-29' };
+    const { watch, sent, firmwareWatch } = makeWatch({ added: [entry], routers: [{ id: 'c1', kind: 'cisco', displayName: 'c841m' }] });
+    firmwareWatch.record('c1', 'cisco', 'Cisco IOS Software, C800M Software, Version 15.9(3)M14, RELEASE SOFTWARE\ncisco C841M-4X-JSEC/K9 (revision 1.0) with');
+    await watch.checkKev();
+    assert.equal(sent.routerKev.length, 0);
+  });
+});
+
 describe('vuln-watch: KEV', () => {
   const qnap = { cveID: 'CVE-2026-1', vendorProject: 'QNAP', product: 'QTS', dateAdded: '2026-12-16' };
   const iosxe = { cveID: 'CVE-2026-2', vendorProject: 'Cisco', product: 'IOS XE Software', dateAdded: '2026-12-16' };

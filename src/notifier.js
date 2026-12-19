@@ -550,10 +550,10 @@ async function notifyKevMatches(matches, now = Date.now()) {
  * A router whose firmware an advisory in the table covers (router-firmware.js).
  * One history row per advisory, so each can be read back and not repeated.
  */
-async function notifyRouterFirmware({ routerId, name, ip, firmware, affected }, now = Date.now()) {
+async function notifyRouterFirmware({ routerId, kind, name, ip, firmware, affected }, now = Date.now()) {
   if (!affected?.length) return false;
   const slackSent = await _sendDetectionText('routerFirmware',
-    vulnMessages.firmwareAffected({ name, firmware, affected }, _language), 'router-firmware');
+    vulnMessages.firmwareAffected({ kind, name, firmware, affected }, _language), 'router-firmware');
   if (_logCallback) {
     for (const advisory of affected) {
       _logCallback({
@@ -563,8 +563,11 @@ async function notifyRouterFirmware({ routerId, name, ip, firmware, affected }, 
           source: advisory.id,
           tag: JSON.stringify({
             kind: 'router-firmware',
+            vendor: kind || 'yamaha',
             routerId, model: firmware.model, version: firmware.version,
             advisory: advisory.id, cve: advisory.cve || [], fixedIn: advisory.fixedIn, url: advisory.url,
+            ...(advisory.condition && { condition: advisory.condition }),
+            ...(advisory.name && { name: advisory.name }),
           }),
           confidence: null,
         },

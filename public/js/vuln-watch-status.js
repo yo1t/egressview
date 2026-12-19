@@ -10,6 +10,9 @@ import { apiFetch } from './auth-socket.js?v=__ASSET_VERSION__';
 // admin-only; for anyone else the block stays hidden instead of erroring.
 
 const CISCO_SOFTWARE_CHECKER = 'https://sec.cloudapps.cisco.com/security/center/softwarechecker.x';
+// Past this many, the card says how many more; an old release can be on 30 lists.
+const CISCO_SHOWN = 5;
+const CISCO_CONDITIONS = new Set(['snmp', 'getvpn', 'webui']);
 const KIND_LABEL = { yamaha: 'Yamaha', cisco: 'Cisco' };
 
 function locale() {
@@ -52,6 +55,45 @@ function card({ tone, name, tag, main, badge, details = [], links = [] }) {
   return article;
 }
 
+function ciscoCard(base, main, e) {
+  const checker = link(CISCO_SOFTWARE_CHECKER, t('vulnWatch.link.cisco'));
+  const unchecked = e.uncheckedCount
+    ? tVars('vulnWatch.detail.ciscoUnchecked', { n: e.uncheckedCount, date: e.tableCheckedAt || '' }) : '';
+  if (e.verdict === 'affected') {
+    const affected = e.affected || [];
+    const node = card({
+      ...base, main, tone: 'bad', badge: t('vulnWatch.badge.ciscoAffected'),
+      details: [tVars('vulnWatch.detail.ciscoAffected', { n: affected.length })],
+    });
+    for (const a of affected.slice(0, CISCO_SHOWN)) {
+      const row = el('div', 'vuln-card-item');
+      row.append(link(a.url, a.id));
+      const condition = t(`vulnWatch.condition.${CISCO_CONDITIONS.has(a.condition) ? a.condition : 'other'}`);
+      row.append(el('div', 'vuln-card-sub', a.fixedIn
+        ? tVars('vulnWatch.detail.ciscoFixed', { condition, version: a.fixedIn }) : condition));
+      node.append(row);
+    }
+    if (affected.length > CISCO_SHOWN) {
+      node.append(el('div', 'vuln-card-sub', tVars('vulnWatch.detail.ciscoMore', { n: affected.length - CISCO_SHOWN })));
+    }
+    if (unchecked) node.append(el('div', 'vuln-card-sub', unchecked));
+    node.append(checker);
+    return node;
+  }
+  if (e.verdict === 'none-in-table') {
+    return card({
+      ...base, main, tone: 'info', badge: t('vulnWatch.badge.ciscoNone'),
+      details: [tVars('vulnWatch.detail.ciscoNone', { date: e.tableCheckedAt || '' }), unchecked],
+      links: [checker],
+    });
+  }
+  return card({
+    ...base, main, tone: 'warn', badge: t('vulnWatch.badge.cisco'),
+    details: [tVars('vulnWatch.detail.cisco', { n: e.kevCount ?? 0 }), unchecked],
+    links: [checker],
+  });
+}
+
 function routerCard(router, table) {
   const base = { name: router.name, tag: KIND_LABEL[router.kind] || router.kind };
   if (!router.supported) {
@@ -64,6 +106,7 @@ function routerCard(router, table) {
   }
   const main = `${router.firmware.model || ''} ${router.kind === 'yamaha' ? 'Rev.' : ''}${router.firmware.version}`.trim();
   const e = router.evaluation || {};
+  if (router.kind === 'cisco') return ciscoCard(base, main, e);
   const yamahaLink = table.vendorUrl ? link(table.vendorUrl, t('vulnWatch.link.yamaha')) : null;
   if (e.verdict === 'affected') {
     return card({
@@ -72,17 +115,10 @@ function routerCard(router, table) {
       links: [yamahaLink],
     });
   }
-  if (e.verdict === 'none-in-table') {
-    return card({
-      ...base, main, tone: 'info', badge: t('vulnWatch.badge.none'),
-      details: [tVars('vulnWatch.detail.none', { date: table.checkedAt || '' })],
-      links: [yamahaLink],
-    });
-  }
   return card({
-    ...base, main, tone: 'warn', badge: t('vulnWatch.badge.cisco'),
-    details: [tVars('vulnWatch.detail.cisco', { n: e.kevCount ?? 0 })],
-    links: [link(CISCO_SOFTWARE_CHECKER, t('vulnWatch.link.cisco'))],
+    ...base, main, tone: 'info', badge: t('vulnWatch.badge.none'),
+    details: [tVars('vulnWatch.detail.none', { date: table.checkedAt || '' })],
+    links: [yamahaLink],
   });
 }
 

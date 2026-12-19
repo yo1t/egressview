@@ -43,6 +43,36 @@ function kevDigest(matches, lang = 'ja') {
   return lines.join('\n');
 }
 
+// The feature each advisory says has to be in use. The Hub does not read the
+// router's configuration, so the condition is stated rather than checked.
+const CISCO_CONDITION = {
+  ja: { snmp: 'SNMPが有効な場合', getvpn: 'GET VPNを使っている場合', webui: 'Web管理画面（HTTP/HTTPS）が有効な場合', other: '条件は勧告を参照' },
+  en: { snmp: 'if SNMP is enabled', getvpn: 'if GET VPN is in use', webui: 'if the web UI (HTTP/HTTPS) is enabled', other: 'see the advisory for conditions' },
+};
+const CISCO_SHOWN = 10;
+
+const CISCO = {
+  ja: {
+    title: (name, model, version) => `🛡️ *ルーターの版が、悪用の確認された脆弱性の対象に入っています* — ${name}（${model} ${version}）`,
+    entry: a => `• *${a.id}*（${CISCO_CONDITION.ja[a.condition] || CISCO_CONDITION.ja.other}）${a.fixedIn ? `: ${a.fixedIn} で修正` : ''}\n   ${a.url}`,
+    more: n => `…ほか${n}件は通知履歴にあります。`,
+    advice: '*確認すること:* 分かるのは版だけで、その機能を使っているかは分かりません。使っていなければ止め、使っていれば修正版へ更新してください。修正版の入手には、ふつうCiscoの保守契約が必要です。契約がない場合の頼み方は勧告にあります。',
+  },
+  en: {
+    title: (name, model, version) => `🛡️ *The router's release is on the affected list of an exploited vulnerability* — ${name} (${model} ${version})`,
+    entry: a => `• *${a.id}* (${CISCO_CONDITION.en[a.condition] || CISCO_CONDITION.en.other})${a.fixedIn ? `: fixed in ${a.fixedIn}` : ''}\n   ${a.url}`,
+    more: n => `…and ${n} more in the notification log.`,
+    advice: '*What to check:* only the release is known, not whether the feature is in use. Turn it off if you do not use it; otherwise update to a fixed release. Cisco normally requires a service contract for the download; the advisory says how to ask without one.',
+  },
+};
+
+function ciscoAffected({ name, firmware, affected }, lang) {
+  const L = CISCO[lang] || CISCO.ja;
+  const lines = [L.title(name, firmware.model || 'Cisco', firmware.version), ...affected.slice(0, CISCO_SHOWN).map(L.entry)];
+  if (affected.length > CISCO_SHOWN) lines.push(L.more(affected.length - CISCO_SHOWN));
+  return [...lines, L.advice].join('\n');
+}
+
 const FIRMWARE = {
   ja: {
     title: (name, model, version) => `🛡️ *ルーターのファームウェアが、公表済みの脆弱性に当たります* — ${name}（${model} Rev.${version}）`,
@@ -62,7 +92,8 @@ const FIRMWARE = {
   },
 };
 
-function firmwareAffected({ name, firmware, affected }, lang = 'ja') {
+function firmwareAffected({ kind, name, firmware, affected }, lang = 'ja') {
+  if (kind === 'cisco') return ciscoAffected({ name, firmware, affected }, lang);
   const L = FIRMWARE[lang] || FIRMWARE.ja;
   return [L.title(name, firmware.model, firmware.version), ...affected.map(L.advisory), L.advice].join('\n');
 }

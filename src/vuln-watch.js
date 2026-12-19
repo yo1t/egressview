@@ -60,8 +60,8 @@ function createVulnWatch({
     const fresh = result.affected.filter(a => !firmwareAnnounced.has(`${id}|${a.id}|${firmware.version}`));
     if (!fresh.length) return;
     for (const advisory of fresh) firmwareAnnounced.add(`${id}|${advisory.id}|${firmware.version}`);
-    logger.warn(`[router-firmware] ${id}: ${firmware.model} Rev.${firmware.version} is covered by ${fresh.map(a => a.id).join(', ')}`);
-    await notifier.notifyRouterFirmware({ routerId: id, name, ip, firmware, affected: fresh });
+    logger.warn(`[router-firmware] ${id}: ${firmware.model} ${firmware.version} is covered by ${fresh.map(a => a.id).join(', ')}`);
+    await notifier.notifyRouterFirmware({ routerId: id, kind, name, ip, firmware, affected: fresh });
   }
 
   /** Fetches the KEV catalogue when due and announces what is new. */
@@ -73,13 +73,15 @@ function createVulnWatch({
       logger.warn(`[kev] ${matches.length} new KEV entr${matches.length === 1 ? 'y names a maker' : 'ies name makers'} of devices here`);
       await notifier.notifyKevMatches(matches);
     }
-    // Cisco routers: new entries naming the router's software family.
+    // Cisco routers: new entries naming the router's software family. One the
+    // release table can answer is left to onFirmware, which knows the answer.
     if (restoreFirmwareAnnounced()) {
       for (const router of getRouters()) {
         const record = firmwareWatch.get(router.id);
         if (!record?.firmware || record.kind !== 'cisco') continue;
         const entries = added.filter(entry => /^cisco\b/i.test(entry.vendorProject)
           && routerFirmware.ciscoProductCovers(entry.product, record.firmware.train)
+          && !routerFirmware.ciscoKevCovers(entry.cveID, record.firmware.train)
           && !firmwareAnnounced.has(`${router.id}|${entry.cveID}`));
         if (!entries.length) continue;
         for (const entry of entries) firmwareAnnounced.add(`${router.id}|${entry.cveID}`);
