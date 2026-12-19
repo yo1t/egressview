@@ -56,16 +56,17 @@ describe('router-firmware: 判定', () => {
     assert.equal(fw.compareYamahaRevisions('x', '15.02.10'), null);
   });
 
-  it('Cisco は版の当否を判定せず、同じ系列のKEV項目と確認先を返す', () => {
+  it('Cisco は対象の版の一覧に無い新しいKEV項目があれば、件数と確認先を返す', () => {
     const entries = [
-      { cveID: 'CVE-1', vendorProject: 'Cisco', product: 'IOS XE Software' },
-      { cveID: 'CVE-2', vendorProject: 'Cisco', product: 'IOS and IOS XE Software' },
+      { cveID: 'CVE-1', vendorProject: 'Cisco', product: 'IOS XE Software', dateAdded: '2999-01-01' },
+      { cveID: 'CVE-2', vendorProject: 'Cisco', product: 'IOS and IOS XE Software', dateAdded: '2999-01-01' },
       { cveID: 'CVE-3', vendorProject: 'Cisco', product: 'Adaptive Security Appliance' },
     ];
     const findKevEntries = ({ vendorTest, productTest }) => entries.filter(e => vendorTest(e.vendorProject) && productTest(e.product));
-    const xe = fw.evaluate({ kind: 'cisco', firmware: { version: '17.03.04a', train: 'IOS XE' } }, { findKevEntries });
+    const xe = fw.evaluate({ kind: 'cisco', firmware: { version: '99.1.1', train: 'IOS XE' } }, { findKevEntries });
     assert.equal(xe.verdict, 'check-with-vendor');
     assert.deepEqual(xe.kevLatest.map(e => e.cveID), ['CVE-1', 'CVE-2']);
+    assert.equal(xe.uncheckedCount, 2);
     assert.equal(xe.vendorUrl, fw.CISCO_SOFTWARE_CHECKER);
     const ios = fw.evaluate({ kind: 'cisco', firmware: { version: '15.4(3)M2', train: 'IOS' } }, { findKevEntries });
     assert.deepEqual(ios.kevLatest.map(e => e.cveID), ['CVE-2']);
@@ -76,6 +77,58 @@ describe('router-firmware: 判定', () => {
       assert.ok(fw.ciscoProductCovers('IOS, XR, and XE Software', train), train);
     }
     assert.ok(!fw.ciscoProductCovers('IOS XR', 'IOS'));
+  });
+});
+
+describe('router-firmware: Cisco の版とKEVの照合（P3-204）', () => {
+  const evaluate = (version, train = 'IOS', deps) => fw.evaluate({ kind: 'cisco', firmware: { model: null, version, train } }, deps);
+
+  it('15.5(3)M9 は SNMP と GET VPN の2件の対象で、条件と修正版を添える', () => {
+    const result = evaluate('15.5(3)M9');
+    assert.equal(result.verdict, 'affected');
+    assert.deepEqual(result.affected.map(a => [a.id, a.condition, a.fixedIn]), [
+      ['CVE-2025-20352', 'snmp', '15.9(3)M12'],
+      ['CVE-2023-20109', 'getvpn', '15.9(3)M8'],
+    ]);
+    for (const a of result.affected) assert.match(a.url, /^https:\/\/sec\.cloudapps\.cisco\.com\//);
+  });
+
+  it('修正版の手前は当たり、修正版からは当たらない', () => {
+    assert.deepEqual(evaluate('15.9(3)M11').affected.map(a => a.id), ['CVE-2025-20352']);
+    for (const version of ['15.9(3)M12', '15.9(3)M14']) {
+      const result = evaluate(version);
+      assert.equal(result.verdict, 'none-in-table', version);
+      assert.match(result.tableCheckedAt, /^\d{4}-\d{2}-\d{2}$/);
+    }
+  });
+
+  it('IOS XE の版は、ゼロ埋めや末尾の点があっても照合する', () => {
+    const ids = version => evaluate(version, 'IOS XE').affected.map(a => a.id);
+    assert.ok(ids('17.03.04a').includes('CVE-2023-20198'));
+    assert.deepEqual(ids('17.03.04a'), ids('17.3.4a'));
+    assert.ok(ids('03.16.05.S').length);
+    assert.deepEqual(ids('03.16.05.S'), ids('3.16.5S'));
+  });
+
+  it('M系列以外には、M系列の修正版を出さない', () => {
+    const result = evaluate('17.03.04a', 'IOS XE');
+    assert.ok(result.affected.every(a => a.fixedIn === null));
+  });
+
+  it('オブジェクトの組み込み名を版と取り違えない', () => {
+    assert.equal(evaluate('constructor').verdict, 'none-in-table');
+    assert.deepEqual(evaluate('constructor').affected, []);
+  });
+
+  it('一覧を作る前からあり、対象の版が分からない項目は、件数だけ出す', () => {
+    const entries = [{ cveID: 'CVE-2008-4128', vendorProject: 'Cisco', product: 'IOS', dateAdded: '2000-01-01' }];
+    const result = evaluate('15.9(3)M14', 'IOS', { findKevEntries: () => entries });
+    assert.equal(result.verdict, 'none-in-table');
+    assert.equal(result.uncheckedCount, 1);
+  });
+
+  it('IOS XR は一覧が無いので、Ciscoでの確認を案内する', () => {
+    assert.equal(evaluate('7.3.2', 'IOS XR').verdict, 'check-with-vendor');
   });
 });
 

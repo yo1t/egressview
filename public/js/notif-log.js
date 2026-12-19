@@ -93,6 +93,19 @@ function nlVuln(row) {
       advice: t('notif-log.kev.advice'),
     };
   }
+  if (d.kind === 'router-firmware' && d.vendor === 'cisco') {
+    const condition = ['snmp', 'getvpn', 'webui'].includes(d.condition) ? d.condition : 'other';
+    return {
+      summary: tVars('notif-log.firmware.ciscoSummary', { model: d.model || 'Cisco', version: d.version || '?', cve: d.advisory || '?' }),
+      rows: [
+        [t('notif-log.kev.name'), d.name],
+        [t('notif-log.firmware.condition'), t(`vulnWatch.condition.${condition}`)],
+        [t('notif-log.firmware.fixedIn'), d.fixedIn],
+        [t('notif-log.firmware.url'), d.url],
+      ],
+      advice: t('notif-log.firmware.ciscoAdvice'),
+    };
+  }
   if (d.kind === 'router-firmware') {
     return {
       summary: tVars('notif-log.firmware.summary', { model: d.model || '?', version: d.version || '?', advisory: d.advisory || '?' }),

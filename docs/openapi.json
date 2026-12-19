@@ -11970,7 +11970,12 @@
                                     "type": "string"
                                   },
                                   "verdict": {
-                                    "type": "string"
+                                    "type": "string",
+                                    "enum": [
+                                      "affected",
+                                      "none-in-table",
+                                      "check-with-vendor"
+                                    ]
                                   }
                                 },
                                 "required": [

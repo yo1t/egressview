@@ -12,12 +12,17 @@
 // names the model and the revision is older than the fixed one. The table is
 // incomplete by construction, so "no advisory in the table" is reported as
 // exactly that, with the date it was checked and a link to the vendor's
-// list -- never as "safe". Cisco publishes no table a revision can be checked
-// against without an API key, so for Cisco this reports how many entries in
-// CISA's KEV name the router's software family and points at Cisco's own
-// Software Checker; it never says the router is affected.
+// list -- never as "safe".
+//
+// For Cisco the table holds the releases Cisco lists as affected by each
+// vulnerability in CISA's KEV (P3-204, scripts/build-cisco-kev-releases.js).
+// The match is exact, never a range. It says the release is on the list; it
+// cannot say whether the feature concerned is in use, so the condition goes
+// with it. KEV entries with no release list are counted as unchecked.
 
 const advisories = require('./data/router-advisories.json');
+const ciscoKev = require('./data/cisco-kev-releases.json');
+const { normalizeCiscoRelease } = require('./cisco-releases');
 
 const REFRESH_MS = 24 * 60 * 60 * 1000;
 const RETRY_MS = 60 * 60 * 1000;
@@ -115,6 +120,33 @@ function ciscoProductCovers(product, train) {
   return /\bios\b(?![ -]?x[er]\b)/.test(p);
 }
 
+const CISCO_FAMILY = { IOS: 'ios', 'IOS XE': 'iosXe' };
+
+/** KEV vulnerabilities whose Cisco advisory names exactly this release. */
+function ciscoKevFor({ version, train }) {
+  const family = CISCO_FAMILY[train];
+  if (!family) return [];
+  const release = normalizeCiscoRelease(version);
+  const releases = ciscoKev.releases[family];
+  const indexes = Object.hasOwn(releases, release) ? releases[release] : [];
+  // The fixed releases on file are those of the mainline (M) train only.
+  const mainline = family === 'ios' && /\)M\d*[a-z]?$/.test(release);
+  return indexes.map(index => {
+    const entry = ciscoKev.entries[index];
+    return {
+      id: entry.cve, cve: [entry.cve], name: entry.name, url: entry.url,
+      condition: entry.condition || null,
+      fixedIn: (mainline && entry.fixedIn) || null,
+    };
+  });
+}
+
+/** Whether the table can answer for this CVE on this software family. */
+function ciscoKevCovers(cveID, train) {
+  const family = CISCO_FAMILY[train];
+  return !!family && ciscoKev.entries.some(entry => entry.cve === cveID && entry.families.includes(family));
+}
+
 /**
  * The whole verdict for one router's firmware.
  * @param {{ kind, firmware: { model, version, train? } | null }} input
@@ -137,10 +169,20 @@ function evaluate({ kind, firmware }, { findKevEntries = () => [] } = {}) {
       vendorTest: vendor => /^cisco\b/i.test(String(vendor || '')),
       productTest: product => ciscoProductCovers(product, firmware.train),
     });
+    const affected = ciscoKevFor(firmware);
+    const unchecked = kevEntries.filter(entry => !ciscoKevCovers(entry.cveID, firmware.train));
+    // An entry KEV gained after the table was built is news nobody has looked
+    // at; an old one without a release list will stay unanswered.
+    const uncheckedNew = unchecked.filter(entry => String(entry.dateAdded || '') > ciscoKev.checkedAt);
+    let verdict = 'none-in-table';
+    if (affected.length) verdict = 'affected';
+    else if (uncheckedNew.length || !CISCO_FAMILY[firmware.train]) verdict = 'check-with-vendor';
     return {
       kind,
-      verdict: 'check-with-vendor',
-      affected: [],
+      verdict,
+      affected,
+      uncheckedCount: unchecked.length,
+      tableCheckedAt: ciscoKev.checkedAt,
       kevCount: kevEntries.length,
       kevLatest: kevEntries.slice(0, 5).map(entry => ({
         cveID: entry.cveID, product: entry.product, dateAdded: entry.dateAdded,
@@ -208,6 +250,8 @@ module.exports = {
   compareYamahaRevisions,
   yamahaAdvisoriesFor,
   ciscoProductCovers,
+  ciscoKevFor,
+  ciscoKevCovers,
   evaluate,
   createFirmwareWatch,
 };

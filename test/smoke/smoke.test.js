@@ -2481,7 +2481,18 @@ for (const viewport of [{ width: 320, height: 640 }, { width: 375, height: 812 }
         {
           id: 'c1', name: 'isr', kind: 'cisco', supported: true,
           firmware: { model: 'ISR4331/K9', version: '17.03.04a', train: 'IOS XE' }, readAt: Date.now(), error: null,
-          evaluation: { kind: 'cisco', verdict: 'check-with-vendor', kevCount: 26 },
+          evaluation: { kind: 'cisco', verdict: 'check-with-vendor', kevCount: 26, uncheckedCount: 7, tableCheckedAt: '2026-12-19' },
+        },
+        {
+          id: 'c2', name: 'c841m', kind: 'cisco', supported: true,
+          firmware: { model: 'C841M-4X-JSEC/K9', version: '15.5(3)M9', train: 'IOS' }, readAt: Date.now(), error: null,
+          evaluation: {
+            kind: 'cisco', verdict: 'affected', kevCount: 36, uncheckedCount: 7, tableCheckedAt: '2026-12-19',
+            affected: [
+              { id: 'CVE-2025-20352', condition: 'snmp', fixedIn: '15.9(3)M12', url: 'https://sec.cloudapps.cisco.com/a' },
+              ...[1, 2, 3, 4, 5, 6].map(n => ({ id: `CVE-2018-000${n}`, condition: null, fixedIn: null, url: 'https://sec.cloudapps.cisco.com/b' })),
+            ],
+          },
         },
       ],
       advisoryTable: { checkedAt: '2026-12-17', vendorUrl: 'https://www.rtpro.yamaha.co.jp/RT/FAQ/Security/' },
@@ -2509,6 +2520,15 @@ for (const viewport of [{ width: 320, height: 640 }, { width: 375, height: 812 }
           }),
         },
         {
+          type: 'router_firmware', detectedAt: now - 1500, src: '192.0.2.2', slackSent: true, threatSource: 'CVE-2025-20352',
+          threatTag: JSON.stringify({
+            kind: 'router-firmware', vendor: 'cisco', routerId: 'c2', model: 'C841M-4X-JSEC/K9', version: '15.5(3)M9',
+            advisory: 'CVE-2025-20352', cve: ['CVE-2025-20352'], condition: 'snmp', fixedIn: '15.9(3)M12',
+            name: 'Cisco IOS and IOS XE Software SNMP Denial of Service and Remote Code Execution Vulnerability',
+            url: 'https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-snmp-x4LPhte',
+          }),
+        },
+        {
           type: 'outbound_change', detectedAt: now - 2000, src: '192.0.2.40', dst: '198.51.100.7', dport: 7000, slackSent: true,
           threatTag: JSON.stringify({
             kind: 'outbound-change', countries: ['RO'], ports: [7000], burst: false, newDestinations: 1,
@@ -2527,9 +2547,13 @@ for (const viewport of [{ width: 320, height: 640 }, { width: 375, height: 812 }
   await expect(status).toContainText('JVNVU#91161784');
   await expect(status).toContainText('Software Checker');
   // One card per router, then KEV and the quiet-device check.
-  await expect(status.locator('.vuln-card')).toHaveCount(4);
-  await expect(status.locator('.vuln-card[data-tone="bad"]')).toHaveCount(1);
-  await expect(status.locator('.vuln-card[data-tone="bad"] .vuln-badge')).not.toBeEmpty();
+  await expect(status.locator('.vuln-card')).toHaveCount(5);
+  await expect(status.locator('.vuln-card[data-tone="bad"]')).toHaveCount(2);
+  for (const badge of await status.locator('.vuln-card[data-tone="bad"] .vuln-badge').all()) await expect(badge).not.toBeEmpty();
+  // A listed Cisco release names each CVE with its fix, up to five of them.
+  const cisco = status.locator('.vuln-card[data-tone="bad"]').nth(1);
+  await expect(cisco).toContainText('15.9(3)M12');
+  await expect(cisco.locator('.vuln-card-item')).toHaveCount(5);
   for (const rel of await status.locator('a').evaluateAll(links => links.map(a => a.rel))) expect(rel).toContain('noopener');
   // The block comes before the log's own header, so the table is not read as part of it.
   expect(await status.evaluate(element => !!(element.compareDocumentPosition(
@@ -2543,12 +2567,13 @@ for (const viewport of [{ width: 320, height: 640 }, { width: 375, height: 812 }
   expect(await page.locator('#notif-log-container .log-table-wrap').evaluate(element => element.clientHeight)).toBeGreaterThan(60);
 
   const rows = page.locator('#notif-log-tbody tr');
-  await expect(rows).toHaveCount(3);
+  await expect(rows).toHaveCount(4);
   await expect(rows.nth(0)).toContainText('CVE-2026-0001');
   await expect(rows.nth(1)).toContainText('JVNVU#91161784');
-  await expect(rows.nth(2)).toContainText('RO');
+  await expect(rows.nth(2)).toContainText('CVE-2025-20352');
+  await expect(rows.nth(3)).toContainText('RO');
   await expect(page.locator('#notif-log-tbody b, #notif-log-tbody img')).toHaveCount(0);
-  for (const index of [0, 1, 2]) {
+  for (const index of [0, 1, 2, 3]) {
     await rows.nth(index).click();
     const body = page.locator('#notif-log-detail-body');
     await expect(body.locator('table')).toHaveCount(1);

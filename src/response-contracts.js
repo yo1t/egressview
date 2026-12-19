@@ -531,7 +531,10 @@ function createRegistry() {
       firmware: z.object({ model: z.string().nullable(), version: z.string() }).loose().nullable(),
       readAt: z.number().nullable(),
       error: z.string().nullable(),
-      evaluation: z.object({ kind: z.string(), verdict: z.string() }).loose().nullable(),
+      evaluation: z.object({
+        kind: z.string(),
+        verdict: z.enum(['affected', 'none-in-table', 'check-with-vendor']),
+      }).loose().nullable(),
     }).loose()).max(BOUNDED_ARRAY_LIMIT),
     advisoryTable: z.object({ checkedAt: z.string(), vendorUrl: z.string() }),
     quietDevices: z.object({ lastCheckedWindow: z.number().nullable(), checkedThrough: z.number().nullable() }),
