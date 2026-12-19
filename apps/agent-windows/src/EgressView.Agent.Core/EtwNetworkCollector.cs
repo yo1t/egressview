@@ -411,11 +411,10 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
 
     /// Names a process from its lifecycle events, before its traffic is seen.
     ///
-    /// The two events carry different things. **ProcessStart has no image
-    /// name** -- only the PID and create time -- so the name has to be queried
-    /// there, which is safe because the process is certainly alive at that
-    /// instant. ProcessStop does carry the image name, and is used as a second
-    /// chance for events still in the channel.
+    /// ProcessStart carries the whole path, though not as a field TraceEvent
+    /// lists (KernelProcessStart). Where it cannot be read the process is
+    /// queried. ProcessStop carries the name cut at 14 characters, and is the
+    /// last chance for traffic still waiting for one.
     private void RecordProcessLifecycle(TraceEvent e)
     {
         var started = e.EventName.Contains("ProcessStart", StringComparison.OrdinalIgnoreCase);
@@ -430,7 +429,7 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
         {
             var previous = processNames.ResolveIdentity(pid, createdAt.AddTicks(-1));
             dnsNames.ForgetProcessInstance(previous.InstanceId);
-            processNames.Learn(pid, createdAt);
+            processNames.Learn(pid, createdAt, ProgramName(e, pid));
             return;
         }
 
@@ -450,6 +449,12 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
                 });
             }
         }
+    }
+
+    private static string? ProgramName(TraceEvent e, int pid)
+    {
+        try { return KernelProcessStart.ProgramName(e.Version, e.EventData(), pid); }
+        catch (Exception) { return null; }
     }
 
     /// The process create time distinguishes one use of a PID from the next,

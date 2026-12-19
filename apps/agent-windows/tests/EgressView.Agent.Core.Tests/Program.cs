@@ -3407,6 +3407,52 @@ try
                    && cut.Resolve(7004, now.AddSeconds(1)) == "git-remote-https", "a name cut short does not replace the whole one");
         }
 
+        // The start event holds the whole name behind a security identifier.
+        {
+            static byte[] Start(int version, uint pid, string path, int subAuthorities = 1)
+            {
+                using var bytes = new MemoryStream();
+                using var writer = new BinaryWriter(bytes);
+                writer.Write(pid);
+                if (version >= 3) writer.Write(77UL);
+                writer.Write(134_000_000_000_000_000L);
+                writer.Write(4321u);
+                if (version >= 3) writer.Write(76UL);
+                writer.Write(1u);
+                if (version >= 1) writer.Write(0u);
+                if (version >= 3)
+                {
+                    writer.Write(3u);
+                    writer.Write(0u);
+                    writer.Write(new byte[] { 1, (byte)subAuthorities, 0, 0, 0, 0, 0, 16 });
+                    for (var index = 0; index < subAuthorities; index++) writer.Write(8192u);
+                }
+                writer.Write(System.Text.Encoding.Unicode.GetBytes(path + "\0"));
+                writer.Write(0x1234u);
+                return bytes.ToArray();
+            }
+
+            const string remote = @"\Device\HarddiskVolume3\Program Files\Git\mingw64\libexec\git-core\git-remote-https.exe";
+            for (var version = 0; version <= 4; version++)
+                Assert(KernelProcessStart.ProgramName(version, Start(version, 900, remote), 900) == "git-remote-https",
+                    $"the whole name is read from a version {version} start event");
+            Assert(KernelProcessStart.ProgramName(4, Start(4, 900, remote, 2), 900) == "git-remote-https", "the identifier's own length is followed");
+            Assert(KernelProcessStart.ProgramName(4, Start(4, 900, @"\Device\HarddiskVolume3\App\EgressView.Agent.Service.exe"), 900)
+                   == "EgressView.Agent.Service", "only the extension is taken off a name with dots");
+            Assert(KernelProcessStart.ProgramName(5, Start(4, 900, remote), 900) is null, "an unknown layout is not guessed at");
+            Assert(KernelProcessStart.ProgramName(4, Start(4, 901, remote), 900) is null, "another process's event names nothing");
+            Assert(KernelProcessStart.ProgramName(4, Start(4, 900, "not a path"), 900) is null, "text that is not a path is not a name");
+            var whole = Start(4, 900, remote);
+            for (var length = 0; length < whole.Length - 6; length++)
+                Assert(KernelProcessStart.ProgramName(4, whole.AsSpan(0, length), 900) is null, "data cut short names nothing");
+
+            var gone = new ProcessNameResolver(TimeSpan.FromMinutes(2), _ => null);
+            gone.Learn(900, now, "git-remote-https");
+            gone.Observe(900, "git-remote-htt", now, now.AddSeconds(1));
+            Assert(gone.Resolve(900, now.AddMilliseconds(500)) == "git-remote-https",
+                "a process gone before it could be queried keeps its whole name");
+        }
+
         var noStartEvent = new ProcessNameResolver(TimeSpan.FromMinutes(2), _ => null);
         Assert(noStartEvent.Resolve(5252, now) is null && noStartEvent.NeverSeenWithoutStartEvent == 1,
             "a post-startup PID with no lifecycle event is classified separately");
