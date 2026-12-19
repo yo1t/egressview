@@ -2699,6 +2699,62 @@ for (const viewport of [{ width: 320, height: 640 }, { width: 375, height: 812 }
   expect(fatalErrors(errors), `Relay service errors:\n  ${fatalErrors(errors).join('\n  ')}`).toHaveLength(0);
 });
 
+// On a wide window the cards share the whole row. At 132px beside an empty half
+// row they wrapped so much that the block was cut off below the fold.
+for (const viewport of [{ width: 1280, height: 720 }, { width: 1530, height: 850 }]) test(`vulnerability watch cards use the row at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+  if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
+
+  await page.setViewportSize(viewport);
+  const now = Date.now();
+  const host = n => ({
+    id: `h${n}`, kind: 'host', protocol: null, outsidePort: null, insideAddress: `192.168.1.${n}`, insidePort: null,
+    insideName: null, sensitive: false, filtered: false,
+  });
+  await page.route(/\/api\/vuln-watch(?:\?|$)/, route => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({
+      kev: { catalogVersion: '2026.12.18', dateReleased: null, count: 1863, lastSuccessAt: now, lastAttemptAt: now, lastError: null, url: 'https://www.cisa.gov/' },
+      routers: [
+        {
+          id: 'r1', name: 'Yamaha RTX', kind: 'yamaha', supported: true, firmware: { model: 'RTX1300', version: '23.00.19' }, readAt: now, error: null,
+          evaluation: { kind: 'yamaha', verdict: 'none-in-table', affected: [], tableCheckedAt: '2026-12-17' },
+          exposure: { readAt: now, error: null, reading: { entries: [10, 11, 12].map(host), entryCount: 3, services: [], upnp: false, behindNat: true } },
+        },
+        {
+          id: 'c1', name: 'Cisco IOS', kind: 'cisco', supported: true, firmware: { model: 'C841M-4X-JSEC/K9', version: '15.5(3)M9', train: 'IOS' }, readAt: now, error: null,
+          evaluation: {
+            kind: 'cisco', verdict: 'affected', kevCount: 36, uncheckedCount: 7, tableCheckedAt: '2026-12-19',
+            affected: [
+              { id: 'CVE-2025-20352', condition: 'snmp', fixedIn: '15.9(3)M12', url: 'https://sec.cloudapps.cisco.com/a' },
+              { id: 'CVE-2023-20109', condition: 'getvpn', fixedIn: '15.9(3)M8', url: 'https://sec.cloudapps.cisco.com/b' },
+            ],
+          },
+          exposure: {
+            readAt: now, error: null,
+            reading: { entries: [20, 21, 22, 23, 24, 25, 26].map(host), entryCount: 7, services: [{ service: 'http', restricted: false, filtered: false }], upnp: false, behindNat: true },
+          },
+        },
+      ],
+      advisoryTable: { checkedAt: '2026-12-17', vendorUrl: 'https://www.rtpro.yamaha.co.jp/RT/FAQ/Security/' },
+      quietDevices: { lastCheckedWindow: now, checkedThrough: now },
+    }),
+  }));
+  await authPage(page);
+  await page.click('#btn-notif-log');
+  const status = page.locator('#vuln-watch-status');
+  await expect(status.locator('.vuln-card')).toHaveCount(6);
+  for (const row of await status.locator('.vuln-watch-cards').all()) {
+    const { widths, gap } = await row.evaluate(element => {
+      const cards = [...element.children].map(card => card.getBoundingClientRect());
+      return { widths: cards.map(card => card.width), gap: element.getBoundingClientRect().right - Math.max(...cards.map(card => card.right)) };
+    });
+    for (const width of widths) expect(width).toBeGreaterThanOrEqual(250);
+    expect(gap).toBeLessThan(2);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  if (process.env.SMOKE_SHOTS) await page.screenshot({ path: `${process.env.SMOKE_SHOTS}/cards-${viewport.width}.png` });
+});
+
 // P3-207: what each router leaves open, under the vulnerability cards, and a
 // new way in in the alert log. Names come from devices and routers.
 for (const viewport of [{ width: 320, height: 640 }, { width: 375, height: 812 }, { width: 740, height: 360 }]) test(`open ways in on routers fit ${viewport.width}x${viewport.height}`, async ({ page }) => {
