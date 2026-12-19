@@ -755,6 +755,9 @@ module.exports = function agentRoutes({
       // counted by the Agent from packet headers (P3-191). Stored and
       // reported; an Agent sends them only when this says true.
       inboundProbes: true,
+      // Also a sender that reached only a decoy port, however few ports it
+      // tried (P3-208).
+      decoyProbes: true,
       // What the Agent found worth a look against its own usual traffic, and
       // the person's answers, when they chose to share them (P3-194). Sent to
       // PUT /api/agent/outbound-candidates only when this says true.

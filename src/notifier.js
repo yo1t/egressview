@@ -21,7 +21,7 @@ let _language = 'ja';
 // network is worth recording even when the operator does not want a DM for it.
 // Defaults are true so that an upgrade never silently drops a notification the
 // operator was already receiving.
-const DETECTION_KINDS = ['threat', 'newDevice', 'lanScan', 'agentSilent', 'kevMatch', 'routerFirmware', 'outboundChange', 'relayService', 'routerExposure'];
+const DETECTION_KINDS = ['threat', 'newDevice', 'lanScan', 'agentSilent', 'kevMatch', 'routerFirmware', 'outboundChange', 'relayService', 'routerExposure', 'decoyPort'];
 const _detection = {
   threat:    { slack: true, history: true },
   newDevice: { slack: true, history: true },
@@ -40,6 +40,9 @@ const _detection = {
   relayService: { slack: true, history: true, ignored: [] },
   // A router setting opened a way in from outside (P3-207).
   routerExposure: { slack: true, history: true },
+  // A LAN device tried a port nobody should need (P3-208). Recorded, and not
+  // sent to Slack until asked: how often ordinary devices do this is not known.
+  decoyPort: { slack: false, history: true },
 };
 
 function configureDetection(input = {}) {
@@ -66,6 +69,7 @@ function getDetectionConfig() {
     outboundChange: { ..._detection.outboundChange },
     relayService: { ..._detection.relayService, ignored: [..._detection.relayService.ignored] },
     routerExposure: { ..._detection.routerExposure },
+    decoyPort: { ..._detection.decoyPort },
   };
 }
 
@@ -714,6 +718,28 @@ async function notifyRouterExposure({ routerId, name, ip, opened, behindNat }, n
   return slackSent;
 }
 
+/** A LAN device that tried a decoy port of an Agent's computer (decoy-ports.js). */
+async function notifyDecoyPort(finding) {
+  const slackSent = await _sendDetectionText('decoyPort', vulnMessages.decoyPort(finding, _language), 'decoy-port');
+  if (_logCallback) {
+    _logCallback({
+      src: finding.sourceAddress,
+      srcDnsName: null,
+      dst: finding.localAddress || null,
+      dstHost: finding.hostName || null,
+      dport: finding.ports.length === 1 ? finding.ports[0] : null,
+      proto: 'tcp',
+      threat: {
+        source: null,
+        tag: JSON.stringify({ kind: 'decoy-port', agentId: finding.agentId, host: finding.hostName || null, ports: finding.ports }),
+        confidence: null,
+      },
+      lastSeen: finding.detectedAt,
+    }, 'decoy_port', slackSent, { record: _detection.decoyPort.history });
+  }
+  return slackSent;
+}
+
 async function test() {
   if (!_token || !_userId) return { ok: false, error: 'token_or_userid_missing' };
   try {
@@ -818,6 +844,7 @@ module.exports = {
   notifyOutboundChange,
   notifyRelayService,
   notifyRouterExposure,
+  notifyDecoyPort,
   notifyLanScan,
   notifyAgentSilent,
   configure,

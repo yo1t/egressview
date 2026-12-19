@@ -23,6 +23,7 @@ EgressView does not decide that something is malware, and it does not block anyt
 | [LAN scanning by a program on this computer](#lan-scanning-by-a-program-on-this-computer) | T1046, T1018 | Hub and Agents |
 | [One program reaching several devices' admin ports](#one-program-reaching-several-devices-admin-ports) | T1021 | Hub and Agents |
 | [Another LAN device probing this computer](#another-lan-device-probing-this-computer) | T1046 | Hub and Agents |
+| [One attempt on a port nobody should need](#one-attempt-on-a-port-nobody-should-need) | T1021, T1046 | Hub and Agents |
 | [No reports from an Agent](#no-reports-from-an-agent) | T1562.001 | Hub, a router and Agents |
 
 ## Connection to a listed bad destination
@@ -115,6 +116,14 @@ Related: [T1046 Network Service Discovery](https://attack.mitre.org/techniques/T
 - Rule: one LAN sender reaches 10 or more of this computer's ports within 2 minutes. The Hub notifies and names the sender. On a Mac this needs packet-header counting, which is off by default.
 - Checked: automated tests (Mac `InboundProbeTests`). Caught end to end on a Mac and on a Windows PC, over TCP and UDP.
 - Misses: slower probes, probes of only a few ports, and any probe of a Mac with packet-header counting off.
+
+## One attempt on a port nobody should need
+
+Related: [T1021 Remote Services](https://attack.mitre.org/techniques/T1021/) and [T1046 Network Service Discovery](https://attack.mitre.org/techniques/T1046/), from a device with no Agent, such as a phone or camera.
+
+- Rule: a LAN device tries TCP 23, 2323, 3389, 5985 or 5986 (Telnet, Remote Desktop, Windows remote management) on a computer with an Agent, even once. The Hub records it in the alert log at most once a day per sender and computer. Sending it to Slack is off until you turn it on. No port is opened for this. It needs Agents released after December 2026, and on a Mac packet-header counting, which is off by default.
+- Checked: automated tests (`test/unit/decoy-ports.test.js`, Mac `InboundProbeTests`, Windows Agent tests). Not yet tried on real machines, and how often ordinary devices do this has not been measured.
+- Misses: other ports, a Windows PC where that service is really on, and computers without an Agent. Network monitors and apps that list devices can trigger it.
 
 ## No reports from an Agent
 

@@ -1231,6 +1231,18 @@
           },
           "additionalProperties": false
         },
+        "decoyPort": {
+          "type": "object",
+          "properties": {
+            "slack": {
+              "type": "boolean"
+            },
+            "history": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
         "relayService": {
           "type": "object",
           "properties": {
@@ -2193,6 +2205,9 @@
           "inboundProbes": {
             "type": "boolean"
           },
+          "decoyProbes": {
+            "type": "boolean"
+          },
           "outboundCandidates": {
             "type": "boolean"
           },
@@ -2212,6 +2227,7 @@
         "required": [
           "agentFields",
           "compression",
+          "decoyProbes",
           "inboundProbes",
           "maxBodyBytes",
           "maxObservationsPerBatch",
@@ -4612,10 +4628,26 @@
                   "history",
                   "slack"
                 ]
+              },
+              "decoyPort": {
+                "type": "object",
+                "properties": {
+                  "slack": {
+                    "type": "boolean"
+                  },
+                  "history": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "history",
+                  "slack"
+                ]
               }
             },
             "required": [
               "agentSilent",
+              "decoyPort",
               "kevMatch",
               "lanScan",
               "newDevice",
@@ -7592,10 +7624,26 @@
                   "history",
                   "slack"
                 ]
+              },
+              "decoyPort": {
+                "type": "object",
+                "properties": {
+                  "slack": {
+                    "type": "boolean"
+                  },
+                  "history": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "history",
+                  "slack"
+                ]
               }
             },
             "required": [
               "agentSilent",
+              "decoyPort",
               "kevMatch",
               "lanScan",
               "newDevice",
