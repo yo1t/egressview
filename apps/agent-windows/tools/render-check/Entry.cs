@@ -1161,7 +1161,10 @@ internal static class Entry
         {
             using var source = Application.GetResourceStream(new Uri($"pack://application:,,,/EgressView.Agent.Ui;component/Assets/{name16}.ico"))!.Stream;
             using var plain = new System.Drawing.Icon(source, 16, 16);
-            using var before = plain.ToBitmap();
+            // Through an icon handle as the marked one is, which alone changes
+            // the color of the half-transparent pixels at the rim.
+            using var drawn = plain.ToBitmap();
+            using var before = System.Drawing.Icon.FromHandle(drawn.GetHicon()).ToBitmap();
             using var marked = App.MarkedIcon(plain).ToBitmap();
             marked.Save(Path.Combine(output, $"{name16}-attempt.png"));
             if (marked.GetPixel(12, 12).B > 0x60 || marked.GetPixel(12, 12).R < 0xC0) throw new InvalidOperationException("The tray icon has no yellow mark.");
