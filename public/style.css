@@ -185,11 +185,13 @@
      its own row -- flex here, a 1fr 1fr grid there, a plain block elsewhere.
      Two shapes cover every case already present: buttons share the row
      equally, or they take their content width with a floor. */
-  .settings-actions-row { display: flex; gap: 8px; }
+  /* wrap: two 120px buttons do not fit beside the tabs on a 320px phone, and
+     the second one was cut off at the pane's edge. */
+  .settings-actions-row { display: flex; flex-wrap: wrap; gap: 8px; }
   /* nowrap: a long label must not grow the control -- that is what rendered the
      AI save button at 52px while the same button elsewhere was 36px. */
   .settings-actions-row > .connect-btn { flex: 0 1 auto; width: auto; min-width: 120px; white-space: nowrap; }
-  .settings-security-actions { display: flex; gap: 8px; }
+  .settings-security-actions { display: flex; flex-wrap: wrap; gap: 8px; }
   .settings-security-actions .connect-btn { flex: 0 1 auto; width: auto; min-width: 120px; }
   .settings-audit-list { max-height: 220px; overflow: auto; font-size: 10px; }
   .settings-audit-row {
@@ -265,7 +267,7 @@
   .slack-user-input { flex: 1; min-width: 0; }
   .slack-create-wrap { margin-top: 12px; }
   .slack-create-link { font-size: 10px; color: var(--accent); text-decoration: none; }
-  .slack-actions { display: flex; gap: 8px; margin-top: 12px; }
+  .slack-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
   .slack-actions > .connect-btn { flex: 0 1 auto; width: auto; min-width: 120px; }
   .slack-test-button { background: transparent; border-color: var(--accent); color: var(--accent); }
   .backup-list-section { margin-top: 20px; border-top: 1px solid var(--border); padding-top: 16px; }
