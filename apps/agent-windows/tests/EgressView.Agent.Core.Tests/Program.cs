@@ -3335,6 +3335,78 @@ try
         Assert(missed.NeverSeenAfterStartProbeMiss == 1 && missed.NeverSeenWithoutStartEvent == 0,
             "a missed live query is distinguished from a lifecycle event that never arrived");
 
+        // A PID handed on within the retention window, to a process whose name
+        // could not be queried at its start. The previous owner's name used to
+        // answer for it: an upload by aws was recorded as git's.
+        {
+            ProcessNameResolver.LiveProcess? holder = new("git", null);
+            var wall = now;
+            var handedOn = new ProcessNameResolver(TimeSpan.FromMinutes(2), _ => holder, clock: () => wall);
+            handedOn.Learn(25208, now);
+            var gitIdentity = handedOn.ResolveIdentity(25208, now.AddMilliseconds(100));
+            Assert(gitIdentity.Name == "git", "the first owner is named");
+            holder = null;
+            handedOn.Observe(25208, "git.exe", now, now.AddMilliseconds(200));
+            Assert(handedOn.Resolve(25208, now.AddMilliseconds(150)) == "git", "a delayed event still belongs to the process that ended");
+            wall = now.AddSeconds(6);
+            handedOn.Learn(25208, now.AddSeconds(5));
+            var unnamed = handedOn.ResolveIdentity(25208, now.AddSeconds(6));
+            Assert(unnamed.Name is null && unnamed.InstanceId != gitIdentity.InstanceId,
+                "a new owner that could not be named does not take the previous owner's name or identity");
+            Assert(handedOn.TryGetUnresolvedStart(25208, out var waiting) && waiting == now.AddSeconds(5),
+                "its traffic can wait for the name its exit brings");
+            Assert(handedOn.Resolve(25208, now.AddMilliseconds(150)) == "git", "an older event still belongs to the previous owner");
+            handedOn.Observe(25208, "aws.exe", now.AddSeconds(5), now.AddSeconds(8));
+            Assert(handedOn.Resolve(25208, now.AddSeconds(6)) == "aws", "the exit event names the new owner");
+        }
+
+        // The start event itself can be lost. Once a process has ended, its
+        // name does not answer for traffic well after its end.
+        {
+            var ended = new ProcessNameResolver(TimeSpan.FromMinutes(2), _ => null);
+            ended.Observe(7001, "git.exe", now, now.AddSeconds(1));
+            Assert(ended.Resolve(7001, now.AddSeconds(3)) == "git", "the last of its traffic is still named");
+            Assert(ended.Resolve(7001, now.AddSeconds(40)) is null, "traffic long after it ended is not");
+        }
+
+        // An exit event that arrives after the PID was handed on names the
+        // process that ended, not the one running now.
+        {
+            var wall = now;
+            var lateStop = new ProcessNameResolver(TimeSpan.FromMinutes(2), _ => new("aws", null), clock: () => wall);
+            lateStop.Learn(7002, now.AddSeconds(5));
+            lateStop.Observe(7002, "git.exe", now, now.AddSeconds(1));
+            Assert(lateStop.Resolve(7002, now.AddSeconds(6)) == "aws", "a late exit event does not rename the new owner");
+            Assert(lateStop.IdentityOfStopped(7002, now, now.AddSeconds(1)).InstanceId
+                   != lateStop.ResolveIdentity(7002, now.AddSeconds(6)).InstanceId, "nor is it taken for it");
+        }
+
+        // Windows often refuses the start time of another user's process. The
+        // start event still gave it, so the identity must not change when the
+        // cached answer is confirmed a second later: names looked up by it
+        // would be lost half way through a connection.
+        {
+            var wall = now;
+            var refused = new ProcessNameResolver(TimeSpan.FromMinutes(2), _ => new("gh", null), clock: () => wall);
+            refused.Learn(7003, now);
+            var first = refused.ResolveIdentity(7003, now.AddMilliseconds(10));
+            wall = now.AddSeconds(5);
+            Assert(refused.ResolveIdentity(7003, now.AddSeconds(5)) == first, "one process keeps one identity");
+        }
+
+        // The exit event carries the kernel's copy of the name, cut at 14
+        // characters. It must not replace the whole name already known.
+        {
+            ProcessNameResolver.LiveProcess? holder = new("git-remote-https", null);
+            var wall = now;
+            var cut = new ProcessNameResolver(TimeSpan.FromMinutes(2), _ => holder, clock: () => wall);
+            cut.Learn(7004, now);
+            holder = null;
+            wall = now.AddSeconds(3);
+            Assert(cut.Observe(7004, "git-remote-htt", now, now.AddSeconds(2)) == "git-remote-https"
+                   && cut.Resolve(7004, now.AddSeconds(1)) == "git-remote-https", "a name cut short does not replace the whole one");
+        }
+
         var noStartEvent = new ProcessNameResolver(TimeSpan.FromMinutes(2), _ => null);
         Assert(noStartEvent.Resolve(5252, now) is null && noStartEvent.NeverSeenWithoutStartEvent == 1,
             "a post-startup PID with no lifecycle event is classified separately");
