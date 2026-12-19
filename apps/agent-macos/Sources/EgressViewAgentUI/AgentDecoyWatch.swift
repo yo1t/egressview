@@ -76,7 +76,7 @@ public struct AgentDecoyBadge: View {
             .contentShape(Capsule())
             .agentHoverPopover { AgentDecoyDetail(state: state, attempts: attempts) }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(L("Decoy ports"))
+            .accessibilityLabel(L("Honeypots"))
             .accessibilityValue(AgentDecoyDetail.title(state))
     }
 
@@ -84,7 +84,7 @@ public struct AgentDecoyBadge: View {
     /// cannot draw.
     public var face: some View {
         Label {
-            Text(L("Decoy ports")).foregroundStyle(.primary)
+            Text(L("Honeypots")).foregroundStyle(.primary)
         } icon: {
             Image(systemName: symbol).foregroundStyle(tint)
         }
@@ -125,10 +125,13 @@ public struct AgentDecoyDetail: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(Self.title(state)).font(.headline)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(L("EgressView Honeypots")).font(.headline)
+                Text(Self.title(state)).font(.callout.weight(.semibold))
+            }
             note(Self.explanation(state))
             Divider()
-            Text(L("Decoys on this Mac")).font(.callout.weight(.semibold))
+            Text(L("Honeypots on this Mac")).font(.callout.weight(.semibold))
             Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 4) {
                 ForEach(DecoyService.allCases, id: \.self) { service in
                     GridRow {
@@ -139,7 +142,7 @@ public struct AgentDecoyDetail: View {
                 }
             }
             .font(.callout)
-            note(L("No port is opened. Attempts by devices on your LAN are seen from the packet headers."))
+            note(L("EgressView opens no port and sends no answer. It only notices attempts by devices on your LAN, from the packet headers."))
             Divider()
             Text(L("Recent attempts")).font(.callout.weight(.semibold))
             AgentDecoyAttemptList(attempts: Array(attempts.prefix(Self.shownAttempts)))
@@ -152,11 +155,11 @@ public struct AgentDecoyDetail: View {
 
     static func title(_ state: DecoyWatchState) -> String {
         switch state {
-        case .watching: return L("The decoy ports are being watched")
-        case .checking: return L("Checking the decoy ports")
-        case .countingOff: return L("The decoy ports are not being watched")
+        case .watching: return L("The honeypot ports are being watched")
+        case .checking: return L("Checking the honeypot ports")
+        case .countingOff: return L("The honeypot ports are not being watched")
         case .monitoringOff: return L("Network monitoring is not running")
-        case .notRunning: return L("The decoy ports cannot be watched")
+        case .notRunning: return L("The honeypot ports cannot be watched")
         }
     }
 
@@ -169,7 +172,7 @@ public struct AgentDecoyDetail: View {
         case .countingOff:
             return L("To watch them, turn on \"Count them from packet headers\" in Settings > Data Enrichment. It works without a Hub, and uses more CPU.")
         case .monitoringOff:
-            return L("The decoy ports are watched only while network monitoring is running.")
+            return L("The honeypot ports are watched only while network monitoring is running.")
         case .notRunning:
             return L("Header counting is on, but macOS is not running the packet filter. Turn \"Count them from packet headers\" off and on again in Settings > Data Enrichment.")
         }

@@ -39,7 +39,8 @@ internal static class DecoyWatchView
     internal static FrameworkElement Detail(DecoyWatchStatus status)
     {
         var panel = new StackPanel { Width = 400 };
-        panel.Children.Add(Text(LocalizationManager.Text(status.TitleKey), 15, true));
+        panel.Children.Add(Text(LocalizationManager.Text("HoneypotsName"), 15, true));
+        panel.Children.Add(Text(LocalizationManager.Text(status.TitleKey), 13, true, 3));
         panel.Children.Add(Note(LocalizationManager.Text(status.TitleKey + "Detail"), 6));
         panel.Children.Add(Text(LocalizationManager.Text("DecoysOnThisPc"), 13, true, 14));
         var services = Columns(2);

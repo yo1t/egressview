@@ -544,10 +544,10 @@ final class AgentNotificationCoordinator {
                 .map(AgentDecoyDetail.name).joined(separator: ", ")
             let accepted = self.notifier.notify(
                 kind: .threat, key: "decoy-\(Int(now.timeIntervalSince1970 / 60))",
-                title: L("A device tried a decoy port of this Mac"),
+                title: L("A device tried a honeypot port on this Mac"),
                 body: notificationExplanation(
                     reason: L("%lld device(s) on your LAN tried to connect to %@ on this Mac.", devices, services),
-                    action: L("Point at \"Decoy ports\" at the top of the EgressView window to see which. If you did this yourself, nothing is wrong.")
+                    action: L("Point at \"Honeypots\" at the top of the EgressView window to see which. If you did this yourself, nothing is wrong.")
                 ),
                 cooldown: 0,
                 details: AgentNotificationDetails(decoyAttempts: due)
