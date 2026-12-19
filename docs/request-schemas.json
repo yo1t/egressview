@@ -1219,6 +1219,18 @@
           },
           "additionalProperties": false
         },
+        "routerExposure": {
+          "type": "object",
+          "properties": {
+            "slack": {
+              "type": "boolean"
+            },
+            "history": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
         "relayService": {
           "type": "object",
           "properties": {
@@ -4585,6 +4597,21 @@
                   "ignored",
                   "slack"
                 ]
+              },
+              "routerExposure": {
+                "type": "object",
+                "properties": {
+                  "slack": {
+                    "type": "boolean"
+                  },
+                  "history": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "history",
+                  "slack"
+                ]
               }
             },
             "required": [
@@ -4594,6 +4621,7 @@
               "newDevice",
               "outboundChange",
               "relayService",
+              "routerExposure",
               "routerFirmware",
               "threat"
             ]
@@ -5326,11 +5354,117 @@
                     "tableCheckedAt",
                     "verdict"
                   ]
+                },
+                "exposure": {
+                  "type": "object",
+                  "properties": {
+                    "readAt": {
+                      "type": "integer"
+                    },
+                    "error": {
+                      "type": "null"
+                    },
+                    "reading": {
+                      "type": "object",
+                      "properties": {
+                        "entries": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string"
+                              },
+                              "protocol": {
+                                "type": "string"
+                              },
+                              "outsidePort": {
+                                "type": "string"
+                              },
+                              "insideAddress": {
+                                "type": "string"
+                              },
+                              "insidePort": {
+                                "type": "string"
+                              },
+                              "insideName": {
+                                "type": "string"
+                              },
+                              "sensitive": {
+                                "type": "boolean"
+                              },
+                              "filtered": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "filtered",
+                              "id",
+                              "insideAddress",
+                              "insideName",
+                              "insidePort",
+                              "kind",
+                              "outsidePort",
+                              "protocol",
+                              "sensitive"
+                            ]
+                          }
+                        },
+                        "entryCount": {
+                          "type": "integer"
+                        },
+                        "services": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "service": {
+                                "type": "string"
+                              },
+                              "restricted": {
+                                "type": "boolean"
+                              },
+                              "filtered": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "filtered",
+                              "restricted",
+                              "service"
+                            ]
+                          }
+                        },
+                        "upnp": {
+                          "type": "boolean"
+                        },
+                        "behindNat": {
+                          "type": "null"
+                        }
+                      },
+                      "required": [
+                        "behindNat",
+                        "entries",
+                        "entryCount",
+                        "services",
+                        "upnp"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "readAt",
+                    "reading"
+                  ]
                 }
               },
               "required": [
                 "error",
                 "evaluation",
+                "exposure",
                 "firmware",
                 "id",
                 "kind",
@@ -7443,6 +7577,21 @@
                   "ignored",
                   "slack"
                 ]
+              },
+              "routerExposure": {
+                "type": "object",
+                "properties": {
+                  "slack": {
+                    "type": "boolean"
+                  },
+                  "history": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "history",
+                  "slack"
+                ]
               }
             },
             "required": [
@@ -7452,6 +7601,7 @@
               "newDevice",
               "outboundChange",
               "relayService",
+              "routerExposure",
               "routerFirmware",
               "threat"
             ]

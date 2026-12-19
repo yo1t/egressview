@@ -3,7 +3,8 @@ import { _BASE } from './utils.js?v=__ASSET_VERSION__';
 import { apiFetch } from './auth-socket.js?v=__ASSET_VERSION__';
 
 // What the vulnerability watch (P3-201..P3-203) currently knows, as one card
-// per router plus one for KEV and one for the quiet-device check. It sits
+// per router plus one for KEV and one for the quiet-device check, and below
+// it what each router leaves open to the outside (P3-207). It sits
 // above the alert log's own header so it reads as a separate block, not as
 // the title of the table below. Built with DOM APIs and textContent only:
 // router names and versions come from the router. The endpoint is
@@ -122,6 +123,59 @@ function routerCard(router, table) {
   });
 }
 
+const SERVICE_LABEL = { ssh: 'SSH', telnet: 'Telnet', http: 'HTTP', https: 'HTTPS', snmp: 'SNMP' };
+const EXPOSURE_SHOWN = 8;
+
+/** One way in, in words (P3-207). Also used by the alert log. */
+export function openingText(o) {
+  if (o.type === 'upnp') return t('exposure.upnp');
+  if (o.type === 'service') {
+    const limit = o.restricted === true ? 'limited' : o.restricted === false ? 'open' : 'unknown';
+    return tVars('exposure.service', { service: SERVICE_LABEL[o.service] || o.service || '?', limit: t(`exposure.limit.${limit}`) });
+  }
+  const port = o.insidePort && o.kind !== 'host' ? `:${o.insidePort}` : '';
+  const to = `${o.insideAddress || ''}${port}${o.insideName ? ` (${o.insideName})` : ''}`;
+  if (o.kind === 'host') return tVars('exposure.host', { to });
+  if (o.kind === 'default') return to ? tVars('exposure.default', { to }) : t('exposure.defaultSelf');
+  const from = [String(o.protocol || '').toUpperCase(), o.outsidePort].filter(Boolean).join(' ');
+  return `${o.kind === 'vpn' ? 'VPN: ' : ''}${from} → ${to}`;
+}
+
+/** What one router's settings leave open to the outside (P3-207). */
+function exposureCard(router) {
+  const base = { name: router.name, tag: KIND_LABEL[router.kind] || router.kind };
+  const { reading, readAt, error } = router.exposure;
+  if (!reading) {
+    return error
+      ? card({ ...base, tone: 'warn', badge: t('vulnWatch.badge.error'), details: [t('exposure.error')] })
+      : card({ ...base, tone: 'muted', badge: t('vulnWatch.badge.pending'), details: [t('exposure.pending')] });
+  }
+  const services = reading.services.map(service => ({ type: 'service', ...service }));
+  // What deserves a look first comes first; the list is cut at EXPOSURE_SHOWN.
+  const risky = o => o.sensitive || o.kind === 'host' || o.kind === 'default' || o.type === 'upnp'
+    || (o.type === 'service' && o.restricted !== true);
+  const all = [...services, ...(reading.upnp ? [{ type: 'upnp' }] : []), ...reading.entries]
+    .sort((a, b) => Number(risky(b)) - Number(risky(a)));
+  const total = services.length + (reading.upnp ? 1 : 0) + reading.entryCount;
+  let tone = 'info';
+  let badge = t(total ? 'exposure.badge.open' : 'exposure.badge.none');
+  if (reading.behindNat && total) badge = t('exposure.badge.behindNat');
+  else if (all.some(risky)) { tone = 'warn'; badge = t('exposure.badge.check'); }
+  const node = card({ ...base, tone, main: tVars('exposure.count', { n: total }), badge });
+  for (const opening of all.slice(0, EXPOSURE_SHOWN)) {
+    node.append(el('div', 'vuln-card-sub vuln-card-item', openingText(opening)));
+  }
+  if (total > EXPOSURE_SHOWN) node.append(el('div', 'vuln-card-sub', tVars('exposure.more', { n: total - EXPOSURE_SHOWN })));
+  const notes = [
+    reading.behindNat && total ? t('exposure.behindNat') : '',
+    [...reading.entries, ...reading.services].some(item => item.filtered) ? t('exposure.filtered') : '',
+    error ? t('exposure.stale') : '',
+    tVars('exposure.readAt', { at: fmtShort(readAt) }),
+  ];
+  for (const text of notes) if (text) node.append(el('div', 'vuln-card-sub', text));
+  return node;
+}
+
 function kevCard(kev) {
   const name = t('vulnWatch.kev.title');
   if (!kev.count) {
@@ -172,6 +226,12 @@ export async function loadVulnWatchStatus() {
     for (const router of data.routers || []) cards.append(routerCard(router, data.advisoryTable || {}));
     cards.append(kevCard(data.kev || {}), quietCard(data.quietDevices));
     box.replaceChildren(title, cards);
+    const exposed = (data.routers || []).filter(router => router.exposure);
+    if (exposed.length) {
+      const exposureCards = el('div', 'vuln-watch-cards');
+      exposureCards.append(...exposed.map(exposureCard));
+      box.append(el('h2', 'vuln-watch-title', t('exposure.title')), el('p', 'vuln-watch-note', t('exposure.note')), exposureCards);
+    }
     box.setAttribute('aria-labelledby', 'vuln-watch-title');
     box.hidden = false;
   } catch {

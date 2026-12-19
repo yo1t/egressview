@@ -5,7 +5,7 @@
 // one only decides when they run and makes sure nothing is announced twice,
 // including across a restart (the detection log is read back for that).
 
-const { matchNewEntries } = require('./kev-device-match');
+const { matchNewEntries, deviceLabel } = require('./kev-device-match');
 const routerFirmware = require('./router-firmware');
 const { windowsToCheck } = require('./lan-scan-detector');
 const {
@@ -23,7 +23,7 @@ const QUIET_CHECK_EVERY_MS = 5 * 60 * 1000;
 const FIRMWARE_MEMORY_MS = 365 * 24 * 60 * 60 * 1000;
 
 function createVulnWatch({
-  kevCatalog, devices, notifier, history, logger, dbReadWorker, firmwareWatch,
+  kevCatalog, devices, notifier, history, logger, dbReadWorker, firmwareWatch, exposureWatch = null,
   getRouters = () => [], measureAsync = (name, fn) => fn(), now = () => Date.now(),
 }) {
   const outboundCooldown = createOutboundChangeCooldown();
@@ -62,6 +62,33 @@ function createVulnWatch({
     for (const advisory of fresh) firmwareAnnounced.add(`${id}|${advisory.id}|${firmware.version}`);
     logger.warn(`[router-firmware] ${id}: ${firmware.model} ${firmware.version} is covered by ${fresh.map(a => a.id).join(', ')}`);
     await notifier.notifyRouterFirmware({ routerId: id, kind, name, ip, firmware, affected: fresh });
+  }
+
+  /** The name this Hub has for a LAN address, or null. */
+  function nameOf(address) {
+    const device = address && devices.getAll().find(item => item.ip === address);
+    const label = device ? deviceLabel(device) : null;
+    return label && label !== address ? label : null;
+  }
+
+  /** Called by the router manager when a reading shows new openings (P3-207). */
+  async function onExposure({ id, name, ip, opened, behindNat }) {
+    logger.warn(`[router-exposure] ${id}: ${opened.length} new opening(s)`);
+    await notifier.notifyRouterExposure({
+      routerId: id, name, ip, behindNat,
+      opened: opened.map(item => ({ ...item, insideName: nameOf(item.insideAddress) })),
+    });
+  }
+
+  function exposureOf(router) {
+    if (!exposureWatch?.supports(router.kind)) return null;
+    const { reading = null, readAt = null, error = null } = exposureWatch.get(router.id) || {};
+    return {
+      readAt, error,
+      reading: reading && {
+        ...reading, entries: reading.entries.map(entry => ({ ...entry, insideName: nameOf(entry.insideAddress) })),
+      },
+    };
   }
 
   /** Fetches the KEV catalogue when due and announces what is new. */
@@ -145,6 +172,7 @@ function createVulnWatch({
         readAt: record?.readAt || null,
         error: record?.error || null,
         evaluation,
+        exposure: exposureOf(router),
       };
     });
     return {
@@ -179,7 +207,7 @@ function createVulnWatch({
     timers.length = 0;
   }
 
-  return { onFirmware, checkKev, checkQuietDevices, status, start, stop };
+  return { onFirmware, onExposure, checkKev, checkQuietDevices, status, start, stop };
 }
 
 module.exports = { createVulnWatch };

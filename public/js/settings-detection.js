@@ -21,6 +21,8 @@ const FIELDS = [
   ['routerFirmware', 'history', 'detection-router-firmware-history'],
   ['outboundChange', 'slack', 'detection-outbound-change-slack'],
   ['outboundChange', 'history', 'detection-outbound-change-history'],
+  ['routerExposure', 'slack', 'detection-router-exposure-slack'],
+  ['routerExposure', 'history', 'detection-router-exposure-history'],
   ['relayService', 'slack', 'detection-relay-service-slack'],
   ['relayService', 'history', 'detection-relay-service-history'],
 ];

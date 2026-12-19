@@ -21,7 +21,7 @@ let _language = 'ja';
 // network is worth recording even when the operator does not want a DM for it.
 // Defaults are true so that an upgrade never silently drops a notification the
 // operator was already receiving.
-const DETECTION_KINDS = ['threat', 'newDevice', 'lanScan', 'agentSilent', 'kevMatch', 'routerFirmware', 'outboundChange', 'relayService'];
+const DETECTION_KINDS = ['threat', 'newDevice', 'lanScan', 'agentSilent', 'kevMatch', 'routerFirmware', 'outboundChange', 'relayService', 'routerExposure'];
 const _detection = {
   threat:    { slack: true, history: true },
   newDevice: { slack: true, history: true },
@@ -38,6 +38,8 @@ const _detection = {
   // A tunnel or callback service (P3-206). `ignored` names the services the
   // operator uses on purpose.
   relayService: { slack: true, history: true, ignored: [] },
+  // A router setting opened a way in from outside (P3-207).
+  routerExposure: { slack: true, history: true },
 };
 
 function configureDetection(input = {}) {
@@ -63,6 +65,7 @@ function getDetectionConfig() {
     routerFirmware: { ..._detection.routerFirmware },
     outboundChange: { ..._detection.outboundChange },
     relayService: { ..._detection.relayService, ignored: [..._detection.relayService.ignored] },
+    routerExposure: { ..._detection.routerExposure },
   };
 }
 
@@ -689,6 +692,28 @@ async function notifyRelayService(finding) {
   return slackSent;
 }
 
+/** Ways in from outside that a router's settings newly opened (router-exposure.js). */
+async function notifyRouterExposure({ routerId, name, ip, opened, behindNat }, now = Date.now()) {
+  if (!opened?.length) return false;
+  const slackSent = await _sendDetectionText('routerExposure',
+    vulnMessages.routerExposure({ name, opened, behindNat, now }, _language), 'router-exposure');
+  if (_logCallback) {
+    for (const opening of opened) {
+      _logCallback({
+        src: ip || null,
+        srcDnsName: name || null,
+        threat: {
+          source: null,
+          tag: JSON.stringify({ kind: 'router-exposure', routerId, behindNat: behindNat ?? null, opening }),
+          confidence: null,
+        },
+        lastSeen: now,
+      }, 'router_exposure', slackSent, { record: _detection.routerExposure.history });
+    }
+  }
+  return slackSent;
+}
+
 async function test() {
   if (!_token || !_userId) return { ok: false, error: 'token_or_userid_missing' };
   try {
@@ -792,6 +817,7 @@ module.exports = {
   notifyRouterKev,
   notifyOutboundChange,
   notifyRelayService,
+  notifyRouterExposure,
   notifyLanScan,
   notifyAgentSilent,
   configure,

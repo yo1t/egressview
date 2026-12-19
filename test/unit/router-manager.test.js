@@ -215,7 +215,7 @@ describe('router manager poll cancellation', () => {
 });
 
 describe('router manager firmware read (P3-201)', () => {
-  function pollOnce({ exec, firmwareWatch, onFirmware }) {
+  function pollOnce({ exec, firmwareWatch, onFirmware, exposureWatch, onExposure }) {
     const tasks = [];
     const record = {
       id: 'yamaha-12345678', kind: 'yamaha', displayName: 'Office RTX',
@@ -238,6 +238,8 @@ describe('router manager firmware read (P3-201)', () => {
       io: { emit(event, payload) { if (event === 'routers-status') statuses.push(payload); } },
       firmwareWatch,
       onFirmware,
+      exposureWatch,
+      onExposure,
       schedulerOptions: {
         cycleTimeoutMs: 1000,
         staggerStepMs: 0,
@@ -268,6 +270,36 @@ describe('router manager firmware read (P3-201)', () => {
     assert.deepEqual(commands, ['show environment']);
     assert.equal(firmwareWatch.get(record.id).firmware.version, '15.02.17');
     assert.equal(seen[0].name, 'Office RTX');
+    assert.equal(manager.list()[0].state, 'ready');
+  });
+
+  it('reads open entrances after the poll and passes on only new ones (P3-207)', async () => {
+    const { createExposureWatch, READ_EVERY_MS } = require('../../src/router-exposure');
+    let at = 1000;
+    const exposureWatch = createExposureWatch({ now: () => at });
+    let nat = 'ip lan2 nat descriptor 100';
+    const commands = [];
+    const seen = [];
+    const { tasks, record, manager } = pollOnce({
+      exec: async command => {
+        commands.push(command);
+        return command.includes('nat descriptor"') ? `Searching ...\n${nat}\n> ` : 'Searching ...\n> ';
+      },
+      exposureWatch,
+      onExposure: event => seen.push(event),
+    });
+    await runFirstCycle(tasks);
+    for (let i = 0; i < 10; i++) await new Promise(resolve => setImmediate(resolve));
+    assert.ok(commands.length >= 3 && commands.every(command => command.startsWith('show ')));
+    assert.deepEqual(exposureWatch.get(record.id).reading.entries, []);
+    assert.deepEqual(seen, []);
+
+    at += READ_EVERY_MS;
+    nat += '\nnat descriptor masquerade static 100 1 192.168.1.5 tcp 22';
+    tasks[tasks.length - 1].fn();
+    for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve));
+    assert.equal(seen[0].name, 'Office RTX');
+    assert.equal(seen[0].opened[0].insidePort, '22');
     assert.equal(manager.list()[0].state, 'ready');
   });
 

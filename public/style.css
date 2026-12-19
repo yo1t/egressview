@@ -887,6 +887,8 @@
   .vuln-watch-status { flex-shrink: 0; max-height: 45vh; overflow: auto; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
   .vuln-watch-status[hidden] { display: none; }
   .vuln-watch-title { margin: 0 0 6px; font-size: 12px; font-weight: 700; color: var(--text); }
+  .vuln-watch-cards + .vuln-watch-title { margin-top: 12px; }
+  .vuln-watch-note { margin: 0 0 6px; font-size: 10px; line-height: 1.45; color: var(--muted); }
   .vuln-watch-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
   .vuln-card { --tone: var(--muted); display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 8px 10px; border: 1px solid var(--border); border-left: 3px solid var(--tone); border-radius: 8px; background: var(--bg); }
   .vuln-card[data-tone="bad"] { --tone: var(--red); }

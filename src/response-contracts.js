@@ -508,6 +508,7 @@ function createRegistry() {
       routerFirmware: detectionChannels,
       outboundChange: detectionChannels,
       relayService: detectionChannels.extend({ ignored: z.array(z.string()) }),
+      routerExposure: detectionChannels,
     }),
     relayServices: z.array(z.string()),
   }).loose());
@@ -537,6 +538,31 @@ function createRegistry() {
         kind: z.string(),
         verdict: z.enum(['affected', 'none-in-table', 'check-with-vendor']),
       }).loose().nullable(),
+      // What the settings leave open to the outside (P3-207); null for a kind
+      // of router this is not read from.
+      exposure: z.object({
+        readAt: z.number().nullable(),
+        error: z.string().nullable(),
+        reading: z.object({
+          entries: z.array(z.object({
+            id: z.string(),
+            kind: z.enum(['port', 'host', 'default', 'vpn']),
+            protocol: z.string().nullable(),
+            outsidePort: z.string().nullable(),
+            insideAddress: z.string().nullable(),
+            insidePort: z.string().nullable(),
+            insideName: z.string().nullable(),
+            sensitive: z.boolean(),
+            filtered: z.boolean().nullable(),
+          })).max(BOUNDED_ARRAY_LIMIT),
+          entryCount: z.number(),
+          services: z.array(z.object({
+            service: z.string(), restricted: z.boolean().nullable(), filtered: z.boolean().nullable(),
+          })).max(BOUNDED_ARRAY_LIMIT),
+          upnp: z.boolean(),
+          behindNat: z.boolean().nullable(),
+        }).nullable(),
+      }).nullable(),
     }).loose()).max(BOUNDED_ARRAY_LIMIT),
     advisoryTable: z.object({ checkedAt: z.string(), vendorUrl: z.string() }),
     quietDevices: z.object({ lastCheckedWindow: z.number().nullable(), checkedThrough: z.number().nullable() }),

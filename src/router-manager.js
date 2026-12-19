@@ -22,6 +22,8 @@ function createRouterManager({
   createAdapter, schedulerOptions = {},
   // Reads each router's firmware once a day (P3-201); optional.
   firmwareWatch = null, onFirmware = null,
+  // Reads which entrances each router leaves open, hourly (P3-207); optional.
+  exposureWatch = null, onExposure = null,
 } = {}) {
   const registry = createRouterRegistry({ tombstones });
   const configs = new Map();
@@ -138,6 +140,7 @@ function createRouterManager({
     statuses.set(id, { ...status, ready: true, state: 'ready', message: '', sessionCount: sessions.length, lastSuccessAt: now, lastError: null });
     emitStatus();
     await readFirmwareIfDue(entry, signal);
+    await readExposureIfDue(entry, signal);
   }
 
   // The firmware revision, once a day (P3-201), after the cycle's real work
@@ -166,6 +169,33 @@ function createRouterManager({
       if (signal?.aborted) return;
       firmwareWatch.recordError(id, kind, error);
       logger.warn(`[router-firmware] ${id} (${kind}): could not read firmware: ${error.message}`);
+    }
+  }
+
+  // Open entrances (P3-207): a few filtered `show` commands, after the cycle's
+  // real work. A failure is recorded and never fails the poll.
+  async function readExposureIfDue({ adapter, id, kind }, signal) {
+    if (!exposureWatch?.isDue(id, kind) || typeof adapter.exec !== 'function') return;
+    try {
+      const reading = await runtimeProfiler.measureAsync(
+        `router.${kind}.poll.exposure`,
+        () => exposureWatch.read(kind, command => adapter.exec(command, FIRMWARE_COMMAND_TIMEOUT_MS, { signal })),
+      );
+      signal?.throwIfAborted();
+      const opened = exposureWatch.record(id, kind, reading);
+      // Counts only: the log must not become a list of ways in.
+      logger.info(`[router-exposure] ${id} (${kind}): ${reading.entries.length} entrances, ${opened.length} new`);
+      if (!opened.length) return;
+      const record = configs.get(id) || {};
+      Promise.resolve()
+        .then(() => onExposure?.({
+          id, name: record.displayName || record.hostName || id, ip: record.ip || null, opened, behindNat: reading.behindNat,
+        }))
+        .catch(error => logger.warn(`[router-exposure] ${id}: could not notify: ${error.message}`));
+    } catch (error) {
+      if (signal?.aborted) return;
+      exposureWatch.recordError(id, kind, error);
+      logger.warn(`[router-exposure] ${id} (${kind}): could not read: ${error.message}`);
     }
   }
 
@@ -284,6 +314,7 @@ function createRouterManager({
       registry.replace({ id: existing.id, adapter, displayName: record.displayName });
       // The address or credentials may now reach a different router.
       firmwareWatch?.forget(existing.id);
+      exposureWatch?.forget(existing.id);
       const entry = registry.get(existing.id);
       configureAdapter(record, entry.adapter);
       configs.set(record.id, record);
@@ -311,6 +342,7 @@ function createRouterManager({
     statuses.delete(id);
     previousKeys.delete(id);
     firmwareWatch?.forget(id);
+    exposureWatch?.forget(id);
     history?.tombstoneRouterMetadata?.(id);
     emitStatus();
     return true;

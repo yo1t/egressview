@@ -15,12 +15,12 @@
  *   dbPath: string,
  *   sourceRouterMap?: { yamaha: string, cisco: string },
  *   history, sessions, devices, enrichment, beacons, authAudit, apiIdentities,
- *   agentIdentities, agentIngest, threatIntel, kevCatalog,
+ *   agentIdentities, agentIngest, threatIntel, kevCatalog, exposureWatch,
  * }} deps
  */
 function runDbBootstrap({
   dbPath, sourceRouterMap, onProgress, history, sessions, devices, enrichment, beacons, authAudit,
-  apiIdentities, agentIdentities, agentIngest, threatIntel, kevCatalog,
+  apiIdentities, agentIdentities, agentIngest, threatIntel, kevCatalog, exposureWatch,
 }) {
   // 1. history first: runs the versioned migrations (with the P2-33
   //    fail-closed backup). Throws on failure — nothing below runs.
@@ -46,6 +46,9 @@ function runDbBootstrap({
   // CISA's KEV catalogue, kept so a restart while CISA is unreachable still
   // has yesterday's copy (P3-202).
   if (kevCatalog) kevCatalog.initDb(dbPath);
+  // What each router's settings left open when last read, so an entrance
+  // opened while this Hub was stopped is noticed (P3-207).
+  if (exposureWatch) exposureWatch.initDb(dbPath);
   return { staleEnrichmentIps: enrichResult?.staleIps || [] };
 }
 

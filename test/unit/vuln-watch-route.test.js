@@ -20,6 +20,16 @@ function status() {
       id: 'r1', name: 'rtx', kind: 'yamaha', supported: true,
       firmware: { model: 'RTX830', version: '15.02.31' }, readAt: 1, error: null,
       evaluation: { kind: 'yamaha', verdict: 'none-in-table', affected: [], tableCheckedAt: '2026-12-17' },
+      exposure: {
+        readAt: 1, error: null,
+        reading: {
+          entries: [{
+            id: 'port|tcp|22|192.168.1.5|22', kind: 'port', protocol: 'tcp', outsidePort: '22', insideAddress: '192.168.1.5',
+            insidePort: '22', insideName: 'nas', sensitive: true, filtered: false,
+          }],
+          entryCount: 1, services: [{ service: 'ssh', restricted: true, filtered: false }], upnp: false, behindNat: null,
+        },
+      },
     }],
     advisoryTable: { checkedAt: '2026-12-17', vendorUrl: 'https://www.rtpro.yamaha.co.jp/RT/FAQ/Security/' },
     quietDevices: { lastCheckedWindow: null, checkedThrough: null },
