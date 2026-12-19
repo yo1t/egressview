@@ -19,7 +19,8 @@ const Database = require('better-sqlite3');
 const agentIngest = require('./agent-ingest-store');
 const { ensureHistoryIndexes } = require('./history-indexes');
 const { buildGeoCacheFromDb } = require('./agent-geo-cache');
-const { findLanScans } = require('./lan-scan-detector');
+const { findLanScans, findAdminFanouts, WINDOW_MS: LAN_SCAN_WINDOW_MS } = require('./lan-scan-detector');
+const { findRelayServices } = require('./relay-service-detector');
 const { findQuietDeviceChanges } = require('./quiet-device-detector');
 const { findSilentAgents } = require('./agent-silence-detector');
 const { createHistoryQueries } = require('./history-queries');
@@ -179,7 +180,13 @@ const operations = {
   // Programs on an Agent's computer probing the LAN (P3-191).
   'lanScan.find': ({ from }) => {
     if (!reader) throw new Error('The read thread has no database open');
-    return findLanScans(reader.db, { from });
+    // Sweeps first, so that a fan-out which is part of one is not announced.
+    return [...findLanScans(reader.db, { from }), ...findAdminFanouts(reader.db, { to: from + LAN_SCAN_WINDOW_MS })];
+  },
+  // Connections to tunnel and callback services (P3-206).
+  'relayServices.find': ({ from }) => {
+    if (!reader) throw new Error('The read thread has no database open');
+    return findRelayServices(reader.db, { from });
   },
   // Agents quiet while a router still sees their computer (P3-103).
   'agentSilence.find': ({ now }) => {

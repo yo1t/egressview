@@ -840,6 +840,10 @@
   .ai-notification-close { border: 0; color: var(--muted); background: transparent; font-size: 25px; cursor: pointer; }
   .ai-notification-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
   .ai-notification-grid label { display: grid; gap: 6px; color: var(--muted); font-size: 10px; }
+  .relay-ignored { grid-column: 1 / -1; }
+  .relay-ignored summary { cursor: pointer; font-size: 11px; padding: 6px 0; }
+  .relay-ignored-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 0 12px; }
+  .relay-ignored-list label { display: flex; align-items: center; gap: 6px; min-height: 36px; overflow-wrap: anywhere; }
   .ai-notification-fieldset { display: flex; flex-wrap: wrap; gap: 14px; margin: 18px 0 0; padding: 14px; border: 1px solid var(--border); border-radius: 11px; }
   .ai-notification-fieldset legend { padding: 0 6px; color: #bae6fd; font-size: 11px; }
   .ai-notification-fieldset .ai-notification-grid { flex-basis: 100%; margin-top: 2px; }

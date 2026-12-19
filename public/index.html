@@ -449,6 +449,15 @@
               <label><input id="detection-outbound-change-slack" type="checkbox"> <span data-i18n="settings.detection.slack">Slackへ通知</span></label>
               <label><input id="detection-outbound-change-history" type="checkbox"> <span data-i18n="settings.detection.history">UI履歴に記録</span></label>
             </fieldset>
+            <fieldset class="ai-notification-fieldset notification-rules">
+              <legend data-i18n="settings.detection.relayService">中継サービスへの接続</legend>
+              <label><input id="detection-relay-service-slack" type="checkbox"> <span data-i18n="settings.detection.slack">Slackへ通知</span></label>
+              <label><input id="detection-relay-service-history" type="checkbox"> <span data-i18n="settings.detection.history">UI履歴に記録</span></label>
+              <details class="relay-ignored">
+                <summary data-i18n="settings.detection.relayIgnored">知らせないサービス（自分で使っているもの）</summary>
+                <div id="detection-relay-ignored" class="relay-ignored-list"></div>
+              </details>
+            </fieldset>
             <p class="settings-copy settings-copy-section" data-i18n="settings.detection.note">
               Slackへの通知は、上のSlack通知が有効な場合にだけ送信されます。UI履歴を無効にしても、AIイベント通知の判定には影響しません。
             </p>

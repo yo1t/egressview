@@ -8529,6 +8529,27 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "relayService": {
+                          "type": "object",
+                          "properties": {
+                            "slack": {
+                              "type": "boolean"
+                            },
+                            "history": {
+                              "type": "boolean"
+                            },
+                            "ignored": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "ignored"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -8538,13 +8559,21 @@
                         "agentSilent",
                         "kevMatch",
                         "routerFirmware",
-                        "outboundChange"
+                        "outboundChange",
+                        "relayService"
                       ],
                       "additionalProperties": false
+                    },
+                    "relayServices": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     }
                   },
                   "required": [
-                    "config"
+                    "config",
+                    "relayServices"
                   ],
                   "additionalProperties": {}
                 }
@@ -8684,6 +8713,42 @@
                       }
                     },
                     "additionalProperties": false
+                  },
+                  "relayService": {
+                    "type": "object",
+                    "properties": {
+                      "slack": {
+                        "type": "boolean"
+                      },
+                      "history": {
+                        "type": "boolean"
+                      },
+                      "ignored": {
+                        "maxItems": 15,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "webhook.site",
+                            "interact.sh",
+                            "Burp Collaborator",
+                            "dnslog.cn",
+                            "ceye.io",
+                            "requestrepo.com",
+                            "ngrok",
+                            "Cloudflare Tunnel",
+                            "localtunnel",
+                            "serveo",
+                            "localhost.run",
+                            "bore",
+                            "Pinggy",
+                            "playit.gg",
+                            "Dev Tunnels"
+                          ]
+                        }
+                      }
+                    },
+                    "additionalProperties": false
                   }
                 },
                 "additionalProperties": false
@@ -8809,6 +8874,28 @@
                             "history",
                             "slack"
                           ]
+                        },
+                        "relayService": {
+                          "type": "object",
+                          "properties": {
+                            "slack": {
+                              "type": "boolean"
+                            },
+                            "history": {
+                              "type": "boolean"
+                            },
+                            "ignored": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "history",
+                            "ignored",
+                            "slack"
+                          ]
                         }
                       },
                       "required": [
@@ -8817,6 +8904,7 @@
                         "lanScan",
                         "newDevice",
                         "outboundChange",
+                        "relayService",
                         "routerFirmware",
                         "threat"
                       ]

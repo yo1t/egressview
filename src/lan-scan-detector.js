@@ -24,6 +24,15 @@ const PORT_PROBE_MIN_PORTS = 10;
 // not ports being probed.
 const EPHEMERAL_PORT_FLOOR = 32768;
 const SAMPLE_SIZE = 5;
+// One program reaching the remote-administration ports of several LAN devices
+// (P3-206): what moving from one computer to the next looks like, and far
+// below the sweep threshold. From twelve days of production data (2026-12-19,
+// 5,092,870 observations): at most 2 such addresses per process in 10 minutes
+// (file sharing), and usually 1.
+const ADMIN_WINDOW_MS = 10 * 60 * 1000;
+const ADMIN_MIN_ADDRESSES = 4;
+// SSH, Telnet, RPC, NetBIOS and SMB file sharing, Remote Desktop, VNC, WinRM.
+const ADMIN_PORTS = [22, 23, 135, 139, 445, 3389, 5900, 5985, 5986];
 
 // The Agent records a connection that failed before it had a source address
 // with an unspecified one (Mac #829), and a sweep is mostly such attempts.
@@ -48,8 +57,36 @@ const LAN_DESTINATION_SQL = `(
   AND lower(o.remoteAddress) NOT LIKE 'ff%'
 )`;
 
+const LOCAL_COLUMNS_SQL = `
+           MAX(CASE WHEN ${KNOWN_LOCAL_V4_SQL} THEN o.localAddress END) AS localV4,
+           MAX(CASE WHEN ${KNOWN_LOCAL_V6_SQL} THEN o.localAddress END) AS localV6`;
+
 function windowStartFor(at, windowMs = WINDOW_MS) {
   return Math.floor(at / windowMs) * windowMs;
+}
+
+/** Names the computer's own address for a finding, in the target's family. */
+function localAddressResolver(db, to) {
+  // When every attempt in the window failed before getting a source address,
+  // the computer's address comes from its latest connection that had one, so
+  // the detection log names an address rather than 0.0.0.0.
+  const latestKnownLocal = family => db.prepare(`
+    SELECT o.localAddress FROM agent_observations o
+    WHERE o.agentId = ? AND o.lastObservedAt <= ? AND o.lastObservedAt >= ?
+      AND ${family === 6 ? KNOWN_LOCAL_V6_SQL : KNOWN_LOCAL_V4_SQL}
+    ORDER BY o.lastObservedAt DESC LIMIT 1
+  `);
+  const latest = { 4: latestKnownLocal(4), 6: latestKnownLocal(6) };
+  const latestFor = (agentId, family) =>
+    latest[family].get(agentId, to, to - LOCAL_ADDRESS_LOOKBACK_MS)?.localAddress ?? null;
+  // Same family from the window, then from the computer's recent connections;
+  // only then the other family, and nothing rather than a placeholder.
+  return (row, family) => {
+    const other = family === 6 ? 4 : 6;
+    const inWindow = { 4: row.localV4, 6: row.localV6 };
+    return inWindow[family] ?? latestFor(row.agentId, family)
+      ?? inWindow[other] ?? latestFor(row.agentId, other) ?? null;
+  };
 }
 
 /**
@@ -69,36 +106,14 @@ function findLanScans(db, {
   ).get();
   if (!hasAgents) return [];
   const findings = [];
-  // When every attempt in the window failed before getting a source address,
-  // the computer's address comes from its latest connection that had one, so
-  // the detection log names an address rather than 0.0.0.0.
-  const latestKnownLocal = family => db.prepare(`
-    SELECT o.localAddress FROM agent_observations o
-    WHERE o.agentId = ? AND o.lastObservedAt <= ? AND o.lastObservedAt >= ?
-      AND ${family === 6 ? KNOWN_LOCAL_V6_SQL : KNOWN_LOCAL_V4_SQL}
-    ORDER BY o.lastObservedAt DESC LIMIT 1
-  `);
-  const latest = { 4: latestKnownLocal(4), 6: latestKnownLocal(6) };
-  const latestFor = (agentId, family) =>
-    latest[family].get(agentId, to, to - LOCAL_ADDRESS_LOOKBACK_MS)?.localAddress ?? null;
-  // Same family from the window, then from the computer's recent connections;
-  // only then the other family, and nothing rather than a placeholder.
-  const localAddressFor = (row, family) => {
-    const other = family === 6 ? 4 : 6;
-    const inWindow = { 4: row.localV4, 6: row.localV6 };
-    return inWindow[family] ?? latestFor(row.agentId, family)
-      ?? inWindow[other] ?? latestFor(row.agentId, other) ?? null;
-  };
+  const localAddressFor = localAddressResolver(db, to);
   const familyOf = address => (String(address || '').includes(':') ? 6 : 4);
-  const localColumns = `
-           MAX(CASE WHEN ${KNOWN_LOCAL_V4_SQL} THEN o.localAddress END) AS localV4,
-           MAX(CASE WHEN ${KNOWN_LOCAL_V6_SQL} THEN o.localAddress END) AS localV6`;
 
   const sweeps = db.prepare(`
     SELECT o.agentId, a.hostName, o.processName,
            COUNT(DISTINCT o.remoteAddress) AS addresses,
            COUNT(DISTINCT o.remotePort) AS ports,
-           SUM(instr(o.remoteAddress, ':') > 0) * 2 > COUNT(*) AS mostlyV6,${localColumns}
+           SUM(instr(o.remoteAddress, ':') > 0) * 2 > COUNT(*) AS mostlyV6,${LOCAL_COLUMNS_SQL}
     FROM agent_observations o JOIN agents a ON a.agentId = o.agentId
     WHERE o.firstObservedAt >= ? AND o.firstObservedAt < ? AND ${LAN_DESTINATION_SQL}
     GROUP BY o.agentId, o.processName
@@ -128,7 +143,7 @@ function findLanScans(db, {
 
   const probes = db.prepare(`
     SELECT o.agentId, a.hostName, o.processName, o.remoteAddress AS target,
-           COUNT(DISTINCT o.remotePort) AS ports,${localColumns}
+           COUNT(DISTINCT o.remotePort) AS ports,${LOCAL_COLUMNS_SQL}
     FROM agent_observations o JOIN agents a ON a.agentId = o.agentId
     WHERE o.firstObservedAt >= ? AND o.firstObservedAt < ? AND o.remotePort < ?
       AND ${LAN_DESTINATION_SQL}
@@ -158,6 +173,58 @@ function findLanScans(db, {
     });
   }
   return findings;
+}
+
+/**
+ * Programs that reached the administration ports of several LAN devices in the
+ * ten minutes before `to`. Called after every two-minute window, so a burst is
+ * not missed for straddling a boundary; the cooldown drops the repeats.
+ * Addresses are counted per family, so one device's IPv4 and IPv6 addresses
+ * are not two devices.
+ */
+function findAdminFanouts(db, { to, windowMs = ADMIN_WINDOW_MS, minAddresses = ADMIN_MIN_ADDRESSES } = {}) {
+  const from = to - windowMs;
+  const hasAgents = db.prepare(
+    "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'agent_observations'"
+  ).get();
+  if (!hasAgents) return [];
+  const localAddressFor = localAddressResolver(db, to);
+  const where = `o.firstObservedAt >= ? AND o.firstObservedAt < ?
+      AND o.remotePort IN (${ADMIN_PORTS.join(', ')}) AND ${LAN_DESTINATION_SQL}`;
+  const v4 = "COUNT(DISTINCT CASE WHEN instr(o.remoteAddress, ':') = 0 THEN o.remoteAddress END)";
+  const v6 = "COUNT(DISTINCT CASE WHEN instr(o.remoteAddress, ':') > 0 THEN o.remoteAddress END)";
+  const rows = db.prepare(`
+    SELECT o.agentId, a.hostName, o.processName, ${v4} AS v4, ${v6} AS v6,${LOCAL_COLUMNS_SQL}
+    FROM agent_observations o JOIN agents a ON a.agentId = o.agentId
+    WHERE ${where}
+    GROUP BY o.agentId, o.processName
+    HAVING MAX(${v4}, ${v6}) >= ?
+  `).all(from, to, minAddresses);
+  const targets = db.prepare(`
+    SELECT DISTINCT o.remoteAddress AS address, o.remotePort AS port FROM agent_observations o
+    WHERE o.agentId = ? AND o.processName IS ? AND ${where}
+    ORDER BY o.remoteAddress, o.remotePort
+  `);
+  return rows.map(row => {
+    const family = row.v6 > row.v4 ? 6 : 4;
+    const reached = targets.all(row.agentId, row.processName, from, to)
+      .filter(target => target.address.includes(':') === (family === 6));
+    const adminPorts = [...new Set(reached.map(target => target.port))].sort((x, y) => x - y);
+    return {
+      kind: 'admin-fanout',
+      agentId: row.agentId,
+      hostName: row.hostName,
+      processName: row.processName,
+      localAddress: localAddressFor(row, family),
+      windowStart: from,
+      windowMs,
+      addresses: Math.max(row.v4, row.v6),
+      ports: adminPorts.length,
+      adminPorts,
+      target: null,
+      sample: [...new Set(reached.map(target => target.address))].slice(0, SAMPLE_SIZE),
+    };
+  });
 }
 
 /**
@@ -206,7 +273,7 @@ function cooldownSeedsFromLog(rows) {
         key: inboundProbeCooldownKey({ agentId: tag.agentId, sourceAddress: row.src, networkProtocol: tag.protocol }),
         at: row.detectedAt,
       });
-    } else if (tag.kind === 'sweep' || tag.kind === 'port-probe') {
+    } else if (['sweep', 'port-probe', 'admin-fanout'].includes(tag.kind)) {
       programs.push({
         key: lanScanCooldownKey({
           agentId: tag.agentId, processName: row.threatSource, kind: tag.kind, target: tag.target,
@@ -227,9 +294,11 @@ function createLanScanCooldown({ cooldownMs = LAN_SCAN_COOLDOWN_MS } = {}) {
       last.set(key, at);
     },
     admit(finding, now = Date.now()) {
+      const recent = key => last.has(key) && now - last.get(key) < cooldownMs;
       const key = lanScanCooldownKey(finding);
-      const previous = last.get(key);
-      if (previous != null && now - previous < cooldownMs) return false;
+      if (recent(key)) return false;
+      // A sweep of these ports already said everything the fan-out would.
+      if (finding.kind === 'admin-fanout' && recent(lanScanCooldownKey({ ...finding, kind: 'sweep' }))) return false;
       last.set(key, now);
       for (const [k, at] of last) if (now - at >= cooldownMs) last.delete(k);
       return true;
@@ -238,7 +307,7 @@ function createLanScanCooldown({ cooldownMs = LAN_SCAN_COOLDOWN_MS } = {}) {
 }
 
 module.exports = {
-  findLanScans, windowsToCheck, windowStartFor, createLanScanCooldown,
+  findLanScans, findAdminFanouts, ADMIN_WINDOW_MS, ADMIN_MIN_ADDRESSES, ADMIN_PORTS, windowsToCheck, windowStartFor, createLanScanCooldown,
   lanScanCooldownKey, inboundProbeCooldownKey, cooldownSeedsFromLog, LAN_SCAN_COOLDOWN_MS,
   WINDOW_MS, SWEEP_MIN_ADDRESSES, PORT_PROBE_MIN_PORTS, EPHEMERAL_PORT_FLOOR,
 };

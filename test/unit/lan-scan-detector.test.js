@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { describe, it } = require('node:test');
 const Database = require('better-sqlite3');
 const {
-  findLanScans, windowsToCheck, createLanScanCooldown, WINDOW_MS,
+  findLanScans, findAdminFanouts, ADMIN_WINDOW_MS, windowsToCheck, createLanScanCooldown, WINDOW_MS,
   cooldownSeedsFromLog, lanScanCooldownKey, inboundProbeCooldownKey,
 } = require('../../src/lan-scan-detector');
 
@@ -184,5 +184,57 @@ describe('LAN scan detection', () => {
       cooldown.seed(lanScanCooldownKey(sweep), now - 59 * 60_000);
       assert.equal(cooldown.admit(sweep, now + 2 * 60_000), false, '直前の通知が効いたまま');
     });
+  });
+});
+
+// P3-206. Twelve days of production reached at most 2 such addresses per
+// process in ten minutes.
+describe('管理用ポートへ次々つなぐ動き', () => {
+  const to = 20 * ADMIN_WINDOW_MS;
+  const at = to - ADMIN_WINDOW_MS + 1000;
+
+  it('1つのプログラムが4台の管理用ポートへつなぐと見つけ、3台では見つけない', () => {
+    const db = database();
+    for (const n of [1, 2, 3]) observe(db, { processName: 'ssh', remoteAddress: `192.168.1.${n}`, remotePort: 22, at });
+    assert.deepEqual(findAdminFanouts(db, { to }), []);
+    observe(db, { processName: 'ssh', remoteAddress: '192.168.1.4', remotePort: 445, at: to - 1 });
+    const [finding, ...rest] = findAdminFanouts(db, { to });
+    assert.deepEqual(rest, []);
+    assert.equal(finding.kind, 'admin-fanout');
+    assert.equal(finding.hostName, 'JAMESBOND');
+    assert.equal(finding.localAddress, '192.168.1.50');
+    assert.equal(finding.addresses, 4);
+    assert.deepEqual(finding.adminPorts, [22, 445]);
+    assert.deepEqual(finding.sample, ['192.168.1.1', '192.168.1.2', '192.168.1.3', '192.168.1.4']);
+  });
+
+  it('別のプログラム・時間の外・管理用でないポート・LANの外は数えない', () => {
+    const db = database();
+    for (const n of [1, 2, 3]) observe(db, { processName: 'ssh', remoteAddress: `192.168.1.${n}`, remotePort: 22, at });
+    observe(db, { processName: 'other', remoteAddress: '192.168.1.4', remotePort: 22, at });
+    observe(db, { processName: 'ssh', remoteAddress: '192.168.1.5', remotePort: 22, at: at - ADMIN_WINDOW_MS });
+    observe(db, { processName: 'ssh', remoteAddress: '192.168.1.6', remotePort: 443, at });
+    observe(db, { processName: 'ssh', remoteAddress: '203.0.113.7', remotePort: 22, at });
+    assert.deepEqual(findAdminFanouts(db, { to }), []);
+  });
+
+  it('同じ機器のIPv4とIPv6を2台と数えない', () => {
+    const db = database();
+    for (const n of [1, 2, 3]) {
+      observe(db, { processName: null, remoteAddress: `192.168.1.${n}`, remotePort: 445, at });
+      observe(db, { processName: null, remoteAddress: `fe80::${n}`, remotePort: 445, at });
+    }
+    assert.deepEqual(findAdminFanouts(db, { to }), []);
+  });
+
+  it('掃引として知らせた直後は、同じことを二度知らせない。再起動の後も1時間は繰り返さない', () => {
+    const cooldown = createLanScanCooldown();
+    const fanout = { agentId: 'a1', processName: 'nc', kind: 'admin-fanout', target: null };
+    assert.equal(cooldown.admit({ ...fanout, kind: 'sweep' }, 1000), true);
+    assert.equal(cooldown.admit(fanout, 2000), false);
+    const { programs } = cooldownSeedsFromLog([{
+      detectedAt: 5000, threatSource: 'ssh', threatTag: JSON.stringify({ kind: 'admin-fanout', agentId: 'a1', target: null }),
+    }]);
+    assert.deepEqual(programs, [{ key: lanScanCooldownKey({ ...fanout, processName: 'ssh' }), at: 5000 }]);
   });
 });

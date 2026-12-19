@@ -3,6 +3,7 @@ const logger = require('./logger');
 
 const https = require('https');
 const vulnMessages = require('./vuln-messages');
+const { SERVICE_NAMES } = require('./relay-service-detector');
 
 let _enabled = false;
 let _token = '';
@@ -20,7 +21,7 @@ let _language = 'ja';
 // network is worth recording even when the operator does not want a DM for it.
 // Defaults are true so that an upgrade never silently drops a notification the
 // operator was already receiving.
-const DETECTION_KINDS = ['threat', 'newDevice', 'lanScan', 'agentSilent', 'kevMatch', 'routerFirmware', 'outboundChange'];
+const DETECTION_KINDS = ['threat', 'newDevice', 'lanScan', 'agentSilent', 'kevMatch', 'routerFirmware', 'outboundChange', 'relayService'];
 const _detection = {
   threat:    { slack: true, history: true },
   newDevice: { slack: true, history: true },
@@ -34,6 +35,9 @@ const _detection = {
   routerFirmware: { slack: true, history: true },
   // A normally quiet device reaching somewhere it never has (P3-203).
   outboundChange: { slack: true, history: true },
+  // A tunnel or callback service (P3-206). `ignored` names the services the
+  // operator uses on purpose.
+  relayService: { slack: true, history: true, ignored: [] },
 };
 
 function configureDetection(input = {}) {
@@ -42,6 +46,10 @@ function configureDetection(input = {}) {
     if (!next || typeof next !== 'object') continue;
     if (typeof next.slack === 'boolean') _detection[kind].slack = next.slack;
     if (typeof next.history === 'boolean') _detection[kind].history = next.history;
+  }
+  // Names this version does not know (a newer config file) are dropped.
+  if (Array.isArray(input?.relayService?.ignored)) {
+    _detection.relayService.ignored = SERVICE_NAMES.filter(name => input.relayService.ignored.includes(name));
   }
 }
 
@@ -54,6 +62,7 @@ function getDetectionConfig() {
     kevMatch: { ..._detection.kevMatch },
     routerFirmware: { ..._detection.routerFirmware },
     outboundChange: { ..._detection.outboundChange },
+    relayService: { ..._detection.relayService, ignored: [..._detection.relayService.ignored] },
   };
 }
 
@@ -342,6 +351,8 @@ const _LAN_SCAN_MSG = {
     program: name => `*プログラム:* ${name}`,
     sweep:   (n, min, sample) => `*内容:* ${min}分間にLAN内の${n}個のアドレスへ接続しました（例: ${sample}）`,
     probe:   (target, n, min, sample) => `*内容:* ${min}分間に${target}の${n}個のポートへ接続しました（例: ${sample}）`,
+    fanout:  (n, min, ports, sample) => `*内容:* ${min}分間に、LAN内の${n}個のアドレスの管理用ポート（${ports}）へ接続しました（例: ${sample}）`,
+    fanoutAdvice: '*確認すること:* SSH・ファイル共有・リモートデスクトップなどで、自分で続けて接続したか、管理用のツールを動かしたか。心当たりが無ければ、このコンピューターをネットワークから外して調べてください。「侵入された」と決まったわけではありません。',
     advice:  '*確認すること:* ブラウザの拡張機能や、最近入れたプログラムに心当たりが無いかを確認してください。',
     probedTitle: (source, host) => `🔎 *LAN内からの探索を検出* — ${source} → ${host}`,
     probed:  (source, host, n, proto, min, sample) => `*内容:* ${source}が${min}分間に、${host}の${proto.toUpperCase()}の${n}個のポートへ接続を試みました（例: ${sample}）`,
@@ -353,6 +364,8 @@ const _LAN_SCAN_MSG = {
     program: name => `*Program:* ${name}`,
     sweep:   (n, min, sample) => `*What happened:* connected to ${n} LAN addresses in ${min} minutes (e.g. ${sample})`,
     probe:   (target, n, min, sample) => `*What happened:* connected to ${n} ports on ${target} in ${min} minutes (e.g. ${sample})`,
+    fanout:  (n, min, ports, sample) => `*What happened:* connected to administration ports (${ports}) on ${n} LAN addresses in ${min} minutes (e.g. ${sample})`,
+    fanoutAdvice: '*What to check:* whether you connected to these yourself over SSH, file sharing or Remote Desktop, or ran an admin tool. If nothing explains it, take this computer off the network and look into it. This does not mean it has been compromised.',
     advice:  '*What to check:* browser extensions, and any program installed recently.',
     probedTitle: (source, host) => `🔎 *Probing from the LAN detected* — ${source} → ${host}`,
     probed:  (source, host, n, proto, min, sample) => `*What happened:* ${source} tried ${n} ${proto.toUpperCase()} ports on ${host} in ${min} minutes (e.g. ${sample})`,
@@ -373,6 +386,7 @@ function lanScanSummary(finding) {
     target: finding.target || null,
     windowMs: finding.windowMs,
     sample: finding.sample || [],
+    ...(finding.adminPorts ? { adminPorts: finding.adminPorts } : {}),
   });
 }
 
@@ -399,8 +413,10 @@ async function notifyLanScan(finding) {
       L.program(finding.processName || '?'),
       finding.kind === 'port-probe'
         ? L.probe(finding.target, finding.ports, minutes, sample)
-        : L.sweep(finding.addresses, minutes, sample),
-      L.advice,
+        : finding.kind === 'admin-fanout'
+          ? L.fanout(finding.addresses, minutes, (finding.adminPorts || []).join(', '), sample)
+          : L.sweep(finding.addresses, minutes, sample),
+      finding.kind === 'admin-fanout' ? L.fanoutAdvice : L.advice,
       L.time(detectedAt),
     ]).join('\n');
     try {
@@ -644,6 +660,35 @@ async function notifyOutboundChange(finding) {
   return slackSent;
 }
 
+/** A connection to a tunnel or callback service (relay-service-detector.js). */
+async function notifyRelayService(finding) {
+  const slackSent = await _sendDetectionText('relayService',
+    vulnMessages.relayService(finding, _language), 'relay-service');
+  if (_logCallback) {
+    _logCallback({
+      src: finding.src || null,
+      srcDnsName: finding.hostName || null,
+      dst: finding.dst || null,
+      dstHost: finding.host || null,
+      dport: finding.dport ?? null,
+      proto: finding.proto || null,
+      threat: {
+        source: finding.processName || null,
+        tag: JSON.stringify({
+          kind: 'relay-service',
+          service: finding.service,
+          category: finding.kind,
+          agentId: finding.agentId || null,
+          host: finding.hostName || null,
+        }),
+        confidence: null,
+      },
+      lastSeen: finding.detectedAt,
+    }, 'relay_service', slackSent, { record: _detection.relayService.history });
+  }
+  return slackSent;
+}
+
 async function test() {
   if (!_token || !_userId) return { ok: false, error: 'token_or_userid_missing' };
   try {
@@ -746,6 +791,7 @@ module.exports = {
   notifyRouterFirmware,
   notifyRouterKev,
   notifyOutboundChange,
+  notifyRelayService,
   notifyLanScan,
   notifyAgentSilent,
   configure,

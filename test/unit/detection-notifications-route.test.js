@@ -20,6 +20,7 @@ function makeNotifier() {
     kevMatch: { slack: true, history: true },
     routerFirmware: { slack: true, history: true },
     outboundChange: { slack: true, history: true },
+    relayService: { slack: true, history: true, ignored: [] },
   };
   return {
     getDetectionConfig: () => Object.fromEntries(Object.entries(state).map(([kind, v]) => [kind, { ...v }])),
@@ -28,6 +29,7 @@ function makeNotifier() {
         if (!input?.[kind]) continue;
         if (typeof input[kind].slack === 'boolean') state[kind].slack = input[kind].slack;
         if (typeof input[kind].history === 'boolean') state[kind].history = input[kind].history;
+        if (input[kind].ignored) state[kind].ignored = input[kind].ignored;
       }
     },
   };
@@ -102,6 +104,7 @@ describe('detection-notifications route: GET', () => {
       kevMatch: { slack: true, history: true },
       routerFirmware: { slack: true, history: true },
       outboundChange: { slack: true, history: true },
+      relayService: { slack: true, history: true, ignored: [] },
     });
   });
 
@@ -115,6 +118,21 @@ describe('detection-notifications route: GET', () => {
     assert.deepEqual(body.config.kevMatch, { slack: false, history: true });
     assert.deepEqual(body.config.routerFirmware, { slack: true, history: false });
     assert.deepEqual(body.config.outboundChange, { slack: false, history: false });
+  });
+
+  // P3-206.
+  it('知らせない中継サービスを保存して返し、知らない名前は拒否する', async () => {
+    const app = makeApp();
+    const listed = await req(app, 'GET', '/api/config/detection-notifications');
+    assert.ok(listed.body.relayServices.includes('ngrok'));
+    const saved = await req(app, 'POST', '/api/config/detection-notifications', {
+      relayService: { slack: false, ignored: ['ngrok'] },
+    });
+    assert.equal(saved.status, 200);
+    assert.deepEqual(saved.body.config.relayService, { slack: false, history: true, ignored: ['ngrok'] });
+    const refused = await req(app, 'POST', '/api/config/detection-notifications', { relayService: { ignored: ['example.com'] } });
+    assert.equal(refused.status, 400);
+    await req(app, 'POST', '/api/config/detection-notifications', { relayService: { slack: true, ignored: [] } });
   });
 
   // P3-191.

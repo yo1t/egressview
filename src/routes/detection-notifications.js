@@ -10,6 +10,7 @@ const { Router } = require('express');
 const { z } = require('zod');
 const { parseRequest } = require('../http-validation');
 const logger = require('../logger');
+const { SERVICE_NAMES } = require('../relay-service-detector');
 
 const channelsSchema = z.object({
   slack: z.boolean().optional(),
@@ -24,6 +25,9 @@ const detectionConfigSchema = z.object({
   kevMatch: channelsSchema.optional(),
   routerFirmware: channelsSchema.optional(),
   outboundChange: channelsSchema.optional(),
+  relayService: channelsSchema.extend({
+    ignored: z.array(z.enum(SERVICE_NAMES)).max(SERVICE_NAMES.length).optional(),
+  }).optional(),
 }).strict();
 
 const emptyQuerySchema = z.object({}).strict();
@@ -35,7 +39,8 @@ module.exports = function detectionNotificationRoutes(ctx) {
   router.get('/config/detection-notifications', requireAdmin, (req, res) => {
     const parsed = parseRequest(emptyQuerySchema, req.query, res);
     if (!parsed.ok) return;
-    res.json({ config: notifier.getDetectionConfig() });
+    // The names that can be ignored, so the page needs no copy of the list.
+    res.json({ config: notifier.getDetectionConfig(), relayServices: SERVICE_NAMES });
   });
 
   router.post('/config/detection-notifications', requireAdmin, (req, res) => {
