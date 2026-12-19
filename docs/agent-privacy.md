@@ -186,7 +186,7 @@ What it does, and what it does not:
   agent opens no port for this.
   Attempts on those five ports are also kept on this Mac, with or without a
   Hub: the sender's address, the time and the ports, the newest 20 for up to
-  30 days. They are shown under "Decoy ports" at the top of the window, and a
+  30 days. They are shown under "Honeypots" (EgressView Honeypots) at the top of the window, and a
   notification says that a device tried, without its address.
   No packet content is read. This is how a phone probing devices on the LAN
   is noticed.

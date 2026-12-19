@@ -61,7 +61,7 @@ describe('Windows Agent cards and notices explain themselves', () => {
     assert.match(app, /decoys: due\)\) return;/);
     assert.match(app, /hubDeliveryHealthy && hubAcceptsDecoyReports/);
     assert.match(notifications, /IReadOnlyList<DecoyAttempt>\? Decoys = null\);/);
-    for (const name of ['DecoyPorts', 'DecoyWatching', 'DecoyWatchingDetail', 'DecoyMonitoringOff', 'DecoyMonitoringOffDetail',
+    for (const name of ['HoneypotsName', 'DecoyPorts', 'DecoyWatching', 'DecoyWatchingDetail', 'DecoyMonitoringOff', 'DecoyMonitoringOffDetail',
       'DecoyNotRunning', 'DecoyNotRunningDetail', 'DecoyChecking', 'DecoyCheckingDetail', 'DecoysOnThisPc', 'DecoyNoPortOpened',
       'DecoyRecentAttempts', 'DecoyNoAttempts', 'DecoyServiceTelnet', 'DecoyServiceRemoteDesktop',
       'DecoyServiceWindowsRemoteManagement', 'DecoyNoticeTitle', 'DecoyNoticeFormat']) {

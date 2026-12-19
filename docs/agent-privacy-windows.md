@@ -88,7 +88,7 @@ Windows remote management) if the Hub advertises support for that too. The agent
 opens no port for this. Attempts on those five ports are also kept on this PC,
 with or without a Hub (`decoy-attempts.json` beside the database: the sender's
 address, the time and the ports, the newest 20 for up to 30 days). They are
-shown under "Decoy ports" at the top of the window, and a notification says
+shown under "Honeypots" (EgressView Honeypots) at the top of the window, and a notification says
 that a device tried, without its address.
 
 `remoteHostname` is added only when the Hub advertises support for it. `agent` also carries `manufacturer` and `model`

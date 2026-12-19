@@ -929,7 +929,7 @@ private struct AgentSettingsView: View {
             settingsGroup(L("Notify me about")) {
                 notificationToggle(
                     L("New threat matches"),
-                    L("New matches are grouped into one notification. Addresses and host names are shown only inside EgressView. Also tells you when a device on your LAN tries one of this Mac's decoy ports."),
+                    L("New matches are grouped into one notification. Addresses and host names are shown only inside EgressView. Also tells you when a device on your LAN tries one of this Mac's honeypot ports."),
                     $notifications.threatDetectionsEnabled
                 )
                 notificationToggle(
