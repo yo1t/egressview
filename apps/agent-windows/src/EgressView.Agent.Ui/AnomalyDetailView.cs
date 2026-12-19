@@ -6,7 +6,8 @@ using EgressView.Agent.Core;
 namespace EgressView.Agent.Ui;
 
 /// What appears when the pointer rests on the outbound-anomaly card or on a
-/// notice in the history (P3-180).
+/// notice in the history (P3-180), and what a press opens in the history and
+/// on the Insights tab, where it can be reached without a pointer.
 ///
 /// A panel laid out as a small table rather than a line of tooltip text:
 /// what it holds is a window, an amount against the usual one, and two short
@@ -60,6 +61,32 @@ internal static class AnomalyDetailView
             panel.Children.Add(Secondary(string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("ShowingNewestFormat"), records.Count, total), 10));
         panel.Children.Add(Secondary(LocalizationManager.Text("AnomalyNotMalware"), 10));
         AddUsual(panel, usual, candidates);
+        return panel;
+    }
+
+    /// The period's anomalies for the Insights tab, or null when there were
+    /// none. The overview card opens that tab, and "worth a look" there asks a
+    /// different question over a different time, so it could say nothing stood
+    /// out right after a notice said something had. The newest is open; the
+    /// rest open on a press.
+    internal static FrameworkElement? Card(IReadOnlyList<OutboundAnomalyRecord> records, int total)
+    {
+        if (records.Count == 0) return null;
+        var panel = new StackPanel { MaxWidth = 720, HorizontalAlignment = System.Windows.HorizontalAlignment.Left };
+        panel.Children.Add(Heading(LocalizationManager.Text("AnomaliesInPeriod"), 17));
+        panel.Children.Add(Secondary(LocalizationManager.Text("AnomalyHowToCheck"), 4));
+        for (var index = 0; index < records.Count; index++)
+        {
+            var title = $"{Window(records[index])} · {Bytes(records[index].BytesOut)}";
+            var row = new Expander { Header = title, Content = Anomaly(records[index]), IsExpanded = index == 0, Margin = new Thickness(0, 12, 0, 0) };
+            row.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "TextPrimaryBrush");
+            System.Windows.Automation.AutomationProperties.SetName(row, title);
+            panel.Children.Add(row);
+        }
+        if (total > records.Count)
+            panel.Children.Add(Secondary(string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("ShowingNewestFormat"), records.Count, total), 10));
+        panel.Children.Add(Secondary(LocalizationManager.Text("AnomalyNotWorthALook"), 10));
+        panel.Children.Add(Secondary(LocalizationManager.Text("AnomalyNotMalware"), 4));
         return panel;
     }
 
@@ -165,16 +192,31 @@ internal static class AnomalyDetailView
         header.Children.Add(Heading(entry.Title, 14));
         panel.Children.Add(header);
         panel.Children.Add(Body(entry.Body, 6));
+        if (Explanation(entry) is { } explanation)
+        {
+            panel.Children.Add(Rule());
+            panel.Children.Add(explanation);
+        }
+        return panel;
+    }
+
+    /// Whether a notice has more to say than its own text.
+    internal static bool HasExplanation(NotificationHistoryEntry entry) => entry.Kind is "OutboundAnomaly" or "Threat";
+
+    /// What a notice was about, without the text its row already shows.
+    internal static FrameworkElement? Explanation(NotificationHistoryEntry entry)
+    {
+        if (!HasExplanation(entry)) return null;
+        var panel = new StackPanel { MaxWidth = 720, HorizontalAlignment = System.Windows.HorizontalAlignment.Left };
         if (entry.Kind == "OutboundAnomaly")
         {
-            panel.Children.Add(Rule());
             if (entry.Anomaly is { } record) panel.Children.Add(Anomaly(record));
             else panel.Children.Add(Secondary(LocalizationManager.Text("NoticeDetailsNotRecorded"), 6));
-            panel.Children.Add(Secondary(LocalizationManager.Text("AnomalyNotMalware"), 10));
+            panel.Children.Add(Secondary(LocalizationManager.Text("AnomalyHowToCheck"), 10));
+            panel.Children.Add(Secondary(LocalizationManager.Text("AnomalyNotMalware"), 4));
         }
-        else if (entry.Kind == "Threat")
+        else
         {
-            panel.Children.Add(Rule());
             if (entry.Threats is not { } threats)
                 panel.Children.Add(Secondary(LocalizationManager.Text("NoticeDetailsNotRecorded"), 6));
             else

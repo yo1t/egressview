@@ -695,6 +695,40 @@ internal static class Entry
             {
                 ThemeManager.ApplyTheme(application.Resources, dark, Color.FromRgb(0x4D, 0x94, 0xFF));
                 SaveDetail(AnomalyDetailView.List([explained, unexplained], 7, true), Path.Combine(output, $"anomaly-card-detail-{suffix}.png"));
+                SaveDetail(AnomalyDetailView.Card([explained, unexplained], 7)!, Path.Combine(output, $"anomaly-insight-{suffix}.png"));
+                if (AnomalyDetailView.Card([], 0) is not null)
+                    throw new InvalidOperationException("Insights must not show an anomaly card for a period without one.");
+                // The history with an anomaly notice opened: the press, not the
+                // hover, so it must hold the breakdown and drop the tooltip.
+                {
+                    var historyWindow = new MainWindow();
+                    var historyTab = (TabItem)historyWindow.MainTabs.Items[4];
+                    var historyPage = (ScrollViewer)historyTab.Content;
+                    var list = (ItemsControl)historyWindow.FindName("NotificationList")!;
+                    list.ItemsSource = new[]
+                    {
+                        new NotificationRow(new NotificationHistoryEntry(at.AddMinutes(20), "OutboundAnomaly", "EgressView Agent",
+                            "17:00 に通常と異なる外向き通信がありました。送信 396.7 MiB。このPCの通常より大幅に多い量です。送ったアプリと宛先は、Agentの「通知履歴」で確認できます。",
+                            true, Anomaly: explained)) { OpensExpanded = true },
+                        new NotificationRow(new NotificationHistoryEntry(at, "OutboundAnomaly", "EgressView Agent", "14:00 に通常と異なる外向き通信がありました。", true, Anomaly: explained)),
+                        new NotificationRow(new NotificationHistoryEntry(at, "HubDelivery", "EgressView Agent", "Hubへの送信が完了していません。", true)),
+                    };
+                    historyTab.Content = null;
+                    historyPage.SetResourceReference(Control.ForegroundProperty, "TextPrimaryBrush");
+                    historyPage.SetResourceReference(Control.BackgroundProperty, "AppBackgroundBrush");
+                    Save(historyPage, 1100, 1000, Path.Combine(output, $"notifications-opened-{suffix}.png"));
+                    (Expander Detail, Border Card) Row(int index)
+                    {
+                        var container = (ContentPresenter)list.ItemContainerGenerator.ContainerFromIndex(index);
+                        return ((Expander)container.ContentTemplate.FindName("NoticeDetail", container), (Border)container.ContentTemplate.FindName("NoticeCard", container));
+                    }
+                    if (Row(0) is not { Detail: { IsExpanded: true, Content: not null }, Card.ToolTip: null })
+                        throw new InvalidOperationException("An opened notice must show its breakdown and no tooltip.");
+                    if (Row(1) is not { Detail: { IsExpanded: false, Content: null, Visibility: Visibility.Visible }, Card.ToolTip: not null })
+                        throw new InvalidOperationException("A closed anomaly notice must offer its breakdown and keep its tooltip.");
+                    if (Row(2).Detail.Visibility != Visibility.Collapsed)
+                        throw new InvalidOperationException("A notice with nothing more to say must not offer details.");
+                }
                 SaveDetail(AnomalyDetailView.List([], 0, false), Path.Combine(output, $"anomaly-card-learning-{suffix}.png"));
                 SaveDetail(AnomalyDetailView.List([], 0, false, new OutboundBaselineSummary(3.5, 5, 2, at.AddDays(-12),
                     13UL * 1024 * 1024, 57UL * 1024 * 1024, 317UL * 1024 * 1024, 0.446, 1.0, 1_249)),
@@ -724,10 +758,10 @@ internal static class Entry
                     13UL * 1024 * 1024, 57UL * 1024 * 1024, 317UL * 1024 * 1024, 0.626, 1.0, 1_594), listed),
                     Path.Combine(output, $"anomaly-card-candidates-{suffix}.png"));
                 SaveDetail(AnomalyDetailView.Notice(new NotificationHistoryEntry(at.AddMinutes(20), "OutboundAnomaly", "EgressView Agent",
-                    "17:00 に通常と異なる外向き通信がありました。送信 396.7 MiB。このPCの通常より大幅に多い量です。Agentを開いて確認してください。",
+                    "17:00 に通常と異なる外向き通信がありました。送信 396.7 MiB。このPCの通常より大幅に多い量です。送ったアプリと宛先は、Agentの「通知履歴」で確認できます。",
                     true, Anomaly: explained)), Path.Combine(output, $"notice-anomaly-{suffix}.png"));
                 SaveDetail(AnomalyDetailView.Notice(new NotificationHistoryEntry(at.AddHours(-2), "OutboundAnomaly", "EgressView Agent",
-                    "14:00 に通常と異なる外向き通信がありました。送信 133.5 MiB。複数のアプリと宛先に分散しています。Agentを開いて確認してください。",
+                    "14:00 に通常と異なる外向き通信がありました。送信 133.5 MiB。複数のアプリと宛先に分散しています。送ったアプリと宛先は、Agentの「通知履歴」で確認できます。",
                     true)), Path.Combine(output, $"notice-anomaly-before-{suffix}.png"));
                 SaveDetail(AnomalyDetailView.Notice(new NotificationHistoryEntry(at.AddMinutes(-5), "HubDelivery", "EgressView Agent",
                     "Hubへの送信が完了していません。未送信 1,204 件。Agentを開いて確認してください。", false, "suppressed-daily-limit")),
