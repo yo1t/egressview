@@ -303,6 +303,22 @@ describe('recordConnection', () => {
 });
 
 describe('recordConnections', () => {
+  it('端末一覧の更新に失敗しても、記録した通信は返し、何が失敗したかをログに残す', t => {
+    const logged = t.mock.method(console, 'error', () => {});
+    const devices = { observeDevices: () => { throw new Error('database is locked'); } };
+    const { history } = initRuntime({ devices });
+
+    const records = runtime.recordConnections([SESSION], Date.now(), 'yamaha', 'yamaha1');
+
+    assert.equal(records.length, 1);
+    assert.equal(history._log.length, 1);
+    assert.equal(history.getConnectionHistory().size, 1);
+    assert.equal(logged.mock.callCount(), 1);
+    const message = logged.mock.calls[0].arguments[0];
+    assert.match(message, /device list failed/);
+    assert.match(message, /connections were recorded: database is locked/);
+  });
+
   it('notifies for a threatened Agent flow even when its local address is unknown', () => {
     const notif = makeNotifier();
     const { history: hist } = initRuntime({

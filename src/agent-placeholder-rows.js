@@ -63,6 +63,9 @@ function createAgentPlaceholderRows({ getDb, cache, onRetire = null }) {
     const toKey = keyOf(toSrc, dst, dport, proto);
     const cachedFrom = cache.get(fromKey);
 
+    // Immediate, because it reads before it writes: if another connection
+    // committed in between, a deferred transaction would fail at once with
+    // "database is locked" instead of waiting for busy_timeout.
     const outcome = db.transaction(() => {
       const stored = db.prepare(
         `SELECT ${COLUMNS.join(', ')} FROM connections WHERE src = ? AND dst = ? AND dport = ? AND proto = ?`
@@ -121,7 +124,7 @@ function createAgentPlaceholderRows({ getDb, cache, onRetire = null }) {
           .run(fromSrc, dst, dport, proto);
       }
       return { firstSeen, lastSeen, merged: Boolean(existing), placeholderRemoved: !stillUsed };
-    })();
+    }).immediate();
     if (!outcome) return null;
 
     // Memory follows the table, or the next snapshot would write the

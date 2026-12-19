@@ -1,6 +1,9 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { describe, it } = require('node:test');
 const Database = require('better-sqlite3');
 const { createAgentPlaceholderRows } = require('../../src/agent-placeholder-rows');
@@ -10,8 +13,8 @@ const COLUMNS = `src TEXT, dst TEXT, dport INTEGER, proto TEXT, sport INTEGER, t
   org TEXT, lat REAL, lon REAL, city TEXT, firstSeen INTEGER, lastSeen INTEGER,
   agentHost TEXT, process TEXT, pid INTEGER`;
 
-function fixture({ onRetire } = {}) {
-  const db = new Database(':memory:');
+function fixture({ onRetire, file = ':memory:' } = {}) {
+  const db = new Database(file);
   db.exec(`
     CREATE TABLE connections (${COLUMNS}, PRIMARY KEY (src, dst, dport, proto));
     CREATE TABLE connection_observations (
@@ -57,6 +60,43 @@ describe('agent placeholder rows (P3-185)', () => {
     assert.equal(cache.has('0.0.0.0|192.0.2.36|5353|udp'), false, 'the snapshot must not write it back');
     assert.equal(cache.get('192.0.2.34|192.0.2.36|5353|udp').src, '192.0.2.34');
     assert.equal(db.prepare('SELECT src FROM connection_agent_observations').get().src, '192.0.2.34');
+  });
+
+  it('読んでから書くまでの間に別の接続が書き込もうとしても、移動に失敗しない', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'egressview-placeholder-'));
+    const file = path.join(dir, 'test.db');
+    const { db, cache, rows, addRow, row } = fixture({ file });
+    db.pragma('journal_mode = WAL');
+    const other = new Database(file, { timeout: 0 });
+    try {
+      other.exec('CREATE TABLE prune_stand_in (n INTEGER)');
+      addRow('0.0.0.0', '192.0.2.36', 5353, 'udp', 1000, 2000);
+      let attempts = 0;
+      // Read after the stored row has been looked up, so the other connection
+      // tries to write exactly between the first read and the first write.
+      Object.defineProperty(cache.get('0.0.0.0|192.0.2.36|5353|udp'), 'agentHost', {
+        enumerable: true,
+        get() {
+          attempts += 1;
+          try {
+            other.exec('INSERT INTO prune_stand_in VALUES (1)');
+          } catch (error) {
+            assert.equal(error.code, 'SQLITE_BUSY');
+          }
+          return 'mac-1';
+        },
+      });
+
+      rows.relocate({ fromSrc: '0.0.0.0', toSrc: '192.0.2.34', dst: '192.0.2.36', dport: 5353, proto: 'udp', agentHost: 'mac-1' });
+
+      assert.ok(attempts > 0, '別の接続の書き込みが試されていない');
+      assert.ok(row('192.0.2.34', '192.0.2.36', 5353, 'udp'));
+      assert.equal(row('0.0.0.0', '192.0.2.36', 5353, 'udp'), undefined);
+    } finally {
+      other.close();
+      db.close();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('本当の送信元の行がすでにあれば、時刻をまとめる', () => {
