@@ -48,12 +48,25 @@ describe('Windows Agent cards and notices explain themselves', () => {
     assert.match(app, /Notifications\.Notify\("Threat", /);
     assert.match(app, /threats: notice\.Kept, moreThreats: notice\.More\)\)\s*threatNotices\.Accept\(notice, now\);/);
     assert.match(app, /hubDeliveryHealthy = ThreatNotificationPlanner\.HubDeliveryHealthy\(sample\);/);
-    assert.match(notifications, /IReadOnlyList<ThreatFinding>\? Threats = null, int MoreThreats = 0\);/);
+    assert.match(notifications, /IReadOnlyList<ThreatFinding>\? Threats = null, int MoreThreats = 0,/);
     // The notice's text is counts only; names never reach the lock screen.
     for (const language of ['ja', 'en']) {
       const body = key(strings[language], 'ThreatNoticeFormat');
       assert.ok(body.includes('{0:N0}'));
       assert.ok(!/\{[1-9]/.test(body));
+    }
+  });
+
+  it('a decoy-port notice names services and a count, and keeps the devices in the history', () => {
+    assert.match(app, /decoys: due\)\) return;/);
+    assert.match(app, /hubDeliveryHealthy && hubAcceptsDecoyReports/);
+    assert.match(notifications, /IReadOnlyList<DecoyAttempt>\? Decoys = null\);/);
+    for (const name of ['DecoyPorts', 'DecoyWatching', 'DecoyWatchingDetail', 'DecoyMonitoringOff', 'DecoyMonitoringOffDetail',
+      'DecoyNotRunning', 'DecoyNotRunningDetail', 'DecoyChecking', 'DecoyCheckingDetail', 'DecoysOnThisPc', 'DecoyNoPortOpened',
+      'DecoyRecentAttempts', 'DecoyNoAttempts', 'DecoyServiceTelnet', 'DecoyServiceRemoteDesktop',
+      'DecoyServiceWindowsRemoteManagement', 'DecoyNoticeTitle', 'DecoyNoticeFormat']) {
+      assert.ok(key(strings.ja, name), `ja ${name}`);
+      assert.ok(key(strings.en, name), `en ${name}`);
     }
   });
 

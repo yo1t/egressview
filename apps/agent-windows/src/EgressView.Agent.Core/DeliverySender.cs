@@ -226,7 +226,8 @@ public sealed class DeliverySender
             var outcome = AgentCapabilityNegotiation.Decide(decoded);
             SetCapabilities(decoded, new(outcome.Kind == AgentCapabilityOutcomeKind.Incompatible ? "incompatible" : "agreed",
                 now, statusCode, outcome.SchemaVersion, outcome.BatchSize, outcome.IncludeRemoteHostname,
-                outcome.Kind == AgentCapabilityOutcomeKind.Incompatible ? "no-common-schema" : null));
+                outcome.Kind == AgentCapabilityOutcomeKind.Incompatible ? "no-common-schema" : null,
+                outcome.IncludeDecoyProbes));
             return outcome;
         }
         catch (HttpRequestException)

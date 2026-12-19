@@ -85,7 +85,11 @@ how many of this PC's closed ports it tried (`windowStart`, `windowSeconds`,
 `samplePorts`). No contents. A sender is included from five ports up, or from
 one attempt on TCP 23, 2323, 3389, 5985 or 5986 (Telnet, Remote Desktop and
 Windows remote management) if the Hub advertises support for that too. The agent
-opens no port for this.
+opens no port for this. Attempts on those five ports are also kept on this PC,
+with or without a Hub (`decoy-attempts.json` beside the database: the sender's
+address, the time and the ports, the newest 20 for up to 30 days). They are
+shown under "Decoy ports" at the top of the window, and a notification says
+that a device tried, without its address.
 
 `remoteHostname` is added only when the Hub advertises support for it. `agent` also carries `manufacturer` and `model`
 (the maker and model of this computer, such as Apple and Mac14,2) only when the

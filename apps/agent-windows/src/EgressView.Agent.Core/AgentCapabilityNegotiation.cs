@@ -19,7 +19,7 @@ public sealed record AgentCapabilityOutcome(AgentCapabilityOutcomeKind Kind, int
 
 public sealed record DeliveryCapabilityStatus(string State, DateTimeOffset? CheckedAt = null,
     int? StatusCode = null, int? SchemaVersion = null, int? BatchSize = null,
-    bool RemoteHostnameAccepted = false, string? Failure = null);
+    bool RemoteHostnameAccepted = false, string? Failure = null, bool DecoyReportsAccepted = false);
 
 public static class AgentCapabilityNegotiation
 {

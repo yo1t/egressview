@@ -46,6 +46,15 @@ enum AgentMonitoringStatus: Equatable {
         }
     }
 
+    /// Whether the network extension is running and collecting, which the
+    /// packet filter needs. Lightweight monitoring does not use it.
+    var usesNetworkExtension: Bool {
+        switch self {
+        case .fullStarting, .fullActive: return true
+        default: return false
+        }
+    }
+
     var label: String {
         switch self {
         case .paused: return L("Monitoring paused")

@@ -250,6 +250,12 @@ public actor AgentIngestSender {
         publish(.paused)
     }
 
+    /// Whether the Hub last asked takes decoy-port reports (P3-208). While it
+    /// does and delivery is healthy, the Hub is the one to say so.
+    public var hubAcceptsDecoyReports: Bool {
+        AgentCapabilityNegotiation.acceptsDecoyProbes(capabilities: hubCapabilities)
+    }
+
     /// LAN senders probing this Mac, to ride with the next uploads to a Hub
     /// that accepts them (P3-191). Never triggers a send of its own.
     public func enqueueInboundProbes(_ probes: [InboundProbeSummary]) {

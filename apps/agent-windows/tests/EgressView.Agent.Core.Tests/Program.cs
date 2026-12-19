@@ -381,6 +381,38 @@ try
         Assert(decoyOutbox.Take() is [{ IsDecoyOnly: false }] && decoyOutbox.Pending == 0,
             "a Hub that does not is sent only the probes, and the decoy report does not wait for ever");
 
+        // The same attempt on this PC, with no Hub: kept, shown and told once
+        // a day per device.
+        Assert(DecoyService.All.SelectMany(service => service.Ports).Order().SequenceEqual(InboundProbeCounter.DecoyPorts.Order())
+               && DecoyService.For(5986)?.Key == "DecoyServiceWindowsRemoteManagement" && DecoyService.For(22) is null,
+            "every decoy port belongs to exactly one named service");
+        var decoyDirectory = Path.Combine(directory, "decoys");
+        Directory.CreateDirectory(decoyDirectory);
+        var decoyNow = decoys[0].WindowStart.AddMinutes(2);
+        var decoyLog = new DecoyAttemptLog(decoyDirectory);
+        Assert(!decoyLog.Record([decoys[0] with { SamplePorts = [80] }, decoys[0] with { NetworkProtocol = "udp" }], decoyNow)
+               && decoyLog.Record([decoys[0] with { SamplePorts = [22, 3389] }], decoyNow) && !decoyLog.Record([decoys[0]], decoyNow)
+               && decoyLog.Recent(decoyNow) is [{ SourceAddress: "192.168.20.61" } only] && only.Ports.SequenceEqual([3389]),
+            "only TCP attempts on decoy ports are kept, and the same window once");
+        Assert(new DecoyAttemptLog(decoyDirectory).Recent(decoyNow) is [{ SourceAddress: "192.168.20.61" }]
+               && decoyLog.Recent(decoyNow + DecoyAttemptLog.KeptFor).Count == 0, "they survive a restart and are forgotten after 30 days");
+        decoyLog.Record(Enumerable.Range(0, 30).Select(index => decoys[0] with { SourceAddress = $"192.168.20.{100 + index}" }), decoyNow);
+        Assert(decoyLog.Recent(decoyNow).Count == DecoyAttemptLog.Capacity, "the list is bounded");
+        var tried = new DecoyAttempt(decoyNow.AddMinutes(-2), "192.168.20.61", [3389]);
+        var planner = new DecoyNoticePlanner();
+        Assert(planner.Due([tried], decoyNow).Count == 1 && planner.Due([tried], decoyNow).Count == 1, "due until someone was told");
+        planner.Settle([tried], decoyNow);
+        planner = new DecoyNoticePlanner(planner.State);
+        Assert(planner.Due([tried, tried with { SourceAddress = "192.168.20.62" }], decoyNow) is [{ SourceAddress: "192.168.20.62" }],
+            "one notice per device per day, also across a restart; another device is news");
+        Assert(planner.Due([tried], decoyNow.AddDays(1)).Count == 0
+               && planner.Due([tried with { At = decoyNow.AddDays(1) }], decoyNow.AddDays(1)).Count == 1
+               && new DecoyNoticePlanner("not json").Due([tried], decoyNow).Count == 1,
+            "yesterday's attempt is not announced late, a new one the next day is, and a damaged state only forgets");
+        Assert(DecoyWatch.Evaluate(true, true, null) == DecoyWatch.Watching && DecoyWatch.Evaluate(true, true, "x") == DecoyWatch.NotRunning
+               && DecoyWatch.Evaluate(true, false, null) == DecoyWatch.NotRunning && DecoyWatch.Evaluate(false, true, null) == DecoyWatch.MonitoringOff,
+            "green only while the events the attempts are seen in really arrive");
+
         // Sent to everyone, not to this PC: one device's discovery on twelve
         // ports is neither counted nor reported, wherever it was addressed.
         var countedBefore = probes.CountedPackets;
@@ -681,9 +713,12 @@ try
         var statusCoverage = statusStore.BeginCoverage(StartupSnapshot.Capture(), healthConfirmedAt);
         var statusJson = DiagnosticsReport.CreateStatus(
             new CollectorSnapshot("healthy", 10, 10, 0, 0, healthConfirmedAt, healthConfirmedAt, 64),
-            statusStore, "9.8.7");
+            statusStore, "9.8.7", decoyAttempts: [new(healthConfirmedAt, "192.168.20.61", [3389])]);
         using var statusDocument = JsonDocument.Parse(statusJson);
         var statusRoot = statusDocument.RootElement;
+        Assert(statusRoot.GetProperty("decoyWatch").GetProperty("state").GetString() == DecoyWatch.NotRunning
+               && statusRoot.GetProperty("decoyWatch").GetProperty("attempts").Deserialize<List<DecoyAttempt>>() is [{ SourceAddress: "192.168.20.61", Ports: [3389] }],
+            "the window can read the decoy attempts back, and a session that is not active is not called watching");
         Assert(statusRoot.GetProperty("health").GetProperty("status").GetString() == "healthy" &&
             statusRoot.GetProperty("coverage").GetProperty("active").GetInt64() == 1 &&
             statusRoot.GetProperty("deliveryEnabled").ValueKind is JsonValueKind.True or JsonValueKind.False,

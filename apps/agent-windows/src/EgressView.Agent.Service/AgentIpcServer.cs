@@ -9,7 +9,8 @@ namespace EgressView.Agent.Service;
 internal sealed class AgentIpcServer(ObservationStore store, Func<CollectorSnapshot> snapshot, string allowedSid,
     WindowsCredentialStore credentialStore, Func<bool> monitoringEnabled, Func<bool, bool> setMonitoringEnabled,
     Func<bool> readsHostnames, Func<bool, bool> setReadsHostnames,
-    DeliveryController delivery, EnrichmentController enrichment, OutboundSharingController? sharing = null) : IAsyncDisposable
+    DeliveryController delivery, EnrichmentController enrichment, OutboundSharingController? sharing = null,
+    Func<IReadOnlyList<DecoyAttempt>>? decoyAttempts = null) : IAsyncDisposable
 {
     public const string PipeName = "egressview-agent-v1";
 
@@ -327,7 +328,8 @@ internal sealed class AgentIpcServer(ObservationStore store, Func<CollectorSnaps
     private readonly StatusFallback statusFallback = new();
 
     private string Status() => statusFallback.Get(() =>
-        DiagnosticsReport.CreateStatus(snapshot(), store, DiagnosticsReport.CurrentVersion, monitoringEnabled(), readsHostnames()));
+        DiagnosticsReport.CreateStatus(snapshot(), store, DiagnosticsReport.CurrentVersion, monitoringEnabled(), readsHostnames(),
+            decoyAttempts?.Invoke()));
     /// Reports the last full read rather than performing one. Performing it
     /// here held the lock for thirty seconds and the pipe serves one caller at
     /// a time, so saving a bundle made the window show "status unavailable"

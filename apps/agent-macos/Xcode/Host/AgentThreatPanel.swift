@@ -291,6 +291,9 @@ struct AgentNotificationDetailView: View {
                     .font(.caption).foregroundStyle(.secondary)
             } else if let threats = entry.details?.threats, !threats.isEmpty {
                 threatList(threats, more: entry.details?.moreThreats ?? 0)
+            } else if let attempts = entry.details?.decoyAttempts, !attempts.isEmpty {
+                Text(entry.body).font(.callout).fixedSize(horizontal: false, vertical: true)
+                AgentDecoyAttemptList(attempts: attempts)
             } else {
                 Text(entry.body).font(.callout).fixedSize(horizontal: false, vertical: true)
                 if entry.kind == .threat || entry.kind == .outboundAnomaly {

@@ -36,6 +36,8 @@ struct AgentNotificationDetails: Codable, Equatable {
     var threats: [AgentThreatNotificationDetail]?
     /// Matches in the same notice beyond those kept, so a list cut short says so.
     var moreThreats: Int?
+    /// The devices a decoy-port notice was about. The notice names none.
+    var decoyAttempts: [DecoyAttempt]?
 }
 
 /// One match, as it stood when the notice went out.
@@ -280,6 +282,9 @@ final class AgentNotificationCoordinator {
     private let scanTimer = PeriodicWork()
     private let hubRetryTimer = PeriodicWork()
     private let anomalyTimer = PeriodicWork()
+    private let decoyTimer = PeriodicWork()
+    /// One the daily limit refused is tried again, but not every minute.
+    private var nextDecoyNoticeAt = Date.distantPast
     /// Says whether an outage was announced or refused, and whether the retry
     /// is running.
     ///
@@ -326,6 +331,7 @@ final class AgentNotificationCoordinator {
         // subscription above fires once and never again. This is what gives an
         // outage a second chance after its cooldown expires.
         hubRetryTimer.start(every: 60) { [weak self] in self?.retryHubAnnouncement() }
+        decoyTimer.start(every: 60) { [weak self] in self?.announceDecoyAttempts() }
         anomalyTimer.start(every: 300, runNow: true) { [weak self] in
             self?.scanForOutboundAnomaly()
         }
@@ -335,6 +341,7 @@ final class AgentNotificationCoordinator {
         scanTimer.stop()
         hubRetryTimer.stop()
         anomalyTimer.stop()
+        decoyTimer.stop()
         cancellables.removeAll()
     }
 
@@ -511,6 +518,43 @@ final class AgentNotificationCoordinator {
             kind: .threatIntelChange, key: "threat-intel-\(status.notificationKey)",
             title: L("Threat information changed"), body: message
         )
+    }
+
+    /// Tells the person that a device tried a decoy port of this Mac, unless
+    /// the Hub takes those reports and delivery is working. Run when reports
+    /// arrive, and each minute for one the daily limit refused.
+    func announceDecoyAttempts() {
+        let watch = AgentDecoyWatchModel.shared
+        guard !watch.log.due(now: Date()).isEmpty else { return }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let hubTellsThem = await self.hub.hubAcceptsDecoyReports()
+            // Read again after the wait: another run may have settled them.
+            let now = Date()
+            let due = watch.log.due(now: now)
+            guard !due.isEmpty else { return }
+            if hubTellsThem {
+                watch.settle(due, now: now)
+                return
+            }
+            guard now >= self.nextDecoyNoticeAt else { return }
+            let devices = Set(due.map(\.sourceAddress)).count
+            let services = DecoyService.allCases
+                .filter { service in due.contains { !$0.ports.filter(service.ports.contains).isEmpty } }
+                .map(AgentDecoyDetail.name).joined(separator: ", ")
+            let accepted = self.notifier.notify(
+                kind: .threat, key: "decoy-\(Int(now.timeIntervalSince1970 / 60))",
+                title: L("A device tried a decoy port of this Mac"),
+                body: notificationExplanation(
+                    reason: L("%lld device(s) on your LAN tried to connect to %@ on this Mac.", devices, services),
+                    action: L("Point at \"Decoy ports\" at the top of the EgressView window to see which. If you did this yourself, nothing is wrong.")
+                ),
+                cooldown: 0,
+                details: AgentNotificationDetails(decoyAttempts: due)
+            )
+            self.nextDecoyNoticeAt = accepted ? .distantPast : now.addingTimeInterval(600)
+            if accepted { watch.settle(due, now: now) }
+        }
     }
 
     private func scanForNewThreats() {

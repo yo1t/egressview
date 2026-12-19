@@ -185,6 +185,7 @@ public partial class MainWindow : Window
     internal void ApplyMonitoringUnavailableFromTray(DateTimeOffset? lastConfirmedAt)
     {
         SetMonitoringUnavailable(lastConfirmedAt);
+        SetDecoyWatch(DecoyWatchStatus.Unknown);
         // Not the last figure: it was true of a period this one cannot vouch
         // for. The badge says the status could not be read.
         SetCoverage(null);
@@ -1166,12 +1167,14 @@ public partial class MainWindow : Window
             if (!healthy && System.Windows.Application.Current is App app)
                 app.Notifications.Notify("Monitoring", "monitoring-health", "EgressView Agent", LocalizationManager.Text("NeedsAttention"), app.ShowNotification);
             AnnounceOutboundAnomaly(data);
+            SetDecoyWatch(DecoyWatchStatus.From(data));
             await RefreshDeliveryStatusAsync();
         }
         catch
         {
             var lastConfirmedAt = (System.Windows.Application.Current as App)?.MonitoringStatus.Current.LastConfirmedAt;
             SetMonitoringUnavailable(lastConfirmedAt);
+            SetDecoyWatch(DecoyWatchStatus.Unknown);
             SetCoverage(null);
             if (System.Windows.Application.Current is App app) app.UpdateTrayUnavailable();
         }
@@ -1692,6 +1695,33 @@ public partial class MainWindow : Window
         }
         MonitoringBadge.ToolTip = !healthy && !string.IsNullOrWhiteSpace(issueCode)
             ? $"{issueCode}{(string.IsNullOrWhiteSpace(issueAction) ? string.Empty : $": {issueAction}")}" : null;
+    }
+
+    private DecoyWatchStatus? shownDecoyWatch;
+
+    /// The decoy-port badge: green only while an attempt would be seen. What
+    /// it stands for and who tried is in its tooltip.
+    internal void SetDecoyWatch(DecoyWatchStatus status)
+    {
+        // Asked every few seconds; replacing the tooltip would close it under
+        // the pointer, so only a change does.
+        if (shownDecoyWatch is { } shown && shown.State == status.State && shown.Attempts.Count == status.Attempts.Count
+            && shown.Attempts.Zip(status.Attempts).All(pair => pair.First.At == pair.Second.At && pair.First.SourceAddress == pair.Second.SourceAddress))
+            return;
+        shownDecoyWatch = status;
+        var (foreground, background) = status.State switch
+        {
+            DecoyWatch.Watching => ("SuccessBrush", "SuccessSoftBrush"),
+            DecoyWatch.NotRunning => ("WarningBrush", "WarningSoftBrush"),
+            _ => ("TextSecondaryBrush", "SurfaceSecondaryBrush"),
+        };
+        DecoyShield.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, foreground);
+        DecoyBadge.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, background);
+        DecoyCheck.Visibility = status.State == DecoyWatch.Watching ? Visibility.Visible : Visibility.Collapsed;
+        DecoyAlert.Visibility = status.State == DecoyWatch.NotRunning ? Visibility.Visible : Visibility.Collapsed;
+        AnomalyDetailView.Attach(DecoyBadge, DecoyWatchView.Detail(status));
+        System.Windows.Automation.AutomationProperties.SetName(DecoyBadge,
+            $"{LocalizationManager.Text("DecoyPorts")}: {LocalizationManager.Text(status.TitleKey)}");
     }
 
     private void SetMonitoringUnavailable(DateTimeOffset? lastConfirmedAt)
@@ -3438,7 +3468,7 @@ internal sealed class NotificationRow(NotificationHistoryEntry value)
     public string DateText => value.Date.LocalDateTime.ToString("g");
     public string Kind => value.Kind switch
     {
-        "Threat" => LocalizationManager.Text("NotificationKindThreat"),
+        "Threat" or "DecoyPort" => LocalizationManager.Text("NotificationKindThreat"),
         "Monitoring" => LocalizationManager.Text("NotificationKindMonitoring"),
         "HubDelivery" => LocalizationManager.Text("NotificationKindHubDelivery"),
         "ThreatIntelChange" => LocalizationManager.Text("NotificationKindThreatIntelChange"),

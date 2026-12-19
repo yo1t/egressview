@@ -78,6 +78,11 @@ final class HubDeliveryController: ObservableObject {
         Task { await sender?.enqueueInboundProbes(probes) }
     }
 
+    func hubAcceptsDecoyReports() async -> Bool {
+        guard notificationState == .healthy, let sender else { return false }
+        return await sender.hubAcceptsDecoyReports
+    }
+
     func requestAccess() {
         guard consentConfirmed else {
             errorMessage = L("Review the data summary and confirm consent before enrolling.")
@@ -924,7 +929,7 @@ private struct AgentSettingsView: View {
             settingsGroup(L("Notify me about")) {
                 notificationToggle(
                     L("New threat matches"),
-                    L("New matches are grouped into one notification. Addresses and host names are shown only inside EgressView."),
+                    L("New matches are grouped into one notification. Addresses and host names are shown only inside EgressView. Also tells you when a device on your LAN tries one of this Mac's decoy ports."),
                     $notifications.threatDetectionsEnabled
                 )
                 notificationToggle(

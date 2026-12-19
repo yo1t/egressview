@@ -1,0 +1,132 @@
+using System.Text.Json;
+
+namespace EgressView.Agent.Core;
+
+/// A service some decoy ports stand for. `Key` names its text in the UI.
+public sealed record DecoyService(string Key, IReadOnlyList<int> Ports)
+{
+    /// In the order a person reads them; the same as the Mac Agent.
+    public static readonly IReadOnlyList<DecoyService> All =
+    [
+        new("DecoyServiceTelnet", [23, 2323]),
+        new("DecoyServiceRemoteDesktop", [3389]),
+        new("DecoyServiceWindowsRemoteManagement", [5985, 5986]),
+    ];
+
+    public static DecoyService? For(int port) => All.FirstOrDefault(service => service.Ports.Contains(port));
+}
+
+/// One LAN device that tried a decoy port of this PC, as kept on this PC.
+/// `At` is the start of the two-minute window it was counted in.
+public sealed record DecoyAttempt(DateTimeOffset At, string SourceAddress, IReadOnlyList<int> Ports)
+{
+    /// Null for a summary that is not about a decoy port. A summary carries
+    /// its ten lowest ports, so a scan of many ports names only the decoys
+    /// among those; a scan is reported as a scan by the Hub either way.
+    public static DecoyAttempt? From(InboundProbeSummary summary)
+    {
+        if (summary.NetworkProtocol != "tcp") return null;
+        int[] ports = [.. summary.SamplePorts.Where(InboundProbeCounter.DecoyPorts.Contains)];
+        return ports.Length == 0 ? null : new(summary.WindowStart, summary.SourceAddress, ports);
+    }
+}
+
+/// The newest attempts, kept by the service in a small file beside the
+/// database, so the window can show them with no Hub.
+public sealed class DecoyAttemptLog(string directory)
+{
+    public const string FileName = "decoy-attempts.json";
+    public const int Capacity = 20;
+    public static readonly TimeSpan KeptFor = TimeSpan.FromDays(30);
+
+    private readonly object gate = new();
+    private List<DecoyAttempt> attempts = Read(Path.Combine(directory, FileName));
+
+    /// Newest first.
+    public IReadOnlyList<DecoyAttempt> Recent(DateTimeOffset now)
+    {
+        lock (gate) return [.. attempts.Where(attempt => now - attempt.At < KeptFor)];
+    }
+
+    public bool Record(IEnumerable<InboundProbeSummary> summaries, DateTimeOffset now)
+    {
+        lock (gate)
+        {
+            var added = summaries.Select(DecoyAttempt.From).OfType<DecoyAttempt>()
+                .Where(attempt => !attempts.Any(known => known.At == attempt.At && known.SourceAddress == attempt.SourceAddress))
+                .ToList();
+            if (added.Count == 0) return false;
+            attempts = [.. added.Concat(attempts).Where(attempt => now - attempt.At < KeptFor)
+                .OrderByDescending(attempt => attempt.At).Take(Capacity)];
+            // A disk that refuses the file costs the list its memory across a
+            // restart, not the collection.
+            try
+            {
+                var target = Path.Combine(directory, FileName);
+                var aside = target + ".new";
+                File.WriteAllText(aside, JsonSerializer.Serialize(attempts));
+                File.Move(aside, target, overwrite: true);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+            return true;
+        }
+    }
+
+    private static List<DecoyAttempt> Read(string path)
+    {
+        try
+        {
+            return [.. (JsonSerializer.Deserialize<List<DecoyAttempt>>(File.ReadAllText(path)) ?? [])
+                .Where(attempt => attempt is { SourceAddress: not null, Ports: not null })];
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException) { return []; }
+    }
+}
+
+/// Decides which attempts to tell the person about: one notice per device per
+/// day, as on the Hub (src/decoy-ports.js) and the Mac.
+public sealed class DecoyNoticePlanner
+{
+    public static readonly TimeSpan RepeatAfter = TimeSpan.FromDays(1);
+    /// After this the notice would be news about earlier in the day.
+    public static readonly TimeSpan AnnounceWithin = TimeSpan.FromHours(1);
+
+    private readonly Dictionary<string, DateTimeOffset> settled;
+
+    /// `state` is what State returned before the window last closed.
+    public DecoyNoticePlanner(string? state = null)
+    {
+        try { settled = state is null ? [] : JsonSerializer.Deserialize<Dictionary<string, DateTimeOffset>>(state) ?? []; }
+        catch (JsonException) { settled = []; }
+    }
+
+    public string State => JsonSerializer.Serialize(settled);
+
+    public IReadOnlyList<DecoyAttempt> Due(IReadOnlyList<DecoyAttempt> attempts, DateTimeOffset now) =>
+        [.. attempts.Where(attempt => now - attempt.At < AnnounceWithin
+            && (!settled.TryGetValue(attempt.SourceAddress, out var last) || now - last >= RepeatAfter))];
+
+    /// Called once the person was told, here or by the Hub. A refused notice
+    /// is not settled, so it is tried again.
+    public void Settle(IReadOnlyList<DecoyAttempt> told, DateTimeOffset now)
+    {
+        foreach (var old in settled.Where(item => now - item.Value >= RepeatAfter).Select(item => item.Key).ToArray()) settled.Remove(old);
+        foreach (var attempt in told) settled[attempt.SourceAddress] = now;
+    }
+}
+
+/// Whether the decoy ports are being watched, from what was measured rather
+/// than from what was asked for. "watching" says the watch works; it does not
+/// say the network is safe.
+public static class DecoyWatch
+{
+    public const string Watching = "watching";
+    public const string MonitoringOff = "monitoring-off";
+    /// Monitoring runs, and Windows would not give the events the attempts
+    /// are seen in.
+    public const string NotRunning = "not-running";
+
+    public static string Evaluate(bool monitoringEnabled, bool etwSessionActive, string? tcpipSourceError) =>
+        !monitoringEnabled ? MonitoringOff
+        : etwSessionActive && string.IsNullOrEmpty(tcpipSourceError) ? Watching : NotRunning;
+}

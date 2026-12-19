@@ -1,0 +1,122 @@
+import Foundation
+
+/// The services a decoy port stands for, in the order a person reads them.
+public enum DecoyService: String, CaseIterable, Codable, Sendable {
+    case telnet
+    case remoteDesktop
+    case windowsRemoteManagement
+
+    public var ports: [UInt16] {
+        switch self {
+        case .telnet: return [23, 2323]
+        case .remoteDesktop: return [3389]
+        case .windowsRemoteManagement: return [5985, 5986]
+        }
+    }
+
+    public init?(port: UInt16) {
+        guard let match = Self.allCases.first(where: { $0.ports.contains(port) }) else { return nil }
+        self = match
+    }
+}
+
+/// One LAN device that tried a decoy port of this Mac, as kept on this Mac.
+public struct DecoyAttempt: Codable, Equatable, Sendable, Identifiable {
+    /// The start of the two-minute window it was counted in.
+    public let at: Date
+    public let sourceAddress: String
+    public let ports: [UInt16]
+
+    public var id: String { "\(sourceAddress)|\(at.timeIntervalSince1970)" }
+
+    public init(at: Date, sourceAddress: String, ports: [UInt16]) {
+        self.at = at
+        self.sourceAddress = sourceAddress
+        self.ports = ports
+    }
+
+    /// Nil for a summary that is not about a decoy port. A summary carries its
+    /// ten lowest ports, so a scan of many ports names only the decoys among
+    /// those; a scan is reported as a scan by the Hub either way.
+    public init?(_ summary: InboundProbeSummary) {
+        guard summary.networkProtocol == .tcp else { return nil }
+        let ports = summary.samplePorts.filter(InboundProbeCounter.decoyPorts.contains)
+        guard !ports.isEmpty else { return nil }
+        self.init(at: summary.windowStart, sourceAddress: summary.sourceAddress, ports: ports)
+    }
+}
+
+/// What this Mac remembers about its decoy ports without a Hub: the newest
+/// attempts, and which devices a notification was already shown for.
+public struct DecoyAttemptLog: Codable, Equatable, Sendable {
+    public static let capacity = 20
+    public static let keptFor: TimeInterval = 30 * 86_400
+    /// One notice per device per day, as on the Hub (src/decoy-ports.js).
+    public static let repeatAfter: TimeInterval = 86_400
+    /// An attempt nobody was told about is announced within this long. After
+    /// it the notice would be news about yesterday.
+    public static let announceWithin: TimeInterval = 3_600
+
+    /// Newest first.
+    public private(set) var attempts: [DecoyAttempt] = []
+    private var settled: [String: Date] = [:]
+
+    public init() {}
+
+    /// Returns whether anything was added.
+    @discardableResult
+    public mutating func record(_ summaries: [InboundProbeSummary], now: Date) -> Bool {
+        let new = summaries.compactMap(DecoyAttempt.init).filter { attempt in
+            !attempts.contains { $0.id == attempt.id }
+        }
+        guard !new.isEmpty else { return false }
+        attempts = Array((new + attempts)
+            .filter { now.timeIntervalSince($0.at) < Self.keptFor }
+            .sorted { $0.at > $1.at }
+            .prefix(Self.capacity))
+        return true
+    }
+
+    /// The attempts to tell the person about now, newest first.
+    public func due(now: Date) -> [DecoyAttempt] {
+        attempts.filter { attempt in
+            guard now.timeIntervalSince(attempt.at) < Self.announceWithin else { return false }
+            guard let last = settled[attempt.sourceAddress] else { return true }
+            return now.timeIntervalSince(last) >= Self.repeatAfter
+        }
+    }
+
+    /// Called once the person was told, here or by the Hub. A notice the daily
+    /// limit refused is not settled, so it is tried again.
+    public mutating func settle(_ told: [DecoyAttempt], now: Date) {
+        settled = settled.filter { now.timeIntervalSince($0.value) < Self.repeatAfter }
+        for attempt in told { settled[attempt.sourceAddress] = now }
+    }
+}
+
+/// Whether the decoy ports are being watched, from what was measured rather
+/// than from what was asked for. `watching` says the watch works; it does not
+/// say the network is safe.
+public enum DecoyWatchState: Equatable, Sendable {
+    /// The packet filter is running, so an attempt would be seen.
+    case watching
+    /// Not known yet: the extension has not answered.
+    case checking
+    /// The person has not turned header counting on, so nothing is watched.
+    case countingOff
+    /// Network monitoring itself is not running.
+    case monitoringOff
+    /// Turned on, and yet macOS is not running the packet filter.
+    case notRunning
+
+    /// `packetFilterRunning` is the extension's own answer, nil until there is
+    /// one. An extension from before it could say is never called working.
+    public static func evaluate(
+        monitoringActive: Bool, countingEnabled: Bool, packetFilterRunning: Bool?
+    ) -> DecoyWatchState {
+        guard monitoringActive else { return .monitoringOff }
+        guard countingEnabled else { return .countingOff }
+        guard let packetFilterRunning else { return .checking }
+        return packetFilterRunning ? .watching : .notRunning
+    }
+}
