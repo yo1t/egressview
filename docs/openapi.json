@@ -8574,6 +8574,18 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "cloudMetadata": {
+                          "type": "object",
+                          "properties": {
+                            "slack": {
+                              "type": "boolean"
+                            },
+                            "history": {
+                              "type": "boolean"
+                            }
+                          },
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -8586,7 +8598,8 @@
                         "outboundChange",
                         "relayService",
                         "routerExposure",
-                        "decoyPort"
+                        "decoyPort",
+                        "cloudMetadata"
                       ],
                       "additionalProperties": false
                     },
@@ -8753,6 +8766,18 @@
                     "additionalProperties": false
                   },
                   "decoyPort": {
+                    "type": "object",
+                    "properties": {
+                      "slack": {
+                        "type": "boolean"
+                      },
+                      "history": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "cloudMetadata": {
                     "type": "object",
                     "properties": {
                       "slack": {
@@ -8976,10 +9001,26 @@
                             "history",
                             "slack"
                           ]
+                        },
+                        "cloudMetadata": {
+                          "type": "object",
+                          "properties": {
+                            "slack": {
+                              "type": "boolean"
+                            },
+                            "history": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "history",
+                            "slack"
+                          ]
                         }
                       },
                       "required": [
                         "agentSilent",
+                        "cloudMetadata",
                         "decoyPort",
                         "kevMatch",
                         "lanScan",

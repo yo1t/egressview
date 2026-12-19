@@ -2806,6 +2806,13 @@ for (const viewport of [{ width: 320, height: 640 }, { width: 375, height: 812 }
         kind: 'router-exposure', routerId: 'rtx', behindNat: false,
         opening: { type: 'entry', ...entry({ outsidePort: '8022', insidePort: '22', insideName: 'nas' }) },
       }),
+    }, {
+      type: 'cloud_metadata', detectedAt: now - 1000, src: '192.168.1.20', dst: '169.254.169.254', dport: 80, proto: 'tcp', slackSent: true,
+      threatSource: '<b>a-very-long-program-name-without-spaces</b>', threatTag: JSON.stringify({ kind: 'cloud-metadata' }),
+    }, {
+      // Logged before the Hub knew the address for what it is.
+      type: 'threat', detectedAt: now - 2000, src: '192.168.1.21', dst: '169.254.169.254', dport: 80, proto: 'tcp', slackSent: true,
+      threatSource: 'urlhaus', threatTag: 'URLhaus: malware distribution',
     }] }),
   }));
   await authPage(page);
@@ -2841,6 +2848,16 @@ for (const viewport of [{ width: 320, height: 640 }, { width: 375, height: 812 }
   expect(await body.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
   await page.click('#notif-log-detail-close');
   await expect(page.locator('#detection-router-exposure-slack')).toBeAttached();
+  await expect(page.locator('#notif-log-tbody')).not.toContainText(/URLhaus|malware/);
+  for (const [index, program] of [[2, 'a-very-long-program-name'], [3, /名前の分からない|not known/]]) {
+    await expect(rows.nth(index)).toContainText(/クラウドの認証情報|[Cc]loud credential/);
+    await rows.nth(index).click();
+    await expect(body).toContainText(program);
+    await expect(body).toContainText(/盗まれた」と決まったわけではありません|does not mean anything has been stolen/);
+    expect(await body.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+    await page.click('#notif-log-detail-close');
+  }
+  await expect(page.locator('#detection-cloud-metadata-slack')).toBeAttached();
   if (process.env.SMOKE_SHOTS) {
     await cards.nth(0).scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${process.env.SMOKE_SHOTS}/expo-${viewport.width}.png` });

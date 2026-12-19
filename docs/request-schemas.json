@@ -1243,6 +1243,18 @@
           },
           "additionalProperties": false
         },
+        "cloudMetadata": {
+          "type": "object",
+          "properties": {
+            "slack": {
+              "type": "boolean"
+            },
+            "history": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
         "relayService": {
           "type": "object",
           "properties": {
@@ -4643,10 +4655,26 @@
                   "history",
                   "slack"
                 ]
+              },
+              "cloudMetadata": {
+                "type": "object",
+                "properties": {
+                  "slack": {
+                    "type": "boolean"
+                  },
+                  "history": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "history",
+                  "slack"
+                ]
               }
             },
             "required": [
               "agentSilent",
+              "cloudMetadata",
               "decoyPort",
               "kevMatch",
               "lanScan",
@@ -7639,10 +7667,26 @@
                   "history",
                   "slack"
                 ]
+              },
+              "cloudMetadata": {
+                "type": "object",
+                "properties": {
+                  "slack": {
+                    "type": "boolean"
+                  },
+                  "history": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "history",
+                  "slack"
+                ]
               }
             },
             "required": [
               "agentSilent",
+              "cloudMetadata",
               "decoyPort",
               "kevMatch",
               "lanScan",

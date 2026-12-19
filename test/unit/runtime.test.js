@@ -112,7 +112,7 @@ function initRuntime(overrides = {}) {
   runtime.setKnownMacs(new Set());   // reset between tests
   runtime.init({ io, history: hist, enrichment: enrich, threatIntel: threat,
                  notifier: notif, deviceId: devId, devices: devs,
-                 asus: asus_, yamaha: yamaha_, cisco: cisco_, dhcpdSyslog: dhcpd_,
+                 asus: asus_, yamaha: yamaha_, cisco: cisco_, dhcpdSyslog: dhcpd_, metadataWatch: overrides.metadataWatch,
                  routerRegistry: overrides.routerRegistry });
 
   return { io, history: hist, enrichment: enrich, threatIntel: threat,
@@ -244,6 +244,14 @@ describe('recordConnection', () => {
     initRuntime({ threatIntel: threat, notifier: notif });
     runtime.recordConnection(SESSION);
     assert.equal(notif._calls.notify.length, 1);
+  });
+
+  it('hands every connection to the cloud metadata watch, single or in a poll', () => {
+    const seen = [];
+    initRuntime({ metadataWatch: { observe: async entry => { seen.push(entry.dst); } } });
+    runtime.recordConnection({ ...SESSION, dst: '169.254.169.254' });
+    runtime.recordConnections([{ ...SESSION, dst: '169.254.169.254' }], Date.now(), 'agent');
+    assert.deepEqual(seen, ['169.254.169.254', '169.254.169.254']);
   });
 
   it('does NOT call notifier.notify when there is no threat', () => {

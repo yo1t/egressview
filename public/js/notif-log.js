@@ -20,6 +20,7 @@ function nlTypeLabel(type) {
   if (type === 'kev_match') return t('notif-log.type.kev_match');
   if (type === 'router_firmware') return t('notif-log.type.router_firmware');
   if (type === 'outbound_change') return t('notif-log.type.outbound_change');
+  if (type === 'cloud_metadata') return t('notif-log.type.cloud_metadata');
   if (type === 'decoy_port') return t('notif-log.type.decoy_port');
   if (type === 'router_exposure') return t('notif-log.type.router_exposure');
   if (type === 'relay_service') return t('notif-log.type.relay_service');
@@ -78,7 +79,16 @@ function nlAgentSilent(row) {
 // The vulnerability-surge rows (P3-201..P3-203) and relay services (P3-206), JSON in threatTag
 // (notifier.js). Each returns a one-line summary, the detail rows and what to
 // check; the wording never claims more than is known.
-const VULN_TYPES = new Set(['kev_match', 'router_firmware', 'outbound_change', 'relay_service', 'router_exposure', 'decoy_port']);
+const VULN_TYPES = new Set(['kev_match', 'router_firmware', 'outbound_change', 'relay_service', 'router_exposure', 'decoy_port', 'cloud_metadata']);
+
+// Until December 2026 a URLhaus listing made the Hub log these as malware
+// distribution. The rows stay as they are in the database; say what they were.
+const METADATA_ADDRESSES = new Set(['169.254.169.254', '169.254.170.2', '169.254.170.23', 'fd00:ec2::254', 'fd00:ec2::23']);
+
+function nlRelabel(row) {
+  if (row.type !== 'threat' || !METADATA_ADDRESSES.has(row.dst)) return row;
+  return { ...row, type: 'cloud_metadata', threatSource: null, threatTag: JSON.stringify({ kind: 'cloud-metadata' }) };
+}
 
 function nlVuln(row) {
   let d;
@@ -148,6 +158,14 @@ function nlVuln(row) {
         [t('notif-log.detail.lanScan.sample'), sample],
       ],
       advice: t('notif-log.outbound.advice'),
+    };
+  }
+  if (d.kind === 'cloud-metadata') {
+    const program = row.threatSource || t('notif-log.metadata.noProgram');
+    return {
+      summary: tVars('notif-log.metadata.summary', { program }),
+      rows: [[t('notif-log.detail.lanScan.program'), program]],
+      advice: t('notif-log.metadata.advice'),
     };
   }
   if (d.kind === 'decoy-port') {
@@ -567,7 +585,7 @@ async function loadNotifLog() {
       throw new Error(msg);
     }
     const data = await res.json();
-    nlAllRows = data.logs || [];
+    nlAllRows = (data.logs || []).map(nlRelabel);
     nlRender();
   } catch (err) {
     const tbody = document.getElementById('notif-log-tbody');
