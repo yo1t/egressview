@@ -532,12 +532,27 @@ internal static class Entry
             new DateTimeOffset(2026, 9, 13, 19, 51, index % 60, TimeSpan.FromHours(9)),
             index % 2 == 0 ? "UDP" : "TCP", "192.0.2.1", 50_000, "224.0.0.251", 5353, index,
             index % 3 == 0 ? "Creative Cloud UI Helper" : "ChatGPT", 256 + index, 1_024 + index,
-            ObservationLayer.Logical, null, "etw", "edge-mqtt.facebook.com", "IE"))).ToArray();
+            ObservationLayer.Logical, null, "etw", index % 4 == 1 ? "egressviewagentdistribution-artifacts.s3.ap-northeast-1.amazonaws.com" : "edge-mqtt.facebook.com", "IE"))).ToArray();
         ((DataGrid)logWindow.FindName("ConnectionGrid")!).ItemsSource = logRows;
         ((TextBlock)logWindow.FindName("LogStatus")!).Text = "表示中 60 / 読込対象 60 件 · 有効なfilter 0";
         logTab.Content = null;
         logPage.SetValue(System.Windows.Documents.TextElement.ForegroundProperty, application.Resources["TextPrimaryBrush"]);
         Save(logPage, 1400, 900, Path.Combine(output, "connection-log-1400x900.png"));
+        {
+            var log = (DataGrid)logWindow.FindName("ConnectionGrid")!;
+            foreach (var column in log.Columns)
+            {
+                var cell = (TextBlock)column.GetCellContent(log.Items[1]);
+                var whole = new TextBlock { Text = cell.Text, FontSize = cell.FontSize, FontFamily = cell.FontFamily, FontWeight = cell.FontWeight };
+                whole.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                if (whole.DesiredSize.Width > column.ActualWidth - cell.Margin.Left - cell.Margin.Right && (cell.TextTrimming == TextTrimming.None || cell.ToolTip as string != cell.Text))
+                    throw new InvalidOperationException($"The log cuts \"{cell.Text}\" short without saying so.");
+            }
+        }
+        // Read from the built program: a manifest left out of the project file
+        // builds and runs, and only blurs on a screen with another scale.
+        if (!System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "EgressView.Agent.Ui.exe"))).Contains("PerMonitorV2", StringComparison.Ordinal))
+            throw new InvalidOperationException("The window is not declared to follow the scale of its monitor.");
         if (logRows[0].Country != CountryHistoryDisplayRow.LocalizedCountryName("IE", LocalizationManager.EffectiveLanguage)
             || logRows[0].DataVolumeText == "—")
             throw new InvalidOperationException("The log must show localized country names and total data volume.");
@@ -1183,6 +1198,31 @@ internal static class Entry
                     var tall = wraps ? Needs(text, segment).Height : Needs(text, double.PositiveInfinity).Height;
                     if (widest > segment + 0.5 || tall > lines + 0.5)
                         faults.Add($"{language} {name}{(double.IsInfinity(room) ? "" : $" in {room}")} \"{text}\" needs {widest:F0}x{tall:F0}px, has {segment:F0}x{lines:F0}px");
+                }
+            }
+            foreach (var name in new[] { "ProtocolFilter", "VolumeFilter", "CollectorFilter", "CountryFilter", "LogGrain" })
+            {
+                var combo = (System.Windows.Controls.ComboBox)window.FindName(name)!;
+                var labels = combo.Items.OfType<ComboBoxItem>().Select(item => item.Content as string ?? "").ToArray();
+                ((System.Windows.Controls.Panel)combo.Parent).Children.Remove(combo);
+                var host = new Grid { HorizontalAlignment = System.Windows.HorizontalAlignment.Left };
+                System.Windows.Documents.TextElement.SetFontSize(host, window.FontSize);
+                System.Windows.Documents.TextElement.SetFontFamily(host, window.FontFamily);
+                foreach (var label in labels)
+                {
+                    // Plain items, so that choosing one asks the service nothing.
+                    var copy = new System.Windows.Controls.ComboBox { MinWidth = combo.MinWidth, MaxWidth = combo.MaxWidth, Width = combo.Width, ItemsSource = new[] { label }, SelectedIndex = 0 };
+                    host.Children.Clear();
+                    host.Children.Add(copy);
+                    host.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                    host.Arrange(new Rect(host.DesiredSize));
+                    host.UpdateLayout();
+                    var shown = FindVisual<TextBlock>(copy);
+                    if (shown is null || shown.Text != label) { faults.Add($"{language} {name} does not show \"{label}\""); continue; }
+                    var whole = new TextBlock { Text = label, FontSize = shown.FontSize, FontFamily = shown.FontFamily, FontWeight = shown.FontWeight };
+                    whole.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                    var room = System.Windows.Controls.Primitives.LayoutInformation.GetLayoutSlot(shown).Width;
+                    if (whole.DesiredSize.Width > room + 0.5) faults.Add($"{language} {name} \"{label}\" needs {whole.DesiredSize.Width:F0}px, has {room:F0}px");
                 }
             }
             foreach (var (legendName, textSample) in new[] { ("SleepLegend", (string?)null), ("MonitoringGapLegend", "MonitoringGapLegend") })
