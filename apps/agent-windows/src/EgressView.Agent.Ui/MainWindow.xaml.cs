@@ -40,6 +40,7 @@ public partial class MainWindow : Window
     private static readonly TimeSpan EnrichmentRefreshInterval = TimeSpan.FromSeconds(30);
     private const int LogStreamBatch = 500;
     private readonly DispatcherTimer refreshTimer = new() { Interval = LogRefreshInterval };
+    private DateTime notificationsShownFor;
     private readonly DispatcherTimer logStreamTimer = new() { Interval = LogStreamInterval };
     private readonly DispatcherTimer countryAtlasTimer = new() { Interval = LogStreamInterval };
     private long logCursor;
@@ -222,6 +223,10 @@ public partial class MainWindow : Window
     private async Task RefreshVisibleAsync()
     {
         var started = Stopwatch.GetTimestamp();
+        // "Today" on the notification history is read when it is drawn. A
+        // window left open over midnight kept showing yesterday's counts as
+        // today's until something else redrew it.
+        if (notificationsShownFor != DateTime.Today) RefreshNotifications();
         try { await RefreshShownTabAsync(); }
         finally { visibleRefreshDueAt = DateTimeOffset.UtcNow + RefreshPacing.After(Stopwatch.GetElapsedTime(started), IsActive); }
     }
@@ -2534,11 +2539,11 @@ public partial class MainWindow : Window
     private void RefreshNotifications()
     {
         if (System.Windows.Application.Current is not App app) return;
+        notificationsShownFor = DateTime.Today;
         NotificationPermission.Text = AgentSettings.NotificationsEnabled ? LocalizationManager.Text("NotificationPermissionOn") : LocalizationManager.Text("NotificationPermissionOff");
         NotificationSummary.Text = $"{LocalizationManager.Text("AttemptsToday")}: {app.Notifications.AttemptsToday:N0} · {LocalizationManager.Text("NotificationsToday")}: {app.Notifications.SentToday:N0} · {LocalizationManager.Text("SuppressedToday")}: {app.Notifications.SuppressedToday:N0}";
         NotificationSentToday.Text = app.Notifications.SentToday.ToString("N0", CultureInfo.CurrentCulture);
-        NotificationSuppressedToday.Text = app.Notifications.History.Count(item =>
-            item.Date.LocalDateTime.Date == DateTime.Today && item.Outcome == "suppressed-daily-limit").ToString("N0", CultureInfo.CurrentCulture);
+        NotificationSuppressedToday.Text = app.Notifications.SuppressedToday.ToString("N0", CultureInfo.CurrentCulture);
         NotificationPermissionCard.Text = AgentSettings.NotificationsEnabled
             ? LocalizationManager.Text("NotificationPermissionOn") : LocalizationManager.Text("NotificationPermissionOff");
         NotificationEmptyNote.Visibility = app.Notifications.History.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
