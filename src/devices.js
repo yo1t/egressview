@@ -783,10 +783,17 @@ function observeDevice(d) {
   return deviceId;
 }
 
-/** Persist a poll's deduplicated device observations in one transaction. */
+/**
+ * Persist a poll's deduplicated device observations in one transaction.
+ *
+ * The write lock is taken up front. observeDevice reads before it writes, and
+ * when another connection (the maintenance thread's prune) commits in between,
+ * SQLite fails the write at once: busy_timeout does not apply to a transaction
+ * that has already read. Taking the lock first makes it wait instead.
+ */
 function observeDevices(observations) {
   if (!db || !observations?.length) return [];
-  return observeManyTxn(observations);
+  return observeManyTxn.immediate(observations);
 }
 
 function _hasObservationChanged(deviceId, source, attrs) {

@@ -6,6 +6,7 @@ const assert  = require('node:assert/strict');
 const fs      = require('fs');
 const os      = require('os');
 const path    = require('path');
+const Database = require('better-sqlite3');
 const devicesModule = require('../../src/devices');
 
 // ─── tmp DB helpers ────────────────────────────────────────────────────────────
@@ -102,6 +103,40 @@ describe('devices.observeDevices batch', () => {
     assert.ok(devicesModule.getByIp('192.168.1.22'), '本物の端末が失われている');
     assert.equal(devicesModule.getByIp('0.0.0.0'), null);
     assert.equal(devicesModule.getByIp('fe80::1%en0'), null);
+  });
+
+  it('読んでから書くまでの間に別の接続が書き込もうとしても、端末の記録を失わない', () => {
+    // The maintenance thread prunes on its own connection. When it committed
+    // between this transaction's first read and first write, SQLite refused the
+    // write at once, without waiting for busy_timeout.
+    const dbPath = makeTmpDb();
+    devicesModule.initDb(dbPath);
+    const other = new Database(dbPath, { timeout: 0 });
+    try {
+      other.exec('CREATE TABLE prune_stand_in (n INTEGER)');
+      let attempts = 0;
+      const observation = {
+        ip: '192.168.1.30', firstSeen: 1, lastSeen: 2, source: 'agent',
+        // Read after the row has been looked up, so the other connection tries
+        // to write exactly inside the window.
+        get mac() {
+          attempts += 1;
+          try {
+            other.exec('INSERT INTO prune_stand_in VALUES (1)');
+          } catch (error) {
+            assert.equal(error.code, 'SQLITE_BUSY');
+          }
+          return 'aa:bb:cc:00:00:30';
+        },
+      };
+      devicesModule.observeDevices([observation]);
+      assert.ok(attempts > 0, '別の接続の書き込みが試されていない');
+      assert.equal(devicesModule.getByIp('192.168.1.30')?.mac, 'aa:bb:cc:00:00:30');
+    } finally {
+      other.close();
+      devicesModule._initForTest();
+      cleanupTmpDb();
+    }
   });
 });
 

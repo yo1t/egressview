@@ -237,8 +237,18 @@ function _observeDevices(records, source) {
     chosen.lastSeen = Math.max(...candidates.map(c => c.lastSeen));
     observations.push(chosen);
   }
-  if (_devices.observeDevices) _devices.observeDevices(observations);
-  else for (const observation of observations) _devices.observeDevice(observation);
+  // By now the connections are stored and published. Failing to update the
+  // device list must not make the caller abandon the rest of a router poll, or
+  // report the connections themselves as lost. The next sighting updates it.
+  try {
+    if (_devices.observeDevices) _devices.observeDevices(observations);
+    else for (const observation of observations) _devices.observeDevice(observation);
+  } catch (error) {
+    console.error(
+      `[devices] Updating the device list failed for ${observations.length} device(s) seen by ${source}; `
+      + `their connections were recorded: ${error.message}`
+    );
+  }
 }
 
 /**
