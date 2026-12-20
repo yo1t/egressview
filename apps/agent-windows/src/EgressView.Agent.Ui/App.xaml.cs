@@ -439,7 +439,7 @@ public partial class App : System.Windows.Application
             if (MainWindow is MainWindow window)
             {
                 window.ApplyMonitoringStatusFromTray(enabled, healthy, hasActiveCoverage, issueCode, issueAction);
-                window.SetDecoyWatch(decoyWatch);
+                window.ReceiveDecoyWatch(decoyWatch);
             }
         }
         catch

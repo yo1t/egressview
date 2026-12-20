@@ -1161,6 +1161,24 @@ internal static class Entry
         relabelled.SetDecoyWatch(new(DecoyWatch.Watching, one, []));
         if (waiting == text.Text || !ReferenceEquals(open, badge.ToolTip))
             throw new InvalidOperationException("Reading the decoy tooltip has to clear the badge and leave the tooltip open.");
+        // The box in Settings follows the service's last answer, not the badge.
+        var decoySwitch = (CheckBox)relabelled.FindName("DecoyWatchEnabled")!;
+        void ExpectSwitch(bool on, string when)
+        {
+            relabelled.ShowDecoyWatchSwitch();
+            if (decoySwitch.IsChecked != on) throw new InvalidOperationException($"The honeypot switch shows the wrong choice {when}.");
+        }
+        relabelled.ReceiveDecoyWatch(new(DecoyWatch.SwitchedOff, one, []));
+        ExpectSwitch(false, "after the service said it is off");
+        relabelled.ReceiveDecoyWatch(new(null, [], []));
+        ExpectSwitch(false, "while the service does not answer");
+        relabelled.ReceiveDecoyWatch(new(DecoyWatch.Watching, one, []));
+        relabelled.DecoyWatchSwitched(false);
+        ExpectSwitch(false, "after a click and before the next status");
+        relabelled.ApplyAccessibilityLabels();
+        ExpectSwitch(false, "after the badge was drawn again from the earlier status");
+        relabelled.ReceiveDecoyWatch(new(DecoyWatch.Watching, one, []));
+        ExpectSwitch(true, "after the service said it is on");
         foreach (var state in new[] { DecoyWatch.Watching, DecoyWatch.NotRunning, DecoyWatch.SwitchedOff })
         {
             Use("ja");

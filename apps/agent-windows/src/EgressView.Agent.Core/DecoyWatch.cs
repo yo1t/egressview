@@ -167,7 +167,8 @@ public static class DecoyWatch
     /// them: the Hub would report those as attempts on a decoy port.
     public static IReadOnlyList<InboundProbeSummary> WithoutDecoyPorts(IEnumerable<InboundProbeSummary> summaries) =>
         [.. summaries.Where(summary => !summary.IsDecoyOnly).Select(summary => summary.NetworkProtocol != "tcp" ? summary
-            : summary with { SamplePorts = [.. summary.SamplePorts.Where(port => !InboundProbeCounter.DecoyPorts.Contains(port))] })];
+            : summary with { SamplePorts = [.. summary.SamplePorts.Where(port => !InboundProbeCounter.DecoyPorts.Contains(port))] })
+            .Where(summary => summary.SamplePorts.Count > 0)];
 
     public static string Evaluate(bool monitoringEnabled, bool etwSessionActive, string? tcpipSourceError, bool switchedOn = true) =>
         !switchedOn ? SwitchedOff

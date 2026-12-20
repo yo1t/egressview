@@ -134,7 +134,8 @@ final class DecoyWatchTests: XCTestCase {
     func testSwitchedOffLeavesThePortProbesWithoutTheDecoys() {
         let probe = summary("192.168.1.78", ports: [22, 23, 80, 443, 3389, 8080])
         let udp = summary("192.168.1.79", ports: [23, 53, 67, 123, 161], networkProtocol: .udp)
-        let left = [summary(), probe, udp].withoutDecoyPorts
+        let onlyDecoys = summary("192.168.1.80", ports: [23, 2323, 3389, 5985, 5986])
+        let left = [summary(), onlyDecoys, probe, udp].withoutDecoyPorts
         XCTAssertEqual(left.map(\.sourceAddress), ["192.168.1.78", "192.168.1.79"])
         XCTAssertEqual(left.first?.samplePorts, [22, 80, 443, 8080])
         XCTAssertEqual(left.first?.distinctPorts, 6, "the probe is as large as it was")

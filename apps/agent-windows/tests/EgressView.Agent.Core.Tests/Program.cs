@@ -384,7 +384,7 @@ try
         // With the watch turned off, the attempt goes nowhere and a device
         // trying many ports is still reported, not naming the decoys.
         var withoutDecoys = DecoyWatch.WithoutDecoyPorts(
-            [decoys[0], decoys[0] with { DistinctPorts = 6, SamplePorts = [22, 23, 80, 443, 3389, 8080] },
+            [decoys[0], decoys[0] with { DistinctPorts = 5, SamplePorts = [23, 2323, 3389, 5985, 5986] }, decoys[0] with { DistinctPorts = 6, SamplePorts = [22, 23, 80, 443, 3389, 8080] },
              decoys[0] with { NetworkProtocol = "udp", DistinctPorts = 5, SamplePorts = [23, 53, 67, 123, 161] }]);
         Assert(withoutDecoys is [{ DistinctPorts: 6 }, { NetworkProtocol: "udp" }]
                && withoutDecoys[0].SamplePorts.SequenceEqual([22, 80, 443, 8080]) && withoutDecoys[1].SamplePorts.Count == 5,

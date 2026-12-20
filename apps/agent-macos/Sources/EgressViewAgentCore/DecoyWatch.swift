@@ -131,6 +131,8 @@ public extension Array where Element == InboundProbeSummary {
                     ? summary.samplePorts.filter { !InboundProbeCounter.decoyPorts.contains($0) } : summary.samplePorts
             )
         }
+        // One that tried the five decoy ports and nothing else.
+        .filter { !$0.samplePorts.isEmpty }
     }
 }
 
