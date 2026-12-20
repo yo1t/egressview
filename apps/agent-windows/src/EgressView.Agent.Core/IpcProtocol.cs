@@ -47,7 +47,7 @@ public static class IpcProtocol
         Func<bool, bool, AgentUninstallResult>? prepareUninstall = null,
         Func<int?, IReadOnlyList<CountryHistoryRow>>? countryHistory = null,
         Func<int, int, IReadOnlyList<RecentFlow>>? recentObservations = null,
-        Func<int, bool, ObservationPage>? logSnapshot = null,
+        Func<int, bool, LogSelection?, ObservationPage>? logSnapshot = null,
         Func<long, int, ObservationPage>? observationsSince = null,
         Action<string, string?>? recordUiRun = null,
         Func<bool, bool>? setReadsHostnames = null,
@@ -63,7 +63,7 @@ public static class IpcProtocol
         Func<OutboundCandidateSharingState>? outboundSharing = null,
         Func<bool, bool, OutboundCandidateSharingState>? setOutboundSharing = null,
         Func<bool, bool>? setWatchesDecoyPorts = null,
-        Func<AppTrafficMeasure, (bool Monitoring, AppTrafficReport Report)>? appTraffic = null)
+        Func<AppTrafficMeasure, string?, (bool Monitoring, AppTrafficReport Report)>? appTraffic = null)
     {
         try
         {
@@ -360,7 +360,7 @@ public static class IpcProtocol
 
     /// The busiest applications now. Names, so for the window on this PC only,
     /// as the connection log is.
-    private static string AppTraffic(JsonElement root, Func<AppTrafficMeasure, (bool Monitoring, AppTrafficReport Report)>? read)
+    private static string AppTraffic(JsonElement root, Func<AppTrafficMeasure, string?, (bool Monitoring, AppTrafficReport Report)>? read)
     {
         if (read is null) return Reject("operation-unavailable");
         AppTrafficMeasure? measure = (root.TryGetProperty("measure", out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null) switch
@@ -370,7 +370,8 @@ public static class IpcProtocol
             _ => null,
         };
         if (measure is null) return Reject("invalid-measure");
-        var (monitoring, report) = read(measure.Value);
+        if (!TryReadApplication(root, "keep", out var keep)) return Reject("invalid-application");
+        var (monitoring, report) = read(measure.Value, keep);
         return JsonSerializer.Serialize(new { status = "ok", monitoring, data = report });
     }
 
@@ -428,13 +429,33 @@ public static class IpcProtocol
         return JsonSerializer.Serialize(new { status = "ok", limit, offset, data = read(limit, offset) });
     }
 
-    private static string LogSnapshot(JsonElement root, Func<int, bool, ObservationPage>? read)
+    /// An application's name, or null when none was sent. The length is
+    /// bounded: it is compared with every row that is read.
+    private static bool TryReadApplication(JsonElement root, string name, out string? application)
+    {
+        application = null;
+        if (!root.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null) return true;
+        if (value.ValueKind != JsonValueKind.String || value.GetString() is not { Length: > 0 and <= 260 } text) return false;
+        application = text;
+        return true;
+    }
+
+    private static string LogSnapshot(JsonElement root, Func<int, bool, LogSelection?, ObservationPage>? read)
     {
         if (read is null) return Reject("operation-unavailable");
         var limit = root.TryGetProperty("limit", out var value) ? value.GetInt32() : 0;
         if (limit is not (50 or 100 or 200 or 500)) return Reject("invalid-limit");
         var asEvents = root.TryGetProperty("events", out var events) && events.ValueKind == JsonValueKind.True;
-        var page = read(limit, asEvents);
+        if (!TryReadApplication(root, "application", out var application)) return Reject("invalid-application");
+        LogSelection? selection = null;
+        if (application is not null)
+        {
+            var minutes = ReadRangeMinutes(root);
+            if (minutes == 0) return Reject("invalid-range");
+            selection = new(application, DateTimeOffset.UtcNow.AddMinutes(-minutes),
+                root.TryGetProperty("exact", out var exact) && exact.ValueKind == JsonValueKind.True);
+        }
+        var page = read(limit, asEvents, selection);
         return JsonSerializer.Serialize(new { status = "ok", limit, cursor = page.Cursor, more = page.More, data = page.Rows });
     }
 

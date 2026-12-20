@@ -52,6 +52,41 @@ final class ConnectionLogFilterTests: XCTestCase {
         XCTAssertFalse(matches(filter, observation()))
     }
 
+    func test_グラフで選んだアプリは_もう一度選ぶか欄を書き換えると外れる() {
+        var filter = ConnectionLogFilter()
+        filter.choose("Safari")
+        XCTAssertEqual(filter.application, "Safari")
+        XCTAssertEqual(filter.chosenApplication, "Safari")
+        filter.choose("Mail")
+        XCTAssertEqual(filter.application, "Mail")
+        XCTAssertEqual(filter.chosenApplication, "Mail")
+        filter.choose("Mail")
+        XCTAssertFalse(filter.isActive)
+
+        filter.choose("Mail")
+        filter.application = "Mai"
+        XCTAssertNil(filter.chosenApplication)
+        filter.application = "Mail"
+        XCTAssertNil(filter.chosenApplication, "typing the name is not picking it")
+    }
+
+    func test_グラフで選んだアプリは完全一致_入力した名前は部分一致() {
+        var filter = ConnectionLogFilter()
+        filter.choose("codex")
+        XCTAssertTrue(matches(filter, observation(processName: "codex")))
+        XCTAssertFalse(matches(filter, observation(processName: "codex-helper")))
+        filter = ConnectionLogFilter()
+        filter.application = "codex"
+        XCTAssertTrue(matches(filter, observation(processName: "codex-helper")))
+    }
+
+    func test_名前のないプロセスは画面に出ている番号で絞り込める() {
+        var filter = ConnectionLogFilter()
+        filter.choose("PID 501")
+        XCTAssertTrue(matches(filter, observation(processName: "")))
+        XCTAssertFalse(matches(filter, observation(processName: "Safari")))
+    }
+
     /// The filter must match the text on screen, not the stored address:
     /// typing a hostname should not fail because the row is kept by address.
     func test_通信先は画面に出ている文字列に一致させる() {

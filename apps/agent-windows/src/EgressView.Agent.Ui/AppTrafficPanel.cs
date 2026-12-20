@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using EgressView.Agent.Core;
 using Brush = System.Windows.Media.Brush;
@@ -27,14 +28,20 @@ public sealed class AppTrafficPanel : Border
     /// The lowest window in which the open chart leaves the log several rows.
     internal const double MinimumWindowHeight = 800;
 
-    private sealed record Slot(TextBlock Name, AppTrafficLine Line, TextBlock Bytes, TextBlock Transfers)
+    private sealed record Slot(Border Row, ToggleButton Name, TextBlock Text, AppTrafficLine Line, TextBlock Bytes, TextBlock Transfers)
     {
         public FrameworkElement[] Cells => [Name, Line, Bytes, Transfers];
+
+        public string? Application => Name.Tag as string;
     }
 
     private readonly Button fold = new() { Padding = new Thickness(6, 3, 10, 3), HorizontalAlignment = HorizontalAlignment.Left };
     private readonly TextBlock foldMark = new() { Width = 18, FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
     private readonly ComboBox measureChoice = new() { MinWidth = 150 };
+    private readonly TextBlock hint = new()
+    {
+        FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 10, 0), TextTrimming = TextTrimming.CharacterEllipsis,
+    };
     private readonly Grid table = new() { Margin = new Thickness(0, 8, 0, 0) };
     private readonly TextBlock note = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
     private readonly List<TextBlock[]> headings = [];
@@ -44,10 +51,22 @@ public sealed class AppTrafficPanel : Border
     private bool folded = AgentSettings.AppTrafficCollapsed;
     private bool windowIsLow, openedInLowWindow;
     private (string Application, int Step)? pointed;
+    private string? chosen;
 
     /// Asked for when the person wants the other measure, so that the answer
     /// does not wait for the next second.
     internal event Action? Changed;
+
+    /// The application whose row was clicked, that of the chosen one included.
+    internal event Action<string>? Clicked;
+
+    /// The application the log below is narrowed to. The service is asked to
+    /// keep its row when it is no longer among the ten.
+    internal string? Chosen
+    {
+        get => chosen;
+        set { if (chosen == value) return; chosen = value; Draw(); Changed?.Invoke(); }
+    }
 
     public AppTrafficPanel()
     {
@@ -80,7 +99,9 @@ public sealed class AppTrafficPanel : Border
             Changed?.Invoke();
         };
         note.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
-        var header = new DockPanel { LastChildFill = false, Children = { fold, measureChoice } };
+        hint.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+        hint.SetResourceReference(TextBlock.TextProperty, "AppTrafficChooseHint");
+        var header = new DockPanel { Children = { fold, measureChoice, hint } };
         DockPanel.SetDock(measureChoice, Dock.Right);
         Child = new StackPanel { Children = { header, table, note } };
         FillTable();
@@ -119,15 +140,39 @@ public sealed class AppTrafficPanel : Border
 
     private Slot NewSlot()
     {
-        var name = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
+        var text = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+        // Looks like the text it was: the row behind it carries the tint.
+        var face = new ControlTemplate(typeof(ToggleButton)) { VisualTree = new FrameworkElementFactory(typeof(Border)) };
+        face.VisualTree.SetValue(Border.BackgroundProperty, System.Windows.Media.Brushes.Transparent);
+        face.VisualTree.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
+        var name = new ToggleButton
+        {
+            Template = face, Content = text, Cursor = System.Windows.Input.Cursors.Hand, Margin = new Thickness(0, 0, 12, 0),
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        };
+        name.SetResourceReference(ToggleButton.ForegroundProperty, "TextPrimaryBrush");
         var line = new AppTrafficLine { Height = 22, Margin = new Thickness(0, 2, 0, 2) };
-        var slot = new Slot(name, line, Figure(), Figure());
+        var row = new Border { CornerRadius = new CornerRadius(4), Margin = new Thickness(-6, 0, -6, 0) };
+        var slot = new Slot(row, name, text, line, Figure(), Figure());
+        name.Click += (_, _) => Click();
+        foreach (var part in new FrameworkElement[] { row, line, slot.Bytes, slot.Transfers })
+        {
+            part.Cursor = System.Windows.Input.Cursors.Hand;
+            part.MouseLeftButtonUp += (_, _) => Click();
+        }
         line.Pointed += step =>
         {
-            pointed = step is { } at && name.Tag is string application ? (application, at) : null;
+            pointed = step is { } at && slot.Application is { } application ? (application, at) : null;
             DrawNote();
         };
         return slot;
+
+        void Click()
+        {
+            if (slot.Application is { } application) Clicked?.Invoke(application);
+            // The button turned itself on or off; only the choice decides.
+            name.IsChecked = slot.Application is { } shownHere && shownHere == chosen;
+        }
 
         static TextBlock Figure() => new()
         {
@@ -139,12 +184,13 @@ public sealed class AppTrafficPanel : Border
     {
         foldMark.Text = Collapsed ? "▸" : "▾";
         AutomationProperties.SetItemStatus(fold, LocalizationManager.Text(Collapsed ? "AppTrafficFolded" : "AppTrafficOpen"));
-        measureChoice.Visibility = table.Visibility = note.Visibility = Collapsed ? Visibility.Collapsed : Visibility.Visible;
+        measureChoice.Visibility = hint.Visibility = table.Visibility = note.Visibility = Collapsed ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void FillTable()
     {
-        for (var row = 0; row <= RowsPerColumn; row++) table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        // One more than the five, for a chosen application that left the ten.
+        for (var row = 0; row <= RowsPerColumn + 1; row++) table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         for (var side = 0; side < Columns; side++)
         {
             if (side > 0) table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
@@ -158,10 +204,14 @@ public sealed class AppTrafficPanel : Border
             TextBlock[] heading = [Heading("Process", false), Heading("DataVolume", true), Heading("AppTrafficTransfers", true)];
             headings.Add(heading);
             Place([heading[0], new TextBlock(), heading[1], heading[2]], 0, left);
-            for (var row = 0; row < RowsPerColumn; row++)
+            for (var row = 0; row < RowsPerColumn + (side == Columns - 1 ? 1 : 0); row++)
             {
                 var slot = NewSlot();
                 slots.Add(slot);
+                Grid.SetRow(slot.Row, row + 1);
+                Grid.SetColumn(slot.Row, left);
+                Grid.SetColumnSpan(slot.Row, slot.Cells.Length);
+                table.Children.Add(slot.Row);
                 Place(slot.Cells, row + 1, left);
             }
         }
@@ -198,11 +248,19 @@ public sealed class AppTrafficPanel : Border
         {
             var slot = slots[index];
             var used = index < applications.Count;
-            foreach (var cell in slot.Cells) cell.Visibility = used ? Visibility.Visible : Visibility.Collapsed;
+            foreach (var cell in slot.Cells.Append(slot.Row)) cell.Visibility = used ? Visibility.Visible : Visibility.Collapsed;
             if (!used) { slot.Name.Tag = null; continue; }
             var series = applications[index];
-            slot.Name.Tag = slot.Name.Text = series.Application;
-            slot.Name.ToolTip = series.Application;
+            var isChosen = series.Application == chosen;
+            slot.Name.Tag = slot.Text.Text = series.Application;
+            slot.Name.IsChecked = isChosen;
+            slot.Name.ToolTip = string.Format(CultureInfo.CurrentCulture,
+                LocalizationManager.Text(isChosen ? "AppTrafficShowAllFormat" : "AppTrafficShowOnlyFormat"), series.Application);
+            AutomationProperties.SetName(slot.Name, series.Application);
+            slot.Text.FontWeight = isChosen ? FontWeights.SemiBold : FontWeights.Normal;
+            if (isChosen) slot.Row.SetResourceReference(BackgroundProperty, "AccentBrush");
+            else slot.Row.Background = System.Windows.Media.Brushes.Transparent;
+            slot.Row.Opacity = isChosen ? 0.18 : 1;
             slot.Bytes.Text = FlowRow.FormatBytes(series.Total.BytesIn + series.Total.BytesOut);
             slot.Transfers.Text = series.Total.Transfers.ToString("N0", CultureInfo.CurrentCulture);
             slot.Line.SetValues(SelectedMeasure == AppTrafficMeasure.Bytes

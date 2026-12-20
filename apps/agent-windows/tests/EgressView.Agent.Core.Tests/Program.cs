@@ -5350,7 +5350,7 @@ try
                 "a clock set back starts again instead of mixing two times");
 
             string AskTraffic(string request) => IpcProtocol.Handle(request, () => "{}", _ => [],
-                appTraffic: measure => (true, traffic.Read(measure, start.AddHours(-1))));
+                appTraffic: (measure, keep) => (true, traffic.Read(measure, start.AddHours(-1), keep: keep)));
             using (var answer = JsonDocument.Parse(AskTraffic("""{"v":1,"op":"app-traffic","measure":"bytes"}""")))
             {
                 var received = answer.RootElement.GetProperty("data").Deserialize<AppTrafficReport>();
@@ -5362,6 +5362,20 @@ try
             Assert(AskTraffic("""{"v":1,"op":"app-traffic"}""").Contains("invalid-measure", StringComparison.Ordinal)
                    && AskTraffic("""{"v":1,"op":"app-traffic","measure":"packets"}""").Contains("invalid-measure", StringComparison.Ordinal),
                 "an unknown measure is refused: Windows does not report packets");
+            Assert(byBytes.Applications.Count == 2 && traffic.Read(AppTrafficMeasure.Bytes, start.AddHours(-1), 1, "big.exe").Applications.Count == 1,
+                "a chosen application already in the list is not in it twice");
+            using (var answer = JsonDocument.Parse(AskTraffic("""{"v":1,"op":"app-traffic","measure":"bytes","keep":"quiet.exe"}""")))
+            {
+                var received = answer.RootElement.GetProperty("data").Deserialize<AppTrafficReport>();
+                Assert(received is { Applications: [{ Application: "big.exe" }, { Application: "quiet.exe", Total: { BytesIn: 0, BytesOut: 0, Transfers: 0 } }] },
+                    "a chosen application keeps its row with nothing left to show");
+            }
+            traffic.Record(start.AddHours(-1), "small.exe", 1, 0);
+            Assert(traffic.Read(AppTrafficMeasure.Bytes, start.AddHours(-1), 1, "small.exe").Applications
+                    is [{ Application: "big.exe" }, { Application: "small.exe", Total.BytesIn: 1 }],
+                "a chosen application outside the list is added with its own figures");
+            Assert(AskTraffic("""{"v":1,"op":"app-traffic","measure":"bytes","keep":5}""").Contains("invalid-application", StringComparison.Ordinal),
+                "a name that is not text is refused");
             traffic.Clear();
             Assert(traffic.Read(AppTrafficMeasure.Bytes, start.AddHours(-1)) is { Since: null, Applications.Count: 0 }, "clearing forgets it all");
         }
@@ -6034,6 +6048,36 @@ try
                     start.AddSeconds(index), 92, "TCP", "100.64.0.5", 40_000 + index,
                     "100.64.0.8", 443, 200, null, ObservationLayer.Logical, "3", "etw", "Client", null)),
                     "tcp observation accepted");
+        }
+
+        // Narrowed to one application, the page holds that one's newest rows
+        // and not what is left of it among the newest rows of all.
+        foreach (var asEvents in new[] { false, true })
+        {
+            ObservationPage Of(string name, DateTimeOffset from) => streaming.ReadLogSnapshot(50, asEvents, new(name, from));
+            Assert(Of("CLIENT", start.AddMinutes(-1)).Rows is { Count: 3 } client && client.All(row => row.ProcessName == "Client"),
+                "an application is found whatever the case it is typed in");
+            Assert(Of("Client", start.AddSeconds(1.5)).Rows.Count == 1, "and only in the period asked for");
+            Assert(Of("Cli", start.AddMinutes(-1)).Rows.Count == 3
+                   && streaming.ReadLogSnapshot(50, asEvents, new("Cli", start.AddMinutes(-1), Exact: true)).Rows.Count == 0
+                   && streaming.ReadLogSnapshot(50, asEvents, new("Client", start.AddMinutes(-1), Exact: true)).Rows.Count == 3,
+                "a picked application is the whole name, typed text any part of it");
+            Assert(Of("%", start.AddMinutes(-1)).Rows.Count == 0 && Of("' OR 1=1 --", start.AddMinutes(-1)).Rows.Count == 0,
+                "the name is text to look for, not a pattern or SQL");
+        }
+        {
+            LogSelection? asked = null;
+            string AskLog(string request) => IpcProtocol.Handle(request, () => "{}", _ => [],
+                logSnapshot: (limit, asEvents, selection) => { asked = selection; return streaming.ReadLogSnapshot(limit, asEvents, selection); });
+            Assert(AskLog("""{"v":1,"op":"log-snapshot","limit":50}""").Contains("\"status\":\"ok\"", StringComparison.Ordinal) && asked is null,
+                "without an application the whole log is read, as before");
+            Assert(AskLog("""{"v":1,"op":"log-snapshot","limit":50,"application":"Client","minutes":60}""").Contains("Client", StringComparison.Ordinal)
+                   && asked is { Application: "Client", Exact: false }, "the application reaches the store");
+            Assert(AskLog("""{"v":1,"op":"log-snapshot","limit":50,"application":"Client","exact":true,"minutes":60}""").Contains("Client", StringComparison.Ordinal)
+                   && asked is { Exact: true }, "and so does that it was picked");
+            Assert(AskLog("""{"v":1,"op":"log-snapshot","limit":50,"application":"Client"}""").Contains("invalid-range", StringComparison.Ordinal)
+                   && AskLog("""{"v":1,"op":"log-snapshot","limit":50,"application":"","minutes":60}""").Contains("invalid-application", StringComparison.Ordinal),
+                "an application without a period, or without a name, is refused");
         }
 
         var delta = streaming.ReadObservationsSince(snapshot.Cursor, 100);

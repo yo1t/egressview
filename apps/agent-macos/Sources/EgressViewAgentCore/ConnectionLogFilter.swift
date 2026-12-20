@@ -13,7 +13,13 @@ public struct ConnectionLogFilter: Equatable, Hashable, Sendable {
         case unmeasured
     }
 
-    public var application = ""
+    public var application = "" {
+        didSet { if application != chosenApplication { chosenApplication = nil } }
+    }
+    /// The application picked in the chart above the log, as long as the
+    /// filter is still the one that put there. Typing the same name is not
+    /// picking it: only a picked one keeps its row in the chart.
+    public private(set) var chosenApplication: String?
     public var destination = ""
     /// ISO country code, or "LAN", "loopback" or "CGNAT" (P3-174), or nil for
     /// every country. isUnplacedCountryOnly is distinct: it means "rows with
@@ -27,6 +33,24 @@ public struct ConnectionLogFilter: Equatable, Hashable, Sendable {
 
     public init() {}
 
+    /// Picks an application in the chart, or lets go of the one picked.
+    public mutating func choose(_ name: String) {
+        let next = chosenApplication == name ? nil : name
+        chosenApplication = next
+        application = next ?? ""
+    }
+
+    /// Whether a row of this process passes the application filter. A process
+    /// macOS did not name goes by its number, as the log shows it.
+    ///
+    /// A picked application is that one only: picking "codex" must not list
+    /// "codex-helper" too. Typed text is looked for anywhere in the name.
+    public func matchesApplication(processName: String, processID: Int32) -> Bool {
+        if application.isEmpty { return true }
+        let name = processName.isEmpty ? "PID \(processID)" : processName
+        return chosenApplication.map { $0 == name } ?? name.localizedCaseInsensitiveContains(application)
+    }
+
     public var isActive: Bool {
         self != ConnectionLogFilter()
     }
@@ -39,10 +63,8 @@ public struct ConnectionLogFilter: Equatable, Hashable, Sendable {
         destinationText: String,
         countryCode: String?
     ) -> Bool {
-        if !application.isEmpty,
-           !observation.processName.localizedCaseInsensitiveContains(application) {
-            return false
-        }
+        guard matchesApplication(processName: observation.processName, processID: observation.processID)
+        else { return false }
         if !destination.isEmpty,
            !destinationText.localizedCaseInsensitiveContains(destination) {
             return false

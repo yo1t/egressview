@@ -1122,6 +1122,9 @@
 "Connections made by apps on this Mac are being recorded. If nothing is recorded for half an hour while this Mac is awake, this changes to \"Needs attention\"." = "Connections made by apps on this Mac are being recorded. If nothing is recorded for half an hour while this Mac is awake, this changes to \"Needs attention\".";
 "Nothing is recorded while monitoring is paused. Choose \"Network monitoring\" from the EgressView icon in the menu bar to start it again." = "Nothing is recorded while monitoring is paused. Choose \"Network monitoring\" from the EgressView icon in the menu bar to start it again.";
 "Top 10 apps in the last 30 minutes" = "Top 10 apps in the last 30 minutes";
+"Click an app to see only its connections below." = "Click an app to see only its connections below.";
+"%@: click to see only its connections in the log." = "%@: click to see only its connections in the log.";
+"%@: click to show every app in the log again." = "%@: click to show every app in the log again.";
 "Collapsed" = "Collapsed";
 "Expanded" = "Expanded";
 "Packets" = "Packets";

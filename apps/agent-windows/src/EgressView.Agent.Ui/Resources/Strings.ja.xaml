@@ -204,6 +204,9 @@
   <system:String x:Key="DecoyWatchTurnedOn">オンにしました。</system:String>
   <system:String x:Key="DecoyWatchTurnedOff">オフにしました。</system:String>
   <system:String x:Key="AppTrafficTitle">直近30分の通信量トップ10のアプリ</system:String>
+  <system:String x:Key="AppTrafficChooseHint">アプリをクリックすると、下の通信ログをそのアプリだけにできます。</system:String>
+  <system:String x:Key="AppTrafficShowOnlyFormat">{0}：クリックすると、通信ログをこのアプリだけにします。</system:String>
+  <system:String x:Key="AppTrafficShowAllFormat">{0}：クリックすると、通信ログをすべてのアプリに戻します。</system:String>
   <system:String x:Key="AppTrafficTransfers">送受信の回数</system:String>
   <system:String x:Key="AppTrafficBytesPerStep">線は5秒ごとのデータ転送量です。高さは、アプリごとの最大値に合わせています。</system:String>
   <system:String x:Key="AppTrafficTransfersPerStep">線は5秒ごとの送受信の回数です。高さは、アプリごとの最大値に合わせています。</system:String>

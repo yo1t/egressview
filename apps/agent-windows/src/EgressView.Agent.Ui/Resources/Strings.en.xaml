@@ -204,6 +204,9 @@
   <system:String x:Key="DecoyWatchTurnedOn">Turned on.</system:String>
   <system:String x:Key="DecoyWatchTurnedOff">Turned off.</system:String>
   <system:String x:Key="AppTrafficTitle">Top 10 apps in the last 30 minutes</system:String>
+  <system:String x:Key="AppTrafficChooseHint">Click an app to see only its connections below.</system:String>
+  <system:String x:Key="AppTrafficShowOnlyFormat">{0}: click to see only its connections in the log.</system:String>
+  <system:String x:Key="AppTrafficShowAllFormat">{0}: click to show every app in the log again.</system:String>
   <system:String x:Key="AppTrafficTransfers">Sends and receives</system:String>
   <system:String x:Key="AppTrafficBytesPerStep">Lines: data volume every 5 seconds, each scaled to that app's own highest point.</system:String>
   <system:String x:Key="AppTrafficTransfersPerStep">Lines: sends and receives every 5 seconds, each scaled to that app's own highest point.</system:String>

@@ -1563,9 +1563,16 @@ public final class ObservationStore: @unchecked Sendable {
 
     /// Individual sessions, newest first. Only the traffic-log table needs
     /// these, and only within the raw window.
-    public func observations(since: Date? = nil, limit: Int = 500) throws -> [ConnectionObservation] {
-        try lock.withLock {
-            var sql = "SELECT * FROM observations"
+    ///
+    /// With an application in `filter`, the newest of that application, however
+    /// far back they are; the rest of the filter is not looked at. Filtering the newest 500 of all left nothing of an app that
+    /// had been quiet for a while.
+    public func observations(
+        since: Date? = nil, limit: Int = 500, filter: ConnectionLogFilter = ConnectionLogFilter()
+    ) throws -> [ConnectionObservation] {
+        let narrowed = !filter.application.isEmpty
+        return try lock.withLock {
+            var sql = "SELECT *, process_name, process_id FROM observations"
             if since != nil { sql += " WHERE last_observed_at >= ?" }
             sql += " ORDER BY last_observed_at DESC LIMIT ?"
             let statement = try prepare(sql)
@@ -1575,10 +1582,22 @@ public final class ObservationStore: @unchecked Sendable {
                 sqlite3_bind_double(statement, index, since.timeIntervalSince1970)
                 index += 1
             }
-            sqlite3_bind_int64(statement, index, Int64(max(0, limit)))
+            sqlite3_bind_int64(statement, index, narrowed ? -1 : Int64(max(0, limit)))
 
+            // Each name is compared once, not once for each of its rows.
+            let nameColumn = sqlite3_column_count(statement) - 2
+            var verdicts: [String: Bool] = [:]
             var rows: [ConnectionObservation] = []
-            while sqlite3_step(statement) == SQLITE_ROW {
+            while rows.count < limit, sqlite3_step(statement) == SQLITE_ROW {
+                if narrowed {
+                    let name = text(statement, nameColumn) ?? ""
+                    let processID = sqlite3_column_int(statement, nameColumn + 1)
+                    let known = name.isEmpty ? nil : verdicts[name]
+                    let matches = known
+                        ?? filter.matchesApplication(processName: name, processID: processID)
+                    if !name.isEmpty { verdicts[name] = matches }
+                    guard matches else { continue }
+                }
                 rows.append(decodeObservation(statement))
             }
             return rows
