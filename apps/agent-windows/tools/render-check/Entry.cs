@@ -527,9 +527,6 @@ internal static class Entry
             Save(insights, width, height, Path.Combine(output, $"insights-{width}x{height}.png"));
         }
 
-        var logWindow = new MainWindow();
-        var logTab = (TabItem)logWindow.MainTabs.Items[2];
-        var logPage = (Grid)logTab.Content;
         var logRows = Enumerable.Range(0, 60).Select(index => new FlowRow(new RecentFlow(
             new DateTimeOffset(2026, 9, 13, 11, 28, index % 60, TimeSpan.FromHours(9)),
             new DateTimeOffset(2026, 9, 13, 19, 51, index % 60, TimeSpan.FromHours(9)),
@@ -537,22 +534,44 @@ internal static class Entry
             index % 3 == 0 ? "Creative Cloud UI Helper" : "ChatGPT", 256 + index, 1_024 + index,
             ObservationLayer.Logical, null, "etw", index % 4 == 1 ? "egressviewagentdistribution-artifacts.s3.ap-northeast-1.amazonaws.com" : "edge-mqtt.facebook.com", "IE",
             EndedAt: new DateTimeOffset(2026, 12, 20, 23, 59, index % 60, TimeSpan.FromHours(9))))).ToArray();
-        ((DataGrid)logWindow.FindName("ConnectionGrid")!).ItemsSource = logRows;
-        ((TextBlock)logWindow.FindName("LogStatus")!).Text = "表示中 60 / 読込対象 60 件 · 有効なfilter 0";
-        logTab.Content = null;
-        logPage.SetValue(System.Windows.Documents.TextElement.ForegroundProperty, application.Resources["TextPrimaryBrush"]);
-        Save(logPage, 1400, 900, Path.Combine(output, "connection-log-1400x900.png"));
+        // At the usual and the smallest window width, with the longest dates.
+        var logCulture = System.Globalization.CultureInfo.CurrentCulture;
+        foreach (var (width, height) in new[] { (1400, 900), ((int)MainWindow.MinimumWindowWidth - 64, 600) })
+        foreach (var culture in new[] { "ja-JP", "en-US" })
         {
+            System.Globalization.CultureInfo.CurrentCulture = new(culture);
+            var logWindow = new MainWindow();
+            var logTab = (TabItem)logWindow.MainTabs.Items[2];
+            var logPage = (Grid)logTab.Content;
             var log = (DataGrid)logWindow.FindName("ConnectionGrid")!;
+            log.ItemsSource = logRows;
+            ((TextBlock)logWindow.FindName("LogStatus")!).Text = "表示中 60 / 読込対象 60 件 · 有効なfilter 0";
+            logTab.Content = null;
+            logPage.SetValue(System.Windows.Documents.TextElement.ForegroundProperty, application.Resources["TextPrimaryBrush"]);
+            Save(logPage, width, height, Path.Combine(output, $"connection-log-{width}x{height}{(culture == "ja-JP" ? "" : $"-{culture}")}.png"));
+            var sideways = (ScrollViewer)log.Template.FindName("DG_ScrollViewer", log);
+            if (log.Columns.Sum(column => column.ActualWidth) > log.ActualWidth && sideways.ComputedHorizontalScrollBarVisibility != Visibility.Visible)
+                throw new InvalidOperationException($"The log's last columns cannot be reached at {width} wide.");
             foreach (var column in log.Columns)
             {
+                // Columns scrolled out of sight have no cells yet.
+                log.ScrollIntoView(log.Items[1], column);
+                log.UpdateLayout();
                 var cell = (TextBlock)column.GetCellContent(log.Items[1]);
-                var whole = new TextBlock { Text = cell.Text, FontSize = cell.FontSize, FontFamily = cell.FontFamily, FontWeight = cell.FontWeight };
-                whole.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                if (whole.DesiredSize.Width > column.ActualWidth - cell.Margin.Left - cell.Margin.Right && (cell.TextTrimming == TextTrimming.None || cell.ToolTip as string != cell.Text))
-                    throw new InvalidOperationException($"The log cuts \"{cell.Text}\" short without saying so.");
+                double Whole(string text, FontWeight weight)
+                {
+                    var whole = new TextBlock { Text = text, FontSize = cell.FontSize, FontFamily = cell.FontFamily, FontWeight = weight };
+                    whole.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                    return whole.DesiredSize.Width;
+                }
+                var heading = column.Header as string ?? ((TextBlock)column.Header).Text;
+                if (Whole(heading, FontWeights.SemiBold) + 12 > column.ActualWidth)
+                    throw new InvalidOperationException($"The log cuts the heading \"{heading}\" short at {width} wide.");
+                if (Whole(cell.Text, cell.FontWeight) > column.ActualWidth - cell.Margin.Left - cell.Margin.Right && (cell.TextTrimming == TextTrimming.None || cell.ToolTip as string != cell.Text))
+                    throw new InvalidOperationException($"The log cuts \"{cell.Text}\" short at {width} wide without saying so.");
             }
         }
+        System.Globalization.CultureInfo.CurrentCulture = logCulture;
         // Read from the built program: a manifest left out of the project file
         // builds and runs, and only blurs on a screen with another scale.
         if (!System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "EgressView.Agent.Ui.exe"))).Contains("PerMonitorV2", StringComparison.Ordinal))
