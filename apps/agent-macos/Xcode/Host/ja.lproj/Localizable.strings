@@ -1121,6 +1121,22 @@
 "Monitoring status" = "監視の状態";
 "Connections made by apps on this Mac are being recorded. If nothing is recorded for half an hour while this Mac is awake, this changes to \"Needs attention\"." = "このMacのアプリの通信を記録しています。Macが起きているのに30分間なにも記録されないと、「要確認」に変わります。";
 "Nothing is recorded while monitoring is paused. Choose \"Network monitoring\" from the EgressView icon in the menu bar to start it again." = "一時停止中の通信は記録されません。再開するには、メニューバーのEgressViewアイコンから「ネットワーク監視」を選んでください。";
+"Top 10 apps in the last 30 minutes" = "直近30分の通信量トップ10のアプリ";
+"Collapsed" = "折りたたみ中";
+"Expanded" = "展開中";
+"Packets" = "パケット数";
+"Data volume every 5 seconds" = "データ転送量（5秒ごと）";
+"Packets every 5 seconds" = "パケット数（5秒ごと）";
+"%1$@, %2$@ packets" = "%1$@、%2$@パケット";
+"%1$@ at %2$@: in %3$@, out %4$@, %5$@ packets" = "%1$@　%2$@：受信 %3$@、送信 %4$@、%5$@パケット";
+"Counted since %@." = "%@から計測しています。";
+"Each line is scaled to that app's own highest point." = "線の高さは、アプリごとの最大値に合わせています。";
+"Not tied to one app: %1$@, %2$@ packets" = "アプリを特定できない通信：%1$@、%2$@パケット";
+"Incoming connections, and moments when several apps talk to the same server before macOS says which connection is whose." = "外から届いた接続と、複数のアプリが同じサーバーと通信していて、どちらの接続かをmacOSがまだ示していない間の通信です。";
+"No app has sent or received anything yet." = "まだどのアプリも通信していません。";
+"Waiting for the first figures from macOS." = "macOSからの最初の数値を待っています。";
+"To see this, turn on \"Count them from packet headers\" in Settings > Data Enrichment. It uses more CPU." = "表示するには、設定 > データ補完の「パケットのヘッダーから数える」をオンにしてください。CPUの使用量は増えます。";
+"Not counting, because network monitoring is not running." = "ネットワーク監視が動いていないため、計測していません。";
 
 /* Turning EgressView Honeypots on and off */
 "Honeypots (off)" = "おとりポート（オフ）";

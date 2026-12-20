@@ -58,13 +58,26 @@ public final class PacketByteLedger: @unchecked Sendable {
         public var unreadableShapes: [String] = []
     }
 
+    /// What was counted since the previous sample: by tuple for flows still
+    /// open, by application for flows that closed in between.
+    public struct Sample: Equatable, Sendable {
+        public var open: [PacketTuple: TrafficCounts] = [:]
+        public var closed: [String: TrafficCounts] = [:]
+    }
+
     private struct Entry {
         var counts = Counts()
+        /// Counted since the last sample. Nil when nothing was, which is also
+        /// what keeps the tuple from being listed twice.
+        var unsampled: TrafficCounts?
         var lastSeen: TimeInterval
     }
 
     public static let defaultCapacity = 65_536
     public static let defaultIdleSeconds: TimeInterval = 600
+    /// With nobody asking for this long, the app is not running: what waits
+    /// for it is dropped rather than collected without end.
+    static let samplingTimeout: TimeInterval = 30
 
     private let capacity: Int
     private let idleSeconds: TimeInterval
@@ -73,6 +86,9 @@ public final class PacketByteLedger: @unchecked Sendable {
     private var entries: [PacketTuple: Entry] = [:]
     private var stats = Stats()
     private var insertsSinceSweep = 0
+    private var lastSampledAt: TimeInterval?
+    private var unsampledKeys: [PacketTuple] = []
+    private var closedUnsampled: [String: TrafficCounts] = [:]
 
     public init(
         capacity: Int = PacketByteLedger.defaultCapacity,
@@ -117,6 +133,21 @@ public final class PacketByteLedger: @unchecked Sendable {
                 entry.counts.inboundPackets &+= 1
             }
             entry.lastSeen = at
+            if let lastSampledAt {
+                if at - lastSampledAt > Self.samplingTimeout {
+                    stopSampling()
+                    entry.unsampled = nil
+                } else {
+                    var waiting = entry.unsampled ?? {
+                        unsampledKeys.append(key)
+                        return TrafficCounts()
+                    }()
+                    waiting += outbound
+                        ? TrafficCounts(bytesOut: payload, packetsOut: 1)
+                        : TrafficCounts(bytesIn: payload, packetsIn: 1)
+                    entry.unsampled = waiting
+                }
+            }
             entries[key] = entry
             if entries.count > capacity || insertsSinceSweep >= 4_096 { sweep(at: at) }
         }
@@ -127,19 +158,48 @@ public final class PacketByteLedger: @unchecked Sendable {
     /// its local endpoint.
     public func take(_ metadata: SocketFlowMetadata) -> Counts? {
         guard metadata.hasLocalEndpoint else { return nil }
-        let key = Self.normalized(PacketTuple(
-            networkProtocol: metadata.networkProtocol,
-            sourceAddress: metadata.localAddress, sourcePort: metadata.localPort,
-            destinationAddress: metadata.remoteAddress, destinationPort: metadata.remotePort
-        ))
+        let key = Self.key(metadata)
         return lock.withLock {
             guard let entry = entries.removeValue(forKey: key) else {
                 stats.claimedEmpty &+= 1
                 return nil
             }
             stats.claimed &+= 1
+            if let waiting = entry.unsampled {
+                closedUnsampled[metadata.applicationName, default: TrafficCounts()] += waiting
+            }
             return entry.counts
         }
+    }
+
+    /// What was counted since the previous call. Nil on the first call, and
+    /// after nobody asked for a while: counting starts with the call.
+    public func takeSample() -> Sample? {
+        let at = now()
+        return lock.withLock {
+            if let last = lastSampledAt, at - last > Self.samplingTimeout { stopSampling() }
+            let wasSampling = lastSampledAt != nil
+            lastSampledAt = at
+            guard wasSampling else { return nil }
+            var sample = Sample(closed: closedUnsampled)
+            for key in unsampledKeys {
+                // Gone when the flow closed since; its counts are in `closed`.
+                guard let waiting = entries[key]?.unsampled else { continue }
+                sample.open[key] = waiting
+                entries[key]?.unsampled = nil
+            }
+            unsampledKeys.removeAll(keepingCapacity: true)
+            closedUnsampled.removeAll()
+            return sample
+        }
+    }
+
+    /// Called with the lock held.
+    private func stopSampling() {
+        for key in unsampledKeys { entries[key]?.unsampled = nil }
+        unsampledKeys = []
+        closedUnsampled = [:]
+        lastSampledAt = nil
     }
 
     public func snapshot() -> Stats {
@@ -182,6 +242,14 @@ public final class PacketByteLedger: @unchecked Sendable {
     static func shape(_ bytes: UnsafeRawBufferPointer, _ packetLength: Int) -> String {
         func hex(_ index: Int) -> String { index < bytes.count ? String(format: "%02x", bytes[index]) : "--" }
         return "len=\(packetLength) b0=\(hex(0)) et=\(hex(12))\(hex(13)) b14=\(hex(14))"
+    }
+
+    static func key(_ metadata: SocketFlowMetadata) -> PacketTuple {
+        normalized(PacketTuple(
+            networkProtocol: metadata.networkProtocol,
+            sourceAddress: metadata.localAddress, sourcePort: metadata.localPort,
+            destinationAddress: metadata.remoteAddress, destinationPort: metadata.remotePort
+        ))
     }
 
     static func reversed(_ tuple: PacketTuple) -> PacketTuple {

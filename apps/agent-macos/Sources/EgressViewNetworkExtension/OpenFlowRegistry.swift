@@ -57,6 +57,9 @@ public struct OpenFlowRegistry: Sendable {
     /// learned after it opened. The close report does not always carry one.
     public func metadata(flowID: UUID) -> SocketFlowMetadata? { entries[flowID]?.metadata }
 
+    /// Every open flow, for saying which application counted packets are of.
+    public var openMetadata: [SocketFlowMetadata] { entries.values.map(\.metadata) }
+
     public mutating func register(
         flowID: UUID,
         metadata: SocketFlowMetadata,

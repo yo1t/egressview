@@ -283,6 +283,9 @@ struct AgentMainView: View {
         VStack(spacing: 0) {
             analysisControls
             errorBanner
+            AgentAppTrafficPanel(model: .shared)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 12)
             connectionTable
                 .padding(.horizontal, 20)
                 .padding(.bottom, 18)
