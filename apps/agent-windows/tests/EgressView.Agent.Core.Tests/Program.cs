@@ -6058,6 +6058,10 @@ try
             Assert(Of("CLIENT", start.AddMinutes(-1)).Rows is { Count: 3 } client && client.All(row => row.ProcessName == "Client"),
                 "an application is found whatever the case it is typed in");
             Assert(Of("Client", start.AddSeconds(1.5)).Rows.Count == 1, "and only in the period asked for");
+            Assert(Of("Cli", start.AddMinutes(-1)).Rows.Count == 3
+                   && streaming.ReadLogSnapshot(50, asEvents, new("Cli", start.AddMinutes(-1), Exact: true)).Rows.Count == 0
+                   && streaming.ReadLogSnapshot(50, asEvents, new("Client", start.AddMinutes(-1), Exact: true)).Rows.Count == 3,
+                "a picked application is the whole name, typed text any part of it");
             Assert(Of("%", start.AddMinutes(-1)).Rows.Count == 0 && Of("' OR 1=1 --", start.AddMinutes(-1)).Rows.Count == 0,
                 "the name is text to look for, not a pattern or SQL");
         }
@@ -6068,7 +6072,9 @@ try
             Assert(AskLog("""{"v":1,"op":"log-snapshot","limit":50}""").Contains("\"status\":\"ok\"", StringComparison.Ordinal) && asked is null,
                 "without an application the whole log is read, as before");
             Assert(AskLog("""{"v":1,"op":"log-snapshot","limit":50,"application":"Client","minutes":60}""").Contains("Client", StringComparison.Ordinal)
-                   && asked is { Application: "Client" }, "the application reaches the store");
+                   && asked is { Application: "Client", Exact: false }, "the application reaches the store");
+            Assert(AskLog("""{"v":1,"op":"log-snapshot","limit":50,"application":"Client","exact":true,"minutes":60}""").Contains("Client", StringComparison.Ordinal)
+                   && asked is { Exact: true }, "and so does that it was picked");
             Assert(AskLog("""{"v":1,"op":"log-snapshot","limit":50,"application":"Client"}""").Contains("invalid-range", StringComparison.Ordinal)
                    && AskLog("""{"v":1,"op":"log-snapshot","limit":50,"application":"","minutes":60}""").Contains("invalid-application", StringComparison.Ordinal),
                 "an application without a period, or without a name, is refused");

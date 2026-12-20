@@ -47,8 +47,9 @@ public partial class MainWindow : Window
     /// Picked in the chart, as long as the filter is still the one that put
     /// there. Typing the same name is not picking it.
     private string? chosenApplication;
-    /// The application filter the rows on screen were read with.
-    private string logReadFor = "";
+    /// What the rows on screen were read for. The period belongs to it only
+    /// with an application: without one, the newest rows of all are read.
+    private (string Application, bool Exact, int Minutes) logReadFor = ("", false, 0);
     private readonly DispatcherTimer countryAtlasTimer = new() { Interval = LogStreamInterval };
     private long logCursor;
     private long countryAtlasCursor;
@@ -116,8 +117,10 @@ public partial class MainWindow : Window
         AppTraffic.Clicked += application =>
         {
             chosenApplication = chosenApplication == application ? null : application;
-            AppFilter.Text = chosenApplication ?? "";
             AppTraffic.Chosen = chosenApplication;
+            if (AppFilter.Text != (chosenApplication ?? "")) AppFilter.Text = chosenApplication ?? "";
+            // The name was typed there already: picking it makes it exact.
+            else LogFilter_Changed(AppFilter, new RoutedEventArgs());
         };
         AppTraffic.Changed += async () => { ReconcileLogStream(); await RefreshAppTrafficAsync(); };
         countryAtlasTimer.Tick += async (_, _) => await StreamCountryAtlasAsync();
@@ -378,15 +381,15 @@ public partial class MainWindow : Window
     {
         // Paused means paused: no read, no query, no work. Holding the picture
         // while still asking for it would spend the same effort to show less.
-        // Another application is another question, so that one is read.
-        if (logPaused && AppFilterText == logReadFor || logSnapshotReading || logStreaming) return;
+        // Another application, or period of it, is another question: it is read.
+        if (logPaused && LogQuestion == logReadFor || logSnapshotReading || logStreaming) return;
         logSnapshotReading = true;
-        var application = AppFilterText;
+        var question = LogQuestion;
         try
         {
             var limit = SelectedLimit();
-            var snapshot = await ReadLogSnapshotAsync(limit, ObservationGrain, application, selectedMinutes, lifetime.Token);
-            logReadFor = application;
+            var snapshot = await ReadLogSnapshotAsync(limit, ObservationGrain, question, lifetime.Token);
+            logReadFor = question;
             if (logPaused) logPausedAt = DateTimeOffset.UtcNow;
             rawFlows = snapshot.Rows;
             rawFlowsReadAt = DateTimeOffset.UtcNow;
@@ -399,13 +402,20 @@ public partial class MainWindow : Window
         catch (Exception exception) { LogStatus.Text = $"{LocalizationManager.Text("CannotConnect")}: {exception.Message}"; return; }
         finally { logSnapshotReading = false; }
         // Another application was asked for while this one was being read.
-        if (AppFilterText != logReadFor) await RefreshFlowsAsync();
+        if (LogQuestion != logReadFor) await RefreshFlowsAsync();
     }
 
     private string AppFilterText => AppFilter.Text.Trim();
 
-    private static bool IsOf(RecentFlow flow, string application) =>
-        application.Length == 0 || (flow.ProcessName?.Contains(application, StringComparison.CurrentCultureIgnoreCase) ?? false);
+    private (string Application, bool Exact, int Minutes) LogQuestion =>
+        AppFilterText is { Length: > 0 } typed ? (typed, typed == chosenApplication, selectedMinutes) : ("", false, 0);
+
+    /// A picked application is that one only: picking "codex" must not list
+    /// "codex-helper" too. Typed text is looked for anywhere in the name.
+    private static bool IsOf(RecentFlow flow, (string Application, bool Exact, int Minutes) question) =>
+        question.Application.Length == 0
+        || (question.Exact ? flow.ProcessName == question.Application
+            : flow.ProcessName?.Contains(question.Application, StringComparison.CurrentCultureIgnoreCase) ?? false);
 
     private async Task<PeriodAnalysis> ReadAnalysisAsync(int minutes)
     {
@@ -925,7 +935,7 @@ public partial class MainWindow : Window
         if (AppFilterText != chosenApplication) AppTraffic.Chosen = chosenApplication = null;
         ApplyLogFilter();
         // The application narrows what is read, not only what is shown.
-        if (AppFilterText != logReadFor) await RefreshFlowsAsync();
+        if (LogQuestion != logReadFor) await RefreshFlowsAsync();
     }
 
     /// True when one row is one observation rather than one conversation.
@@ -941,7 +951,7 @@ public partial class MainWindow : Window
     }
     private void ApplyLogFilter()
     {
-        var app = AppFilterText;
+        var question = LogQuestion;
         var destination = DestinationFilter.Text.Trim();
         var port = PortFilter.Text.Trim();
         var country = SelectedTag(CountryFilter);
@@ -950,7 +960,7 @@ public partial class MainWindow : Window
         var collector = SelectedTag(CollectorFilter);
         var from = DateTimeOffset.UtcNow.AddMinutes(-selectedMinutes);
         var filtered = rawFlows.Where(flow => flow.LastSeen >= from &&
-            IsOf(flow, app) &&
+            IsOf(flow, question) &&
             (destination.Length == 0 || flow.RemoteAddress.Contains(destination, StringComparison.OrdinalIgnoreCase) ||
                 (flow.RemoteHostname?.Contains(destination, StringComparison.CurrentCultureIgnoreCase) ?? false)) &&
             (port.Length == 0 || flow.RemotePort.ToString(CultureInfo.InvariantCulture).Contains(port, StringComparison.Ordinal)) &&
@@ -959,7 +969,7 @@ public partial class MainWindow : Window
             (volume == "all" || (volume == "measured" ? flow.BytesSent is not null && flow.BytesReceived is not null : flow.BytesSent is null || flow.BytesReceived is null)) &&
             (collector == "all" || flow.Origin == collector)).ToArray();
         MergeRows(filtered.Select(flow => new FlowRow(flow, !ObservationGrain, rawFlowsReadAt)).ToArray());
-        var active = new[] { app.Length > 0, destination.Length > 0, port.Length > 0, country != "all", protocol != "all", volume != "all", collector != "all" }.Count(value => value);
+        var active = new[] { question.Application.Length > 0, destination.Length > 0, port.Length > 0, country != "all", protocol != "all", volume != "all", collector != "all" }.Count(value => value);
         LogStatus.Text = string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("LogCountStatus"), filtered.Length, rawFlows.Count, active);
         // "Updated 20:41" alone does not say whether more will arrive. Paused
         // said so and following did not, so the two states read as one.
@@ -1109,7 +1119,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            var snapshot = await ReadLogSnapshotAsync(50, true, cancellationToken: lifetime.Token);
+            var snapshot = await ReadLogSnapshotAsync(50, true, ("", false, 0), lifetime.Token);
             countryAtlasCursor = snapshot.Cursor;
             await RefreshCountryHistoryAsync();
             NetworkDashboard.Visibility = Visibility.Collapsed;
@@ -1979,11 +1989,14 @@ public partial class MainWindow : Window
     private int SelectedLimit() => RowLimit.SelectedItem is ComboBoxItem item && int.TryParse(item.Content?.ToString(), out var value) ? value : 100;
 
     private static async Task<ObservationPage> ReadLogSnapshotAsync(
-        int limit, bool events, string application = "", int minutes = 0, CancellationToken cancellationToken = default)
+        int limit, bool events, (string Application, bool Exact, int Minutes) question, CancellationToken cancellationToken)
     {
-        var response = await AgentIpcClient.RequestAsync(application.Length == 0
+        var response = await AgentIpcClient.RequestAsync(question.Application.Length == 0
             ? JsonSerializer.Serialize(new { v = 1, op = "log-snapshot", limit, events })
-            : JsonSerializer.Serialize(new { v = 1, op = "log-snapshot", limit, events, application, minutes }), cancellationToken);
+            : JsonSerializer.Serialize(new
+            {
+                v = 1, op = "log-snapshot", limit, events, application = question.Application, exact = question.Exact, minutes = question.Minutes,
+            }), cancellationToken);
         using var document = JsonDocument.Parse(response);
         var root = document.RootElement;
         return new(root.GetProperty("cursor").GetInt64(), root.GetProperty("more").GetBoolean(),
@@ -2029,7 +2042,7 @@ public partial class MainWindow : Window
         catch (Exception exception) { LogStatus.Text = $"{LocalizationManager.Text("CannotConnect")}: {exception.Message}"; }
         finally { logStreaming = false; }
         // Another application was asked for while this was being read.
-        if (AppFilterText != logReadFor) await RefreshFlowsAsync();
+        if (LogQuestion != logReadFor) await RefreshFlowsAsync();
     }
 
     private void ReconcileLogStream()

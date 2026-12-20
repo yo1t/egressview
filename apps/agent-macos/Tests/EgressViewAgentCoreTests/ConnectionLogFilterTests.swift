@@ -70,6 +70,16 @@ final class ConnectionLogFilterTests: XCTestCase {
         XCTAssertNil(filter.chosenApplication, "typing the name is not picking it")
     }
 
+    func test_グラフで選んだアプリは完全一致_入力した名前は部分一致() {
+        var filter = ConnectionLogFilter()
+        filter.choose("codex")
+        XCTAssertTrue(matches(filter, observation(processName: "codex")))
+        XCTAssertFalse(matches(filter, observation(processName: "codex-helper")))
+        filter = ConnectionLogFilter()
+        filter.application = "codex"
+        XCTAssertTrue(matches(filter, observation(processName: "codex-helper")))
+    }
+
     func test_名前のないプロセスは画面に出ている番号で絞り込める() {
         var filter = ConnectionLogFilter()
         filter.choose("PID 501")

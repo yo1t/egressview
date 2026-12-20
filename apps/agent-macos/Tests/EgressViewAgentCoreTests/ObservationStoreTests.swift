@@ -70,6 +70,11 @@ final class ObservationStoreTests: XCTestCase {
     // Filtering the newest 500 of every app left nothing of an app that had
     // been quiet for longer than 500 connections of the others.
     func testアプリを指定すると_ほかのアプリの新しい行に押し出されない() throws {
+        func typed(_ application: String) -> ConnectionLogFilter {
+            var filter = ConnectionLogFilter()
+            filter.application = application
+            return filter
+        }
         let store = try makeStore()
         let now = Date(timeIntervalSince1970: 1_700_000_000)
         try store.append((0..<3).map {
@@ -81,15 +86,21 @@ final class ObservationStoreTests: XCTestCase {
 
         XCTAssertEqual(try store.observations(limit: 10).filter { $0.processName == "Quiet Helper" }.count, 0)
         XCTAssertEqual(
-            try store.observations(limit: 10, application: "quiet").map(\.remoteAddress),
+            try store.observations(limit: 10, filter: typed("quiet")).map(\.remoteAddress),
             ["198.51.100.2", "198.51.100.1", "198.51.100.0"], "newest first"
         )
-        XCTAssertEqual(try store.observations(limit: 2, application: "Quiet").count, 2, "the limit still holds")
+        XCTAssertEqual(try store.observations(limit: 2, filter: typed("Quiet")).count, 2, "the limit still holds")
         XCTAssertEqual(
-            try store.observations(since: now.addingTimeInterval(2), limit: 10, application: "Quiet").count, 1,
+            try store.observations(since: now.addingTimeInterval(2), limit: 10, filter: typed("Quiet")).count, 1,
             "and so does the period"
         )
-        XCTAssertTrue(try store.observations(limit: 10, application: "Mail").isEmpty)
+        XCTAssertTrue(try store.observations(limit: 10, filter: typed("Mail")).isEmpty)
+
+        try store.append([observation(process: "Quiet", at: now)])
+        var picked = ConnectionLogFilter()
+        picked.choose("Quiet")
+        XCTAssertEqual(try store.observations(limit: 10, filter: picked).map(\.processName), ["Quiet"], "not its helper")
+        XCTAssertEqual(try store.observations(limit: 10, filter: typed("Quiet")).count, 4)
     }
 
     // A vacuum writes a second copy of the file before swapping it in. Running

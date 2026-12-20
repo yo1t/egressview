@@ -2908,7 +2908,7 @@ public sealed partial class ObservationStore : IDisposable
         {
             const string columns = "f.first_seen,f.last_seen,f.protocol,f.local_address,f.local_port,f.remote_address,f.remote_port,f.process_id,f.process_name,f.bytes_sent,f.bytes_received,f.layer,f.interface_id,f.origin,f.remote_hostname,COALESCE(g.country_code,lc.country_code),f.process_instance_id,f.ended_at";
             var sql = $"SELECT {columns} FROM flows f LEFT JOIN geo_locations g ON g.ip=f.remote_address LEFT JOIN local_country_cache lc ON lc.ip=f.remote_address " +
-                (selection is null ? "" : "WHERE f.last_seen>=?2 AND instr(lower(f.process_name),lower(?1))>0 ") +
+                (selection is null ? "" : $"WHERE f.last_seen>=?2 AND {selection.Condition("f.process_name")} ") +
                 $"ORDER BY f.last_seen DESC,f.flow_key LIMIT {limit} OFFSET {offset}";
             return ReadRecentFlowQuery(sql, out _, selection is null ? null : statement =>
             {
@@ -2943,7 +2943,7 @@ public sealed partial class ObservationStore : IDisposable
             const string columns = "o.observed_at,o.observed_at,fl.protocol,fl.local_address,fl.local_port,o.remote_address," +
                 "fl.remote_port,fl.process_id,o.process_name,o.bytes_sent,o.bytes_received,o.layer,fl.interface_id,o.source,NULL,COALESCE(g.country_code,lc.country_code),fl.process_instance_id,NULL";
             var sql = $"SELECT {columns} FROM observations o JOIN flows fl ON fl.rowid=o.flow_id LEFT JOIN geo_locations g ON g.ip=o.remote_address LEFT JOIN local_country_cache lc ON lc.ip=o.remote_address " +
-                (selection is null ? "" : $"WHERE o.observed_at>={selection.From.UtcTicks} AND instr(lower(o.process_name),lower(?1))>0 ") +
+                (selection is null ? "" : $"WHERE o.observed_at>={selection.From.UtcTicks} AND {selection.Condition("o.process_name")} ") +
                 $"ORDER BY o.observed_at DESC,o.id DESC LIMIT {limit} OFFSET {offset}";
             return ReadRecentFlowQuery(sql, out _, selection is null ? null : statement => Bind(statement, 1, selection.Application));
         }

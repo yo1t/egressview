@@ -234,7 +234,9 @@ final class AgentMainViewModel: ObservableObject {
     /// change of it reads again -- also while paused, because it was asked for.
     @Published var logFilter = ConnectionLogFilter() {
         didSet {
-            guard logFilter.application != oldValue.application, selectedTab == .log else { return }
+            guard logFilter.application != oldValue.application
+                || logFilter.chosenApplication != oldValue.chosenApplication, selectedTab == .log
+            else { return }
             requestRefresh(selectionChanged: true)
         }
     }
@@ -802,7 +804,7 @@ final class AgentMainViewModel: ObservableObject {
         let grouping = destinationGrouping
         let availability = threatAvailability
         let threatCandidateCache = threatCandidateCache
-        let application = logFilter.application
+        let logFilter = logFilter
         // Only what the visible tab shows. Every query here scans a range of a
         // 55 MB table and sorts it -- profiling put the app's CPU in SQLite,
         // not in drawing -- and running the log's and the threat tab's queries
@@ -907,7 +909,7 @@ final class AgentMainViewModel: ObservableObject {
                 }
 
                 if tab == .log {
-                    let observations = try store.observations(since: from, limit: 500, application: application)
+                    let observations = try store.observations(since: from, limit: 500, filter: logFilter)
                     let countries = try store.countryCodes(
                         forAddresses: observations.map(\.remoteAddress)
                     )

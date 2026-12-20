@@ -452,7 +452,8 @@ public static class IpcProtocol
         {
             var minutes = ReadRangeMinutes(root);
             if (minutes == 0) return Reject("invalid-range");
-            selection = new(application, DateTimeOffset.UtcNow.AddMinutes(-minutes));
+            selection = new(application, DateTimeOffset.UtcNow.AddMinutes(-minutes),
+                root.TryGetProperty("exact", out var exact) && exact.ValueKind == JsonValueKind.True);
         }
         var page = read(limit, asEvents, selection);
         return JsonSerializer.Serialize(new { status = "ok", limit, cursor = page.Cursor, more = page.More, data = page.Rows });

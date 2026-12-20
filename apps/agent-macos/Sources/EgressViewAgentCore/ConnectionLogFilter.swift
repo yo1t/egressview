@@ -42,9 +42,13 @@ public struct ConnectionLogFilter: Equatable, Hashable, Sendable {
 
     /// Whether a row of this process passes the application filter. A process
     /// macOS did not name goes by its number, as the log shows it.
-    public static func application(_ filter: String, matches processName: String, processID: Int32) -> Bool {
-        filter.isEmpty || (processName.isEmpty ? "PID \(processID)" : processName)
-            .localizedCaseInsensitiveContains(filter)
+    ///
+    /// A picked application is that one only: picking "codex" must not list
+    /// "codex-helper" too. Typed text is looked for anywhere in the name.
+    public func matchesApplication(processName: String, processID: Int32) -> Bool {
+        if application.isEmpty { return true }
+        let name = processName.isEmpty ? "PID \(processID)" : processName
+        return chosenApplication.map { $0 == name } ?? name.localizedCaseInsensitiveContains(application)
     }
 
     public var isActive: Bool {
@@ -59,7 +63,7 @@ public struct ConnectionLogFilter: Equatable, Hashable, Sendable {
         destinationText: String,
         countryCode: String?
     ) -> Bool {
-        guard Self.application(application, matches: observation.processName, processID: observation.processID)
+        guard matchesApplication(processName: observation.processName, processID: observation.processID)
         else { return false }
         if !destination.isEmpty,
            !destinationText.localizedCaseInsensitiveContains(destination) {

@@ -85,9 +85,13 @@ public sealed record AgentRun(RunComponent Component, string Version, DateTimeOf
 /// reader can say so rather than presenting a fraction as the whole.</param>
 public sealed record ObservationPage(long Cursor, bool More, IReadOnlyList<RecentFlow> Rows);
 
-/// Which part of the log to read: the rows whose application's name contains
-/// this text, whatever its case, seen since then.
-public sealed record LogSelection(string Application, DateTimeOffset From);
+/// Which part of the log to read: the rows of this application seen since
+/// then. Typed text is looked for anywhere in the name, whatever its case;
+/// with <paramref name="Exact"/> it is the whole name, as picked in the chart.
+public sealed record LogSelection(string Application, DateTimeOffset From, bool Exact = false)
+{
+    internal string Condition(string column) => Exact ? $"{column}=?1" : $"instr(lower({column}),lower(?1))>0";
+}
 
 public sealed record GeoLocation(string Ip, double Latitude, double Longitude, string? CountryCode, string? City);
 public sealed record GeoCacheState(string? ETag, DateTimeOffset? FetchedAt, long LocationCount);
