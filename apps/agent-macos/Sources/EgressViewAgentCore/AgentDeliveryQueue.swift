@@ -111,9 +111,50 @@ public final class AgentDeliveryQueue: @unchecked Sendable {
         /// closing report can complete that row (P3-170). Optional so queue
         /// files written before it still load.
         var sentOpenings: [SentOpening]?
+        /// Names the change log that continues this file. Absent in a file
+        /// written by an agent that had no log, so a log left beside one is
+        /// never replayed onto a state it does not belong to.
+        var logID: UUID?
+    }
+
+    /// One saved change: a line of the log beside the state file.
+    ///
+    /// The state file used to be rewritten whole at every change. Most of it
+    /// is `sentOpenings`, which fills up to 4,096 entries and stays there, so
+    /// a few hundred bytes of news cost 600 KB of writing, about once a
+    /// second: 34 GB in 16 hours on a Mac in ordinary use (2026-12-16).
+    private struct Change: Codable {
+        /// Opening ids a closing report has used.
+        var takenOpenings: [UUID]?
+        /// Entries added or changed, as they are now, in queue order.
+        var upserted: [PendingObservation]?
+        /// Entries the Hub has taken. Replaying it remembers their openings
+        /// the way the acknowledgement did.
+        var delivered: [UUID]?
+        /// Entries given up on.
+        var removed: [UUID]?
+        var activeBatchChanged: Bool?
+        var probesChanged: Bool?
+        /// Every counter as it is now. The batch and the waiting summaries
+        /// are here only when the flags above say they changed.
+        var counters = State()
     }
 
     private let fileURL: URL
+    private let logURL: URL
+    /// What has happened since the last save.
+    private var change = Change()
+    private var log: FileHandle?
+    private var logBytes = 0
+    private var stateFileBytes = 0
+    /// Whether the next save has to write the whole state: at the first save
+    /// after a start, and after a save that failed, whose changes may be
+    /// missing from the log.
+    private var needsStateFile = true
+    /// The log is folded into the state file once it is larger than this and
+    /// than the state file. The second condition keeps the cost in proportion
+    /// when a Hub is unreachable and the queue itself is megabytes long.
+    static let minimumLogBytesToFold = 1_048_576
     private let maximumPending: Int
     private let lock = NSLock()
     private let encoder = JSONEncoder()
@@ -137,6 +178,7 @@ public final class AgentDeliveryQueue: @unchecked Sendable {
         sentOpeningLimit: Int = AgentDeliveryQueue.defaultSentOpeningLimit
     ) throws {
         self.fileURL = fileURL
+        self.logURL = Self.logURL(for: fileURL)
         self.maximumPending = max(1, maximumPending)
         self.sentOpeningLimit = max(1, sentOpeningLimit)
         // Milliseconds, not whole seconds: `.iso8601` dropped the fraction,
@@ -178,8 +220,10 @@ public final class AgentDeliveryQueue: @unchecked Sendable {
             state = State()
             unreadableStateResetAt = Date()
             try? FileManager.default.removeItem(at: fileURL)
+            try? FileManager.default.removeItem(at: logURL)
             return
         }
+        replayLog()
         var reasons: [ContractRejection: Int] = [:]
         let invalidIDs = Set(state.pending.compactMap { entry -> UUID? in
             guard let reason = Self.contractRejection(entry.observation) else { return nil }
@@ -217,9 +261,12 @@ public final class AgentDeliveryQueue: @unchecked Sendable {
         ) else {
             throw ObservationJournalError.appGroupUnavailable
         }
-        let fileURL = containerURL.appendingPathComponent("pending-ingest.json")
-        if fileManager.fileExists(atPath: fileURL.path) {
-            try fileManager.removeItem(at: fileURL)
+        try removePersistedQueue(at: containerURL.appendingPathComponent("pending-ingest.json"))
+    }
+
+    static func removePersistedQueue(at fileURL: URL, fileManager: FileManager = .default) throws {
+        for url in [logURL(for: fileURL), fileURL] where fileManager.fileExists(atPath: url.path) {
+            try fileManager.removeItem(at: url)
         }
     }
 
@@ -244,6 +291,7 @@ public final class AgentDeliveryQueue: @unchecked Sendable {
             state.contractRejectedCount = (state.contractRejectedCount ?? 0)
                 + observations.count - deliverable.count
             let activeIDs = Set(state.activeBatch?.observationIDs ?? [])
+            var changedIDs = Set<UUID>()
             for observation in deliverable {
                 let identity = observation.deliveryIdentity
                 if let index = state.pending.lastIndex(where: {
@@ -259,15 +307,19 @@ public final class AgentDeliveryQueue: @unchecked Sendable {
                     state.pending[index].observation = observation.flowID == nil
                         ? observation
                         : existing.merging(observation)
+                    changedIDs.insert(state.pending[index].observationID)
                 } else {
+                    let observationID = takeOpeningID(for: observation) ?? UUID()
                     state.pending.append(PendingObservation(
-                        observationID: takeOpeningID(for: observation) ?? UUID(),
+                        observationID: observationID,
                         observation: observation,
                         queuedAt: queuedAt
                     ))
+                    changedIDs.insert(observationID)
                 }
             }
             trimToLimit()
+            change.upserted = state.pending.filter { changedIDs.contains($0.observationID) }
             try persist()
         }
     }
@@ -319,10 +371,12 @@ public final class AgentDeliveryQueue: @unchecked Sendable {
                 // queue; they are let go rather than crowding out real probes.
                 if includeInboundProbes, !includeDecoyProbes {
                     state.pendingInboundProbes?.removeAll(where: \.isDecoyOnly)
+                    change.probesChanged = true
                 }
                 if includeInboundProbes, let waiting = state.pendingInboundProbes, !waiting.isEmpty {
                     probes = Array(waiting.prefix(Self.inboundProbesPerBatch))
                     state.pendingInboundProbes = Array(waiting.dropFirst(Self.inboundProbesPerBatch))
+                    change.probesChanged = true
                 }
                 active = ActiveBatch(
                     batchID: UUID(),
@@ -330,6 +384,7 @@ public final class AgentDeliveryQueue: @unchecked Sendable {
                     inboundProbes: probes
                 )
                 state.activeBatch = active
+                change.activeBatchChanged = true
                 try persist()
             }
             let byID = Dictionary(uniqueKeysWithValues: state.pending.map { ($0.observationID, $0.observation) })
@@ -390,6 +445,7 @@ public final class AgentDeliveryQueue: @unchecked Sendable {
         })
         guard !late.isEmpty else { return }
         state.pending.removeAll { late.contains($0.observationID) }
+        change.removed = Array(late)
         if state.activeBatch?.observationIDs.contains(where: late.contains) == true {
             // A batch is re-sent as it was, so one that held any of them
             // would keep being refused. Its other observations go back to
@@ -397,8 +453,10 @@ public final class AgentDeliveryQueue: @unchecked Sendable {
             // with it.
             if let probes = state.activeBatch?.inboundProbes, !probes.isEmpty {
                 state.pendingInboundProbes = probes + (state.pendingInboundProbes ?? [])
+                change.probesChanged = true
             }
             state.activeBatch = nil
+            change.activeBatchChanged = true
         }
         state.contractRejectedCount = (state.contractRejectedCount ?? 0) + late.count
         var reasonCounts = state.contractRejectionReasons ?? [:]
@@ -446,9 +504,11 @@ public final class AgentDeliveryQueue: @unchecked Sendable {
             if let probes = active.inboundProbes, !probes.isEmpty {
                 state.droppedInboundProbes = (state.droppedInboundProbes ?? 0) + probes.count
             }
+            change.activeBatchChanged = true
             guard active.observationIDs.count > 1 else {
                 let abandoned = active.observationIDs
                 state.pending.removeAll { abandoned.contains($0.observationID) }
+                change.removed = abandoned
                 state.activeBatch = nil
                 state.abandonedCount = (state.abandonedCount ?? 0) + abandoned.count
                 try persist()
@@ -484,6 +544,7 @@ public final class AgentDeliveryQueue: @unchecked Sendable {
                 state.droppedInboundProbes = (state.droppedInboundProbes ?? 0) + excess
             }
             state.pendingInboundProbes = waiting
+            change.probesChanged = true
             try persist()
         }
     }
@@ -501,9 +562,10 @@ public final class AgentDeliveryQueue: @unchecked Sendable {
             if let probes = active.inboundProbes, !probes.isEmpty {
                 state.sentInboundProbes = (state.sentInboundProbes ?? 0) + probes.count
             }
-            rememberOpenings(state.pending.filter { acknowledged.contains($0.observationID) })
-            state.pending.removeAll { acknowledged.contains($0.observationID) }
+            removeDelivered(acknowledged)
+            change.delivered = active.observationIDs
             state.activeBatch = nil
+            change.activeBatchChanged = true
             state.lastAcknowledgedAt = date
             try persist()
         }
@@ -550,7 +612,15 @@ public final class AgentDeliveryQueue: @unchecked Sendable {
               !state.pending.contains(where: { $0.observationID == observationID })
         else { return nil }
         state.sentOpenings?.remove(at: index)
+        change.takenOpenings = (change.takenOpenings ?? []) + [observationID]
         return observationID
+    }
+
+    /// Takes what the Hub has acknowledged off the queue. Shared with the
+    /// replay of the log, so a restart ends with the same openings.
+    private func removeDelivered(_ ids: Set<UUID>) {
+        rememberOpenings(state.pending.filter { ids.contains($0.observationID) })
+        state.pending.removeAll { ids.contains($0.observationID) }
     }
 
     /// Remembers the flows whose opening report the Hub has just taken without
@@ -600,23 +670,127 @@ public final class AgentDeliveryQueue: @unchecked Sendable {
         guard overflow > 0 else { return }
         let activeIDs = Set(state.activeBatch?.observationIDs ?? [])
         var remaining = overflow
-        var dropped = 0
+        var dropped: [UUID] = []
         state.pending = state.pending.filter { entry in
             guard remaining > 0, !activeIDs.contains(entry.observationID) else { return true }
             remaining -= 1
-            dropped += 1
+            dropped.append(entry.observationID)
             return false
         }
-        state.queueOverflowCount = (state.queueOverflowCount ?? 0) + dropped
+        state.queueOverflowCount = (state.queueOverflowCount ?? 0) + dropped.count
+        change.removed = dropped
     }
 
+    /// Saves what has changed: a line on the log, or the whole state when the
+    /// log cannot carry it or has grown enough to be folded away. Caller holds
+    /// the lock.
     private func persist() throws {
+        var saved = change
+        change = Change()
+        guard !needsStateFile, let log else { return try writeStateFile() }
+        saved.counters = state
+        saved.counters.pending = []
+        saved.counters.sentOpenings = nil
+        saved.counters.logID = nil
+        if saved.activeBatchChanged != true { saved.counters.activeBatch = nil }
+        if saved.probesChanged != true { saved.counters.pendingInboundProbes = nil }
+        if saved.upserted?.isEmpty == true { saved.upserted = nil }
+        // Until the line is on disk, only a whole state can be trusted to hold
+        // this change.
+        needsStateFile = true
+        var line = try encoder.encode(saved)
+        line.append(Self.newline)
+        do {
+            try log.write(contentsOf: line)
+        } catch {
+            // The log ends in part of a line now, which a restart ignores.
+            return try writeStateFile()
+        }
+        needsStateFile = false
+        logBytes += line.count
+        if logBytes > max(Self.minimumLogBytesToFold, stateFileBytes) {
+            // The change is already saved; a failure here is retried as part
+            // of the next save.
+            needsStateFile = true
+            try? writeStateFile()
+        }
+    }
+
+    private static let newline = UInt8(ascii: "\n")
+
+    private static func logURL(for fileURL: URL) -> URL {
+        fileURL.appendingPathExtension("log")
+    }
+
+    /// The state as it would be saved, without the name of its log, so a test
+    /// can tell that a restart ends with exactly what was there before.
+    func encodedState() throws -> Data {
+        try lock.withLock {
+            var copy = state
+            copy.logID = nil
+            return try encoder.encode(copy)
+        }
+    }
+
+    /// Applies the changes saved after the state file was written.
+    private func replayLog() {
+        guard let logID = state.logID, let data = try? Data(contentsOf: logURL) else { return }
+        // What follows the last newline is a line whose writing was cut short.
+        guard let end = data.lastIndex(of: Self.newline) else { return }
+        var lines = data[..<end].split(separator: Self.newline).makeIterator()
+        // The log of an earlier state file: that file was replaced and the
+        // agent stopped before the log was. The new file already has it all.
+        guard let first = lines.next(), first.elementsEqual(Data(logID.uuidString.utf8)) else { return }
+        var positions = positionsOfPending()
+        while let line = lines.next() {
+            // Later lines build on this one, so nothing after it can be used.
+            guard let change = try? decoder.decode(Change.self, from: Data(line)) else { return }
+            if let taken = change.takenOpenings {
+                state.sentOpenings?.removeAll { taken.contains($0.observationID) }
+            }
+            for entry in change.upserted ?? [] {
+                if let position = positions[entry.observationID] {
+                    state.pending[position] = entry
+                } else {
+                    positions[entry.observationID] = state.pending.count
+                    state.pending.append(entry)
+                }
+            }
+            if let delivered = change.delivered { removeDelivered(Set(delivered)) }
+            if let removed = change.removed.map(Set.init) {
+                state.pending.removeAll { removed.contains($0.observationID) }
+            }
+            if change.delivered != nil || change.removed != nil { positions = positionsOfPending() }
+            var next = change.counters
+            next.pending = state.pending
+            next.sentOpenings = state.sentOpenings
+            next.logID = state.logID
+            if change.activeBatchChanged != true { next.activeBatch = state.activeBatch }
+            if change.probesChanged != true { next.pendingInboundProbes = state.pendingInboundProbes }
+            state = next
+        }
+    }
+
+    private func positionsOfPending() -> [UUID: Int] {
+        Dictionary(
+            state.pending.enumerated().map { ($0.element.observationID, $0.offset) },
+            uniquingKeysWith: { _, last in last }
+        )
+    }
+
+    /// Writes the whole state and starts a new log after it.
+    private func writeStateFile() throws {
+        needsStateFile = true
         let directory = fileURL.deletingLastPathComponent()
         try FileManager.default.createDirectory(
             at: directory,
             withIntermediateDirectories: true,
             attributes: [.posixPermissions: 0o700]
         )
+        // A new name for every state file, so the log of the one it replaces
+        // cannot be mistaken for its own if the agent stops between the two.
+        let logID = UUID()
+        state.logID = logID
         let data = try encoder.encode(state)
         // The queue must survive a restart, so protection has to allow reading
         // once the user has logged in. `.completeFileProtectionUnlessOpen`,
@@ -624,6 +798,27 @@ public final class AgentDeliveryQueue: @unchecked Sendable {
         // silently discards everything that had not reached the Hub.
         try data.write(to: fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
+        stateFileBytes = data.count
+        startLog(logID)
+    }
+
+    /// Without a log the state file is still complete, so a failure here only
+    /// means that the next save writes the whole state again.
+    private func startLog(_ logID: UUID) {
+        try? log?.close()
+        log = nil
+        let head = Data(logID.uuidString.utf8) + [Self.newline]
+        do {
+            try head.write(to: logURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: logURL.path)
+            let handle = try FileHandle(forWritingTo: logURL)
+            try handle.seekToEnd()
+            log = handle
+            logBytes = head.count
+            needsStateFile = false
+        } catch {
+            return
+        }
     }
 
     /// Which rule an observation failed, if any.

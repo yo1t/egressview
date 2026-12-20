@@ -3114,6 +3114,22 @@ public final class ObservationStore: @unchecked Sendable {
 
     // MARK: - Retention
 
+    /// SQLite's own default, which this store runs with otherwise.
+    private static let ordinaryCacheKiB = 2_000
+    /// How much memory a fold may use while it runs.
+    ///
+    /// Flow ids are random, so deleting the oldest rows touches pages all over
+    /// their index. When those pages do not fit in memory, SQLite writes them
+    /// out and reads them back over and over inside one transaction. macOS
+    /// recorded the agent for writing 2.1 GB in 14 seconds that way just after
+    /// it started (2026-12-16).
+    ///
+    /// Measured on a copy of a real 489 MB history, folding eight days: a
+    /// SQLite that keeps to its 2 MB default wrote 3.4 GB, and 0.33 GB with
+    /// 128 MB. The one in macOS 27 keeps more than it is told to, and went
+    /// from 278 MB of pages written to 164 MB.
+    private static let maintenanceCacheKiB = 131_072
+
     /// Folds raw rows older than the raw window into hourly totals, then drops
     /// everything past the retention period.
     ///
@@ -3124,6 +3140,13 @@ public final class ObservationStore: @unchecked Sendable {
         try lock.withLock {
             let rawCutoff = now.addingTimeInterval(-Double(retention.rawDays) * 86_400)
             let retentionCutoff = now.addingTimeInterval(-Double(retention.retentionDays) * 86_400)
+            // `cache_size` is the most this connection may hold, not a
+            // reservation, and it is given back as soon as the fold is done.
+            try? execute("PRAGMA cache_size=-\(Self.maintenanceCacheKiB)")
+            defer {
+                try? execute("PRAGMA cache_size=-\(Self.ordinaryCacheKiB)")
+                try? execute("PRAGMA shrink_memory")
+            }
             try execute("BEGIN IMMEDIATE")
             do {
                 let folded = try scalar(
