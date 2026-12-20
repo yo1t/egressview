@@ -152,7 +152,15 @@ public struct AgentDecoyBadge: View {
 
     private var symbol: String {
         if !unseen.isEmpty { return "exclamationmark.shield.fill" }
-        switch state {
+        return state.symbol
+    }
+
+    private var tint: Color { state.tint }
+}
+
+private extension DecoyWatchState {
+    var symbol: String {
+        switch self {
         case .watching: return "checkmark.shield.fill"
         case .checking: return "shield"
         case .switchedOff, .countingOff, .monitoringOff: return "shield.slash"
@@ -160,8 +168,8 @@ public struct AgentDecoyBadge: View {
         }
     }
 
-    private var tint: Color {
-        switch state {
+    var tint: Color {
+        switch self {
         case .watching: return .green
         case .notRunning: return .orange
         case .switchedOff, .checking, .countingOff, .monitoringOff: return .secondary
@@ -334,6 +342,59 @@ public struct AgentDecoyDetail: View {
         case .remoteDesktop: return L("Remote Desktop")
         case .windowsRemoteManagement: return L("Windows remote management")
         }
+    }
+}
+
+/// The same on the Insights tab, where it can be read without a pointer: the
+/// state, the ports and every attempt that is kept. Being shown here marks
+/// nothing as seen. A card can be on the screen with nobody reading it, so the
+/// yellow badge stays until somebody points at it, and the card says so.
+public struct AgentDecoyInsight: View {
+    let state: DecoyWatchState
+    let attempts: [DecoyAttempt]
+    let unseen: [DecoyAttempt]
+
+    public init(state: DecoyWatchState, attempts: [DecoyAttempt], unseen: [DecoyAttempt]) {
+        self.state = state
+        self.attempts = attempts
+        self.unseen = unseen
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(L("EgressView Honeypots"), systemImage: "shield.lefthalf.filled").font(.headline)
+            Label {
+                Text(AgentDecoyDetail.title(state)).fontWeight(.semibold)
+            } icon: {
+                Image(systemName: state.symbol).foregroundStyle(state.tint)
+            }
+            note(AgentDecoyDetail.explanation(state))
+            note(DecoyService.allCases.map { service in
+                "\(AgentDecoyDetail.name(service)) (TCP \(service.ports.map(String.init).joined(separator: ", ")))"
+            }.joined(separator: " · "))
+            Text(L("Recent attempts")).font(.callout.weight(.semibold))
+            if !unseen.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L("%lld device(s) tried since you last looked.", unseen.deviceCount)).fontWeight(.semibold)
+                    Text(L("The yellow badge at the top of the window clears when you point at it."))
+                }
+                .font(.callout)
+                .foregroundStyle(.black)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Color(nsColor: AgentAttentionColor.strong), in: RoundedRectangle(cornerRadius: 8))
+            }
+            AgentDecoyAttemptList(attempts: attempts)
+            if !attempts.isEmpty {
+                note(L("An attempt does not mean anything was broken into. Apps that look for devices on the network can cause one too."))
+            }
+            note(L("This card is not part of what is sent to AI."))
+        }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }
 

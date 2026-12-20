@@ -1799,11 +1799,12 @@ public partial class MainWindow : Window
         DecoyCheck.Visibility = !unseen && status.State == DecoyWatch.Watching ? Visibility.Visible : Visibility.Collapsed;
         DecoyAlert.Visibility = unseen || status.State == DecoyWatch.NotRunning ? Visibility.Visible : Visibility.Collapsed;
         if (!sameTooltip) AttachDecoyDetail(status);
+        DecoyInsight.Child = DecoyWatchView.Insight(status);
         System.Windows.Automation.AutomationProperties.SetName(DecoyBadge,
             $"{status.BadgeText}: {LocalizationManager.Text(status.TitleKey)}");
     }
 
-    private static readonly System.Windows.Media.Color AttentionStrong = System.Windows.Media.Color.FromRgb(0xFF, 0xCC, 0x00);
+    internal static readonly System.Windows.Media.Color AttentionStrong = System.Windows.Media.Color.FromRgb(0xFF, 0xCC, 0x00);
     private static readonly System.Windows.Media.Color AttentionWeak = System.Windows.Media.Color.FromRgb(0xFF, 0xED, 0x9E);
     private static readonly System.Windows.Media.Brush AttentionInk = System.Windows.Media.Brushes.Black;
 
