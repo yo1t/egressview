@@ -49,7 +49,7 @@ final class OutboundCandidateTriageTests: XCTestCase {
 
     func test版21で判断の表ができる() throws {
         XCTAssertEqual(store.schemaVersion(), ObservationStore.latestSchemaVersion)
-        XCTAssertEqual(ObservationStore.latestSchemaVersion, 21)
+        XCTAssertEqual(ObservationStore.latestSchemaVersion, 22)
         XCTAssertTrue(try store.outboundCandidateJudgments().isEmpty)
     }
 
@@ -372,7 +372,7 @@ final class OutboundCandidateTriageTests: XCTestCase {
         XCTAssertEqual(sqlite3_exec(raw, "ALTER TABLE outbound_candidate_judgments DROP COLUMN answered_on; PRAGMA user_version=20", nil, nil, nil), SQLITE_OK)
         sqlite3_close(raw)
         store = try ObservationStore(fileURL: url)
-        XCTAssertEqual(store.schemaVersion(), 21)
+        XCTAssertEqual(store.schemaVersion(), ObservationStore.latestSchemaVersion)
         let judgment = try XCTUnwrap(try store.outboundCandidateJudgments()[item.id])
         XCTAssertEqual(judgment.note, "前の版の答え")
         XCTAssertFalse(judgment.answeredOnHub)

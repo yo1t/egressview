@@ -151,6 +151,93 @@ final class FlowEpisodeStoreTests: XCTestCase {
         try reopened.append([report(start: 60, end: 90, bytesOut: 288)])
         XCTAssertEqual(try reopened.statistics().rawCount, 3)
     }
+
+    /// The index begins with the start of the flow, so new records go to its
+    /// end. With the random flow id first, nearly every record wrote a page
+    /// of its own (P3-211).
+    func testv21の索引は書く順に並べ替わり行は変わらない() throws {
+        let url = directory.appendingPathComponent("h.sqlite")
+        do {
+            let store = try ObservationStore(fileURL: url)
+            try store.append([report(start: 0, end: 0)])
+            try store.append([report(start: 0, end: 0, bytesOut: 5, flowID: UUID())])
+        }
+        try run("""
+        DROP INDEX observations_flow_episode; DROP INDEX observations_open_flow;
+        CREATE UNIQUE INDEX observations_flow_episode
+        ON observations(flow_id, flow_episode) WHERE flow_id IS NOT NULL;
+        PRAGMA user_version=21;
+        """, at: url)
+
+        let reopened = try ObservationStore(fileURL: url)
+        XCTAssertEqual(reopened.schemaVersion(), ObservationStore.latestSchemaVersion)
+        XCTAssertEqual(
+            try query("SELECT name FROM pragma_index_info('observations_flow_episode')", at: url),
+            ["flow_episode", "flow_id"]
+        )
+        // The open flow is still found by its id and closed in place.
+        try reopened.append([report(start: 600, end: 600, bytesOut: 288)])
+        XCTAssertEqual(try reopened.statistics().rawCount, 2)
+    }
+
+    /// None of them may read the whole history: they run for every report.
+    func test接続を探す問い合わせはどれも索引を使う() throws {
+        let store = try store()
+        try store.append([report(start: 0, end: 0)])
+        let url = directory.appendingPathComponent("h.sqlite")
+        for (sql, index) in [
+            (ObservationStore.sameEpisodeSQL, "observations_flow_episode (flow_episode=? AND flow_id=?)"),
+            (ObservationStore.latestOpenEpisodeSQL, "observations_open_flow (flow_id=?)"),
+            (ObservationStore.recentFlowIDsSQL, "observations_flow_episode (flow_episode>?)"),
+        ] {
+            let plan = try query("EXPLAIN QUERY PLAN " + sql, at: url, column: 3).joined(separator: "\n")
+            XCTAssertTrue(plan.contains(index), plan)
+        }
+    }
+
+    func test国別の接続数は終了報告と使い回されたIDを数えない() throws {
+        let store = try ObservationStore(
+            fileURL: directory.appendingPathComponent("h.sqlite"), countrySummaryFlushInterval: 0
+        )
+        try store.replaceGeoLocations([
+            GeoLocation(ip: "203.0.113.5", latitude: 1, longitude: 1, countryCode: "JP", city: nil),
+        ])
+        let long = UUID()
+        try store.append([report(start: 0, end: 0), report(start: 0, end: 0, flowID: long)])
+        try store.append([report(start: 0, end: 30, bytesOut: 1)])
+        // The same socket again, within the hour.
+        try store.append([report(start: 3_000, end: 3_010, bytesOut: 1)])
+        // A flow open for two days closes, with its start known.
+        try store.append([report(start: 0, end: 172_800, bytesOut: 1, flowID: long)])
+        XCTAssertEqual(try store.countryVisitSummaries().map(\.connectionCount), [2])
+        // One whose closing report does not know when it started.
+        let another = UUID()
+        try store.append([report(start: 200_000, end: 200_000, flowID: another)])
+        try store.append([report(start: 400_000, end: 400_000, bytesOut: 1, flowID: another)])
+        XCTAssertEqual(try store.countryVisitSummaries().map(\.connectionCount), [3])
+    }
+
+    private func run(_ sql: String, at url: URL) throws {
+        var database: OpaquePointer?
+        defer { sqlite3_close(database) }
+        XCTAssertEqual(sqlite3_open(url.path, &database), SQLITE_OK)
+        XCTAssertEqual(sqlite3_exec(database, sql, nil, nil, nil), SQLITE_OK, String(cString: sqlite3_errmsg(database)))
+    }
+
+    private func query(_ sql: String, at url: URL, column: Int32 = 0) throws -> [String] {
+        var database: OpaquePointer?, statement: OpaquePointer?
+        defer { sqlite3_finalize(statement); sqlite3_close(database) }
+        XCTAssertEqual(sqlite3_open(url.path, &database), SQLITE_OK)
+        XCTAssertEqual(
+            sqlite3_prepare_v2(database, sql, -1, &statement, nil), SQLITE_OK,
+            String(cString: sqlite3_errmsg(database))
+        )
+        var rows: [String] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            if let text = sqlite3_column_text(statement, column) { rows.append(String(cString: text)) }
+        }
+        return rows
+    }
 }
 
 final class FlowEpisodeQueueTests: XCTestCase {
