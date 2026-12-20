@@ -9,7 +9,10 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- WPF's built-in Fluent ThemeMode is the supported .NET 10 path, but its API remains marked experimental. -->
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
+    <!-- WFO0003 asks for the Windows Forms start-up call instead of the manifest. WPF starts this program; Windows Forms only draws the tray icon. -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
     <ApplicationIcon>Assets\egressview.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
 </PropertyGroup>
   <ItemGroup><ProjectReference Include="../EgressView.Agent.Core/EgressView.Agent.Core.csproj" /></ItemGroup>
   <ItemGroup><InternalsVisibleTo Include="render-check" /><InternalsVisibleTo Include="render-cost" /></ItemGroup>
