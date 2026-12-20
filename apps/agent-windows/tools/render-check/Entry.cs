@@ -438,8 +438,17 @@ internal static class Entry
         VerifyHeaderFits(application, output);
         VerifyAppTraffic(application, output);
         VerifyTextSurvivesAScaleChange(application);
-        VerifyDashboardFollowsWindowHeight();
-        VerifyLogKeepsItsRows();
+        VerifyGlobeHeaderSettles(application);
+        // Closing a window keeps its size for the next start of the Agent on
+        // this computer. The ones shown here are not the person's.
+        var (keptWidth, keptHeight) = (AgentSettings.WindowWidth, AgentSettings.WindowHeight);
+        try
+        {
+            VerifyDashboardFollowsWindowHeight();
+            VerifyLogKeepsItsRows();
+            VerifyDecoyPulseCanBeSeen(output);
+        }
+        finally { (AgentSettings.WindowWidth, AgentSettings.WindowHeight) = (keptWidth, keptHeight); }
         foreach (var width in new[] { 630, 340 })
         {
             var countryDashboard = new MainWindow();
@@ -896,6 +905,94 @@ internal static class Entry
         block.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         return block.DesiredSize.Width;
     }).DefaultIfEmpty(0).Max();
+
+    /// The globe card's header settles at every width: the switch beside the
+    /// title or under it, not one after the other without end.
+    private static void VerifyGlobeHeaderSettles(System.Windows.Application application)
+    {
+        var strings = application.Resources.MergedDictionaries.First(dictionary => dictionary.Source?.OriginalString.Contains("Strings.", StringComparison.Ordinal) == true);
+        void Use(ResourceDictionary words)
+        {
+            application.Resources.MergedDictionaries.Remove(application.Resources.MergedDictionaries.First(dictionary => dictionary.Source?.OriginalString.Contains("Strings.", StringComparison.Ordinal) == true));
+            application.Resources.MergedDictionaries.Add(words);
+        }
+        foreach (var each in new[] { "en", "ja" })
+        {
+            Use(new ResourceDictionary { Source = new Uri($"/EgressView.Agent.Ui;component/Resources/Strings.{each}.xaml", UriKind.Relative) });
+            var window = new MainWindow();
+            var header = (Grid)window.FindName("GlobeCardHeader")!;
+            ((Grid)header.Parent).Children.Remove(header);
+            // As on the card, its height is its own, and changes with the rows.
+            header.VerticalAlignment = VerticalAlignment.Top;
+            // Only a shown window tells its parts that their size changed.
+            var host = new Window { Content = header, Width = 900, Height = 300, Left = -20000, Top = -20000, ShowActivated = false, ShowInTaskbar = false };
+            host.Show();
+            var changes = 0;
+            header.SizeChanged += (_, _) => changes++;
+            var (beside, under) = (0, 0);
+            for (var width = 300; width <= 800; width++)
+            {
+                changes = 0;
+                header.Width = width;
+                host.UpdateLayout();
+                if (changes > 4) throw new InvalidOperationException($"The globe card's header does not settle at {width} wide ({each}).");
+                if (Grid.GetRow((UIElement)window.FindName("GlobeViewChoice")!) == 0) beside++; else under++;
+            }
+            Console.WriteLine($"globe-header-{each}: switch beside the title at {beside} widths, under it at {under}");
+            host.Close();
+            if (beside == 0 || under == 0) throw new InvalidOperationException("The globe card's header was not seen both ways.");
+        }
+        Use(strings);
+    }
+
+    /// The badge's pulse goes far enough to be seen as one, its words stay
+    /// readable at both ends, and it does run where Windows animates.
+    private static void VerifyDecoyPulseCanBeSeen(string output)
+    {
+        var ink = ((SolidColorBrush)MainWindow.AttentionInk).Color;
+        var step = Contrast(MainWindow.AttentionStrong, MainWindow.AttentionDim);
+        if (step < 2) throw new InvalidOperationException($"The honeypot badge's pulse is too faint to see ({step:F2}:1).");
+        foreach (var end in new[] { MainWindow.AttentionStrong, MainWindow.AttentionDim })
+            if (Contrast(ink, end) < 4.5) throw new InvalidOperationException($"The honeypot badge's words cannot be read on {end}.");
+
+        var window = new MainWindow { WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000, Width = 1440, Height = 900, ShowActivated = false, ShowInTaskbar = false };
+        window.Show();
+        try
+        {
+            DecoyAttempt[] tried = [new(DateTimeOffset.UtcNow, "192.0.2.93", [2323])];
+            window.SetDecoyWatch(new(DecoyWatch.Watching, tried, tried));
+            window.UpdateLayout();
+            var badge = (Border)window.FindName("DecoyBadge")!;
+            var seen = new List<Color>();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (clock.Elapsed < TimeSpan.FromSeconds(2.2))
+            {
+                window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                seen.Add(((SolidColorBrush)badge.Background).Color);
+                Thread.Sleep(20);
+            }
+            var reached = seen.Max(color => Contrast(MainWindow.AttentionStrong, color));
+            Console.WriteLine($"decoy-pulse: {step:F2}:1 between the ends, {reached:F2}:1 seen in one cycle, Windows animates: {SystemParameters.ClientAreaAnimation}");
+            if (SystemParameters.ClientAreaAnimation ? reached < 2 : reached > 1.01)
+                throw new InvalidOperationException($"The honeypot badge's pulse reached {reached:F2}:1 while Windows {(SystemParameters.ClientAreaAnimation ? "animates" : "does not animate")}.");
+
+            // Both ends, as a still picture.
+            var ends = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+            foreach (var end in new[] { MainWindow.AttentionStrong, MainWindow.AttentionDim })
+            {
+                badge.Background = new SolidColorBrush(end);
+                window.UpdateLayout();
+                var still = new RenderTargetBitmap((int)Math.Ceiling(badge.ActualWidth * 2), (int)Math.Ceiling(badge.ActualHeight * 2), 192, 192, PixelFormats.Pbgra32);
+                var drawing = new DrawingVisual();
+                using (var context = drawing.RenderOpen())
+                    context.DrawRectangle(new VisualBrush(badge), null, new Rect(0, 0, badge.ActualWidth, badge.ActualHeight));
+                still.Render(drawing);
+                ends.Children.Add(new System.Windows.Controls.Image { Source = still, Width = badge.ActualWidth, Height = badge.ActualHeight, Margin = new Thickness(8) });
+            }
+            Save(ends, (int)(badge.ActualWidth + 16) * 2, (int)badge.ActualHeight + 16, Path.Combine(output, "decoy-pulse-ends.png"));
+        }
+        finally { window.Close(); }
+    }
 
     private static double Contrast(Color first, Color second)
     {
@@ -1461,7 +1558,7 @@ internal static class Entry
     /// high, and the cards must stay at the top and take the new height.
     private static void VerifyDashboardFollowsWindowHeight()
     {
-        var window = new MainWindow { Left = -20000, Top = -20000, Width = 1440, Height = 900, ShowActivated = false, ShowInTaskbar = false };
+        var window = new MainWindow { WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000, Width = 1440, Height = 900, ShowActivated = false, ShowInTaskbar = false };
         window.Show();
         try
         {
