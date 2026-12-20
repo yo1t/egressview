@@ -28,6 +28,23 @@ const diagnostics = fs.readFileSync(
 );
 
 describe('macOS Agent monitoring health wiring', () => {
+  it('shows the monitoring badge between the decoy badge and the period, on every tab', () => {
+    const header = mainWindow.slice(mainWindow.indexOf('private var header'), mainWindow.indexOf('private var analysisView'));
+    const order = ['AgentDecoyBadge(', 'AgentMonitoringBadge(', 'model.selectedTab == .notifications', 'L("Period")']
+      .map((part) => header.indexOf(part));
+    assert.ok(order.every((at) => at >= 0));
+    assert.deepEqual([...order].sort((a, b) => a - b), order);
+  });
+
+  it('keeps the monitoring badge green only for states that record connections', () => {
+    const start = controller.indexOf('var badge: AgentMonitoringBadge.State');
+    const badge = controller.slice(start, controller.indexOf('var menuBarImageName', start));
+    const green = badge.match(/case ([^:]+): return \.active/)[1];
+    assert.deepEqual(green.split(',').map((state) => state.trim()).sort(), ['.fullActive', '.lightweight']);
+    // With no default, a state added later has to be given a badge.
+    assert.doesNotMatch(badge, /default:/);
+  });
+
   it('does not diagnose silence while monitoring is paused', () => {
     assert.match(controller, /private func checkHealth\(\) \{\s*guard gateState\.monitoringExpected else \{ return \}/);
     assert.match(controller, /guard self\.gateState\.monitoringExpected else \{ return \}/);

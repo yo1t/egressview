@@ -279,6 +279,30 @@ enum RenderCheck {
                      width: 440, height: 500, to: "\(output)/decoy-\(name)-\(language).png")
             }
 
+            // Every state of the monitoring badge beside the widest decoy
+            // badge, and what is behind it.
+            for (name, state) in [
+                ("active", AgentMonitoringBadge.State.active), ("starting", .starting),
+                ("needs-attention", .needsAttention), ("paused", .paused),
+            ] {
+                let detail = [
+                    AgentMonitoringBadge.State.active: L("Network monitoring active"),
+                    .starting: L("Network monitoring started. Waiting for the first connection."),
+                    .needsAttention: L("Nothing is being recorded. The update needs a restart of macOS before monitoring resumes."),
+                    .paused: L("Monitoring paused"),
+                ][state] ?? ""
+                save(VStack(alignment: .leading, spacing: 14) {
+                        HStack(spacing: 18) {
+                            AgentDecoyBadge(state: .notRunning, attempts: []).face
+                            AgentMonitoringBadge(state: state, detail: detail).face
+                        }
+                        AgentMonitoringDetail(state: state, detail: detail)
+                            .padding(14).frame(width: 400, alignment: .leading)
+                            .background(.background, in: RoundedRectangle(cornerRadius: 10))
+                     }.padding(16),
+                     width: 440, height: 200, to: "\(output)/monitoring-\(name)-\(language).png")
+            }
+
             for (width, height) in [(1440.0, 900.0), (1100.0, 700.0), (820.0, 560.0)] {
                 save(AgentWorldMapChart(atlas: atlas, visitedCountryCodes: visited),
                      width: width, height: height,
