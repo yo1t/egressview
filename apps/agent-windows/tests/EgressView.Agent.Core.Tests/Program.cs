@@ -1457,6 +1457,13 @@ try
     Assert(uiStages.SequenceEqual([("begin", (string?)null), ("fault", "System.InvalidOperationException")]) &&
         uiBegin.Contains("\"status\":\"ok\"", StringComparison.Ordinal),
         "the window's run reports reach the service that holds its run id");
+    uiStages.Clear();
+    var windowRunName = Guid.NewGuid().ToString("N");
+    foreach (var run in new[] { $"\"{windowRunName}\"", "\"not a name\"", "7", "null" })
+        IpcProtocol.Handle($$"""{"v":1,"op":"ui-run","stage":"begin","fault":null,"previousExit":null,"run":{{run}}}""", () => "{}", _ => [],
+            recordUiRun: (stage, name) => uiStages.Add((stage, name)));
+    Assert(uiStages.SequenceEqual([("begin", windowRunName), ("begin", (string?)null), ("begin", (string?)null), ("begin", (string?)null)]),
+        "a begin carries the name of the window's run, and only a well-formed one");
     // An unrecognised stage must be refused, not dropped: a begin that never
     // registers leaves the run open, and the next start files it as a crash.
     Assert(IpcProtocol.Handle("""{"v":1,"op":"ui-run","stage":"start"}""", () => "{}", _ => [],

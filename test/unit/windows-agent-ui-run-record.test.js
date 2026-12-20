@@ -60,6 +60,18 @@ describe('the Windows window run record', () => {
       'a service start still settles the window run on the spot');
   });
 
+  it('records a begin that was sent twice once', () => {
+    // After the update to 0.1.204 the service took the first begin but did not
+    // answer within two seconds; the retry opened a second run and filed the
+    // first as a crash.
+    assert.match(app, /previousExit, run = RunToken \}/, 'the begin does not name its run');
+    const record = server.slice(server.indexOf('private void RecordUiRun('));
+    const repeat = record.indexOf('case "begin" when detail is not null && detail == uiRunToken: break;');
+    const open = record.indexOf('store.BeginRun(RunComponent.Ui');
+    assert.ok(repeat > 0 && repeat < open, 'a repeated begin opens another run');
+    assert.ok(record.indexOf('uiRunToken = detail;') > open, 'the name is kept although the run could not be opened');
+  });
+
   it('keeps the window\'s run alive from its requests, off the answering path', () => {
     const serve = server.slice(server.indexOf('private async Task ServeOneAsync('));
     const alive = serve.indexOf('NoteUiAlive();');

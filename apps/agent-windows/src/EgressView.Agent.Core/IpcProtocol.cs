@@ -529,7 +529,11 @@ public static class IpcProtocol
         try
         {
             if (previousExit is not null) record("previous-exit", previousExit);
-            record(stage, fault);
+            // A begin carries the name the window gave its run, so that one sent
+            // twice is recorded once. A window from before that sends none.
+            record(stage, stage != "begin" ? fault
+                : root.TryGetProperty("run", out var run) && run.ValueKind == JsonValueKind.String && Guid.TryParse(run.GetString(), out var token)
+                    ? token.ToString("N") : null);
         }
         catch { return Reject("run-record-failed"); }
         return JsonSerializer.Serialize(new { status = "ok", stage });
