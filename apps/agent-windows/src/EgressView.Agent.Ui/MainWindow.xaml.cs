@@ -128,7 +128,8 @@ public partial class MainWindow : Window
         StateChanged += (_, _) => ReconcileGlobeRate();
         Closing += SaveWindowSize;
         Closing += HideToTray;
-        Closed += (_, _) => { refreshTimer.Stop(); countryAtlasTimer.Stop(); lifetime.Cancel(); aiRequest?.Cancel(); aiClient.Dispose(); awsSignInHttp.Dispose(); bedrockHttp.Dispose(); };
+        SystemParameters.StaticPropertyChanged += SystemParameterChanged;
+        Closed += (_, _) => { SystemParameters.StaticPropertyChanged -= SystemParameterChanged; refreshTimer.Stop(); countryAtlasTimer.Stop(); lifetime.Cancel(); aiRequest?.Cancel(); aiClient.Dispose(); awsSignInHttp.Dispose(); bedrockHttp.Dispose(); };
     }
 
     private void HideToTray(object? sender, CancelEventArgs e)
@@ -1821,7 +1822,7 @@ public partial class MainWindow : Window
     {
         if (shownDecoyWatch is not { Unseen.Count: > 0 }) return;
         var brush = new System.Windows.Media.SolidColorBrush(AttentionStrong);
-        if (DecoyBadge.IsVisible && SystemParameters.ClientAreaAnimation)
+        if (DecoyBadge.IsVisible && WindowsAnimates())
         {
             var pulse = new System.Windows.Media.Animation.ColorAnimation(AttentionStrong, AttentionDim, TimeSpan.FromSeconds(1))
             { AutoReverse = true, RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever };
@@ -1829,6 +1830,16 @@ public partial class MainWindow : Window
             brush.BeginAnimation(System.Windows.Media.SolidColorBrush.ColorProperty, pulse);
         }
         DecoyBadge.Background = brush;
+    }
+
+    /// Replaced only by the check that cannot change the PC's own setting.
+    internal static Func<bool> WindowsAnimates { get; set; } = () => SystemParameters.ClientAreaAnimation;
+
+    /// The pulse runs for as long as the badge is yellow, so switching
+    /// Windows' animation off has to reach one that has already started.
+    private void SystemParameterChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SystemParameters.ClientAreaAnimation)) PulseDecoyBadge();
     }
 
     private void DecoyBadge_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e) => PulseDecoyBadge();

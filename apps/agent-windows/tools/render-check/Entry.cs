@@ -976,6 +976,24 @@ internal static class Entry
             if (SystemParameters.ClientAreaAnimation ? reached < 2 : reached > 1.01)
                 throw new InvalidOperationException($"The honeypot badge's pulse reached {reached:F2}:1 while Windows {(SystemParameters.ClientAreaAnimation ? "animates" : "does not animate")}.");
 
+            // Switched off and on again while the badge is yellow. The notice
+            // is the one Windows sends; only the answer is made up, as a check
+            // must not change the setting of the PC it runs on.
+            var animates = MainWindow.WindowsAnimates;
+            try
+            {
+                foreach (var allowed in new[] { true, false, true })
+                {
+                    MainWindow.WindowsAnimates = () => allowed;
+                    _ = SystemParameters.ClientAreaAnimation;
+                    TellAnimationSettingChanged();
+                    window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                    if (((SolidColorBrush)badge.Background).HasAnimatedProperties != allowed)
+                        throw new InvalidOperationException($"The honeypot badge {(allowed ? "does not pulse" : "still pulses")} after Windows' animation was switched {(allowed ? "on" : "off")}.");
+                }
+            }
+            finally { MainWindow.WindowsAnimates = animates; }
+
             // Both ends, as a still picture.
             var ends = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
             foreach (var end in new[] { MainWindow.AttentionStrong, MainWindow.AttentionDim })
@@ -993,6 +1011,15 @@ internal static class Entry
         }
         finally { window.Close(); }
     }
+
+    /// WM_SETTINGCHANGE for the animation setting, to this thread's windows only.
+    private static void TellAnimationSettingChanged() =>
+        EnumThreadWindows(GetCurrentThreadId(), (handle, _) => { SendMessage(handle, 0x001A, 0x1043, 0); return true; }, 0);
+
+    private delegate bool ThreadWindow(nint handle, nint parameter);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool EnumThreadWindows(uint thread, ThreadWindow visit, nint parameter);
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SendMessageW")] private static extern nint SendMessage(nint handle, uint message, nint first, nint second);
 
     private static double Contrast(Color first, Color second)
     {
