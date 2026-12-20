@@ -525,13 +525,13 @@ final class AgentNotificationCoordinator {
     /// arrive, and each minute for one the daily limit refused.
     func announceDecoyAttempts() {
         let watch = AgentDecoyWatchModel.shared
-        guard !watch.log.due(now: Date()).isEmpty else { return }
+        guard !watch.due(now: Date()).isEmpty else { return }
         Task { @MainActor [weak self] in
             guard let self else { return }
             let hubTellsThem = await self.hub.hubAcceptsDecoyReports()
             // Read again after the wait: another run may have settled them.
             let now = Date()
-            let due = watch.log.due(now: now)
+            let due = watch.due(now: now)
             guard !due.isEmpty else { return }
             if hubTellsThem {
                 watch.settle(due, now: now)

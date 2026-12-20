@@ -134,7 +134,7 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
             )
             DispatchQueue.main.async {
                 guard self?.isPreparedForRemoval == false else { return }
-                self?.hubDelivery.enqueueInboundProbes(probes)
+                self?.hubDelivery.enqueueInboundProbes(AgentDecoyWatchModel.shared.forHub(probes))
                 // Kept and told here as well, so it works with no Hub.
                 AgentDecoyWatchModel.shared.record(probes)
                 self?.notificationCoordinator.announceDecoyAttempts()
@@ -351,7 +351,8 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
             }
         // The mark on the menu bar icon follows attempts nobody has looked at.
         decoyAttemptObserver = AgentDecoyWatchModel.shared.$log
-            .map(\.unseen.deviceCount)
+            .combineLatest(AgentDecoyWatchModel.shared.$isEnabled)
+            .map { log, isEnabled in isEnabled ? log.unseen.deviceCount : 0 }
             .removeDuplicates()
             .dropFirst()
             .sink { [weak self] _ in
@@ -384,7 +385,7 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
         if status == .approvalRequired || status == .fullActivationRequested {
             menu.addItem(item(L("How to allow network monitoring..."), action: #selector(openApprovalGuide)))
         }
-        let unseenDevices = AgentDecoyWatchModel.shared.log.unseen.deviceCount
+        let unseenDevices = AgentDecoyWatchModel.shared.unseen.deviceCount
         if unseenDevices > 0 {
             menu.addItem(item(L("Honeypots: %lld not yet looked at...", unseenDevices), action: #selector(openObservations)))
         }
@@ -437,7 +438,7 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
             ? (image == nil ? .noImage : .imageLeading)
             : .imageOnly
         button.title = showsLabel ? status.menuBarLabel : ""
-        let unseenDevices = AgentDecoyWatchModel.shared.log.unseen.deviceCount
+        let unseenDevices = AgentDecoyWatchModel.shared.unseen.deviceCount
         let waiting = unseenDevices > 0 ? L("Honeypots: %lld not yet looked at...", unseenDevices) : nil
         button.setAccessibilityLabel([status.menuBarLabel, waiting].compactMap { $0 }.joined(separator: ", "))
         button.toolTip = [status.label, waiting].compactMap { $0 }.joined(separator: "\n")

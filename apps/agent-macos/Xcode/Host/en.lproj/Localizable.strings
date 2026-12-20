@@ -1137,3 +1137,10 @@
 "Waiting for the first figures from macOS." = "Waiting for the first figures from macOS.";
 "To see this, turn on \"Count them from packet headers\" in Settings > Data Enrichment. It uses more CPU." = "To see this, turn on \"Count them from packet headers\" in Settings > Data Enrichment. It uses more CPU.";
 "Not counting, because network monitoring is not running." = "Not counting, because network monitoring is not running.";
+
+/* Turning EgressView Honeypots on and off */
+"Honeypots (off)" = "Honeypots (off)";
+"You turned this off in Settings > Data Enrichment. An attempt is not listed, announced or sent to your Hub." = "You turned this off in Settings > Data Enrichment. An attempt is not listed, announced or sent to your Hub.";
+"Watch the honeypot ports" = "Watch the honeypot ports";
+"Tells you when a device on your LAN tries Telnet, Remote Desktop or Windows remote management on this Mac. No port is opened. With this off, an attempt is not listed, announced or sent to your Hub; data volume and the check for devices that try many ports are not affected." = "Tells you when a device on your LAN tries Telnet, Remote Desktop or Windows remote management on this Mac. No port is opened. With this off, an attempt is not listed, announced or sent to your Hub; data volume and the check for devices that try many ports are not affected.";
+"Not working now: it needs \"Count them from packet headers\" above." = "Not working now: it needs \"Count them from packet headers\" above.";

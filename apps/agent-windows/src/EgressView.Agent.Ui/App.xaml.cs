@@ -433,12 +433,13 @@ public partial class App : System.Windows.Application
             // Keyed on the window, so it is never announced twice.
             EgressView.Agent.Ui.MainWindow.AnnounceOutboundAnomaly(data);
             var decoyWatch = DecoyWatchStatus.From(data);
-            decoyAttempts = decoyWatch.Attempts;
+            // Neither the tray nor a notice speaks for a watch that is off.
+            decoyAttempts = decoyWatch.State == DecoyWatch.SwitchedOff ? [] : decoyWatch.Attempts;
             RefreshTrayText();
             if (MainWindow is MainWindow window)
             {
                 window.ApplyMonitoringStatusFromTray(enabled, healthy, hasActiveCoverage, issueCode, issueAction);
-                window.SetDecoyWatch(decoyWatch);
+                window.ReceiveDecoyWatch(decoyWatch);
             }
         }
         catch

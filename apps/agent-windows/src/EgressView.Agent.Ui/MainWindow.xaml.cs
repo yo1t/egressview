@@ -1167,7 +1167,7 @@ public partial class MainWindow : Window
             if (!healthy && System.Windows.Application.Current is App app)
                 app.Notifications.Notify("Monitoring", "monitoring-health", "EgressView Agent", LocalizationManager.Text("NeedsAttention"), app.ShowNotification);
             AnnounceOutboundAnomaly(data);
-            SetDecoyWatch(DecoyWatchStatus.From(data));
+            ReceiveDecoyWatch(DecoyWatchStatus.From(data));
             await RefreshDeliveryStatusAsync();
         }
         catch
@@ -1383,6 +1383,55 @@ public partial class MainWindow : Window
     }
 
     private bool readsHostnames = true;
+
+    /// The service's last answer. Kept apart from the badge, which says
+    /// nothing about the choice while the service cannot be reached.
+    private bool watchesDecoyPorts = true;
+
+    internal void ShowDecoyWatchSwitch()
+    {
+        // Not while the service is being asked: an answer from before the
+        // change would flip the box back.
+        if (DecoyWatchEnabled is { IsEnabled: true }) DecoyWatchEnabled.IsChecked = watchesDecoyPorts;
+    }
+
+    /// A status that came from the service just now. SetDecoyWatch is also
+    /// called to draw an earlier one again, which says nothing new here.
+    internal void ReceiveDecoyWatch(DecoyWatchStatus status)
+    {
+        if (status.State is not null && DecoyWatchEnabled is { IsEnabled: true })
+            DecoyWatchSwitched(status.State != DecoyWatch.SwitchedOff);
+        SetDecoyWatch(status);
+    }
+
+    internal void DecoyWatchSwitched(bool on)
+    {
+        watchesDecoyPorts = on;
+        ShowDecoyWatchSwitch();
+    }
+
+    private async void DecoyWatchEnabled_Click(object sender, RoutedEventArgs e)
+    {
+        if (loadingSettings) return;
+        var wanted = DecoyWatchEnabled.IsChecked == true;
+        DecoyWatchEnabled.IsEnabled = false;
+        try
+        {
+            var response = await AgentIpcClient.RequestAsync(
+                JsonSerializer.Serialize(new { v = 1, op = "set-decoy-watch-enabled", enabled = wanted }), lifetime.Token);
+            using var document = JsonDocument.Parse(response);
+            EnsureAccepted(document.RootElement);
+            DecoyWatchSwitched(wanted);
+            DecoyWatchStatusText.Text = LocalizationManager.Text(wanted ? "DecoyWatchTurnedOn" : "DecoyWatchTurnedOff");
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception)
+        {
+            DecoyWatchEnabled.IsChecked = !wanted;
+            DecoyWatchStatusText.Text = LocalizationManager.Text("CannotConnect");
+        }
+        finally { DecoyWatchEnabled.IsEnabled = true; }
+    }
 
     private bool publicThreatFeeds;
 
@@ -1793,7 +1842,7 @@ public partial class MainWindow : Window
         {
             read.Stop();
             DecoyWatchStatus.MarkSeen(status.Unseen, status.Attempts);
-            if (shownDecoyWatch is { } current) SetDecoyWatch(current with { Unseen = DecoyWatchStatus.UnseenOf(current.Attempts) });
+            if (shownDecoyWatch is { } current) SetDecoyWatch(current.WithUnseenNow());
             (System.Windows.Application.Current as App)?.RefreshTrayText();
         };
     }
@@ -2010,6 +2059,7 @@ public partial class MainWindow : Window
         // there for the last status has to be told the state now.
         if (section == "general" && HostnameObservationEnabled is not null)
             HostnameObservationEnabled.IsChecked = readsHostnames;
+        if (section == "enrichment") ShowDecoyWatchSwitch();
         if (section == "enrichment" && PublicThreatFeedsEnabled is not null)
             PublicThreatFeedsEnabled.IsChecked = publicThreatFeeds;
         GeneralSettingsSection.Visibility = section == "general" ? Visibility.Visible : Visibility.Collapsed;

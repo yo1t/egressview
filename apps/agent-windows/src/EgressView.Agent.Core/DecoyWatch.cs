@@ -155,12 +155,23 @@ public sealed class DecoySeenAttempts
 public static class DecoyWatch
 {
     public const string Watching = "watching";
+    /// The person does not want the decoy ports watched.
+    public const string SwitchedOff = "switched-off";
     public const string MonitoringOff = "monitoring-off";
     /// Monitoring runs, and Windows would not give the events the attempts
     /// are seen in.
     public const string NotRunning = "not-running";
 
-    public static string Evaluate(bool monitoringEnabled, bool etwSessionActive, string? tcpipSourceError) =>
-        !monitoringEnabled ? MonitoringOff
+    /// What is left for the Hub when the decoy ports are not watched. A device
+    /// trying many ports is still reported, without naming the decoys among
+    /// them: the Hub would report those as attempts on a decoy port.
+    public static IReadOnlyList<InboundProbeSummary> WithoutDecoyPorts(IEnumerable<InboundProbeSummary> summaries) =>
+        [.. summaries.Where(summary => !summary.IsDecoyOnly).Select(summary => summary.NetworkProtocol != "tcp" ? summary
+            : summary with { SamplePorts = [.. summary.SamplePorts.Where(port => !InboundProbeCounter.DecoyPorts.Contains(port))] })
+            .Where(summary => summary.SamplePorts.Count > 0)];
+
+    public static string Evaluate(bool monitoringEnabled, bool etwSessionActive, string? tcpipSourceError, bool switchedOn = true) =>
+        !switchedOn ? SwitchedOff
+        : !monitoringEnabled ? MonitoringOff
         : etwSessionActive && string.IsNullOrEmpty(tcpipSourceError) ? Watching : NotRunning;
 }
