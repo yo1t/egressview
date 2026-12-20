@@ -24,6 +24,9 @@ public sealed class AppTrafficPanel : Border
     /// the log below no room there.
     private const int Columns = 2, RowsPerColumn = 5;
 
+    /// The lowest window in which the open chart leaves the log several rows.
+    internal const double MinimumWindowHeight = 800;
+
     private sealed record Slot(TextBlock Name, AppTrafficLine Line, TextBlock Bytes, TextBlock Transfers)
     {
         public FrameworkElement[] Cells => [Name, Line, Bytes, Transfers];
@@ -38,6 +41,8 @@ public sealed class AppTrafficPanel : Border
     private readonly List<Slot> slots = [];
     private AppTrafficReport? shown;
     private bool counting, answered;
+    private bool folded = AgentSettings.AppTrafficCollapsed;
+    private bool windowIsLow, openedInLowWindow;
     private (string Application, int Step)? pointed;
 
     /// Asked for when the person wants the other measure, so that the answer
@@ -54,8 +59,11 @@ public sealed class AppTrafficPanel : Border
         fold.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { foldMark, title } };
         fold.Click += (_, _) =>
         {
-            SetCollapsed(!Collapsed);
-            AgentSettings.AppTrafficCollapsed = Collapsed;
+            // Opening it in a low window holds while the window stays low. It
+            // is not the choice kept for other sizes.
+            if (windowIsLow) openedInLowWindow = !openedInLowWindow;
+            else AgentSettings.AppTrafficCollapsed = folded = !folded;
+            ShowFolding();
             Changed?.Invoke();
         };
         foreach (var (measure, key) in new[] { (AppTrafficMeasure.Bytes, "DataVolume"), (AppTrafficMeasure.Transfers, "AppTrafficTransfers") })
@@ -84,9 +92,21 @@ public sealed class AppTrafficPanel : Border
 
     internal void Choose(AppTrafficMeasure measure) => measureChoice.SelectedIndex = measure == AppTrafficMeasure.Transfers ? 1 : 0;
 
-    internal bool Collapsed { get; private set; } = AgentSettings.AppTrafficCollapsed;
+    internal bool Collapsed => windowIsLow ? !openedInLowWindow : folded;
 
-    internal void SetCollapsed(bool value) { Collapsed = value; ShowFolding(); }
+    internal void SetCollapsed(bool value) { folded = value; ShowFolding(); }
+
+    /// Folds the chart by itself while the window is too low for both: in the
+    /// smallest window it left the log one row.
+    internal void FitWindow(double windowHeight)
+    {
+        var low = windowHeight < MinimumWindowHeight;
+        if (low == windowIsLow) return;
+        windowIsLow = low;
+        openedInLowWindow = false;
+        ShowFolding();
+        Changed?.Invoke();
+    }
 
     /// Null when the service did not answer, or does not know the question.
     internal void Show(AppTrafficReport? report, bool monitoring)

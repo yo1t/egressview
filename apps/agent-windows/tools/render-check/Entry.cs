@@ -439,6 +439,7 @@ internal static class Entry
         VerifyAppTraffic(application, output);
         VerifyTextSurvivesAScaleChange(application);
         VerifyDashboardFollowsWindowHeight();
+        VerifyLogKeepsItsRows();
         foreach (var width in new[] { 630, 340 })
         {
             var countryDashboard = new MainWindow();
@@ -1443,6 +1444,38 @@ internal static class Entry
                 Console.WriteLine($"dashboard-{height}: top {top:F0}, cards {grid.ActualHeight:F0} of {dashboard.ActualHeight:F0}");
             }
             if (faults.Count > 0) throw new InvalidOperationException($"The network dashboard does not follow the window: {string.Join("; ", faults)}");
+        }
+        finally { window.Close(); }
+    }
+
+    /// The connection log stays readable under the chart of the busiest apps:
+    /// in a low window the chart folds by itself, and is back in a taller one.
+    private static void VerifyLogKeepsItsRows()
+    {
+        var window = new MainWindow { Left = -20000, Top = -20000, Width = 1440, Height = 900, ShowActivated = false, ShowInTaskbar = false };
+        window.Show();
+        try
+        {
+            ((System.Windows.Controls.TabControl)window.FindName("MainTabs")!).SelectedIndex = 2;
+            var chart = (AppTrafficPanel)window.FindName("AppTraffic")!;
+            var table = (DataGrid)window.FindName("ConnectionGrid")!;
+            chart.SetCollapsed(false);
+            var counts = new AppTrafficCounts(1, 1, 1);
+            long[] steps = [0, 1, 0];
+            var now = DateTimeOffset.UtcNow;
+            chart.Show(new(now, now, now, Enumerable.Range(0, 10).Select(index => new AppTrafficSeries($"app{index}.exe", counts, steps, steps, steps)).ToArray(), counts), true);
+            foreach (var (width, height, open) in new[]
+            {
+                (1440d, 900d, true), (MainWindow.MinimumWindowWidth, 700d, false), (MainWindow.MinimumWindowWidth, AppTrafficPanel.MinimumWindowHeight, true),
+            })
+            {
+                window.Width = width;
+                window.Height = height;
+                window.UpdateLayout();
+                Console.WriteLine($"log-{width}x{height}: chart {chart.ActualHeight:F0}, table {table.ActualHeight:F0}");
+                if (chart.Collapsed == open) throw new InvalidOperationException($"The app traffic chart is {(open ? "folded" : "open")} at {width}x{height}.");
+                if (table.ActualHeight < 160) throw new InvalidOperationException($"The connection log is only {table.ActualHeight:F0} px high at {width}x{height}.");
+            }
         }
         finally { window.Close(); }
     }

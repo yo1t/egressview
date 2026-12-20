@@ -107,6 +107,7 @@ public partial class MainWindow : Window
         };
         logStreamTimer.Tick += async (_, _) => await StreamLogAsync();
         appTrafficTimer.Tick += async (_, _) => await RefreshAppTrafficAsync();
+        SizeChanged += (_, e) => AppTraffic.FitWindow(e.NewSize.Height);
         AppTraffic.Changed += async () => { ReconcileLogStream(); await RefreshAppTrafficAsync(); };
         countryAtlasTimer.Tick += async (_, _) => await StreamCountryAtlasAsync();
         // Nothing streams towards a window nobody is looking at. A background
