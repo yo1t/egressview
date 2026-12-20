@@ -801,7 +801,7 @@ internal static class Entry
                     if (Row(2).Detail.Visibility != Visibility.Collapsed)
                         throw new InvalidOperationException("A notice with nothing more to say must not offer details.");
                 }
-                foreach (var state in new[] { DecoyWatch.Watching, DecoyWatch.MonitoringOff, DecoyWatch.NotRunning, "checking" })
+                foreach (var state in new[] { DecoyWatch.Watching, DecoyWatch.SwitchedOff, DecoyWatch.MonitoringOff, DecoyWatch.NotRunning, "checking" })
                     SaveDetail(DecoyWatchView.Detail(new(state, [new(at, "192.0.2.93", [3389]), new(at.AddDays(-1), "192.0.2.50", [23, 5985])],
                             state == DecoyWatch.Watching ? [new(at, "192.0.2.93", [3389])] : [])),
                         Path.Combine(output, $"decoy-{state}-{suffix}.png"));
@@ -1109,7 +1109,7 @@ internal static class Entry
             // American one is the longer.
             foreach (var culture in new[] { "ja-JP", "en-US" })
             foreach (var width in new[] { (int)MainWindow.MinimumWindowWidth - 16, 1184, (int)MainWindow.HeaderWidthForLastConfirmed, 1400 })
-            foreach (var state in new[] { DecoyWatch.Watching, DecoyWatch.MonitoringOff, DecoyWatch.NotRunning, "unavailable", "unseen", "unseen-unavailable" })
+            foreach (var state in new[] { DecoyWatch.Watching, DecoyWatch.SwitchedOff, DecoyWatch.MonitoringOff, DecoyWatch.NotRunning, "unavailable", "unseen", "unseen-unavailable" })
             {
                 System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo(culture);
                 var window = new MainWindow();
@@ -1161,7 +1161,7 @@ internal static class Entry
         relabelled.SetDecoyWatch(new(DecoyWatch.Watching, one, []));
         if (waiting == text.Text || !ReferenceEquals(open, badge.ToolTip))
             throw new InvalidOperationException("Reading the decoy tooltip has to clear the badge and leave the tooltip open.");
-        foreach (var state in new[] { DecoyWatch.Watching, DecoyWatch.NotRunning })
+        foreach (var state in new[] { DecoyWatch.Watching, DecoyWatch.NotRunning, DecoyWatch.SwitchedOff })
         {
             Use("ja");
             relabelled.SetDecoyWatch(new(state, one, state == DecoyWatch.Watching ? one : []));

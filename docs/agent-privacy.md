@@ -189,6 +189,10 @@ What it does, and what it does not:
   30 days. They are shown under "Honeypots" (EgressView Honeypots) at the top of the window, and a
   notification says that a device tried, without its address. Which of those
   attempts you have looked at is kept on this Mac as well, and is not sent.
+  You can turn this off on its own (Settings > Data Enrichment > Watch the
+  honeypot ports). An attempt is then not kept, announced or sent. A device
+  that reached five ports or more is still reported, without these five ports
+  among the example numbers.
   No packet content is read. This is how a phone probing devices on the LAN
   is noticed.
 - **Every packet passes.** The filter never blocks, delays or changes a

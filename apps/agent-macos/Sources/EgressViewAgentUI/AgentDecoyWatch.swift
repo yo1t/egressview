@@ -8,12 +8,21 @@ import SwiftUI
 public final class AgentDecoyWatchModel: ObservableObject {
     public static let shared = AgentDecoyWatchModel(defaults: .standard)
     static let logKey = "decoyAttemptLog"
+    static let disabledKey = "decoyWatchDisabled"
     /// The extension is asked once a minute while the window is open. An
     /// answer older than this no longer says what is running now.
     static let answerStaleAfter: TimeInterval = 180
 
     @Published public private(set) var state: DecoyWatchState = .monitoringOff
     @Published public private(set) var log: DecoyAttemptLog
+    /// On unless the person turned it off. Off, an attempt is not kept, told
+    /// or sent; what was kept before stays in the list.
+    @Published public var isEnabled: Bool {
+        didSet {
+            defaults.set(!isEnabled, forKey: Self.disabledKey)
+            refresh()
+        }
+    }
 
     private let defaults: UserDefaults
     private var monitoringActive = false
@@ -22,6 +31,7 @@ public final class AgentDecoyWatchModel: ObservableObject {
 
     public init(defaults: UserDefaults) {
         self.defaults = defaults
+        isEnabled = !defaults.bool(forKey: Self.disabledKey)
         log = defaults.data(forKey: Self.logKey)
             .flatMap { try? JSONDecoder().decode(DecoyAttemptLog.self, from: $0) } ?? DecoyAttemptLog()
     }
@@ -43,14 +53,23 @@ public final class AgentDecoyWatchModel: ObservableObject {
     public func refresh(now: Date = Date()) {
         let current = answer.flatMap { now.timeIntervalSince($0.at) < Self.answerStaleAfter ? $0.running : nil }
         let next = DecoyWatchState.evaluate(
-            monitoringActive: monitoringActive, countingEnabled: countingEnabled, packetFilterRunning: current
+            isEnabled: isEnabled, monitoringActive: monitoringActive, countingEnabled: countingEnabled,
+            packetFilterRunning: current
         )
         if next != state { state = next }
     }
 
     public func record(_ summaries: [InboundProbeSummary], now: Date = Date()) {
-        if log.record(summaries, now: now) { save() }
+        if isEnabled, log.record(summaries, now: now) { save() }
     }
+
+    public func forHub(_ summaries: [InboundProbeSummary]) -> [InboundProbeSummary] {
+        isEnabled ? summaries : summaries.withoutDecoyPorts
+    }
+
+    public var unseen: [DecoyAttempt] { isEnabled ? log.unseen : [] }
+
+    public func due(now: Date) -> [DecoyAttempt] { isEnabled ? log.due(now: now) : [] }
 
     public func settle(_ told: [DecoyAttempt], now: Date = Date()) {
         guard !told.isEmpty else { return }
@@ -124,7 +143,11 @@ public struct AgentDecoyBadge: View {
 
     private var title: String {
         if !unseen.isEmpty { return L("Honeypots: %lld new", unseen.deviceCount) }
-        return state == .notRunning ? L("Honeypots (stopped)") : L("Honeypots")
+        switch state {
+        case .notRunning: return L("Honeypots (stopped)")
+        case .switchedOff: return L("Honeypots (off)")
+        case .watching, .checking, .countingOff, .monitoringOff: return L("Honeypots")
+        }
     }
 
     private var symbol: String {
@@ -132,7 +155,7 @@ public struct AgentDecoyBadge: View {
         switch state {
         case .watching: return "checkmark.shield.fill"
         case .checking: return "shield"
-        case .countingOff, .monitoringOff: return "shield.slash"
+        case .switchedOff, .countingOff, .monitoringOff: return "shield.slash"
         case .notRunning: return "exclamationmark.shield.fill"
         }
     }
@@ -141,7 +164,7 @@ public struct AgentDecoyBadge: View {
         switch state {
         case .watching: return .green
         case .notRunning: return .orange
-        case .checking, .countingOff, .monitoringOff: return .secondary
+        case .switchedOff, .checking, .countingOff, .monitoringOff: return .secondary
         }
     }
 }
@@ -280,6 +303,7 @@ public struct AgentDecoyDetail: View {
     static func title(_ state: DecoyWatchState) -> String {
         switch state {
         case .watching: return L("The honeypot ports are being watched")
+        case .switchedOff: return L("The honeypot ports are not being watched")
         case .checking: return L("Checking the honeypot ports")
         case .countingOff: return L("The honeypot ports are not being watched")
         case .monitoringOff: return L("Network monitoring is not running")
@@ -291,6 +315,8 @@ public struct AgentDecoyDetail: View {
         switch state {
         case .watching:
             return L("Nobody should need these ports on this Mac, so a device that tries one is worth a look. Green means the watch is working, not that the network is safe.")
+        case .switchedOff:
+            return L("You turned this off in Settings > Data Enrichment. An attempt is not listed, announced or sent to your Hub.")
         case .checking:
             return L("Waiting for the network extension to answer.")
         case .countingOff:
@@ -341,5 +367,35 @@ public struct AgentDecoyAttemptList: View {
         attempt.ports.map { port in
             DecoyService(port: port).map { "\(AgentDecoyDetail.name($0)) (\(port))" } ?? String(port)
         }.joined(separator: ", ")
+    }
+}
+
+/// The switch in Settings, under its heading. It says what keeps working, because the same
+/// packet headers serve the data volume and the check for port probes.
+public struct AgentDecoyWatchSettings: View {
+    let countsPackets: Bool
+    @ObservedObject private var watch: AgentDecoyWatchModel
+
+    public init(countsPackets: Bool, watch: AgentDecoyWatchModel = .shared) {
+        self.countsPackets = countsPackets
+        self.watch = watch
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Toggle(isOn: $watch.isEnabled) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L("Watch the honeypot ports"))
+                    Text(L("Tells you when a device on your LAN tries Telnet, Remote Desktop or Windows remote management on this Mac. No port is opened. With this off, an attempt is not listed, announced or sent to your Hub; data volume and the check for devices that try many ports are not affected."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            if watch.isEnabled, !countsPackets {
+                Text(L("Not working now: it needs \"Count them from packet headers\" above."))
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            }
+        }
     }
 }

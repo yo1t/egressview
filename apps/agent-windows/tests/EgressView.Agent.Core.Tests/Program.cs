@@ -381,6 +381,15 @@ try
         Assert(decoyOutbox.Take() is [{ IsDecoyOnly: false }] && decoyOutbox.Pending == 0,
             "a Hub that does not is sent only the probes, and the decoy report does not wait for ever");
 
+        // With the watch turned off, the attempt goes nowhere and a device
+        // trying many ports is still reported, not naming the decoys.
+        var withoutDecoys = DecoyWatch.WithoutDecoyPorts(
+            [decoys[0], decoys[0] with { DistinctPorts = 6, SamplePorts = [22, 23, 80, 443, 3389, 8080] },
+             decoys[0] with { NetworkProtocol = "udp", DistinctPorts = 5, SamplePorts = [23, 53, 67, 123, 161] }]);
+        Assert(withoutDecoys is [{ DistinctPorts: 6 }, { NetworkProtocol: "udp" }]
+               && withoutDecoys[0].SamplePorts.SequenceEqual([22, 80, 443, 8080]) && withoutDecoys[1].SamplePorts.Count == 5,
+            "a watch that is off leaves the port probes and takes the decoy ports out of them");
+
         // The same attempt on this PC, with no Hub: kept, shown and told once
         // a day per device.
         Assert(DecoyService.All.SelectMany(service => service.Ports).Order().SequenceEqual(InboundProbeCounter.DecoyPorts.Order())
@@ -422,7 +431,8 @@ try
         Assert(seenDecoys.Unseen([tried]).Count == 1 && seenDecoys.Unseen([triedAgain]).Count == 0 && new DecoySeenAttempts("not json").Unseen([tried]).Count == 1,
             "what the service no longer has is forgotten, and a damaged state only forgets");
         Assert(DecoyWatch.Evaluate(true, true, null) == DecoyWatch.Watching && DecoyWatch.Evaluate(true, true, "x") == DecoyWatch.NotRunning
-               && DecoyWatch.Evaluate(true, false, null) == DecoyWatch.NotRunning && DecoyWatch.Evaluate(false, true, null) == DecoyWatch.MonitoringOff,
+               && DecoyWatch.Evaluate(true, false, null) == DecoyWatch.NotRunning && DecoyWatch.Evaluate(false, true, null) == DecoyWatch.MonitoringOff
+               && DecoyWatch.Evaluate(true, true, null, switchedOn: false) == DecoyWatch.SwitchedOff,
             "green only while the events the attempts are seen in really arrive");
 
         // Sent to everyone, not to this PC: one device's discovery on twelve
@@ -5298,6 +5308,12 @@ try
             Assert(IpcProtocol.Handle("""{"v":1,"op":"set-public-threat-feeds"}""", () => "{}", _ => [],
                 setPublicThreatFeeds: enabled => enabled).Contains("invalid-threat-feed-setting", StringComparison.Ordinal),
                 "a request without a choice in it is refused rather than guessed at");
+            bool? watches = null;
+            string AskWatch(string request) => IpcProtocol.Handle(request, () => "{}", _ => [],
+                setWatchesDecoyPorts: enabled => { watches = enabled; return enabled; });
+            Assert(AskWatch("""{"v":1,"op":"set-decoy-watch-enabled","enabled":false}""").Contains("\"enabled\":false", StringComparison.Ordinal) && watches == false
+                   && AskWatch("""{"v":1,"op":"set-decoy-watch-enabled"}""").Contains("invalid-request", StringComparison.Ordinal) && watches == false,
+                "turning the decoy watch off reaches the service, and a request without a choice changes nothing");
         }
 
         // Health must judge what is being lost now, not what starting cost.

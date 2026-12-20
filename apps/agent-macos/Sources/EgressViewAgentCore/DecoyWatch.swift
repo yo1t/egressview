@@ -116,12 +116,32 @@ public extension Array where Element == DecoyAttempt {
     var deviceCount: Int { Set(map(\.sourceAddress)).count }
 }
 
+public extension Array where Element == InboundProbeSummary {
+    /// What is left for the Hub when the decoy ports are not watched. A device
+    /// trying many ports is still reported, without naming the decoys among
+    /// them: the Hub would report those as attempts on a decoy port.
+    var withoutDecoyPorts: [InboundProbeSummary] {
+        filter { !$0.isDecoyOnly }.map { summary in
+            InboundProbeSummary(
+                windowStart: summary.windowStart, windowSeconds: summary.windowSeconds,
+                localAddress: summary.localAddress, sourceAddress: summary.sourceAddress,
+                networkProtocol: summary.networkProtocol, distinctPorts: summary.distinctPorts,
+                packets: summary.packets,
+                samplePorts: summary.networkProtocol == .tcp
+                    ? summary.samplePorts.filter { !InboundProbeCounter.decoyPorts.contains($0) } : summary.samplePorts
+            )
+        }
+    }
+}
+
 /// Whether the decoy ports are being watched, from what was measured rather
 /// than from what was asked for. `watching` says the watch works; it does not
 /// say the network is safe.
 public enum DecoyWatchState: Equatable, Sendable {
     /// The packet filter is running, so an attempt would be seen.
     case watching
+    /// The person does not want the decoy ports watched.
+    case switchedOff
     /// Not known yet: the extension has not answered.
     case checking
     /// The person has not turned header counting on, so nothing is watched.
@@ -134,8 +154,9 @@ public enum DecoyWatchState: Equatable, Sendable {
     /// `packetFilterRunning` is the extension's own answer, nil until there is
     /// one. An extension from before it could say is never called working.
     public static func evaluate(
-        monitoringActive: Bool, countingEnabled: Bool, packetFilterRunning: Bool?
+        isEnabled: Bool = true, monitoringActive: Bool, countingEnabled: Bool, packetFilterRunning: Bool?
     ) -> DecoyWatchState {
+        guard isEnabled else { return .switchedOff }
         guard monitoringActive else { return .monitoringOff }
         guard countingEnabled else { return .countingOff }
         guard let packetFilterRunning else { return .checking }
