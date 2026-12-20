@@ -1144,3 +1144,7 @@
 "Watch the honeypot ports" = "Watch the honeypot ports";
 "Tells you when a device on your LAN tries Telnet, Remote Desktop or Windows remote management on this Mac. No port is opened. With this off, an attempt is not listed, announced or sent to your Hub; data volume and the check for devices that try many ports are not affected." = "Tells you when a device on your LAN tries Telnet, Remote Desktop or Windows remote management on this Mac. No port is opened. With this off, an attempt is not listed, announced or sent to your Hub; data volume and the check for devices that try many ports are not affected.";
 "Not working now: it needs \"Count them from packet headers\" above." = "Not working now: it needs \"Count them from packet headers\" above.";
+
+/* EgressView Honeypots on the Insights tab */
+"The yellow badge at the top of the window clears when you point at it." = "The yellow badge at the top of the window clears when you point at it.";
+"This card is not part of what is sent to AI." = "This card is not part of what is sent to AI.";

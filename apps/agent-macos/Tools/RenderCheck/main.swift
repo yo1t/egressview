@@ -277,6 +277,10 @@ enum RenderCheck {
                             .background(.background, in: RoundedRectangle(cornerRadius: 10))
                      }.padding(16),
                      width: 440, height: 500, to: "\(output)/decoy-\(name)-\(language).png")
+                // The card on the Insights tab, at the narrowest window.
+                save(AgentDecoyInsight(state: state, attempts: attempts, unseen: name == "unseen" ? attempts : [])
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(16),
+                     width: 720, height: 320, to: "\(output)/decoy-insight-\(name)-\(language).png")
             }
 
             let switchDefaults = UserDefaults(suiteName: "egressview-render-check-\(UUID().uuidString)")!

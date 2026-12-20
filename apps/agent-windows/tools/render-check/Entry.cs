@@ -521,6 +521,7 @@ internal static class Entry
                 new[] { new RankedRow("svchost", 5_120, false), new RankedRow("Creative Cloud UI Helper", 1_420, false) };
             ((ItemsControl)insightsWindow.FindName("TopDestinationsList")!).ItemsSource =
                 new[] { new RankedRow("edge-mqtt.facebook.com", 2_311, false), new RankedRow("takizawa.egressview.com", 1_043, false) };
+            insightsWindow.SetDecoyWatch(new(DecoyWatch.Watching, [new(new DateTimeOffset(2026, 12, 20, 12, 0, 0, TimeSpan.Zero), "192.0.2.93", [3389])], []));
             insightsTab.Content = null;
             insights.SetResourceReference(Control.ForegroundProperty, "TextPrimaryBrush");
             insights.SetResourceReference(Control.BackgroundProperty, "AppBackgroundBrush");
@@ -828,6 +829,10 @@ internal static class Entry
                     SaveDetail(DecoyWatchView.Detail(new(state, [new(at, "192.0.2.93", [3389]), new(at.AddDays(-1), "192.0.2.50", [23, 5985])],
                             state == DecoyWatch.Watching ? [new(at, "192.0.2.93", [3389])] : [])),
                         Path.Combine(output, $"decoy-{state}-{suffix}.png"));
+                foreach (var state in new[] { DecoyWatch.Watching, DecoyWatch.SwitchedOff, DecoyWatch.NotRunning })
+                    SaveDetail(new Border { Width = 700, Child = DecoyWatchView.Insight(new(state, [new(at, "192.0.2.93", [3389]), new(at.AddDays(-1), "192.0.2.50", [23, 5985])],
+                            state == DecoyWatch.Watching ? [new(at, "192.0.2.93", [3389])] : [])) },
+                        Path.Combine(output, $"decoy-insight-{state}-{suffix}.png"));
                 SaveDetail(AnomalyDetailView.List([], 0, false), Path.Combine(output, $"anomaly-card-learning-{suffix}.png"));
                 SaveDetail(AnomalyDetailView.List([], 0, false, new OutboundBaselineSummary(3.5, 5, 2, at.AddDays(-12),
                     13UL * 1024 * 1024, 57UL * 1024 * 1024, 317UL * 1024 * 1024, 0.446, 1.0, 1_249)),
@@ -1232,6 +1237,17 @@ internal static class Entry
         relabelled.SetDecoyWatch(new(DecoyWatch.Watching, one, []));
         if (waiting == text.Text || !ReferenceEquals(open, badge.ToolTip))
             throw new InvalidOperationException("Reading the decoy tooltip has to clear the badge and leave the tooltip open.");
+        // The card on the Insights tab says what the badge knows: who tried,
+        // and that nobody has looked yet only while that is so.
+        string InsightWords() => string.Join("\n", Words((DependencyObject)((Border)relabelled.FindName("DecoyInsight")!).Child!));
+        static IEnumerable<string> Words(DependencyObject root) => (root is TextBlock block ? new[] { block.Text } : Array.Empty<string>())
+            .Concat(LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>().SelectMany(Words));
+        var hint = LocalizationManager.Text("DecoyInsightUnseenHint");
+        if (!InsightWords().Contains("192.0.2.93") || InsightWords().Contains(hint))
+            throw new InvalidOperationException("The honeypot card on the Insights tab does not match the badge after a look.");
+        relabelled.SetDecoyWatch(new(DecoyWatch.Watching, one, one));
+        if (!InsightWords().Contains(hint)) throw new InvalidOperationException("The honeypot card does not say that an attempt waits to be looked at.");
+        relabelled.SetDecoyWatch(new(DecoyWatch.Watching, one, []));
         // The box in Settings follows the service's last answer, not the badge.
         var decoySwitch = (System.Windows.Controls.CheckBox)relabelled.FindName("DecoyWatchEnabled")!;
         void ExpectSwitch(bool on, string when)

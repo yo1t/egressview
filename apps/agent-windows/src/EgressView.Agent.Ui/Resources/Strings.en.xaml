@@ -216,4 +216,6 @@
   <system:String x:Key="AppTrafficUnavailable">The figures cannot be read from the EgressView service now.</system:String>
   <system:String x:Key="AppTrafficFolded">Folded</system:String>
   <system:String x:Key="AppTrafficOpen">Open</system:String>
+  <system:String x:Key="DecoyInsightUnseenHint">The yellow badge at the top of the window clears when you point at it.</system:String>
+  <system:String x:Key="DecoyInsightNotSentToAi">This card is not part of what is sent to AI.</system:String>
 </ResourceDictionary>

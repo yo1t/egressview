@@ -94,6 +94,49 @@ internal static class DecoyWatchView
         return panel;
     }
 
+    /// The same on the Insights tab, where it can be read without a pointer:
+    /// the state, the ports and every attempt that is kept. Being shown here
+    /// marks nothing as seen. A card can be on the screen with nobody reading
+    /// it, so the yellow badge stays until somebody points at it, and the card
+    /// says so.
+    internal static FrameworkElement Insight(DecoyWatchStatus status)
+    {
+        var panel = new StackPanel();
+        panel.Children.Add(Text(LocalizationManager.Text("HoneypotsName"), 17, true));
+        var state = new DockPanel { Margin = new Thickness(0, 9, 0, 0) };
+        // The words beside it say the same, so the color is never alone.
+        var dot = new System.Windows.Shapes.Ellipse { Width = 10, Height = 10, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+        dot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, status.State switch
+        {
+            DecoyWatch.Watching => "SuccessBrush",
+            DecoyWatch.NotRunning => "WarningBrush",
+            _ => "TextSecondaryBrush",
+        });
+        state.Children.Add(dot);
+        state.Children.Add(Text(LocalizationManager.Text(status.TitleKey), 13, true));
+        panel.Children.Add(state);
+        panel.Children.Add(Note(LocalizationManager.Text(status.TitleKey + "Detail"), 6));
+        panel.Children.Add(Note(string.Join(" · ", DecoyService.All.Select(service =>
+            $"{LocalizationManager.Text(service.Key)} (TCP {string.Join(", ", service.Ports)})")), 6));
+        panel.Children.Add(Text(LocalizationManager.Text("DecoyRecentAttempts"), 13, true, 12));
+        if (status.Unseen.Count > 0)
+        {
+            var waiting = Text(string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("DecoySinceLastLookFormat"),
+                DecoySeenAttempts.Devices(status.Unseen)) + "\n" + LocalizationManager.Text("DecoyInsightUnseenHint"), 13, false);
+            // Dark on yellow in both themes, as on the badge.
+            waiting.Foreground = System.Windows.Media.Brushes.Black;
+            panel.Children.Add(new Border
+            {
+                Background = new System.Windows.Media.SolidColorBrush(MainWindow.AttentionStrong), CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 6, 0, 2), HorizontalAlignment = System.Windows.HorizontalAlignment.Left, Child = waiting,
+            });
+        }
+        panel.Children.Add(Attempts(status.Attempts));
+        if (status.Attempts.Count > 0) panel.Children.Add(Note(LocalizationManager.Text("DecoyNotBreakIn"), 6));
+        panel.Children.Add(Note(LocalizationManager.Text("DecoyInsightNotSentToAi"), 6));
+        return panel;
+    }
+
     /// Who tried what and when. Shared with the notification history.
     internal static FrameworkElement Attempts(IReadOnlyList<DecoyAttempt> attempts)
     {

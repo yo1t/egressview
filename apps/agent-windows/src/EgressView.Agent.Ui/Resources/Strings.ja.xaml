@@ -216,4 +216,6 @@
   <system:String x:Key="AppTrafficUnavailable">今はEgressViewのサービスから数値を読み取れません。</system:String>
   <system:String x:Key="AppTrafficFolded">折りたたみ中</system:String>
   <system:String x:Key="AppTrafficOpen">展開中</system:String>
+  <system:String x:Key="DecoyInsightUnseenHint">画面上部の黄色い表示は、マウスを重ねると消えます。</system:String>
+  <system:String x:Key="DecoyInsightNotSentToAi">このカードの内容は、AIには送りません。</system:String>
 </ResourceDictionary>
