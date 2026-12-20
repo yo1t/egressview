@@ -9,6 +9,29 @@ enum PacketCounting {
     static let ledger = PacketByteLedger()
     /// LAN senders reaching many of this Mac's ports (P3-191).
     static let probes = InboundProbeRecorder()
+    static let openFlows = OpenFlowSource()
+
+    /// Each application's traffic since the last call. Nil while nothing is
+    /// being counted.
+    static func appTraffic() -> AppTrafficReport? {
+        guard probes.isFilterRunning, let sample = ledger.takeSample() else { return nil }
+        return AppTrafficAttribution.report(sample, openFlows: openFlows.current())
+    }
+}
+
+/// The running flow filter, for whoever needs to know what is open. macOS
+/// creates the filter, and creates another when it restarts it.
+final class OpenFlowSource: @unchecked Sendable {
+    private let lock = NSLock()
+    private weak var provider: PassOnlyFilterDataProvider?
+
+    func use(_ provider: PassOnlyFilterDataProvider) {
+        lock.withLock { self.provider = provider }
+    }
+
+    func current() -> [SocketFlowMetadata] {
+        lock.withLock { provider }?.openFlowMetadata() ?? []
+    }
 }
 
 /// The packet filter's inbound probe counts, behind a lock: the packet handler
@@ -23,6 +46,8 @@ final class InboundProbeRecorder: @unchecked Sendable {
     func setFilterRunning(_ running: Bool) {
         lock.withLock { filterRunning = running }
     }
+
+    var isFilterRunning: Bool { lock.withLock { filterRunning } }
 
     func record(_ bytes: UnsafeRawBufferPointer, packetLength: Int) {
         guard let header = PacketTupleParser.header(bytes, packetLength: packetLength) else { return }
@@ -104,6 +129,11 @@ final class EgressViewFilterPacketProvider: NEFilterPacketProvider {
 }
 
 final class EgressViewFilterDataProvider: PassOnlyFilterDataProvider {
+    override init() {
+        super.init()
+        PacketCounting.openFlows.use(self)
+    }
+
     override var readsServerName: Bool {
         FullMonitoringXPCServer.shared.isServerNameReadingEnabled
     }

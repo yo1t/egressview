@@ -19,6 +19,9 @@ import Foundation
     /// (P3-191). Each is handed over once. Optional, so a Host can talk to an
     /// extension built before it.
     @objc optional func drainInboundProbes(withReply reply: @escaping (Data) -> Void)
+    /// What each application sent and received since the last call. Empty
+    /// while headers are not being counted.
+    @objc optional func drainAppTraffic(withReply reply: @escaping (Data) -> Void)
     /// Aggregate capture counts for diagnosing missing short-lived flows.
     @objc optional func readFlowCaptureDiagnostics(withReply reply: @escaping (Data) -> Void)
     /// Synchronizes the explicit user opt-in without relying on preferences

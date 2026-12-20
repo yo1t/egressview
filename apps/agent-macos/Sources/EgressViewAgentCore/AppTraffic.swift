@@ -1,0 +1,138 @@
+import Foundation
+
+/// Payload bytes and packets, each way.
+public struct TrafficCounts: Codable, Equatable, Sendable {
+    public var bytesIn: UInt64
+    public var bytesOut: UInt64
+    public var packetsIn: UInt64
+    public var packetsOut: UInt64
+
+    public init(bytesIn: UInt64 = 0, bytesOut: UInt64 = 0, packetsIn: UInt64 = 0, packetsOut: UInt64 = 0) {
+        self.bytesIn = bytesIn
+        self.bytesOut = bytesOut
+        self.packetsIn = packetsIn
+        self.packetsOut = packetsOut
+    }
+
+    public var bytes: UInt64 { bytesIn &+ bytesOut }
+    public var packets: UInt64 { packetsIn &+ packetsOut }
+
+    public static func += (left: inout TrafficCounts, right: TrafficCounts) {
+        left.bytesIn &+= right.bytesIn
+        left.bytesOut &+= right.bytesOut
+        left.packetsIn &+= right.packetsIn
+        left.packetsOut &+= right.packetsOut
+    }
+}
+
+/// What each application sent and received since the previous report, from
+/// packet headers. It stays on this Mac: the extension hands it to the app,
+/// which keeps half an hour of it in memory.
+public struct AppTrafficReport: Codable, Equatable, Sendable {
+    public var applications: [String: TrafficCounts]
+    /// Packets no open connection of one application accounts for: incoming
+    /// connections, or two applications talking to the same server before
+    /// macOS says which local port each has.
+    public var unattributed: TrafficCounts
+
+    public init(applications: [String: TrafficCounts] = [:], unattributed: TrafficCounts = TrafficCounts()) {
+        self.applications = applications
+        self.unattributed = unattributed
+    }
+}
+
+public enum AppTrafficMeasure: String, CaseIterable, Identifiable, Sendable {
+    case bytes
+    case packets
+
+    public var id: String { rawValue }
+
+    public func value(_ counts: TrafficCounts) -> UInt64 {
+        self == .bytes ? counts.bytes : counts.packets
+    }
+}
+
+/// The last half hour of per-application traffic, in steps of five seconds.
+public struct AppTrafficHistory: Sendable {
+    public static let windowSeconds = 1_800
+    public static let stepSeconds = 5
+    public static var stepCount: Int { windowSeconds / stepSeconds }
+
+    public struct Series: Equatable, Identifiable, Sendable {
+        public let application: String
+        public let total: TrafficCounts
+        /// One per finished step, oldest first. The step still filling up is
+        /// left out: it would draw every line falling to zero at its end.
+        public let steps: [TrafficCounts]
+        public var id: String { application }
+    }
+
+    private struct Step: Sendable {
+        let index: Int
+        var applications: [String: TrafficCounts] = [:]
+        var unattributed = TrafficCounts()
+    }
+
+    private var steps: [Step] = []
+    public private(set) var firstRecordedAt: Date?
+
+    public init() {}
+
+    public mutating func record(_ report: AppTrafficReport, at now: Date) {
+        var index = Self.index(now)
+        if let last = steps.last?.index, index < last {
+            // The clock was set back. A little is absorbed; after more than
+            // that the kept steps say nothing about the time now shown.
+            if last - index < Self.stepCount / 10 { index = last } else { self = AppTrafficHistory() }
+        }
+        if firstRecordedAt == nil { firstRecordedAt = now }
+        if steps.last?.index != index { steps.append(Step(index: index)) }
+        for (application, counts) in report.applications {
+            steps[steps.count - 1].applications[application, default: TrafficCounts()] += counts
+        }
+        steps[steps.count - 1].unattributed += report.unattributed
+        steps.removeAll { $0.index <= index - Self.stepCount }
+    }
+
+    /// The applications with the most of `measure`, most first.
+    public func top(_ limit: Int = 10, by measure: AppTrafficMeasure, at now: Date) -> [Series] {
+        let kept = steps(at: now)
+        var totals: [String: TrafficCounts] = [:]
+        for step in kept {
+            for (application, counts) in step.applications { totals[application, default: TrafficCounts()] += counts }
+        }
+        let leading = totals
+            .filter { $0.value.packets > 0 }
+            .sorted {
+                let (left, right) = (measure.value($0.value), measure.value($1.value))
+                return left == right ? $0.key < $1.key : left > right
+            }
+            .prefix(limit)
+        let first = Self.index(now) - Self.stepCount + 1
+        return leading.map { application, total in
+            var points = [TrafficCounts](repeating: TrafficCounts(), count: Self.stepCount - 1)
+            for step in kept where step.index - first < points.count {
+                points[step.index - first] = step.applications[application] ?? TrafficCounts()
+            }
+            return Series(application: application, total: total, steps: points)
+        }
+    }
+
+    public func unattributed(at now: Date) -> TrafficCounts {
+        steps(at: now).reduce(into: TrafficCounts()) { $0 += $1.unattributed }
+    }
+
+    /// When the step at `position` in a series began.
+    public static func time(ofStep position: Int, at now: Date) -> Date {
+        Date(timeIntervalSince1970: Double((index(now) - stepCount + 1 + position) * stepSeconds))
+    }
+
+    private func steps(at now: Date) -> [Step] {
+        let last = Self.index(now)
+        return steps.filter { $0.index > last - Self.stepCount && $0.index <= last }
+    }
+
+    private static func index(_ date: Date) -> Int {
+        Int((date.timeIntervalSince1970 / Double(stepSeconds)).rounded(.down))
+    }
+}

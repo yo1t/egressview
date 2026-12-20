@@ -12,6 +12,7 @@ final class FullMonitoringCollector {
     private let diagnosticsHandler: (QUICFeasibilityDiagnostics) -> Void
     private let flowDiagnosticsHandler: (FlowCaptureDiagnostics, FlowPersistenceDiagnostics) -> Void
     private let inboundProbeHandler: ([InboundProbeSummary]) -> Void
+    private let appTrafficHandler: (AppTrafficReport) -> Void
     /// Polls since the last time inbound-probe summaries were collected.
     private var pollsSinceProbeDrain = 0
     /// Collected every this many polls: a window is two minutes long, so
@@ -55,8 +56,10 @@ final class FullMonitoringCollector {
         readsServerName: Bool = false,
         diagnosticsHandler: @escaping (QUICFeasibilityDiagnostics) -> Void = { _ in },
         flowDiagnosticsHandler: @escaping (FlowCaptureDiagnostics, FlowPersistenceDiagnostics) -> Void = { _, _ in },
-        inboundProbeHandler: @escaping ([InboundProbeSummary]) -> Void = { _ in }
+        inboundProbeHandler: @escaping ([InboundProbeSummary]) -> Void = { _ in },
+        appTrafficHandler: @escaping (AppTrafficReport) -> Void = { _ in }
     ) {
+        self.appTrafficHandler = appTrafficHandler
         self.inboundProbeHandler = inboundProbeHandler
         self.store = store
         self.observationHandler = observationHandler
@@ -161,6 +164,12 @@ final class FullMonitoringCollector {
                       !probes.isEmpty else { return }
                 self?.inboundProbeHandler(probes)
             }
+        }
+        // Every second, like the connections: the chart above the log is live.
+        proxy.drainAppTraffic? { [weak self] data in
+            guard !data.isEmpty,
+                  let report = try? FullMonitoringXPC.decoder().decode(AppTrafficReport.self, from: data) else { return }
+            self?.appTrafficHandler(report)
         }
         proxy.drainObservations?(acknowledging: handoff.acknowledgement) { [weak self] batchID, data in
             self?.queue.async {

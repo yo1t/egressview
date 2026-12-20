@@ -74,6 +74,10 @@ final class FullMonitoringXPCServer: NSObject, NSXPCListenerDelegate, FullMonito
         reply(probes.isEmpty ? Data() : ((try? FullMonitoringXPC.encoder().encode(probes)) ?? Data()))
     }
 
+    func drainAppTraffic(withReply reply: @escaping (Data) -> Void) {
+        reply(PacketCounting.appTraffic().flatMap { try? FullMonitoringXPC.encoder().encode($0) } ?? Data())
+    }
+
     func recordFlowCapture(_ stage: FlowCaptureDiagnostics.Stage) {
         lock.withLock { flowDiagnostics.record(stage) }
     }

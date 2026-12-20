@@ -219,7 +219,8 @@ final class AgentMonitoringController {
         storageErrorHandler: @escaping (Error) -> Void,
         diagnosticsHandler: @escaping (QUICFeasibilityDiagnostics) -> Void = { _ in },
         flowDiagnosticsHandler: @escaping (FlowCaptureDiagnostics, FlowPersistenceDiagnostics) -> Void = { _, _ in },
-        inboundProbeHandler: @escaping ([InboundProbeSummary]) -> Void = { _ in }
+        inboundProbeHandler: @escaping ([InboundProbeSummary]) -> Void = { _ in },
+        appTrafficHandler: @escaping (AppTrafficReport) -> Void = { _ in }
     ) {
         let gateState = MonitoringGateState()
         // While an update is stalled, nothing is being recorded, so the
@@ -310,7 +311,8 @@ final class AgentMonitoringController {
                 readsServerName: ServerNamePreferences().isEnabled,
                 diagnosticsHandler: diagnosticsHandler,
                 flowDiagnosticsHandler: flowDiagnosticsHandler,
-                inboundProbeHandler: inboundProbeHandler
+                inboundProbeHandler: inboundProbeHandler,
+                appTrafficHandler: appTrafficHandler
             )
         }
     }
