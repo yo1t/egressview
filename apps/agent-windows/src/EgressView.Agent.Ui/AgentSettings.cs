@@ -56,6 +56,19 @@ internal static class AgentSettings
     /// (DecoySeenAttempts.State).
     internal static string? DecoySeen { get => Read("DecoySeen"); set => Write("DecoySeen", value ?? ""); }
 
+    /// The chart above the connection log: folded away, and what it measures.
+    internal static bool AppTrafficCollapsed
+    {
+        get => ReadBool("AppTrafficCollapsed", false);
+        set { if (value != AppTrafficCollapsed) Write("AppTrafficCollapsed", value ? "1" : "0"); }
+    }
+
+    internal static bool AppTrafficByTransfers
+    {
+        get => ReadBool("AppTrafficByTransfers", false);
+        set { if (value != AppTrafficByTransfers) Write("AppTrafficByTransfers", value ? "1" : "0"); }
+    }
+
     internal static void SetNotificationCategory(string kind, bool enabled) =>
         Write(kind switch { "Threat" => "NotifyThreat", "Monitoring" => "NotifyMonitoring", "HubDelivery" => "NotifyHubDelivery", "ThreatIntel" => "NotifyThreatIntel", "Recovery" => "NotifyRecovery", "OutboundAnomaly" => "NotifyOutboundAnomaly", "Update" => "NotifyUpdate", _ => throw new ArgumentOutOfRangeException(nameof(kind)) }, enabled ? "1" : "0");
 

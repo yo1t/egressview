@@ -73,6 +73,17 @@ describe('Windows Agent cards and notices explain themselves', () => {
     }
   });
 
+  it('the chart of the busiest apps has its words in both languages and never calls them packets', () => {
+    for (const name of ['AppTrafficTitle', 'AppTrafficTransfers', 'AppTrafficBytesPerStep', 'AppTrafficTransfersPerStep',
+      'AppTrafficPointFormat', 'AppTrafficSinceFormat', 'AppTrafficTransfersHint', 'AppTrafficUnnamedFormat',
+      'AppTrafficNothingYet', 'AppTrafficMonitoringOff', 'AppTrafficUnavailable', 'AppTrafficFolded', 'AppTrafficOpen']) {
+      assert.ok(key(strings.ja, name), `ja ${name}`);
+      assert.ok(key(strings.en, name), `en ${name}`);
+    }
+    assert.ok(!/packet/i.test(key(strings.en, 'AppTrafficTransfers')));
+    assert.ok(!key(strings.ja, 'AppTrafficTransfers').includes('パケット'));
+  });
+
     it('every new phrase exists in both languages, and a missing breakdown names the version that began keeping it', () => {
     for (const name of ['UsualFor15Minutes', 'AppsSentMost', 'DestinationsSentMost', 'OtherDestinationsFormat',
       'AnomalyBreakdownNotRecorded', 'AnomalyLargeTransfer', 'AnomalyDistributedTransfer', 'AnomaliesInPeriod',

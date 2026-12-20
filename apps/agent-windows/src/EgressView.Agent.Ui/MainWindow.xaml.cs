@@ -42,6 +42,8 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer refreshTimer = new() { Interval = LogRefreshInterval };
     private DateTime notificationsShownFor;
     private readonly DispatcherTimer logStreamTimer = new() { Interval = LogStreamInterval };
+    private readonly DispatcherTimer appTrafficTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private bool appTrafficReading;
     private readonly DispatcherTimer countryAtlasTimer = new() { Interval = LogStreamInterval };
     private long logCursor;
     private long countryAtlasCursor;
@@ -104,6 +106,9 @@ public partial class MainWindow : Window
             finally { refreshingVisible = false; }
         };
         logStreamTimer.Tick += async (_, _) => await StreamLogAsync();
+        appTrafficTimer.Tick += async (_, _) => await RefreshAppTrafficAsync();
+        SizeChanged += (_, e) => AppTraffic.FitWindow(e.NewSize.Height);
+        AppTraffic.Changed += async () => { ReconcileLogStream(); await RefreshAppTrafficAsync(); };
         countryAtlasTimer.Tick += async (_, _) => await StreamCountryAtlasAsync();
         // Nothing streams towards a window nobody is looking at. A background
         // window that kept asking every two seconds would spend a laptop's
@@ -1979,6 +1984,40 @@ public partial class MainWindow : Window
         var live = IsVisible && WindowState != WindowState.Minimized && !logPaused && MainTabs.SelectedIndex == 2;
         logStreamTimer.Interval = IsActive ? LogStreamInterval : LogStreamBackgroundInterval;
         if (live) logStreamTimer.Start(); else logStreamTimer.Stop();
+        // Pausing holds the table still for reading; the chart goes on.
+        appTrafficTimer.Interval = IsActive ? TimeSpan.FromSeconds(1) : LogStreamBackgroundInterval;
+        if (ShowsAppTraffic) appTrafficTimer.Start(); else appTrafficTimer.Stop();
+    }
+
+    private bool ShowsAppTraffic =>
+        IsVisible && WindowState != WindowState.Minimized && MainTabs.SelectedIndex == 2 && !AppTraffic.Collapsed;
+
+    private async Task RefreshAppTrafficAsync()
+    {
+        if (appTrafficReading || !ShowsAppTraffic) return;
+        appTrafficReading = true;
+        try
+        {
+            AppTrafficMeasure asked;
+            do
+            {
+                asked = AppTraffic.SelectedMeasure;
+                var response = await AgentIpcClient.RequestAsync(JsonSerializer.Serialize(new
+                {
+                    v = 1, op = "app-traffic", measure = asked == AppTrafficMeasure.Bytes ? "bytes" : "transfers",
+                }), lifetime.Token);
+                using var document = JsonDocument.Parse(response);
+                var root = document.RootElement;
+                if (root.GetProperty("status").GetString() == "ok")
+                    AppTraffic.Show(root.GetProperty("data").Deserialize<AppTrafficReport>(), root.GetProperty("monitoring").GetBoolean());
+                else AppTraffic.Show(null, false);
+            }
+            // The other measure was chosen while this one was being read.
+            while (asked != AppTraffic.SelectedMeasure);
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception) { AppTraffic.Show(null, false); }
+        finally { appTrafficReading = false; }
     }
 
     private static async Task<IReadOnlyList<RecentFlow>> ReadFlowPageAsync(int limit, int offset, CancellationToken cancellationToken = default) =>
@@ -2449,6 +2488,7 @@ public partial class MainWindow : Window
         Name(AiConversation, "AiConversation");
         Name(AiQuestion, "AiQuestion");
         Name(AiPreview, "ExactPreview");
+        Name(AppTraffic, "AppTrafficTitle");
         Name(AppFilter, "Process");
         Name(DestinationFilter, "Destination");
         Name(PortFilter, "Port");
