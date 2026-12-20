@@ -329,6 +329,11 @@ open class PassOnlyFilterDataProvider: NEFilterDataProvider {
         nil
     }
 
+    /// The flows open now.
+    public func openFlowMetadata() -> [SocketFlowMetadata] {
+        lock.withLock { openFlows }.openMetadata
+    }
+
     private func emit(_ observation: ConnectionObservation) {
         didRecordFlowCapture(.emittedObservation)
         didObserve(observation)

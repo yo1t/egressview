@@ -279,6 +279,23 @@ enum RenderCheck {
                      width: 440, height: 500, to: "\(output)/decoy-\(name)-\(language).png")
             }
 
+            // The chart above the connection log: filled, narrow, starting
+            // and switched off.
+            let traffic = sampleAppTraffic(until: day)
+            for (name, history, availability, measure, width, height) in [
+                ("bytes", traffic, AgentAppTrafficModel.Availability.counting, AppTrafficMeasure.bytes, 1200.0, 260.0),
+                ("packets", traffic, .counting, .packets, 1200, 260),
+                ("narrow", traffic, .counting, .bytes, 820, 400),
+                ("waiting", AppTrafficHistory(), .waiting, .bytes, 1000, 120),
+                ("off", AppTrafficHistory(), .countingOff, .bytes, 1000, 120),
+            ] {
+                save(AgentAppTrafficView(
+                        history: history, now: day, availability: availability,
+                        measure: .constant(measure), collapsed: .constant(false)
+                     ).padding(16),
+                     width: width, height: height, to: "\(output)/app-traffic-\(name)-\(language).png")
+            }
+
             // Every state of the monitoring badge beside the widest decoy
             // badge, and what is behind it.
             for (name, state) in [
@@ -315,6 +332,27 @@ enum RenderCheck {
                      to: "\(output)/country-atlas-\(language)-\(Int(width))x\(Int(height)).png")
             }
         }
+    }
+
+    /// Twelve applications over the last twenty minutes: steady, in bursts,
+    /// tiny, and one with a name too long for its column.
+    private static func sampleAppTraffic(until end: Date) -> AppTrafficHistory {
+        let names = [
+            "Google Chrome Helper", "zoom.us", "com.apple.WebKit.Networking", "Slack Helper", "Backup", "mDNSResponder",
+            "Code Helper (Plugin) with a very long name", "apsd", "curl", "Music", "trustd", "ntpd",
+        ]
+        var history = AppTrafficHistory()
+        for second in stride(from: 1_200, through: 0, by: -5) {
+            var report = AppTrafficReport(unattributed: TrafficCounts(bytesIn: 900, packetsIn: 2))
+            for (rank, name) in names.enumerated() where (second / 5 + rank * 7) % (rank + 2) < 2 {
+                let packets = UInt64(abs(sin(Double(second) / Double(40 + rank * 13))) * 4_000 / Double(1 << rank)) + 1
+                report.applications[name] = TrafficCounts(
+                    bytesIn: packets * 1_100, bytesOut: packets * 90, packetsIn: packets, packetsOut: packets / 2
+                )
+            }
+            history.record(report, at: end.addingTimeInterval(-Double(second)))
+        }
+        return history
     }
 
     @MainActor

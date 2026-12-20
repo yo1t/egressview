@@ -139,6 +139,10 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
                 AgentDecoyWatchModel.shared.record(probes)
                 self?.notificationCoordinator.announceDecoyAttempts()
             }
+        },
+        // Kept for the chart above the connection log, and nowhere else.
+        appTrafficHandler: { report in
+            DispatchQueue.main.async { AgentAppTrafficModel.shared.record(report) }
         }
     )
 
@@ -195,6 +199,10 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
 
     private func checkDecoyWatch() {
         AgentDecoyWatchModel.shared.update(
+            monitoringActive: currentMonitoringStatus.usesNetworkExtension,
+            countingEnabled: PacketCountingPreferences().isEnabled
+        )
+        AgentAppTrafficModel.shared.update(
             monitoringActive: currentMonitoringStatus.usesNetworkExtension,
             countingEnabled: PacketCountingPreferences().isEnabled
         )

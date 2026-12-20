@@ -191,6 +191,11 @@ What it does, and what it does not:
   attempts you have looked at is kept on this Mac as well, and is not sent.
   No packet content is read. This is how a phone probing devices on the LAN
   is noticed.
+- **It shows which apps are busiest now.** The same four numbers are added up
+  per application every second and handed to the app, which draws the top ten
+  of the last 30 minutes above the connection log. That half hour is kept in
+  memory only: it is not written to disk, not sent to your Hub, and gone when
+  the app quits.
 - **Every packet passes.** The filter never blocks, delays or changes a
   packet; it allows each one after reading its headers.
 
