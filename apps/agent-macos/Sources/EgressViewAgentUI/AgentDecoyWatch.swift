@@ -177,10 +177,13 @@ private extension DecoyWatchState {
     }
 }
 
-/// Black text is readable on both, in light and in dark.
+/// The two ends of the pulse. Black text is readable on both, in light and in
+/// dark, and they are far enough apart in brightness to be seen as a pulse: a
+/// pale yellow instead of the amber (1.29:1) looked like no movement at all on
+/// a real screen. The Windows Agent uses the same two.
 public enum AgentAttentionColor {
     public static let strong = NSColor(srgbRed: 1.0, green: 0.80, blue: 0.0, alpha: 1)
-    static let weak = NSColor(srgbRed: 1.0, green: 0.93, blue: 0.62, alpha: 1)
+    public static let dim = NSColor(srgbRed: 184 / 255, green: 116 / 255, blue: 0, alpha: 1)
 }
 
 /// The yellow dot on the menu bar icon.
@@ -204,7 +207,7 @@ public enum AgentAttentionMark {
     }
 }
 
-/// A yellow capsule that goes between two yellows, two seconds there and back.
+/// A capsule that goes between yellow and amber, two seconds there and back.
 /// Only the background moves, so the words stay readable throughout. Drawn by
 /// Core Animation, which costs this process nothing while it runs.
 private struct AgentAttentionPulse: NSViewRepresentable {
@@ -238,7 +241,7 @@ private struct AgentAttentionPulse: NSViewRepresentable {
             guard isMoving, window != nil else { return }
             let pulse = CABasicAnimation(keyPath: "backgroundColor")
             pulse.fromValue = AgentAttentionColor.strong.cgColor
-            pulse.toValue = AgentAttentionColor.weak.cgColor
+            pulse.toValue = AgentAttentionColor.dim.cgColor
             pulse.duration = 1
             pulse.autoreverses = true
             pulse.repeatCount = .infinity

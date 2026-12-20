@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import EgressViewAgentCore
 @testable import EgressViewAgentUI
@@ -140,5 +141,28 @@ final class DecoyWatchTests: XCTestCase {
         XCTAssertEqual(left.first?.samplePorts, [22, 80, 443, 8080])
         XCTAssertEqual(left.first?.distinctPorts, 6, "the probe is as large as it was")
         XCTAssertEqual(left.last, udp, "a decoy port is a TCP port")
+    }
+}
+
+extension DecoyWatchTests {
+    /// The first pair of yellows moved, and nobody could see it.
+    func test_点滅の両端は見て分かるほど明るさが違い_黒い文字はどちらでも読める() throws {
+        let strong = AgentAttentionColor.strong, dim = AgentAttentionColor.dim
+        XCTAssertGreaterThan(try contrast(strong, dim), 2.4)
+        for end in [strong, dim] {
+            XCTAssertGreaterThan(try contrast(end, .black), 4.5)
+        }
+    }
+
+    /// WCAG 2 contrast ratio.
+    private func contrast(_ first: NSColor, _ second: NSColor) throws -> Double {
+        let levels = try [first, second].map { color -> Double in
+            let rgb = try XCTUnwrap(color.usingColorSpace(.sRGB))
+            let linear = [rgb.redComponent, rgb.greenComponent, rgb.blueComponent].map { value -> Double in
+                value <= 0.040_45 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+        }
+        return (levels.max()! + 0.05) / (levels.min()! + 0.05)
     }
 }
