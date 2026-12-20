@@ -219,6 +219,7 @@ final class RemoteHostnameStoreTests: XCTestCase {
         }
         let downgrade = """
         DROP INDEX observations_flow_episode;
+        DROP INDEX observations_open_flow;
         ALTER TABLE observations DROP COLUMN flow_episode;
         ALTER TABLE observations DROP COLUMN flow_id;
         PRAGMA user_version=9;

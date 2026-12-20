@@ -338,7 +338,7 @@ public final class ObservationStore: @unchecked Sendable {
     ///
     /// Named rather than counted from the code so the backup and the progress
     /// file can say where the migration is heading before it starts.
-    static let latestSchemaVersion = 21
+    static let latestSchemaVersion = 22
 
     private func migrate() throws {
         let version = try scalar("PRAGMA user_version") ?? 0
@@ -870,6 +870,27 @@ public final class ObservationStore: @unchecked Sendable {
             }
             try execute("PRAGMA user_version=21")
             reportMigrationStep(21)
+        }
+        if version < 22 {
+            // The same rows, in the order they are written. With the random
+            // flow id first, nearly every connection changed a page of its
+            // own: on one Mac 484 of the 535 pages a checkpoint copied into
+            // the database were this index's (2026-12-20, P3-211).
+            //
+            // Finding a flow by its id alone is needed only while it is open,
+            // so that has an index of its own, of open flows only.
+            try execute("DROP INDEX IF EXISTS observations_flow_episode")
+            try execute(
+                "CREATE UNIQUE INDEX observations_flow_episode "
+                + "ON observations(flow_episode, flow_id) WHERE flow_id IS NOT NULL"
+            )
+            try execute(
+                "CREATE INDEX IF NOT EXISTS observations_open_flow "
+                + "ON observations(flow_id) "
+                + "WHERE flow_id IS NOT NULL AND bytes_in IS NULL AND bytes_out IS NULL"
+            )
+            try execute("PRAGMA user_version=22")
+            reportMigrationStep(22)
         }
     }
 
@@ -3824,21 +3845,26 @@ public final class ObservationStore: @unchecked Sendable {
         guard let flowID = observation.flowID else { return nil }
         let start = observation.firstObservedAt.timeIntervalSince1970
         guard observation.startIsUnknown else { return start }
-        let statement = try prepare("""
-        SELECT flow_episode FROM observations
-        WHERE flow_id = ?1 AND (
-            flow_episode = ?2
-            OR (flow_episode < ?2 AND bytes_in IS NULL AND bytes_out IS NULL)
-        )
-        ORDER BY flow_episode = ?2 DESC, flow_episode DESC
-        LIMIT 1
-        """)
-        defer { sqlite3_finalize(statement) }
-        bindText(statement, 1, flowID.uuidString)
-        sqlite3_bind_double(statement, 2, start)
-        guard sqlite3_step(statement) == SQLITE_ROW else { return start }
-        return sqlite3_column_double(statement, 0)
+        // Two lookups, because each has its own index: the very start first,
+        // then the latest open time.
+        for sql in [Self.sameEpisodeSQL, Self.latestOpenEpisodeSQL] {
+            let statement = try prepare(sql)
+            defer { sqlite3_finalize(statement) }
+            bindText(statement, 1, flowID.uuidString)
+            sqlite3_bind_double(statement, 2, start)
+            if sqlite3_step(statement) == SQLITE_ROW { return sqlite3_column_double(statement, 0) }
+        }
+        return start
     }
+
+    static let sameEpisodeSQL = """
+    SELECT flow_episode FROM observations WHERE flow_id = ?1 AND flow_episode = ?2
+    """
+    static let latestOpenEpisodeSQL = """
+    SELECT flow_episode FROM observations
+    WHERE flow_id = ?1 AND flow_episode < ?2 AND bytes_in IS NULL AND bytes_out IS NULL
+    ORDER BY flow_episode DESC LIMIT 1
+    """
 
     /// Country history counts connections, not opening/closing reports. Merge
     /// duplicate reports in this batch and exclude flows already present in
@@ -3856,34 +3882,51 @@ public final class ObservationStore: @unchecked Sendable {
             byFlowID[flowID] = byFlowID[flowID].map { $0.merging(observation) } ?? observation
         }
         guard !byFlowID.isEmpty else { return withoutFlowID }
-        let existing = try existingFlowIDs(Set(byFlowID.keys))
+        let existing = try existingFlowIDs(byFlowID.mapValues { $0.firstObservedAt.timeIntervalSince1970 })
         withoutFlowID.append(contentsOf: byFlowID.compactMap { flowID, observation in
             existing.contains(flowID) ? nil : observation
         })
         return withoutFlowID
     }
 
-    private func existingFlowIDs(_ flowIDs: Set<UUID>) throws -> Set<UUID> {
+    /// The flows, given with their starts, that the country counts already
+    /// include: recorded with the same start, still open, or opened within
+    /// `flowReuseWindow` before the newest of these. (Not the oldest: a flow
+    /// closing after days would have days of records read for it.)
+    ///
+    /// The window stands in for "ever": macOS reuses a UDP socket's flow id,
+    /// and a reused one is not another connection. On one Mac 105,854 were
+    /// reused in two weeks, all but 885 of them within an hour. Looking for
+    /// those few too would take an index by flow id, which costs a page
+    /// written for nearly every connection.
+    private func existingFlowIDs(_ starts: [UUID: Double]) throws -> Set<UUID> {
+        guard let newest = starts.values.max() else { return [] }
         var result: Set<UUID> = []
-        let values = Array(flowIDs)
-        for start in stride(from: 0, to: values.count, by: 400) {
-            let chunk = Array(values[start..<min(start + 400, values.count)])
-            let placeholders = Array(repeating: "?", count: chunk.count).joined(separator: ",")
-            let statement = try prepare(
-                "SELECT flow_id FROM observations WHERE flow_id IN (\(placeholders))"
-            )
-            for (index, flowID) in chunk.enumerated() {
-                bindText(statement, Int32(index + 1), flowID.uuidString)
+        let recent = try prepare(Self.recentFlowIDsSQL)
+        defer { sqlite3_finalize(recent) }
+        sqlite3_bind_double(recent, 1, newest - Self.flowReuseWindow)
+        var wanted: [String: UUID] = [:]
+        for flowID in starts.keys { wanted[flowID.uuidString] = flowID }
+        while sqlite3_step(recent) == SQLITE_ROW {
+            if let value = text(recent, 0), let flowID = wanted[value] { result.insert(flowID) }
+        }
+        for sql in [Self.sameEpisodeSQL, Self.latestOpenEpisodeSQL] {
+            let statement = try prepare(sql)
+            defer { sqlite3_finalize(statement) }
+            for (flowID, start) in starts where !result.contains(flowID) {
+                sqlite3_reset(statement)
+                bindText(statement, 1, flowID.uuidString)
+                sqlite3_bind_double(statement, 2, start)
+                if sqlite3_step(statement) == SQLITE_ROW { result.insert(flowID) }
             }
-            while sqlite3_step(statement) == SQLITE_ROW {
-                if let value = text(statement, 0), let flowID = UUID(uuidString: value) {
-                    result.insert(flowID)
-                }
-            }
-            sqlite3_finalize(statement)
         }
         return result
     }
+
+    static let flowReuseWindow: Double = 3600
+    static let recentFlowIDsSQL = """
+    SELECT flow_id FROM observations WHERE flow_id IS NOT NULL AND flow_episode >= ?1
+    """
 
     private func importedLegacyCount(fingerprint: String) throws -> Int? {
         let statement = try prepare(
