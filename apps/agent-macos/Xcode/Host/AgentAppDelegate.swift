@@ -17,6 +17,7 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
     private let attemptMark = MenuBarAttemptMark()
     private var decoyAttemptObserver: AnyCancellable?
     private let launchAtLoginController = LaunchAtLoginController()
+    private var lastRetentionRun: Date?
     private let historyMaintenanceQueue = DispatchQueue(label: "com.egressview.agent.history-maintenance")
     private var currentMonitoringStatus = AgentMonitoringStatus.paused
     private var currentQUICDiagnostics: QUICFeasibilityDiagnostics?
@@ -225,7 +226,10 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
 
     private func startChartFolding() {
         foldCharts()
-        chartFoldTimer.start(every: 300) { [weak self] in self?.foldCharts() }
+        chartFoldTimer.start(every: 300) { [weak self] in
+            self?.foldCharts()
+            self?.applyRetentionPolicyIfDue()
+        }
     }
 
     private func foldCharts() {
@@ -638,7 +642,17 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
         NSApplication.shared.terminate(nil)
     }
 
+    /// Once a day, not only at a start. An agent left running for eight days
+    /// kept rows past the period the user chose, and then folded all eight
+    /// days at once the next time it started.
+    private func applyRetentionPolicyIfDue(now: Date = Date()) {
+        // A clock set back must not postpone this until it catches up.
+        if let last = lastRetentionRun, now >= last, now.timeIntervalSince(last) < 86_400 { return }
+        applyRetentionPolicy()
+    }
+
     private func applyRetentionPolicy(days: Int? = nil) {
+        lastRetentionRun = Date()
         let days = days ?? ObservationWindowController.configuredRetentionDays
         guard let store else { return }
         let logger = self.logger

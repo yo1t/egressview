@@ -72,7 +72,7 @@ final class ClosingReportCompletesRowTests: XCTestCase {
         try queue.enqueue([observation(bytes: nil)])
         let opening = try deliver(queue)
 
-        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: queue.encodedState()) as? [String: Any])
         var openings = try XCTUnwrap(json["sentOpenings"] as? [[String: Any]])
         openings = openings.map { var entry = $0; entry.removeValue(forKey: "startedAt"); return entry }
         json["sentOpenings"] = openings
@@ -194,7 +194,7 @@ final class ClosingReportCompletesRowTests: XCTestCase {
             bytesIn: 1, bytesOut: 1, collector: .networkExtension, confidence: .exact, flowID: oldest
         )])
         let sent = try deliver(queue)
-        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: queue.encodedState()) as? [String: Any])
         XCTAssertEqual((json["sentOpenings"] as? [Any])?.count, 3)
         XCTAssertEqual(sent.count, 1)
         // A new id: the oldest opening was forgotten, so this is its own row.
