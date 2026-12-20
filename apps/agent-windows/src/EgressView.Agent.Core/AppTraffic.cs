@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace EgressView.Agent.Core;
 
 public enum AppTrafficMeasure { Bytes, Transfers }
@@ -15,12 +17,19 @@ public sealed record AppTrafficSeries(string Application, AppTrafficCounts Total
 /// <param name="Since">When counting started, or null before the first event.</param>
 /// <param name="FirstStepAt">When the first step of every series began.</param>
 /// <param name="Unnamed">Traffic of processes whose name Windows no longer gave.</param>
+/// <param name="Gaps">The steps in which nothing was counted. An older service does not say.</param>
 public sealed record AppTrafficReport(DateTimeOffset At, DateTimeOffset? Since, DateTimeOffset FirstStepAt,
-    IReadOnlyList<AppTrafficSeries> Applications, AppTrafficCounts Unnamed);
+    IReadOnlyList<AppTrafficSeries> Applications, AppTrafficCounts Unnamed, IReadOnlyList<AppTrafficGap>? Gaps = null);
+
+/// Steps of a series, the last one included, in which nobody was counting.
+/// No traffic and nobody counting are different things, and only the first may
+/// be drawn as a line at zero.
+public sealed record AppTrafficGap(int First, int Last);
 
 /// Traffic by application over the last half hour, in steps of five seconds,
-/// for the chart above the connection log. In memory only: it is not written
-/// to the database and not sent to the Hub.
+/// for the chart above the connection log. It is not written to the database
+/// and not sent to the Hub. A file keeps it from one run of the service to the
+/// next, so that an update or a restart does not empty the chart.
 public sealed class AppTrafficHistory
 {
     public static readonly TimeSpan Window = TimeSpan.FromMinutes(30);
@@ -52,6 +61,11 @@ public sealed class AppTrafficHistory
     private readonly List<Filled> steps = [];
     private DateTimeOffset? since;
 
+    /// Stretches without counting, and when the one going on now began. An
+    /// event is the only sign of traffic, so no event does not tell the two apart.
+    private readonly List<(long First, long Last)> gaps = [];
+    private long? pausedAt;
+
     /// Called for every send and receive, so it does no more than add.
     public void Record(DateTimeOffset at, string? application, long bytesIn, long bytesOut)
     {
@@ -68,7 +82,118 @@ public sealed class AppTrafficHistory
 
     public void Clear()
     {
-        lock (gate) { steps.Clear(); since = null; }
+        lock (gate) Forget();
+    }
+
+    private void Forget()
+    {
+        steps.Clear();
+        gaps.Clear();
+        since = null;
+    }
+
+    /// Nothing is counted from here until Resume. The step it falls in was
+    /// counted in part, and is drawn.
+    public void Pause(DateTimeOffset at)
+    {
+        lock (gate) pausedAt ??= IndexOf(at);
+    }
+
+    public void Resume(DateTimeOffset at)
+    {
+        lock (gate)
+        {
+            if (pausedAt is not { } paused) return;
+            pausedAt = null;
+            var index = IndexOf(at);
+            if (index - paused > 1) gaps.Add((paused + 1, index - 1));
+            gaps.RemoveAll(gap => gap.Last <= index - StepCount);
+        }
+    }
+
+    public const string FileName = "app-traffic.json";
+
+    private sealed record SavedStep(long Index, Dictionary<string, long[]> Applications, long[] Unnamed);
+
+    private sealed record Saved(DateTimeOffset Since, long PausedAt, List<long[]> Gaps, List<SavedStep> Steps);
+
+    /// Written once, as the service stops: every few minutes would be a steady
+    /// stream of writes for half an hour of figures. Says whether there was
+    /// anything to keep.
+    public bool Save(string path, DateTimeOffset now)
+    {
+        Saved saved;
+        lock (gate)
+        {
+            var oldest = IndexOf(now) - StepCount + 1;
+            var kept = steps.Where(step => step.Index >= oldest)
+                .Select(step => new SavedStep(step.Index, step.Applications.ToDictionary(item => item.Key, item => Numbers(item.Value)), Numbers(step.Unnamed)))
+                .ToList();
+            if (since is not { } began || kept.Count == 0) return false;
+            saved = new(began, pausedAt ?? IndexOf(now), [.. gaps.Select(gap => new[] { gap.First, gap.Last })], kept);
+        }
+        var aside = path + ".new";
+        File.WriteAllText(aside, JsonSerializer.Serialize(saved));
+        File.Move(aside, path, overwrite: true);
+        return true;
+
+        static long[] Numbers(Tally tally) => [tally.BytesIn, tally.BytesOut, tally.Transfers];
+    }
+
+    /// Takes the file away as it reads it. It then exists only while the
+    /// service is not running, and deleting the history has only memory to
+    /// clear. Everything since it was saved is a gap, once Resume is called.
+    public bool Restore(string path, DateTimeOffset now)
+    {
+        // Left by a service that was killed while it was writing.
+        try { File.Delete(path + ".new"); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        Saved? saved;
+        try
+        {
+            var text = File.ReadAllText(path);
+            File.Delete(path);
+            saved = JsonSerializer.Deserialize<Saved>(text);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException) { return false; }
+        var current = IndexOf(now);
+        if (saved is not { Steps: not null, Gaps: not null } || saved.PausedAt > current) return false;
+        var kept = saved.Steps
+            .Where(step => step is { Applications: not null } && step.Index > current - StepCount && step.Index <= current)
+            .DistinctBy(step => step.Index).OrderBy(step => step.Index).ToList();
+        if (kept.Count == 0 || kept.Exists(step => !IsTally(step.Unnamed) || step.Applications.Values.Any(numbers => !IsTally(numbers)))) return false;
+        lock (gate)
+        {
+            if (steps.Count > 0) return false;
+            foreach (var step in kept)
+            {
+                var filled = new Filled(step.Index);
+                filled.Unnamed.Add(step.Unnamed[0], step.Unnamed[1], step.Unnamed[2]);
+                foreach (var (application, numbers) in step.Applications)
+                {
+                    var tally = new Tally();
+                    tally.Add(numbers[0], numbers[1], numbers[2]);
+                    filled.Applications[application] = tally;
+                }
+                steps.Add(filled);
+            }
+            gaps.AddRange(saved.Gaps.Where(gap => gap is { Length: 2 }).Select(gap => (gap[0], gap[1])));
+            since = saved.Since;
+            pausedAt = saved.PausedAt;
+            return true;
+        }
+
+        static bool IsTally(long[]? numbers) => numbers is { Length: 3 };
+    }
+
+    /// Positions in a series. What lies before counting began is the first.
+    private List<AppTrafficGap> GapsFrom(long first, long current)
+    {
+        var all = new List<(long First, long Last)>(gaps);
+        if (since is { } began) all.Insert(0, (first, Math.Min(IndexOf(began), steps.Count > 0 ? steps[0].Index : long.MaxValue) - 1));
+        if (pausedAt is { } paused) all.Add((paused + 1, current));
+        return [.. all.Select(gap => new AppTrafficGap((int)Math.Max(gap.First - first, 0), (int)Math.Min(gap.Last - first, StepCount - 2)))
+            .Where(gap => gap.First <= gap.Last)];
     }
 
     /// <param name="keep">Added at the end when it is not among the leading
@@ -110,7 +235,8 @@ public sealed class AppTrafficHistory
                 }
                 series.Add(new(application, total.Counts, bytesIn, bytesOut, transfers));
             }
-            return new(now, since, new DateTimeOffset(first * Step.Ticks, TimeSpan.Zero), series, unnamed.Counts);
+            return new(now, since, new DateTimeOffset(first * Step.Ticks, TimeSpan.Zero), series, unnamed.Counts,
+                GapsFrom(first, current));
         }
     }
 
@@ -119,7 +245,7 @@ public sealed class AppTrafficHistory
         // Something from well before the newest step means the clock was set
         // back: what is kept then says nothing about the time now shown. A
         // little before is a name that became known a few seconds late.
-        if (steps.Count > 0 && steps[^1].Index - index >= StepCount / 10) { steps.Clear(); since = null; }
+        if (steps.Count > 0 && steps[^1].Index - index >= StepCount / 10) Forget();
         var position = steps.Count;
         while (position > 0 && steps[position - 1].Index > index) position--;
         if (position > 0 && steps[position - 1].Index == index) return steps[position - 1];

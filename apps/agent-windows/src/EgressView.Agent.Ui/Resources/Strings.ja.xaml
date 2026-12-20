@@ -212,6 +212,8 @@
   <system:String x:Key="AppTrafficTransfersPerStep">線は5秒ごとの送受信の回数です。高さは、アプリごとの最大値に合わせています。</system:String>
   <system:String x:Key="AppTrafficPointFormat">{0}　{1}：受信 {2}、送信 {3}、送受信 {4:N0}回</system:String>
   <system:String x:Key="AppTrafficSinceFormat">{0}から計測しています。</system:String>
+  <system:String x:Key="AppTrafficNotCountedFormat">{0}は計測していません。</system:String>
+  <system:String x:Key="AppTrafficBreak">線のない部分は、計測していない時間です。</system:String>
   <system:String x:Key="AppTrafficTransfersHint">アプリがデータを送った、または受け取ったとWindowsが報告した回数です。1回に複数のパケットが含まれることがあるため、パケット数ではありません。</system:String>
   <system:String x:Key="AppTrafficUnnamedFormat">アプリ名が分からない通信：{0}、送受信 {1:N0}回</system:String>
   <system:String x:Key="AppTrafficNothingYet">まだどのアプリも通信していません。</system:String>

@@ -559,7 +559,9 @@ private final class AgentSettingsViewModel: ObservableObject {
             let result = Result { try store.removeObservations(before: cutoff) }
             DispatchQueue.main.async {
                 switch result {
-                case .success(let count): self?.message = L("Deleted %lld local records.", count)
+                case .success(let count):
+                    AgentAppTrafficModel.shared.forget(before: cutoff)
+                    self?.message = L("Deleted %lld local records.", count)
                 case .failure(let error): self?.message = L("Could not delete local history: %@", error.localizedDescription)
                 }
             }
@@ -640,7 +642,9 @@ private final class AgentSettingsViewModel: ObservableObject {
             let result = Result { try store.removeAll() }
             DispatchQueue.main.async {
                 switch result {
-                case .success(let count): self?.message = L("Deleted %lld local records.", count)
+                case .success(let count):
+                    AgentAppTrafficModel.shared.forget(before: nil)
+                    self?.message = L("Deleted %lld local records.", count)
                 case .failure(let error): self?.message = L("Could not delete local history: %@", error.localizedDescription)
                 }
             }

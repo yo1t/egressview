@@ -23,8 +23,11 @@ centre of this page.
   of sends and receives are added up per application, and the top ten of the
   last 30 minutes are drawn above the connection log. Windows reports sends and
   receives, not packets, and one can hold several packets. That half hour is
-  kept in the service's memory only: it is not written to disk, not sent to
-  your Hub, and gone when the service or monitoring restarts.
+  kept in the service's memory and not sent to your Hub. When the service stops,
+  it is written to one file beside the records, so that an update or a restart
+  does not empty the chart. The next start reads that file and deletes it. If
+  the service never starts again, the file stays in the data folder. Deleting
+  all local history, or the last 30 minutes of it, also clears the chart.
 - **If you enrol with a Hub, observations go to that Hub — which is yours.**
   You run it. The developer has no access to it.
 

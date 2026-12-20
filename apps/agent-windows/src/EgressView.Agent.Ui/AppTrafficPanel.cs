@@ -242,6 +242,7 @@ public sealed class AppTrafficPanel : Border
     private void Draw()
     {
         var applications = shown?.Applications ?? [];
+        var counted = Counted();
         for (var index = 0; index < headings.Count; index++)
             foreach (var cell in headings[index]) cell.Visibility = applications.Count > index * RowsPerColumn ? Visibility.Visible : Visibility.Collapsed;
         for (var index = 0; index < slots.Count; index++)
@@ -264,9 +265,18 @@ public sealed class AppTrafficPanel : Border
             slot.Bytes.Text = FlowRow.FormatBytes(series.Total.BytesIn + series.Total.BytesOut);
             slot.Transfers.Text = series.Total.Transfers.ToString("N0", CultureInfo.CurrentCulture);
             slot.Line.SetValues(SelectedMeasure == AppTrafficMeasure.Bytes
-                ? [.. series.StepBytesIn.Zip(series.StepBytesOut, (received, sent) => received + sent)] : series.StepTransfers);
+                ? [.. series.StepBytesIn.Zip(series.StepBytesOut, (received, sent) => received + sent)] : series.StepTransfers, counted);
         }
         DrawNote();
+    }
+
+    /// For each step, whether anything was being counted then.
+    private bool[] Counted()
+    {
+        var counted = Enumerable.Repeat(true, AppTrafficHistory.StepCount - 1).ToArray();
+        foreach (var gap in shown?.Gaps ?? [])
+            for (var step = Math.Max(gap.First, 0); step <= gap.Last && step < counted.Length; step++) counted[step] = false;
+        return counted;
     }
 
     /// What the pointer is on, or else what the figures are.
@@ -279,8 +289,9 @@ public sealed class AppTrafficPanel : Border
         if (shown is not { } report) { note.Text = LocalizationManager.Text("AppTrafficUnavailable"); return; }
         if (pointed is { } at && report.Applications.FirstOrDefault(item => item.Application == at.Application) is { } series && at.Step < series.StepTransfers.Count)
         {
-            note.Text = string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("AppTrafficPointFormat"), series.Application,
-                Time(report.FirstStepAt + at.Step * AppTrafficHistory.Step), FlowRow.FormatBytes(series.StepBytesIn[at.Step]),
+            var time = Time(report.FirstStepAt + at.Step * AppTrafficHistory.Step);
+            note.Text = !Counted()[at.Step] ? string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("AppTrafficNotCountedFormat"), time)
+                : string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("AppTrafficPointFormat"), series.Application, time, FlowRow.FormatBytes(series.StepBytesIn[at.Step]),
                 FlowRow.FormatBytes(series.StepBytesOut[at.Step]), series.StepTransfers[at.Step]);
             return;
         }
@@ -289,6 +300,11 @@ public sealed class AppTrafficPanel : Border
         else if (report.Applications.Count == 0) parts.Add(LocalizationManager.Text("AppTrafficNothingYet"));
         if (report.Since is { } since && report.At - since < AppTrafficHistory.Window)
             parts.Add(string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("AppTrafficSinceFormat"), Time(since)));
+        // Counting stopped and went on again. What lies before the beginning is
+        // said by the time it began.
+        if (report.Applications.Count > 0 && report.Since is { } began
+            && (report.Gaps ?? []).Any(gap => report.FirstStepAt + gap.Last * AppTrafficHistory.Step >= began && gap.Last < AppTrafficHistory.StepCount - 2))
+            parts.Add(LocalizationManager.Text("AppTrafficBreak"));
         if (report.Applications.Count > 0)
         {
             parts.Add(LocalizationManager.Text(SelectedMeasure == AppTrafficMeasure.Bytes ? "AppTrafficBytesPerStep" : "AppTrafficTransfersPerStep"));
@@ -307,13 +323,16 @@ public sealed class AppTrafficPanel : Border
 internal sealed class AppTrafficLine : FrameworkElement
 {
     private IReadOnlyList<long> values = [];
+    private bool[] counted = [];
     private int? pointedAt;
 
     internal event Action<int?>? Pointed;
 
-    internal void SetValues(IReadOnlyList<long> steps)
+    /// Steps that were not counted are left without a line.
+    internal void SetValues(IReadOnlyList<long> steps, bool[] countedSteps)
     {
         values = steps;
+        counted = countedSteps;
         InvalidateVisual();
     }
 
@@ -344,31 +363,56 @@ internal sealed class AppTrafficLine : FrameworkElement
         // Without a fill the gaps between the strokes would not take the pointer.
         drawing.DrawRectangle(System.Windows.Media.Brushes.Transparent, null, new Rect(0, 0, ActualWidth, ActualHeight));
         var baseline = ActualHeight - 1;
-        drawing.DrawLine(new Pen((Brush)FindResource("StrokeBrush"), 1).Frozen(), new Point(0, baseline), new Point(ActualWidth, baseline));
-        var peak = values.Count > 1 ? values.Max() : 0;
+        if (values.Count < 2) return;
+        double Across(int index) => ActualWidth * index / (values.Count - 1);
+        var stretches = Stretches();
+        var axis = new Pen((Brush)FindResource("StrokeBrush"), 1).Frozen();
+        foreach (var (first, last) in stretches) drawing.DrawLine(axis, new Point(Across(first), baseline), new Point(Across(last), baseline));
+        var peak = values.Max();
         if (peak <= 0) return;
-        Point At(int index) => new(ActualWidth * index / (values.Count - 1), baseline - (double)values[index] / peak * (baseline - 2));
+        Point At(int index) => new(Across(index), baseline - (double)values[index] / peak * (baseline - 2));
         var accent = (Brush)FindResource("AccentBrush");
         var area = new StreamGeometry();
         using (var context = area.Open())
         {
-            context.BeginFigure(new Point(0, baseline), true, true);
-            for (var index = 0; index < values.Count; index++) context.LineTo(At(index), false, false);
-            context.LineTo(new Point(ActualWidth, baseline), false, false);
+            foreach (var (first, last) in stretches)
+            {
+                context.BeginFigure(new Point(Across(first), baseline), true, true);
+                for (var index = first; index <= last; index++) context.LineTo(At(index), false, false);
+                context.LineTo(new Point(Across(last), baseline), false, false);
+            }
         }
         var line = new StreamGeometry();
         using (var context = line.Open())
         {
-            context.BeginFigure(At(0), false, false);
-            for (var index = 1; index < values.Count; index++) context.LineTo(At(index), true, true);
+            foreach (var (first, last) in stretches)
+            {
+                context.BeginFigure(At(first), false, false);
+                for (var index = first + 1; index <= last; index++) context.LineTo(At(index), true, true);
+            }
         }
         drawing.PushOpacity(0.12);
         drawing.DrawGeometry(accent, null, area.Frozen());
         drawing.Pop();
         drawing.DrawGeometry(null, new Pen(accent, 1.5) { LineJoin = PenLineJoin.Round }.Frozen(), line.Frozen());
-        if (pointedAt is not { } step || step >= values.Count) return;
+        if (pointedAt is not { } step || step >= values.Count || !IsCounted(step)) return;
         var at = At(step);
         drawing.DrawLine(new Pen((Brush)FindResource("TextSecondaryBrush"), 1).Frozen(), new Point(at.X, 0), new Point(at.X, baseline));
         drawing.DrawEllipse(accent, null, at, 3, 3);
+    }
+
+    private bool IsCounted(int step) => step >= counted.Length || counted[step];
+
+    /// The unbroken runs of steps in which something was counted.
+    private List<(int First, int Last)> Stretches()
+    {
+        var found = new List<(int First, int Last)>();
+        for (var index = 0; index < values.Count; index++)
+        {
+            if (!IsCounted(index)) continue;
+            if (found.Count > 0 && found[^1].Last == index - 1) found[^1] = (found[^1].First, index);
+            else found.Add((index, index));
+        }
+        return found;
     }
 }

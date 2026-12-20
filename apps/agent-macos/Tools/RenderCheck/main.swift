@@ -293,6 +293,9 @@ enum RenderCheck {
             // The chart above the connection log: filled, narrow, starting
             // and switched off.
             let traffic = sampleAppTraffic(until: day)
+            // As after an update: read back from the file, with a break.
+            let interrupted = sampleAppTraffic(until: day, stoppedFor: 240)
+            let restored = AppTrafficHistory(saved: interrupted.saved(at: day)!, at: day)!
             for (name, history, availability, measure, width, height) in [
                 ("bytes", traffic, AgentAppTrafficModel.Availability.counting, AppTrafficMeasure.bytes, 1200.0, 260.0),
                 ("packets", traffic, .counting, .packets, 1200, 260),
@@ -300,6 +303,8 @@ enum RenderCheck {
                 // "ntpd" is the last of twelve, so this is also the row that
                 // stays after its application left the ten.
                 ("chosen", traffic, .counting, .bytes, 1200, 290),
+                ("break", restored, .counting, .bytes, 1200, 260),
+                ("break-narrow", restored, .counting, .bytes, 820, 400),
                 ("waiting", AppTrafficHistory(), .waiting, .bytes, 1000, 120),
                 ("off", AppTrafficHistory(), .countingOff, .bytes, 1000, 120),
             ] {
@@ -351,13 +356,13 @@ enum RenderCheck {
 
     /// Twelve applications over the last twenty minutes: steady, in bursts,
     /// tiny, and one with a name too long for its column.
-    private static func sampleAppTraffic(until end: Date) -> AppTrafficHistory {
+    private static func sampleAppTraffic(until end: Date, stoppedFor pause: Int = 0) -> AppTrafficHistory {
         let names = [
             "Google Chrome Helper", "zoom.us", "com.apple.WebKit.Networking", "Slack Helper", "Backup", "mDNSResponder",
             "Code Helper (Plugin) with a very long name", "apsd", "curl", "Music", "trustd", "ntpd",
         ]
         var history = AppTrafficHistory()
-        for second in stride(from: 1_200, through: 0, by: -5) {
+        for second in stride(from: 1_200, through: 0, by: -5) where !(400..<400 + pause).contains(second) {
             var report = AppTrafficReport(unattributed: TrafficCounts(bytesIn: 900, packetsIn: 2))
             for (rank, name) in names.enumerated() where (second / 5 + rank * 7) % (rank + 2) < 2 {
                 let packets = UInt64(abs(sin(Double(second) / Double(40 + rank * 13))) * 4_000 / Double(1 << rank)) + 1

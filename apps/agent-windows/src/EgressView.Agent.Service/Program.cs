@@ -301,6 +301,8 @@ internal sealed class AgentWindowsService : ServiceBase
         {
         await using var pipeline = new ObservationPipeline(store, deliveryEnabled: () => store.DeliveryEnabled);
         await using var monitoring = new MonitoringController(store, pipeline, Path.Combine(root, "monitoring.disabled"));
+        var appTrafficFile = Path.Combine(root, AppTrafficHistory.FileName);
+        monitoring.AppTraffic.Restore(appTrafficFile, DateTimeOffset.UtcNow);
         monitoring.Start();
         var credentialStore = new WindowsCredentialStore();
         using var deliveryController = new DeliveryController(store, credentialStore, inboundProbes: monitoring.InboundProbeOutbox,
@@ -357,6 +359,9 @@ internal sealed class AgentWindowsService : ServiceBase
             await lifetime;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+        // Before the waiting below: a shutting-down PC may not let that finish.
+        try { monitoring.AppTraffic.Save(appTrafficFile, DateTimeOffset.UtcNow); }
+        catch { /* A chart that starts empty is no reason to stop badly. */ }
         // A plain stop zeroes the phases here; a shutdown has done it already
         // in OnShutdown, before anything could cut it short.
         if (Interlocked.Read(ref stopRequestedAt) != 0 && !stopIsShutdown)

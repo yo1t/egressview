@@ -240,7 +240,7 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
             // drift is measured from here (P3-188).
             clock.Anchor();
             collectingSince = DateTimeOffset.UtcNow;
-            AppTraffic.Clear();
+            AppTraffic.Resume(collectingSince);
             session.Source.Dynamic.All += Dispatch;
             processing = Task.Run(() =>
             {
@@ -295,6 +295,9 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
         catch (Exception ex)
         {
             error = $"{ex.GetType().Name}: {ex.Message}";
+            // Nothing is counted after all, and the chart must not show that
+            // as no traffic.
+            AppTraffic.Pause(DateTimeOffset.UtcNow);
             session?.Dispose();
             session = null;
             throw new InvalidOperationException("ETW network collection could not start. Polling fallback is disabled.", ex);
@@ -715,6 +718,7 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
         }
         SubmitUnnamed(deferredNames.Drain());
         Submit(coalescer.Drain());
+        AppTraffic.Pause(DateTimeOffset.UtcNow);
         session.Dispose();
         session = null;
         processing = null;

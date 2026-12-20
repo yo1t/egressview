@@ -27,7 +27,7 @@ public struct TrafficCounts: Codable, Equatable, Sendable {
 
 /// What each application sent and received since the previous report, from
 /// packet headers. It stays on this Mac: the extension hands it to the app,
-/// which keeps half an hour of it in memory.
+/// which keeps half an hour of it.
 public struct AppTrafficReport: Codable, Equatable, Sendable {
     public var applications: [String: TrafficCounts]
     /// Packets no open connection of one application accounts for: incoming
@@ -72,6 +72,11 @@ public struct AppTrafficHistory: Sendable {
         var applications: [String: TrafficCounts] = [:]
         var unattributed = TrafficCounts()
     }
+
+    /// How many steps may pass without a report and still have been counted:
+    /// the extension goes on for 30 seconds when nobody asks, and the next
+    /// report then holds all of it.
+    private static let countedWithoutReport = 30 / stepSeconds
 
     private var steps: [Step] = []
     public private(set) var firstRecordedAt: Date?
@@ -129,6 +134,26 @@ public struct AppTrafficHistory: Sendable {
         steps(at: now).reduce(into: TrafficCounts()) { $0 += $1.unattributed }
     }
 
+    /// For each step of a series, whether anything was being counted then. No
+    /// traffic and nobody counting are different things, and only the first
+    /// may be drawn as a line at zero.
+    public func counted(at now: Date) -> [Bool] {
+        let first = Self.index(now) - Self.stepCount + 1
+        var counted = [Bool](repeating: false, count: Self.stepCount - 1)
+        var previous: Int?
+        for step in steps where step.index <= Self.index(now) {
+            var from = step.index
+            if let previous, step.index - previous <= Self.countedWithoutReport { from = previous + 1 }
+            for index in from...step.index where counted.indices.contains(index - first) { counted[index - first] = true }
+            previous = step.index
+        }
+        // The newest report may simply not be here yet.
+        if let previous, Self.index(now) - previous <= Self.countedWithoutReport {
+            for index in previous...Self.index(now) where counted.indices.contains(index - first) { counted[index - first] = true }
+        }
+        return counted
+    }
+
     /// When the step at `position` in a series began.
     public static func time(ofStep position: Int, at now: Date) -> Date {
         Date(timeIntervalSince1970: Double((index(now) - stepCount + 1 + position) * stepSeconds))
@@ -141,5 +166,56 @@ public struct AppTrafficHistory: Sendable {
 
     private static func index(_ date: Date) -> Int {
         Int((date.timeIntervalSince1970 / Double(stepSeconds)).rounded(.down))
+    }
+}
+
+/// Kept in a file from one run of the app to the next, so that an update or a
+/// restart does not empty the chart.
+extension AppTrafficHistory {
+    /// Four numbers instead of four names and numbers: the names would be most
+    /// of the file.
+    private struct Saved: Codable {
+        struct Step: Codable {
+            var index: Int
+            var applications: [String: [UInt64]]
+            var unattributed: [UInt64]
+        }
+
+        var firstRecordedAt: Date
+        var steps: [Step]
+    }
+
+    /// Nil when nothing was counted in the last half hour.
+    public func saved(at now: Date) -> Data? {
+        let kept = steps(at: now)
+        guard let firstRecordedAt, !kept.isEmpty else { return nil }
+        return try? JSONEncoder().encode(Saved(firstRecordedAt: firstRecordedAt, steps: kept.map { step in
+            Saved.Step(index: step.index, applications: step.applications.mapValues(Self.numbers),
+                       unattributed: Self.numbers(step.unattributed))
+        }))
+    }
+
+    /// What is left of the half hour before `now`, or nil when nothing is.
+    public init?(saved: Data, at now: Date) {
+        guard let saved = try? JSONDecoder().decode(Saved.self, from: saved) else { return nil }
+        self.init()
+        let last = Self.index(now)
+        for step in saved.steps.sorted(by: { $0.index < $1.index })
+        where step.index > last - Self.stepCount && step.index <= last && step.index != steps.last?.index {
+            guard let unattributed = Self.counts(step.unattributed) else { return nil }
+            steps.append(Step(index: step.index, applications: step.applications.compactMapValues(Self.counts),
+                              unattributed: unattributed))
+        }
+        guard !steps.isEmpty else { return nil }
+        firstRecordedAt = min(saved.firstRecordedAt, now)
+    }
+
+    private static func numbers(_ counts: TrafficCounts) -> [UInt64] {
+        [counts.bytesIn, counts.bytesOut, counts.packetsIn, counts.packetsOut]
+    }
+
+    private static func counts(_ numbers: [UInt64]) -> TrafficCounts? {
+        guard numbers.count == 4 else { return nil }
+        return TrafficCounts(bytesIn: numbers[0], bytesOut: numbers[1], packetsIn: numbers[2], packetsOut: numbers[3])
     }
 }

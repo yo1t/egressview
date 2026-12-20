@@ -212,6 +212,8 @@
   <system:String x:Key="AppTrafficTransfersPerStep">Lines: sends and receives every 5 seconds, each scaled to that app's own highest point.</system:String>
   <system:String x:Key="AppTrafficPointFormat">{0} at {1}: in {2}, out {3}, {4:N0} sends and receives</system:String>
   <system:String x:Key="AppTrafficSinceFormat">Counted since {0}.</system:String>
+  <system:String x:Key="AppTrafficNotCountedFormat">Nothing was counted at {0}.</system:String>
+  <system:String x:Key="AppTrafficBreak">No line: nothing was counted then.</system:String>
   <system:String x:Key="AppTrafficTransfersHint">How many times Windows reported that an app sent or received data. One can hold several packets, so this is not a packet count.</system:String>
   <system:String x:Key="AppTrafficUnnamedFormat">App name not known: {0}, {1:N0} sends and receives</system:String>
   <system:String x:Key="AppTrafficNothingYet">No app has sent or received anything yet.</system:String>

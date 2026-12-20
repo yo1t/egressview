@@ -5380,6 +5380,62 @@ try
             Assert(traffic.Read(AppTrafficMeasure.Bytes, start.AddHours(-1)) is { Since: null, Applications.Count: 0 }, "clearing forgets it all");
         }
 
+        // From one run of the service to the next, with what was not counted
+        // told apart from what had no traffic.
+        {
+            var start = new DateTimeOffset(2026, 12, 20, 12, 0, 0, TimeSpan.Zero);
+            var folder = Directory.CreateTempSubdirectory("egressview-app-traffic-").FullName;
+            var file = Path.Combine(folder, AppTrafficHistory.FileName);
+            try
+            {
+                Assert(!new AppTrafficHistory().Save(file, start) && !File.Exists(file), "nothing counted leaves no file");
+                var before = new AppTrafficHistory();
+                before.Record(start, "a.exe", 100, 10);
+                before.Record(start.AddSeconds(60), "a.exe", 5, 0);
+                before.Record(start.AddSeconds(60), null, 7, 0);
+                // Paused and resumed within the run, then stopped at 90 seconds.
+                before.Pause(start.AddSeconds(20));
+                before.Resume(start.AddSeconds(40));
+                Assert(before.Save(file, start.AddSeconds(90)) && !File.Exists(file + ".new"), "the half hour is written");
+                var after = new AppTrafficHistory();
+                Assert(after.Restore(file, start.AddSeconds(300)) && !File.Exists(file), "and the file is gone once it is read");
+                var now = start.AddSeconds(310);
+                var stopped = after.Read(AppTrafficMeasure.Bytes, now);
+                after.Resume(start.AddSeconds(300));
+                var report = after.Read(AppTrafficMeasure.Bytes, now);
+                Assert(report.Since == start && report.Unnamed.BytesIn == 7
+                       && report.Applications is [{ Application: "a.exe", Total: { BytesIn: 105, BytesOut: 10, Transfers: 2 } }],
+                    "the figures are the ones saved");
+                int Step(int seconds) => (int)((start.AddSeconds(seconds) - report.FirstStepAt) / AppTrafficHistory.Step);
+                Assert(report.Gaps is not null && report.Gaps.SequenceEqual([new(0, Step(0) - 1), new(Step(25), Step(35)), new(Step(95), Step(295))]),
+                    "before the beginning, the pause and the time the service was away were not counted: "
+                    + string.Join(", ", report.Gaps ?? []));
+                Assert(stopped.Gaps is not null && stopped.Gaps[^1] == new AppTrafficGap(Step(95), AppTrafficHistory.StepCount - 2),
+                    "a service that has not resumed is still not counting");
+                Assert(JsonSerializer.Deserialize<AppTrafficReport>(JsonSerializer.Serialize(report))!.Gaps!.SequenceEqual(report.Gaps!),
+                    "the window reads the gaps the service wrote");
+
+                Assert(after.Save(file, now), "saved again");
+                Assert(!new AppTrafficHistory().Restore(file, start.AddHours(1)) && !File.Exists(file), "more than half an hour old is dropped, file and all");
+                Assert(after.Save(file, now) && !new AppTrafficHistory().Restore(file, start), "a clock set back does not bring it back");
+                foreach (var unreadable in new[] { "{", "null", "{}", """{"Since":"2026-12-20T12:00:00+00:00","PausedAt":1,"Gaps":[],"Steps":[null]}""" })
+                {
+                    File.WriteAllText(file, unreadable);
+                    Assert(!new AppTrafficHistory().Restore(file, now), "a damaged file is an empty chart, not a failed start");
+                }
+                File.WriteAllText(file + ".new", "{");
+                Assert(!new AppTrafficHistory().Restore(file, now) && !File.Exists(file + ".new"), "what a killed service was writing does not stay behind");
+                after.Pause(now);
+                after.Resume(now.AddSeconds(60));
+                after.Pause(now.AddSeconds(61));
+                Assert(after.Read(AppTrafficMeasure.Bytes, now.AddSeconds(120)).Gaps is { Count: > 0 } failed && failed[^1].Last == AppTrafficHistory.StepCount - 2,
+                    "a start that fails at once leaves it not counting");
+                after.Clear();
+                Assert(!after.Save(file, now) && !File.Exists(file), "deleted figures are not written again");
+            }
+            finally { Directory.Delete(folder, recursive: true); }
+        }
+
         // Health must judge what is being lost now, not what starting cost.
         //
         // On 0.1.58 the session lost 1,210,217 events in the gap between
