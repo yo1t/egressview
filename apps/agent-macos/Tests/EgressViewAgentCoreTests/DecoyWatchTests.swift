@@ -156,13 +156,22 @@ extension DecoyWatchTests {
 
     /// WCAG 2 contrast ratio.
     private func contrast(_ first: NSColor, _ second: NSColor) throws -> Double {
-        let levels = try [first, second].map { color -> Double in
-            let rgb = try XCTUnwrap(color.usingColorSpace(.sRGB))
-            let linear = [rgb.redComponent, rgb.greenComponent, rgb.blueComponent].map { value -> Double in
-                value <= 0.040_45 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
-            }
-            return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
-        }
-        return (levels.max()! + 0.05) / (levels.min()! + 0.05)
+        let one = try luminance(first)
+        let other = try luminance(second)
+        return (max(one, other) + 0.05) / (min(one, other) + 0.05)
+    }
+
+    private func luminance(_ color: NSColor) throws -> Double {
+        let rgb = try XCTUnwrap(color.usingColorSpace(.sRGB))
+        let red: Double = 0.2126 * linear(Double(rgb.redComponent))
+        let green: Double = 0.7152 * linear(Double(rgb.greenComponent))
+        let blue: Double = 0.0722 * linear(Double(rgb.blueComponent))
+        return red + green + blue
+    }
+
+    private func linear(_ value: Double) -> Double {
+        if value <= 0.040_45 { return value / 12.92 }
+        let base: Double = (value + 0.055) / 1.055
+        return pow(base, 2.4)
     }
 }
