@@ -297,12 +297,16 @@ enum RenderCheck {
                 ("bytes", traffic, AgentAppTrafficModel.Availability.counting, AppTrafficMeasure.bytes, 1200.0, 260.0),
                 ("packets", traffic, .counting, .packets, 1200, 260),
                 ("narrow", traffic, .counting, .bytes, 820, 400),
+                // "ntpd" is the last of twelve, so this is also the row that
+                // stays after its application left the ten.
+                ("chosen", traffic, .counting, .bytes, 1200, 290),
                 ("waiting", AppTrafficHistory(), .waiting, .bytes, 1000, 120),
                 ("off", AppTrafficHistory(), .countingOff, .bytes, 1000, 120),
             ] {
                 save(AgentAppTrafficView(
                         history: history, now: day, availability: availability,
-                        measure: .constant(measure), collapsed: .constant(false)
+                        measure: .constant(measure), collapsed: .constant(false),
+                        chosen: name == "chosen" ? "ntpd" : nil
                      ).padding(16),
                      width: width, height: height, to: "\(output)/app-traffic-\(name)-\(language).png")
             }

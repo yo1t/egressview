@@ -57,7 +57,16 @@ public struct AgentAppTrafficPanel: View {
     @AppStorage("appTrafficPanelCollapsed") private var collapsed = false
     @AppStorage("appTrafficMeasure") private var measure = AppTrafficMeasure.bytes
 
-    public init(model: AgentAppTrafficModel) { self.model = model }
+    let chosen: String?
+    let onChoose: (String) -> Void
+
+    /// `chosen` is the application the log below is narrowed to, and
+    /// `onChoose` is told which one was clicked, that one included.
+    public init(model: AgentAppTrafficModel, chosen: String?, onChoose: @escaping (String) -> Void) {
+        self.model = model
+        self.chosen = chosen
+        self.onChoose = onChoose
+    }
 
     public var body: some View {
         // Moves on even when no report arrives, so that a stop is said rather
@@ -66,7 +75,7 @@ public struct AgentAppTrafficPanel: View {
             let now = max(timeline.date, model.now)
             AgentAppTrafficView(
                 history: model.history, now: now, availability: model.availability(at: now),
-                measure: $measure, collapsed: $collapsed
+                measure: $measure, collapsed: $collapsed, chosen: chosen, onChoose: onChoose
             )
         }
     }
@@ -78,6 +87,8 @@ public struct AgentAppTrafficView: View {
     let availability: AgentAppTrafficModel.Availability
     @Binding var measure: AppTrafficMeasure
     @Binding var collapsed: Bool
+    let chosen: String?
+    let onChoose: (String) -> Void
     @State private var pointed: Pointed?
 
     struct Pointed: Equatable {
@@ -87,20 +98,23 @@ public struct AgentAppTrafficView: View {
 
     public init(
         history: AppTrafficHistory, now: Date, availability: AgentAppTrafficModel.Availability,
-        measure: Binding<AppTrafficMeasure>, collapsed: Binding<Bool>
+        measure: Binding<AppTrafficMeasure>, collapsed: Binding<Bool>,
+        chosen: String? = nil, onChoose: @escaping (String) -> Void = { _ in }
     ) {
         self.history = history
         self.now = now
         self.availability = availability
         _measure = measure
         _collapsed = collapsed
+        self.chosen = chosen
+        self.onChoose = onChoose
     }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             header
             if !collapsed {
-                let series = history.top(by: measure, at: now)
+                let series = history.top(by: measure, at: now, keeping: chosen)
                 if series.isEmpty {
                     Text(emptyText).font(.callout).foregroundStyle(.secondary)
                 } else {
@@ -131,6 +145,10 @@ public struct AgentAppTrafficView: View {
             }
             .buttonStyle(.plain)
             .accessibilityValue(collapsed ? L("Collapsed") : L("Expanded"))
+            if !collapsed {
+                Text(L("Click an app to see only its connections below."))
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
             Spacer()
             if !collapsed {
                 Picker(L("Measure"), selection: $measure) {
@@ -157,11 +175,25 @@ public struct AgentAppTrafficView: View {
                 .foregroundStyle(.secondary)
             }
             ForEach(series) { item in
+                let isChosen = item.application == chosen
                 GridRow {
-                    Text(item.application)
-                        .lineLimit(1).truncationMode(.middle)
-                        .help(item.application)
-                        .frame(width: 130, alignment: .leading)
+                    Button { onChoose(item.application) } label: {
+                        HStack(spacing: 4) {
+                            if isChosen { Image(systemName: "line.3.horizontal.decrease.circle.fill").foregroundStyle(Color.accentColor) }
+                            Text(item.application).fontWeight(isChosen ? .semibold : .regular)
+                                .lineLimit(1).truncationMode(.middle)
+                        }
+                        .frame(width: 130, height: 22, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(isChosen
+                          ? L("%@: click to show every app in the log again.", item.application)
+                          : L("%@: click to see only its connections in the log.", item.application))
+                    .accessibilityLabel(item.application)
+                    .accessibilityValue(L("%1$@, %2$@ packets", Self.bytes(item.total.bytes), item.total.packets.formatted()))
+                    .accessibilityAddTraits(isChosen ? .isSelected : [])
+                    .modifier(ChosenRow(isChosen: isChosen))
                     AgentAppTrafficLine(
                         values: item.steps.map(measure.value),
                         pointed: pointed?.application == item.application ? pointed?.step : nil
@@ -174,15 +206,15 @@ public struct AgentAppTrafficView: View {
                     }
                     .frame(minWidth: 110, maxWidth: .infinity)
                     .frame(height: 22)
+                    .modifier(ChosenRow(isChosen: isChosen) { onChoose(item.application) })
                     Text(Self.bytes(item.total.bytes)).monospacedDigit()
-                        .frame(width: 76, alignment: .trailing)
+                        .frame(width: 76, height: 22, alignment: .trailing)
+                        .modifier(ChosenRow(isChosen: isChosen) { onChoose(item.application) })
                     Text(item.total.packets.formatted()).monospacedDigit()
-                        .frame(width: 80, alignment: .trailing)
+                        .frame(width: 80, height: 22, alignment: .trailing)
+                        .modifier(ChosenRow(isChosen: isChosen) { onChoose(item.application) })
                 }
                 .font(.callout)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(item.application)
-                .accessibilityValue(L("%1$@, %2$@ packets", Self.bytes(item.total.bytes), item.total.packets.formatted()))
             }
         }
     }
@@ -239,6 +271,26 @@ public struct AgentAppTrafficView: View {
         formatter.timeStyle = .medium
         return formatter
     }()
+}
+
+/// A cell of a row that can be clicked anywhere. The tints of neighbouring
+/// cells meet halfway between the columns, so that they read as one row.
+/// Without `onClick` the cell is the button itself, which is also the only
+/// one VoiceOver stops at.
+private struct ChosenRow: ViewModifier {
+    let isChosen: Bool
+    var onClick: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        let tinted = content.background(
+            Color.accentColor.opacity(isChosen ? 0.18 : 0).padding(.horizontal, -6).padding(.vertical, -2)
+        )
+        if let onClick {
+            tinted.contentShape(Rectangle().inset(by: -2)).onTapGesture(perform: onClick).accessibilityHidden(true)
+        } else {
+            tinted
+        }
+    }
 }
 
 /// One application's half hour, oldest on the left.

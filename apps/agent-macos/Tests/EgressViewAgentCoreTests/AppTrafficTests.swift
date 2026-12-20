@@ -94,6 +94,22 @@ final class AppTrafficTests: XCTestCase {
         XCTAssertTrue(history.top(by: .bytes, at: start.addingTimeInterval(1_800)).isEmpty)
     }
 
+    func testAChosenApplicationStaysInTheListAlsoWithNothingLeft() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        var history = AppTrafficHistory()
+        history.record(AppTrafficReport(applications: [
+            "big": TrafficCounts(bytesIn: 5_000, packetsIn: 4), "small": TrafficCounts(bytesIn: 100, packetsIn: 1),
+        ]), at: start)
+
+        let kept = history.top(1, by: .bytes, at: start.addingTimeInterval(5), keeping: "small")
+        XCTAssertEqual(kept.map(\.application), ["big", "small"])
+        XCTAssertEqual(kept.last?.steps.last?.bytes, 100, "with its own figures")
+        XCTAssertEqual(history.top(by: .bytes, at: start, keeping: "small").map(\.application), ["big", "small"], "not twice")
+        let gone = history.top(by: .bytes, at: start.addingTimeInterval(1_800), keeping: "small")
+        XCTAssertEqual(gone.map(\.application), ["small"])
+        XCTAssertEqual(gone.first?.total, TrafficCounts())
+    }
+
     @MainActor
     func testItSaysWhyThereIsNothingAndWhenTheReportsStop() {
         let start = Date(timeIntervalSince1970: 1_800_000_000)

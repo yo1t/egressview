@@ -85,6 +85,10 @@ public sealed record AgentRun(RunComponent Component, string Version, DateTimeOf
 /// reader can say so rather than presenting a fraction as the whole.</param>
 public sealed record ObservationPage(long Cursor, bool More, IReadOnlyList<RecentFlow> Rows);
 
+/// Which part of the log to read: the rows whose application's name contains
+/// this text, whatever its case, seen since then.
+public sealed record LogSelection(string Application, DateTimeOffset From);
+
 public sealed record GeoLocation(string Ip, double Latitude, double Longitude, string? CountryCode, string? City);
 public sealed record GeoCacheState(string? ETag, DateTimeOffset? FetchedAt, long LocationCount);
 

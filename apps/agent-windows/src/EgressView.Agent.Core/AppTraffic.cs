@@ -71,7 +71,10 @@ public sealed class AppTrafficHistory
         lock (gate) { steps.Clear(); since = null; }
     }
 
-    public AppTrafficReport Read(AppTrafficMeasure measure, DateTimeOffset now, int limit = 10)
+    /// <param name="keep">Added at the end when it is not among the leading
+    /// ones, also with nothing left to show: a row somebody picked must not go
+    /// away under them.</param>
+    public AppTrafficReport Read(AppTrafficMeasure measure, DateTimeOffset now, int limit = 10, string? keep = null)
     {
         var current = IndexOf(now);
         var first = current - StepCount + 1;
@@ -92,7 +95,9 @@ public sealed class AppTrafficHistory
             var leading = totals
                 .OrderByDescending(item => measure == AppTrafficMeasure.Bytes ? item.Value.BytesIn + item.Value.BytesOut : item.Value.Transfers)
                 .ThenBy(item => item.Key, StringComparer.Ordinal)
-                .Take(limit);
+                .Take(limit).ToList();
+            if (!string.IsNullOrEmpty(keep) && leading.TrueForAll(item => item.Key != keep))
+                leading.Add(new(keep, totals.TryGetValue(keep, out var chosen) ? chosen : new Tally()));
             var series = new List<AppTrafficSeries>();
             foreach (var (application, total) in leading)
             {

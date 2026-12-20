@@ -1063,9 +1063,9 @@ internal static class Entry
             strings = new ResourceDictionary { Source = new Uri($"pack://application:,,,/EgressView.Agent.Ui;component/Resources/Strings.{language}.xaml") };
             application.Resources.MergedDictionaries.Add(strings);
             void Draw(string name, int width, int height, AppTrafficReport? report, bool monitoring = true,
-                AppTrafficMeasure measure = AppTrafficMeasure.Bytes, bool collapsed = false)
+                AppTrafficMeasure measure = AppTrafficMeasure.Bytes, bool collapsed = false, string? chosen = null)
             {
-                var panel = new AppTrafficPanel();
+                var panel = new AppTrafficPanel { Chosen = chosen };
                 panel.SetCollapsed(collapsed);
                 panel.Choose(measure);
                 panel.Show(report, monitoring);
@@ -1078,6 +1078,10 @@ internal static class Entry
             Draw("wide", 1360, 260, full);
             Draw("wide-transfers", 1360, 260, full, measure: AppTrafficMeasure.Transfers);
             Draw("narrow", (int)MainWindow.MinimumWindowWidth - 80, 260, full);
+            // An eleventh row: chosen, and no longer among the ten.
+            var kept = full with { Applications = [.. full.Applications, Series("left-the-ten.exe", 10)] };
+            Draw("chosen", 1360, 290, kept, chosen: "left-the-ten.exe");
+            Draw("chosen-narrow", (int)MainWindow.MinimumWindowWidth - 80, 290, full, chosen: "Teams.exe");
             Draw("recent", 1360, 200, recent);
             Draw("nothing-yet", 1360, 120, empty);
             Draw("monitoring-off", 1360, 120, empty, monitoring: false);

@@ -94,20 +94,27 @@ public struct AppTrafficHistory: Sendable {
         steps.removeAll { $0.index <= index - Self.stepCount }
     }
 
-    /// The applications with the most of `measure`, most first.
-    public func top(_ limit: Int = 10, by measure: AppTrafficMeasure, at now: Date) -> [Series] {
+    /// The applications with the most of `measure`, most first. `chosen` is
+    /// added at the end when it is not among them, also with nothing left to
+    /// show: a row somebody picked must not go away under them.
+    public func top(
+        _ limit: Int = 10, by measure: AppTrafficMeasure, at now: Date, keeping chosen: String? = nil
+    ) -> [Series] {
         let kept = steps(at: now)
         var totals: [String: TrafficCounts] = [:]
         for step in kept {
             for (application, counts) in step.applications { totals[application, default: TrafficCounts()] += counts }
         }
-        let leading = totals
+        var leading = Array(totals
             .filter { $0.value.packets > 0 }
             .sorted {
                 let (left, right) = (measure.value($0.value), measure.value($1.value))
                 return left == right ? $0.key < $1.key : left > right
             }
-            .prefix(limit)
+            .prefix(limit))
+        if let chosen, !leading.contains(where: { $0.key == chosen }) {
+            leading.append((key: chosen, value: totals[chosen] ?? TrafficCounts()))
+        }
         let first = Self.index(now) - Self.stepCount + 1
         return leading.map { application, total in
             var points = [TrafficCounts](repeating: TrafficCounts(), count: Self.stepCount - 1)

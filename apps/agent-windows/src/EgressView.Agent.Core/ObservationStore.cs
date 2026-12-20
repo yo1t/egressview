@@ -2898,15 +2898,23 @@ public sealed partial class ObservationStore : IDisposable
         }
     }
 
-    public IReadOnlyList<RecentFlow> ReadRecentFlows(int limit, int offset = 0)
+    public IReadOnlyList<RecentFlow> ReadRecentFlows(int limit, int offset = 0) => ReadRecentFlows(limit, offset, null);
+
+    private IReadOnlyList<RecentFlow> ReadRecentFlows(int limit, int offset, LogSelection? selection)
     {
         if (limit is not (50 or 100 or 200 or 500)) throw new ArgumentOutOfRangeException(nameof(limit));
         if (offset is < 0 or > 1_000_000) throw new ArgumentOutOfRangeException(nameof(offset));
         lock (gate)
         {
             const string columns = "f.first_seen,f.last_seen,f.protocol,f.local_address,f.local_port,f.remote_address,f.remote_port,f.process_id,f.process_name,f.bytes_sent,f.bytes_received,f.layer,f.interface_id,f.origin,f.remote_hostname,COALESCE(g.country_code,lc.country_code),f.process_instance_id,f.ended_at";
-            var sql = $"SELECT {columns} FROM flows f LEFT JOIN geo_locations g ON g.ip=f.remote_address LEFT JOIN local_country_cache lc ON lc.ip=f.remote_address ORDER BY f.last_seen DESC,f.flow_key LIMIT {limit} OFFSET {offset}";
-            return ReadRecentFlowQuery(sql);
+            var sql = $"SELECT {columns} FROM flows f LEFT JOIN geo_locations g ON g.ip=f.remote_address LEFT JOIN local_country_cache lc ON lc.ip=f.remote_address " +
+                (selection is null ? "" : "WHERE f.last_seen>=?2 AND instr(lower(f.process_name),lower(?1))>0 ") +
+                $"ORDER BY f.last_seen DESC,f.flow_key LIMIT {limit} OFFSET {offset}";
+            return ReadRecentFlowQuery(sql, out _, selection is null ? null : statement =>
+            {
+                Bind(statement, 1, selection.Application);
+                Bind(statement, 2, selection.From.ToUniversalTime().ToString("O"));
+            });
         }
     }
 
@@ -2921,7 +2929,9 @@ public sealed partial class ObservationStore : IDisposable
     /// An observation's span is a point, so both ends of it are the same
     /// moment. That is not padding to fit the shape -- it is what a single
     /// event's duration is.
-    public IReadOnlyList<RecentFlow> ReadRecentObservations(int limit, int offset = 0)
+    public IReadOnlyList<RecentFlow> ReadRecentObservations(int limit, int offset = 0) => ReadRecentObservations(limit, offset, null);
+
+    private IReadOnlyList<RecentFlow> ReadRecentObservations(int limit, int offset, LogSelection? selection)
     {
         if (limit is not (50 or 100 or 200 or 500)) throw new ArgumentOutOfRangeException(nameof(limit));
         if (offset is < 0 or > 1_000_000) throw new ArgumentOutOfRangeException(nameof(offset));
@@ -2933,8 +2943,9 @@ public sealed partial class ObservationStore : IDisposable
             const string columns = "o.observed_at,o.observed_at,fl.protocol,fl.local_address,fl.local_port,o.remote_address," +
                 "fl.remote_port,fl.process_id,o.process_name,o.bytes_sent,o.bytes_received,o.layer,fl.interface_id,o.source,NULL,COALESCE(g.country_code,lc.country_code),fl.process_instance_id,NULL";
             var sql = $"SELECT {columns} FROM observations o JOIN flows fl ON fl.rowid=o.flow_id LEFT JOIN geo_locations g ON g.ip=o.remote_address LEFT JOIN local_country_cache lc ON lc.ip=o.remote_address " +
+                (selection is null ? "" : $"WHERE o.observed_at>={selection.From.UtcTicks} AND instr(lower(o.process_name),lower(?1))>0 ") +
                 $"ORDER BY o.observed_at DESC,o.id DESC LIMIT {limit} OFFSET {offset}";
-            return ReadRecentFlowQuery(sql);
+            return ReadRecentFlowQuery(sql, out _, selection is null ? null : statement => Bind(statement, 1, selection.Application));
         }
     }
 
@@ -2943,13 +2954,17 @@ public sealed partial class ObservationStore : IDisposable
     /// Both under one lock on purpose. Read separately, anything written
     /// between the two reads is either counted twice or missed, and a log that
     /// double-counts is worse than a slow one.
-    public ObservationPage ReadLogSnapshot(int limit, bool asEvents)
+    ///
+    /// With a selection, the newest rows of that application in that period:
+    /// filtering the newest rows of all left nothing of an application that
+    /// had been quiet for a while.
+    public ObservationPage ReadLogSnapshot(int limit, bool asEvents, LogSelection? selection = null)
     {
         if (limit is not (50 or 100 or 200 or 500)) throw new ArgumentOutOfRangeException(nameof(limit));
         lock (gate)
         {
             var cursor = ScalarInt64("SELECT COALESCE(MAX(id),0) FROM observations");
-            return new(cursor, false, asEvents ? ReadRecentObservations(limit) : ReadRecentFlows(limit));
+            return new(cursor, false, asEvents ? ReadRecentObservations(limit, 0, selection) : ReadRecentFlows(limit, 0, selection));
         }
     }
 
@@ -2991,13 +3006,14 @@ public sealed partial class ObservationStore : IDisposable
 
     private IReadOnlyList<RecentFlow> ReadRecentFlowQuery(string sql) => ReadRecentFlowQuery(sql, out _);
 
-    private IReadOnlyList<RecentFlow> ReadRecentFlowQuery(string sql, out long lastId)
+    private IReadOnlyList<RecentFlow> ReadRecentFlowQuery(string sql, out long lastId, Action<nint>? bind = null)
     {
         CheckOperation(WinSqlite.Prepare(db, sql, -1, out var statement, 0));
         var result = new List<RecentFlow>();
         lastId = 0;
         try
         {
+            bind?.Invoke(statement);
             while (true)
             {
                 var code = WinSqlite.Step(statement);

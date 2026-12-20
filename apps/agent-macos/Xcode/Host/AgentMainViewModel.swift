@@ -230,7 +230,14 @@ final class AgentMainViewModel: ObservableObject {
     /// battery on rows nobody is going to see.
     @Published private(set) var logPendingArrivals = 0
 
-    @Published var logFilter = ConnectionLogFilter()
+    /// The application narrows what is read, not only what is shown, so a
+    /// change of it reads again -- also while paused, because it was asked for.
+    @Published var logFilter = ConnectionLogFilter() {
+        didSet {
+            guard logFilter.application != oldValue.application, selectedTab == .log else { return }
+            requestRefresh(selectionChanged: true)
+        }
+    }
     /// Newest activity first. The question the log is opened with is "what is
     /// happening now", so the rows that are still moving are the ones at the
     /// top; first-seen ordering would bury them under whatever started
@@ -245,12 +252,15 @@ final class AgentMainViewModel: ObservableObject {
     /// that only changes when the rows, the filter or the sort do.
     private var cachedVisibleRows: [AgentObservationRow] = []
     private var visibleRowsKey: Int = -1
+    /// A new read can hold other rows with the same count and the same first one.
+    private var rowsRevision = 0
 
     var visibleRows: [AgentObservationRow] {
         var hasher = Hasher()
         let source = logSourceRows
         let sort = logView == .connections ? logSort : eventSort
         hasher.combine(logView)
+        hasher.combine(rowsRevision)
         hasher.combine(source.count)
         hasher.combine(source.first?.id)
         hasher.combine(logFilter)
@@ -530,6 +540,7 @@ final class AgentMainViewModel: ObservableObject {
     /// Collapses a burst of arrivals into one read. Lives in the package so
     /// the rule can be asked questions without watching a screen.
     private var liveLogPacer = LiveLogPacer()
+    private var liveLogInterval = LiveLogPacer.defaultInterval
 
     /// The same rule for the network tab, at its own pace.
     ///
@@ -733,6 +744,13 @@ final class AgentMainViewModel: ObservableObject {
     }
 
     private func scheduleLiveLogRefresh() {
+        // The newest rows of all are read in a millisecond. Those of an app
+        // that is hardly there take the whole period: 250 ms for 800,000 rows.
+        let interval = logFilter.application.isEmpty ? LiveLogPacer.defaultInterval : scale.liveFollowInterval
+        if interval != liveLogInterval {
+            liveLogInterval = interval
+            liveLogPacer = LiveLogPacer(interval: interval)
+        }
         guard let delay = liveLogPacer.schedule() else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self else { return }
@@ -784,6 +802,7 @@ final class AgentMainViewModel: ObservableObject {
         let grouping = destinationGrouping
         let availability = threatAvailability
         let threatCandidateCache = threatCandidateCache
+        let application = logFilter.application
         // Only what the visible tab shows. Every query here scans a range of a
         // 55 MB table and sorts it -- profiling put the app's CPU in SQLite,
         // not in drawing -- and running the log's and the threat tab's queries
@@ -888,7 +907,7 @@ final class AgentMainViewModel: ObservableObject {
                 }
 
                 if tab == .log {
-                    let observations = try store.observations(since: from, limit: 500)
+                    let observations = try store.observations(since: from, limit: 500, application: application)
                     let countries = try store.countryCodes(
                         forAddresses: observations.map(\.remoteAddress)
                     )
@@ -984,6 +1003,7 @@ final class AgentMainViewModel: ObservableObject {
         if let value = data.eventRows { eventRows = value }
         if let value = data.rows {
             observationRows = value
+            rowsRevision += 1
             logUpdatedAt = Date()
         }
         if let value = data.storage { storage = value }

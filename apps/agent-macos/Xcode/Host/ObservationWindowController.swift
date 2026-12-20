@@ -283,7 +283,7 @@ struct AgentMainView: View {
         VStack(spacing: 0) {
             analysisControls
             errorBanner
-            AgentAppTrafficPanel(model: .shared)
+            AgentAppTrafficPanel(model: .shared, chosen: model.logFilter.chosenApplication) { model.logFilter.choose($0) }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 12)
             connectionTable

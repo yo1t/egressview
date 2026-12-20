@@ -67,6 +67,31 @@ final class ObservationStoreTests: XCTestCase {
         )
     }
 
+    // Filtering the newest 500 of every app left nothing of an app that had
+    // been quiet for longer than 500 connections of the others.
+    func testアプリを指定すると_ほかのアプリの新しい行に押し出されない() throws {
+        let store = try makeStore()
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        try store.append((0..<3).map {
+            observation(process: "Quiet Helper", remote: "198.51.100.\($0)", at: now.addingTimeInterval(Double($0)))
+        })
+        try store.append((0..<40).map {
+            observation(process: "Busy", remote: "203.0.113.\($0)", at: now.addingTimeInterval(100 + Double($0)))
+        })
+
+        XCTAssertEqual(try store.observations(limit: 10).filter { $0.processName == "Quiet Helper" }.count, 0)
+        XCTAssertEqual(
+            try store.observations(limit: 10, application: "quiet").map(\.remoteAddress),
+            ["198.51.100.2", "198.51.100.1", "198.51.100.0"], "newest first"
+        )
+        XCTAssertEqual(try store.observations(limit: 2, application: "Quiet").count, 2, "the limit still holds")
+        XCTAssertEqual(
+            try store.observations(since: now.addingTimeInterval(2), limit: 10, application: "Quiet").count, 1,
+            "and so does the period"
+        )
+        XCTAssertTrue(try store.observations(limit: 10, application: "Mail").isEmpty)
+    }
+
     // A vacuum writes a second copy of the file before swapping it in. Running
     // one to recover a few pages costs more than it returns, and on a laptop
     // it is the moment the disk is most needed.
