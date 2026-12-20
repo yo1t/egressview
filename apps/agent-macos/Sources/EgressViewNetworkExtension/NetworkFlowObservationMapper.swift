@@ -123,7 +123,7 @@ public struct NetworkExtensionFlowAdapter {
             remoteAddress: remote.address,
             remotePort: remote.port,
             processID: processID,
-            processName: processName(for: processID),
+            processName: processName(for: processID, remotePort: remote.port),
             remoteHostname: normalizedHostname(flow.remoteHostname)
         ))
     }
@@ -152,7 +152,7 @@ public struct NetworkExtensionFlowAdapter {
             remoteAddress: remote.address,
             remotePort: remote.port,
             processID: processID,
-            processName: processName(for: processID),
+            processName: processName(for: processID, remotePort: remote.port),
             remoteHostname: normalizedHostname(flow.remoteHostname)
         )
     }
@@ -195,8 +195,27 @@ public struct NetworkExtensionFlowAdapter {
         }
     }
 
-    private func processName(for processID: Int32) -> String {
-        guard processID > 0 else { return "unknown" }
+    /// What a flow that came without an owner is recorded as.
+    ///
+    /// macOS mounts file shares from inside the kernel, which is process 0,
+    /// and for process 0 it fills in no audit token (`content_filter.c` in
+    /// Apple's published xnu source). One Mac's Time Machine backups, over
+    /// 100 GB a day, were therefore listed as "unknown" above every app; all
+    /// 188 such flows in two weeks went to port 445 (2026-12-20).
+    ///
+    /// The token is just as empty when the owner could not be looked up, so
+    /// an empty one does not prove it was the kernel. Only the ports of the
+    /// file sharing the kernel does itself get a name, and everything else
+    /// stays "unknown" rather than looking like a part of macOS.
+    static func nameWithoutOwner(remotePort: UInt16) -> String {
+        kernelFileSharingPorts.contains(remotePort) ? "macOS (file sharing)" : "unknown"
+    }
+
+    /// SMB, SMB over NetBIOS, and NFS.
+    private static let kernelFileSharingPorts: Set<UInt16> = [445, 139, 2049]
+
+    private func processName(for processID: Int32, remotePort: UInt16) -> String {
+        guard processID > 0 else { return Self.nameWithoutOwner(remotePort: remotePort) }
         var output = [CChar](repeating: 0, count: Int(EGV_PROCESS_NAME_LENGTH))
         let length = egv_process_name(processID, &output, Int32(output.count))
         return length > 0 ? String(cString: output) : "pid-\(processID)"

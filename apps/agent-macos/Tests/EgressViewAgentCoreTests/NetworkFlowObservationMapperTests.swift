@@ -1,5 +1,5 @@
 import EgressViewAgentCore
-import EgressViewNetworkExtension
+@testable import EgressViewNetworkExtension
 import XCTest
 
 final class NetworkFlowObservationMapperTests: XCTestCase {
@@ -28,5 +28,16 @@ final class NetworkFlowObservationMapperTests: XCTestCase {
         XCTAssertNil(observation.bytesOut)
         XCTAssertEqual(observation.firstObservedAt, observedAt)
         XCTAssertEqual(observation.lastObservedAt, observedAt)
+    }
+
+    func testAFlowWithoutAnOwnerIsNamedOnlyForFileSharing() {
+        for port: UInt16 in [445, 139, 2049] {
+            XCTAssertEqual(NetworkExtensionFlowAdapter.nameWithoutOwner(remotePort: port), "macOS (file sharing)")
+        }
+        // An empty owner is not proof of the kernel: nothing else may look
+        // like a part of macOS.
+        for port: UInt16 in [0, 22, 80, 443, 3389, 8445] {
+            XCTAssertEqual(NetworkExtensionFlowAdapter.nameWithoutOwner(remotePort: port), "unknown")
+        }
     }
 }
