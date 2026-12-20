@@ -1458,10 +1458,11 @@ try
         uiBegin.Contains("\"status\":\"ok\"", StringComparison.Ordinal),
         "the window's run reports reach the service that holds its run id");
     uiStages.Clear();
-    foreach (var run in new[] { "\"0f8fad5bd9cb469fa16570867728950e\"", "\"not a name\"", "7", "null" })
+    var windowRunName = Guid.NewGuid().ToString("N");
+    foreach (var run in new[] { $"\"{windowRunName}\"", "\"not a name\"", "7", "null" })
         IpcProtocol.Handle($$"""{"v":1,"op":"ui-run","stage":"begin","fault":null,"previousExit":null,"run":{{run}}}""", () => "{}", _ => [],
             recordUiRun: (stage, name) => uiStages.Add((stage, name)));
-    Assert(uiStages.SequenceEqual([("begin", "0f8fad5bd9cb469fa16570867728950e"), ("begin", (string?)null), ("begin", (string?)null), ("begin", (string?)null)]),
+    Assert(uiStages.SequenceEqual([("begin", windowRunName), ("begin", (string?)null), ("begin", (string?)null), ("begin", (string?)null)]),
         "a begin carries the name of the window's run, and only a well-formed one");
     // An unrecognised stage must be refused, not dropped: a begin that never
     // registers leaves the run open, and the next start files it as a crash.
