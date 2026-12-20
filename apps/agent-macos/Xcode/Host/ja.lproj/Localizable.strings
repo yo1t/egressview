@@ -1113,3 +1113,11 @@
 "%lld device(s) on your LAN tried to connect to %@ on this Mac." = "LAN内の%lld台の機器が、このMacの%@に接続を試みました。";
 "Point at \"Honeypots\" at the top of the EgressView window to see which. If you did this yourself, nothing is wrong." = "どの機器かは、EgressViewの画面上部の「おとりポート」にマウスを重ねると分かります。ご自身の操作なら問題ありません。";
 "New matches are grouped into one notification. Addresses and host names are shown only inside EgressView. Also tells you when a device on your LAN tries one of this Mac's honeypot ports." = "新しい一致は1件の通知にまとめます。アドレスとホスト名はEgressView内だけに表示します。LAN内の機器がこのMacのおとりポートに接続を試みたときも通知します。";
+
+/* The monitoring badge at the top of the window */
+"Monitoring is on" = "監視中";
+"Checking monitoring" = "確認中";
+"Needs attention" = "要確認";
+"Monitoring status" = "監視の状態";
+"Connections made by apps on this Mac are being recorded. If nothing is recorded for half an hour while this Mac is awake, this changes to \"Needs attention\"." = "このMacのアプリの通信を記録しています。Macが起きているのに30分間なにも記録されないと、「要確認」に変わります。";
+"Nothing is recorded while monitoring is paused. Choose \"Network monitoring\" from the EgressView icon in the menu bar to start it again." = "一時停止中の通信は記録されません。再開するには、メニューバーのEgressViewアイコンから「ネットワーク監視」を選んでください。";

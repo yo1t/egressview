@@ -307,7 +307,8 @@ final class AgentMainViewModel: ObservableObject {
     /// Set by the app delegate from the controller that fetches indicators.
     var threatAvailability: ThreatIntelAvailability = .notFetchedYet
     @Published private(set) var storage: ObservationStoreStatistics?
-    @Published private(set) var monitoringStatus = L("Monitoring paused")
+    @Published private(set) var monitoring = AgentMonitoringStatus.paused
+    var monitoringStatus: String { monitoring.label }
     @Published private(set) var errorMessage: String?
     /// Something the user is owed about the last launch. Not cleared by a
     /// refresh, which is what happened to it while it shared `errorMessage`.
@@ -385,8 +386,8 @@ final class AgentMainViewModel: ObservableObject {
         hubAnswersObserver = nil
     }
 
-    func setMonitoringStatus(_ value: String) {
-        monitoringStatus = value
+    func setMonitoringStatus(_ value: AgentMonitoringStatus) {
+        monitoring = value
     }
 
     func showStorageError(_ message: String) {

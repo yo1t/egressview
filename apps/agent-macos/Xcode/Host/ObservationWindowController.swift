@@ -138,6 +138,7 @@ struct AgentMainView: View {
                     state: decoyWatch.state, attempts: decoyWatch.log.attempts, unseen: decoyWatch.log.unseen,
                     onSeen: { decoyWatch.markSeen($0) }
                 )
+                AgentMonitoringBadge(state: model.monitoring.badge, detail: model.monitoring.label)
                 Group {
                     if model.selectedTab == .notifications {
                         Text(L("All local notification history"))
@@ -1252,7 +1253,7 @@ final class ObservationWindowController: NSWindowController, NSWindowDelegate {
 
     @MainActor
     func updateMonitoringStatus(_ status: AgentMonitoringStatus) {
-        model.setMonitoringStatus(status.label)
+        model.setMonitoringStatus(status)
     }
 
     /// New connections have been recorded. The log follows them if it is the

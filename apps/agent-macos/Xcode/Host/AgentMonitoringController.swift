@@ -89,6 +89,19 @@ enum AgentMonitoringStatus: Equatable {
         }
     }
 
+    /// What the badge at the top of the window shows. Green only where
+    /// `isMonitoringOn` holds and connections are known to be arriving.
+    var badge: AgentMonitoringBadge.State {
+        switch self {
+        case .lightweight, .fullActive: return .active
+        case .fullActivationRequested, .fullStarting: return .starting
+        case .paused, .deactivating: return .paused
+        case .approvalRequired, .rebootRequired, .updateNotRunning, .notRecording,
+             .diagnosticNotRecording, .removalApprovalRequired, .removalRebootRequired, .failed:
+            return .needsAttention
+        }
+    }
+
     /// Asset catalog name of the template image for this state.
     ///
     /// Three images, not seven: the menu bar is glanced at, not read. What an

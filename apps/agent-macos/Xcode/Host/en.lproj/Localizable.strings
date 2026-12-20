@@ -1113,3 +1113,11 @@
 "%lld device(s) on your LAN tried to connect to %@ on this Mac." = "%lld device(s) on your LAN tried to connect to %@ on this Mac.";
 "Point at \"Honeypots\" at the top of the EgressView window to see which. If you did this yourself, nothing is wrong." = "Point at \"Honeypots\" at the top of the EgressView window to see which. If you did this yourself, nothing is wrong.";
 "New matches are grouped into one notification. Addresses and host names are shown only inside EgressView. Also tells you when a device on your LAN tries one of this Mac's honeypot ports." = "New matches are grouped into one notification. Addresses and host names are shown only inside EgressView. Also tells you when a device on your LAN tries one of this Mac's honeypot ports.";
+
+/* The monitoring badge at the top of the window */
+"Monitoring is on" = "Monitoring";
+"Checking monitoring" = "Checking";
+"Needs attention" = "Needs attention";
+"Monitoring status" = "Monitoring status";
+"Connections made by apps on this Mac are being recorded. If nothing is recorded for half an hour while this Mac is awake, this changes to \"Needs attention\"." = "Connections made by apps on this Mac are being recorded. If nothing is recorded for half an hour while this Mac is awake, this changes to \"Needs attention\".";
+"Nothing is recorded while monitoring is paused. Choose \"Network monitoring\" from the EgressView icon in the menu bar to start it again." = "Nothing is recorded while monitoring is paused. Choose \"Network monitoring\" from the EgressView icon in the menu bar to start it again.";
