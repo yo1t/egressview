@@ -128,7 +128,7 @@ internal static class DecoyWatchView
             panel.Children.Add(new Border
             {
                 Background = new System.Windows.Media.SolidColorBrush(MainWindow.AttentionStrong), CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 6, 0, 2), HorizontalAlignment = HorizontalAlignment.Left, Child = waiting,
+                Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 6, 0, 2), HorizontalAlignment = System.Windows.HorizontalAlignment.Left, Child = waiting,
             });
         }
         panel.Children.Add(Attempts(status.Attempts));
