@@ -1450,34 +1450,38 @@ internal static class Entry
 
     /// The connection log stays readable under the chart of the busiest apps:
     /// in a low window the chart folds by itself, and is back in a taller one.
+    ///
+    /// The window itself is never shown: Windows keeps a shown one within the
+    /// screen, and a build machine's screen is lower than 900 px.
     private static void VerifyLogKeepsItsRows()
     {
-        var window = new MainWindow { Left = -20000, Top = -20000, Width = 1440, Height = 900, ShowActivated = false, ShowInTaskbar = false };
-        window.Show();
-        try
+        var window = new MainWindow();
+        var page = (FrameworkElement)window.Content;
+        window.Content = null;
+        ((System.Windows.Controls.TabControl)window.FindName("MainTabs")!).SelectedIndex = 2;
+        var chart = (AppTrafficPanel)window.FindName("AppTraffic")!;
+        var table = (DataGrid)window.FindName("ConnectionGrid")!;
+        chart.SetCollapsed(false);
+        var counts = new AppTrafficCounts(1, 1, 1);
+        long[] steps = [0, 1, 0];
+        var now = DateTimeOffset.UtcNow;
+        chart.Show(new(now, now, now, Enumerable.Range(0, 10).Select(index => new AppTrafficSeries($"app{index}.exe", counts, steps, steps, steps)).ToArray(), counts), true);
+        foreach (var (width, height, open) in new[]
         {
-            ((System.Windows.Controls.TabControl)window.FindName("MainTabs")!).SelectedIndex = 2;
-            var chart = (AppTrafficPanel)window.FindName("AppTraffic")!;
-            var table = (DataGrid)window.FindName("ConnectionGrid")!;
-            chart.SetCollapsed(false);
-            var counts = new AppTrafficCounts(1, 1, 1);
-            long[] steps = [0, 1, 0];
-            var now = DateTimeOffset.UtcNow;
-            chart.Show(new(now, now, now, Enumerable.Range(0, 10).Select(index => new AppTrafficSeries($"app{index}.exe", counts, steps, steps, steps)).ToArray(), counts), true);
-            foreach (var (width, height, open) in new[]
-            {
-                (1440d, 900d, true), (MainWindow.MinimumWindowWidth, 700d, false), (MainWindow.MinimumWindowWidth, AppTrafficPanel.MinimumWindowHeight, true),
-            })
-            {
-                window.Width = width;
-                window.Height = height;
-                window.UpdateLayout();
-                Console.WriteLine($"log-{width}x{height}: chart {chart.ActualHeight:F0}, table {table.ActualHeight:F0}");
-                if (chart.Collapsed == open) throw new InvalidOperationException($"The app traffic chart is {(open ? "folded" : "open")} at {width}x{height}.");
-                if (table.ActualHeight < 160) throw new InvalidOperationException($"The connection log is only {table.ActualHeight:F0} px high at {width}x{height}.");
-            }
+            (1440d, 900d, true), (MainWindow.MinimumWindowWidth, 700d, false), (MainWindow.MinimumWindowWidth, AppTrafficPanel.MinimumWindowHeight, true),
+        })
+        {
+            chart.FitWindow(height);
+            // What the title bar and the frame take from the window.
+            var size = new Size(width - 16, height - 39);
+            page.Measure(size);
+            page.Arrange(new Rect(size));
+            page.UpdateLayout();
+            Console.WriteLine($"log-{width}x{height}: chart {chart.ActualHeight:F0}, table {table.ActualHeight:F0}");
+            if (chart.Collapsed == open) throw new InvalidOperationException($"The app traffic chart is {(open ? "folded" : "open")} at {width}x{height}.");
+            if (chart.ActualHeight < (open ? 150 : 30)) throw new InvalidOperationException($"The app traffic chart was not laid out at {width}x{height}.");
+            if (table.ActualHeight < 160) throw new InvalidOperationException($"The connection log is only {table.ActualHeight:F0} px high at {width}x{height}.");
         }
-        finally { window.Close(); }
     }
 
     private static List<string> DeadPointsAcrossWidth(System.Windows.Controls.ComboBox choice)
