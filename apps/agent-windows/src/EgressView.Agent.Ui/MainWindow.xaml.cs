@@ -263,8 +263,12 @@ public partial class MainWindow : Window
         GlobeCardTitle.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
         GlobeViewChoice.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
         // The switch grows past its 240 when its labels are longer, as they
-        // are in English, so it is measured too.
-        var fits = GlobeCardTitle.DesiredSize.Width + 12 + GlobeViewChoice.DesiredSize.Width <= e.NewSize.Width;
+        // are in English, so it is measured too. Without its margin, which a
+        // desired size includes and which depends on the answer: counted, the
+        // switch moved up and down without end at some widths, and the globe
+        // below it grew and shrank.
+        var switchWidth = GlobeViewChoice.DesiredSize.Width - GlobeViewChoice.Margin.Left - GlobeViewChoice.Margin.Right;
+        var fits = GlobeCardTitle.DesiredSize.Width + 12 + switchWidth <= e.NewSize.Width;
         Grid.SetRow(GlobeViewChoice, fits ? 0 : 1);
         Grid.SetColumn(GlobeViewChoice, fits ? 1 : 0);
         Grid.SetColumnSpan(GlobeViewChoice, fits ? 1 : 2);
@@ -1805,10 +1809,12 @@ public partial class MainWindow : Window
     }
 
     internal static readonly System.Windows.Media.Color AttentionStrong = System.Windows.Media.Color.FromRgb(0xFF, 0xCC, 0x00);
-    private static readonly System.Windows.Media.Color AttentionWeak = System.Windows.Media.Color.FromRgb(0xFF, 0xED, 0x9E);
-    private static readonly System.Windows.Media.Brush AttentionInk = System.Windows.Media.Brushes.Black;
+    /// Far enough from the yellow to be seen as a pulse, and light enough for
+    /// the black words. A paler yellow moved, but nobody saw it.
+    internal static readonly System.Windows.Media.Color AttentionDim = System.Windows.Media.Color.FromRgb(0xB8, 0x74, 0x00);
+    internal static readonly System.Windows.Media.Brush AttentionInk = System.Windows.Media.Brushes.Black;
 
-    /// Two seconds there and back between two yellows. Only the background
+    /// Two seconds there and back between yellow and dark amber. Only the background
     /// moves, so the words stay readable, and nothing runs while the window is
     /// hidden or where Windows is set not to animate.
     private void PulseDecoyBadge()
@@ -1817,7 +1823,7 @@ public partial class MainWindow : Window
         var brush = new System.Windows.Media.SolidColorBrush(AttentionStrong);
         if (DecoyBadge.IsVisible && SystemParameters.ClientAreaAnimation)
         {
-            var pulse = new System.Windows.Media.Animation.ColorAnimation(AttentionStrong, AttentionWeak, TimeSpan.FromSeconds(1))
+            var pulse = new System.Windows.Media.Animation.ColorAnimation(AttentionStrong, AttentionDim, TimeSpan.FromSeconds(1))
             { AutoReverse = true, RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever };
             System.Windows.Media.Animation.Timeline.SetDesiredFrameRate(pulse, 20);
             brush.BeginAnimation(System.Windows.Media.SolidColorBrush.ColorProperty, pulse);
