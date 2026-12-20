@@ -65,7 +65,9 @@ describe('Windows Agent cards and notices explain themselves', () => {
       'DecoyNotRunning', 'DecoyNotRunningDetail', 'DecoyChecking', 'DecoyCheckingDetail', 'DecoysOnThisPc', 'DecoyNoPortOpened',
       'DecoyRecentAttempts', 'DecoyNoAttempts', 'DecoyServiceTelnet', 'DecoyServiceRemoteDesktop',
       'DecoyServiceWindowsRemoteManagement', 'DecoyBadgeUnseenFormat', 'DecoyBadgeStopped', 'DecoyTrayUnseenFormat',
-      'DecoySinceLastLookFormat', 'DecoyNotBreakIn', 'DecoyNoticeTitle', 'DecoyNoticeFormat']) {
+      'DecoySinceLastLookFormat', 'DecoyNotBreakIn', 'DecoyNoticeTitle', 'DecoyNoticeFormat',
+      'DecoyBadgeOff', 'DecoySwitchedOff', 'DecoySwitchedOffDetail', 'WatchDecoyPorts', 'WatchDecoyPortsHint',
+      'DecoyWatchTurnedOn', 'DecoyWatchTurnedOff']) {
       assert.ok(key(strings.ja, name), `ja ${name}`);
       assert.ok(key(strings.en, name), `en ${name}`);
     }

@@ -17,6 +17,10 @@ internal sealed record DecoyWatchStatus(string? State, IReadOnlyList<DecoyAttemp
 
     internal static IReadOnlyList<DecoyAttempt> UnseenOf(IReadOnlyList<DecoyAttempt> attempts) => Seen.Unseen(attempts);
 
+    /// The same status with what is unseen now. Nothing waits to be looked at
+    /// in a watch the person turned off.
+    internal DecoyWatchStatus WithUnseenNow() => this with { Unseen = State == DecoyWatch.SwitchedOff ? [] : UnseenOf(Attempts) };
+
     internal static void MarkSeen(IReadOnlyList<DecoyAttempt> shown, IReadOnlyList<DecoyAttempt> kept)
     {
         Seen.MarkSeen(shown, kept);
@@ -32,7 +36,12 @@ internal sealed record DecoyWatchStatus(string? State, IReadOnlyList<DecoyAttemp
 
     internal string BadgeText =>
         Unseen.Count > 0 ? string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("DecoyBadgeUnseenFormat"), DecoySeenAttempts.Devices(Unseen))
-        : LocalizationManager.Text(State == DecoyWatch.NotRunning ? "DecoyBadgeStopped" : "DecoyPorts");
+        : LocalizationManager.Text(State switch
+        {
+            DecoyWatch.NotRunning => "DecoyBadgeStopped",
+            DecoyWatch.SwitchedOff => "DecoyBadgeOff",
+            _ => "DecoyPorts",
+        });
 
     /// From a status answer. A service from before this says nothing.
     internal static DecoyWatchStatus From(JsonElement data)
@@ -41,12 +50,13 @@ internal sealed record DecoyWatchStatus(string? State, IReadOnlyList<DecoyAttemp
         IReadOnlyList<DecoyAttempt> attempts = [];
         try { if (watch.TryGetProperty("attempts", out var list)) attempts = list.Deserialize<List<DecoyAttempt>>() ?? []; }
         catch (JsonException) { }
-        return new(watch.TryGetProperty("state", out var state) ? state.GetString() : null, attempts, UnseenOf(attempts));
+        return new DecoyWatchStatus(watch.TryGetProperty("state", out var state) ? state.GetString() : null, attempts, []).WithUnseenNow();
     }
 
     internal string TitleKey => State switch
     {
         DecoyWatch.Watching => "DecoyWatching",
+        DecoyWatch.SwitchedOff => "DecoySwitchedOff",
         DecoyWatch.MonitoringOff => "DecoyMonitoringOff",
         DecoyWatch.NotRunning => "DecoyNotRunning",
         _ => "DecoyChecking",

@@ -315,7 +315,8 @@ internal sealed class AgentWindowsService : ServiceBase
         await using var ipc = new AgentIpcServer(store, monitoring.Snapshot, ReadAllowedUserSid(), credentialStore,
             () => monitoring.Enabled, monitoring.SetEnabled, () => monitoring.ReadsHostnames, monitoring.SetReadsHostnames,
             deliveryController, enrichmentController, sharing,
-            () => monitoring.DecoyAttempts.Recent(DateTimeOffset.UtcNow));
+            () => monitoring.DecoyAttempts.Recent(DateTimeOffset.UtcNow),
+            () => monitoring.WatchesDecoyPorts, monitoring.SetWatchesDecoyPorts);
         ipc.Start();
         // Written once per start, because a machine that answers nothing for
         // two minutes after a reboot looks like a machine that did not come

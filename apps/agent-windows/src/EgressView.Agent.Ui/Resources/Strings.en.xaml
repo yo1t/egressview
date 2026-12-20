@@ -196,4 +196,11 @@
   <system:String x:Key="DecoyTrayUnseenFormat">Honeypots: {0:N0} not yet looked at</system:String>
   <system:String x:Key="DecoySinceLastLookFormat">{0:N0} device(s) tried since you last looked.</system:String>
   <system:String x:Key="DecoyNotBreakIn">An attempt does not mean anything was broken into. Apps that look for devices on the network can cause one too.</system:String>
+  <system:String x:Key="DecoyBadgeOff">Honeypots (off)</system:String>
+  <system:String x:Key="DecoySwitchedOff">The honeypot ports are not being watched</system:String>
+  <system:String x:Key="DecoySwitchedOffDetail">You turned this off in Settings &gt; Data enrichment. An attempt is not listed, announced or sent to your Hub.</system:String>
+  <system:String x:Key="WatchDecoyPorts">Watch the honeypot ports</system:String>
+  <system:String x:Key="WatchDecoyPortsHint">Tells you when a device on your LAN tries Telnet, Remote Desktop or Windows remote management on this PC. No port is opened. With this off, an attempt is not listed, announced or sent to your Hub; monitoring and the check for devices that try many ports are not affected.</system:String>
+  <system:String x:Key="DecoyWatchTurnedOn">Turned on.</system:String>
+  <system:String x:Key="DecoyWatchTurnedOff">Turned off.</system:String>
 </ResourceDictionary>

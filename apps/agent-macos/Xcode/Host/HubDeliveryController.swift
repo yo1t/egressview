@@ -1084,6 +1084,9 @@ private struct AgentSettingsView: View {
             // rather than about the app.
             serverNameSection
             packetCountingSection
+            settingsGroup(L("EgressView Honeypots")) {
+                AgentDecoyWatchSettings(countsPackets: model.countsZeroReportFlows)
+            }
             geoSection
             threatSection
         }

@@ -268,7 +268,7 @@ enum RenderCheck {
             for (name, state, attempts) in [
                 ("watching", DecoyWatchState.watching, [DecoyAttempt]()), ("tried", .watching, tried), ("unseen", .watching, tried),
                 ("counting-off", .countingOff, []), ("not-running", .notRunning, tried),
-                ("checking", .checking, []), ("monitoring-off", .monitoringOff, []),
+                ("checking", .checking, []), ("switched-off", .switchedOff, tried), ("monitoring-off", .monitoringOff, []),
             ] {
                 save(VStack(alignment: .leading, spacing: 14) {
                         AgentDecoyBadge(state: state, attempts: attempts, unseen: name == "unseen" ? attempts : []).face
@@ -278,6 +278,13 @@ enum RenderCheck {
                      }.padding(16),
                      width: 440, height: 500, to: "\(output)/decoy-\(name)-\(language).png")
             }
+
+            let switchDefaults = UserDefaults(suiteName: "egressview-render-check-\(UUID().uuidString)")!
+            save(VStack(alignment: .leading, spacing: 24) {
+                    AgentDecoyWatchSettings(countsPackets: true, watch: AgentDecoyWatchModel(defaults: switchDefaults))
+                    AgentDecoyWatchSettings(countsPackets: false, watch: AgentDecoyWatchModel(defaults: switchDefaults))
+                 }.padding(16),
+                 width: 620, height: 320, to: "\(output)/decoy-settings-\(language).png")
 
             // Every state of the monitoring badge beside the widest decoy
             // badge, and what is behind it.

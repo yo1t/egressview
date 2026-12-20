@@ -40,11 +40,32 @@ internal sealed class MonitoringController : IAsyncDisposable
         // restart of the service without the service having to ask the window.
         hostnamesMarker = Path.Combine(Path.GetDirectoryName(disabledMarker) ?? ".", "hostnames.disabled");
         collector.ReadsHostnames = !File.Exists(hostnamesMarker);
+        decoysMarker = Path.Combine(Path.GetDirectoryName(disabledMarker) ?? ".", "decoys.disabled");
+        watchesDecoyPorts = !File.Exists(decoysMarker);
         DecoyAttempts = new DecoyAttemptLog(Path.GetDirectoryName(disabledMarker) ?? ".");
     }
 
     /// Who tried this PC's decoy ports, for the window on this PC (P3-208).
     internal DecoyAttemptLog DecoyAttempts { get; }
+
+    private readonly string decoysMarker;
+    private volatile bool watchesDecoyPorts;
+
+    internal bool WatchesDecoyPorts => watchesDecoyPorts;
+
+    /// The trace session goes on: the same events show a device trying many
+    /// ports, which is still reported. Only what is made of them changes.
+    internal bool SetWatchesDecoyPorts(bool watches)
+    {
+        gate.Wait();
+        try
+        {
+            if (watches) File.Delete(decoysMarker);
+            else File.WriteAllText(decoysMarker, "EgressView Honeypots was turned off from the EgressView Agent UI." + Environment.NewLine);
+            return watchesDecoyPorts = watches;
+        }
+        finally { gate.Release(); }
+    }
 
     private readonly string hostnamesMarker;
 
@@ -141,8 +162,8 @@ internal sealed class MonitoringController : IAsyncDisposable
                 collector.ReconcileConnectionEnds(now);
                 collector.ConnectionEndsToRecord.Apply(store.RecordConnectionEnds, now);
                 var probes = collector.InboundProbes.TakeCompleted(now);
-                collector.InboundProbeOutbox.Add(probes);
-                DecoyAttempts.Record(probes, now);
+                collector.InboundProbeOutbox.Add(watchesDecoyPorts ? probes : DecoyWatch.WithoutDecoyPorts(probes));
+                if (watchesDecoyPorts) DecoyAttempts.Record(probes, now);
                 var eventsLost = collector.EventsLost;
                 var pipelineSnapshot = pipeline.Snapshot();
                 var healthy = collector.IsActive && collector.Error is null && pipelineSnapshot.PersistenceFailures == 0;

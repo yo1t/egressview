@@ -61,7 +61,8 @@ public static class IpcProtocol
         Action? clearOutboundAnswers = null,
         Func<string, OutboundCandidateEvidence?>? outboundEvidence = null,
         Func<OutboundCandidateSharingState>? outboundSharing = null,
-        Func<bool, bool, OutboundCandidateSharingState>? setOutboundSharing = null)
+        Func<bool, bool, OutboundCandidateSharingState>? setOutboundSharing = null,
+        Func<bool, bool>? setWatchesDecoyPorts = null)
     {
         try
         {
@@ -98,6 +99,7 @@ public static class IpcProtocol
                 "diagnostics" => DynamicStatus(diagnostics),
                 "ui-run" => UiRun(root, recordUiRun),
                 "set-hostname-observation" => SetHostnameObservation(root, setReadsHostnames),
+                "set-decoy-watch-enabled" => SetSwitch(root, setWatchesDecoyPorts, "decoy-watch-setting-failed"),
                 "set-public-threat-feeds" => SetPublicThreatFeeds(root, setPublicThreatFeeds),
                 "set-country-table-account" => SetCountryTableAccount(root, setCountryTableAccount),
                 "set-country-table-enabled" => SetSwitch(root, setCountryTableEnabled, "country-table-setting-failed"),

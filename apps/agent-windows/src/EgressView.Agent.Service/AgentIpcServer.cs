@@ -10,7 +10,8 @@ internal sealed class AgentIpcServer(ObservationStore store, Func<CollectorSnaps
     WindowsCredentialStore credentialStore, Func<bool> monitoringEnabled, Func<bool, bool> setMonitoringEnabled,
     Func<bool> readsHostnames, Func<bool, bool> setReadsHostnames,
     DeliveryController delivery, EnrichmentController enrichment, OutboundSharingController? sharing = null,
-    Func<IReadOnlyList<DecoyAttempt>>? decoyAttempts = null) : IAsyncDisposable
+    Func<IReadOnlyList<DecoyAttempt>>? decoyAttempts = null,
+    Func<bool>? watchesDecoyPorts = null, Func<bool, bool>? setWatchesDecoyPorts = null) : IAsyncDisposable
 {
     public const string PipeName = "egressview-agent-v1";
 
@@ -275,7 +276,8 @@ internal sealed class AgentIpcServer(ObservationStore store, Func<CollectorSnaps
         () => { store.RemoveAllOutboundCandidateJudgments(); sharing?.Changed(); },
         id => inFlight.Run($"outbound-evidence/{id}", () => store.ReadOutboundCandidateEvidence(id, DateTimeOffset.UtcNow)),
         sharing is null ? null : () => sharing.Sharer.State,
-        sharing is null ? null : (enabled, notes) => { sharing.SetSwitches(enabled, notes); return sharing.Sharer.State; });
+        sharing is null ? null : (enabled, notes) => { sharing.SetSwitches(enabled, notes); return sharing.Sharer.State; },
+        setWatchesDecoyPorts);
 
     /// Either the text of a GeoIP.conf, or nothing at all to withdraw.
     private bool SetCountryTableAccount(string? configuration)
@@ -329,7 +331,7 @@ internal sealed class AgentIpcServer(ObservationStore store, Func<CollectorSnaps
 
     private string Status() => statusFallback.Get(() =>
         DiagnosticsReport.CreateStatus(snapshot(), store, DiagnosticsReport.CurrentVersion, monitoringEnabled(), readsHostnames(),
-            decoyAttempts?.Invoke()));
+            decoyAttempts?.Invoke(), watchesDecoyPorts?.Invoke() ?? true));
     /// Reports the last full read rather than performing one. Performing it
     /// here held the lock for thirty seconds and the pipe serves one caller at
     /// a time, so saving a bundle made the window show "status unavailable"

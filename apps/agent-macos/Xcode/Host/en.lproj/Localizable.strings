@@ -1121,3 +1121,10 @@
 "Monitoring status" = "Monitoring status";
 "Connections made by apps on this Mac are being recorded. If nothing is recorded for half an hour while this Mac is awake, this changes to \"Needs attention\"." = "Connections made by apps on this Mac are being recorded. If nothing is recorded for half an hour while this Mac is awake, this changes to \"Needs attention\".";
 "Nothing is recorded while monitoring is paused. Choose \"Network monitoring\" from the EgressView icon in the menu bar to start it again." = "Nothing is recorded while monitoring is paused. Choose \"Network monitoring\" from the EgressView icon in the menu bar to start it again.";
+
+/* Turning EgressView Honeypots on and off */
+"Honeypots (off)" = "Honeypots (off)";
+"You turned this off in Settings > Data Enrichment. An attempt is not listed, announced or sent to your Hub." = "You turned this off in Settings > Data Enrichment. An attempt is not listed, announced or sent to your Hub.";
+"Watch the honeypot ports" = "Watch the honeypot ports";
+"Tells you when a device on your LAN tries Telnet, Remote Desktop or Windows remote management on this Mac. No port is opened. With this off, an attempt is not listed, announced or sent to your Hub; data volume and the check for devices that try many ports are not affected." = "Tells you when a device on your LAN tries Telnet, Remote Desktop or Windows remote management on this Mac. No port is opened. With this off, an attempt is not listed, announced or sent to your Hub; data volume and the check for devices that try many ports are not affected.";
+"Not working now: it needs \"Count them from packet headers\" above." = "Not working now: it needs \"Count them from packet headers\" above.";

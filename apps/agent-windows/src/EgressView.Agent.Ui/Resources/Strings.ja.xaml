@@ -196,4 +196,11 @@
   <system:String x:Key="DecoyTrayUnseenFormat">おとりポート: 未確認 {0:N0}台</system:String>
   <system:String x:Key="DecoySinceLastLookFormat">前回の確認のあと、{0:N0}台が接続を試みました。</system:String>
   <system:String x:Key="DecoyNotBreakIn">侵入されたと決まったわけではありません。ネットワーク上の機器を探すアプリでも起こります。</system:String>
+  <system:String x:Key="DecoyBadgeOff">おとりポート（オフ）</system:String>
+  <system:String x:Key="DecoySwitchedOff">おとりポートを見張っていません</system:String>
+  <system:String x:Key="DecoySwitchedOffDetail">設定 &gt; データ補完でオフにしています。接続の試みがあっても、記録も通知もせず、Hubにも送りません。</system:String>
+  <system:String x:Key="WatchDecoyPorts">おとりポートを見張る</system:String>
+  <system:String x:Key="WatchDecoyPortsHint">LAN内の機器が、このPCのTelnet・リモートデスクトップ・Windowsのリモート管理のポートに接続を試みたときに知らせます。ポートは開けません。オフにすると、試みがあっても記録も通知もせず、Hubにも送りません。監視と、多数のポートを試す機器の検知には影響しません。</system:String>
+  <system:String x:Key="DecoyWatchTurnedOn">オンにしました。</system:String>
+  <system:String x:Key="DecoyWatchTurnedOff">オフにしました。</system:String>
 </ResourceDictionary>

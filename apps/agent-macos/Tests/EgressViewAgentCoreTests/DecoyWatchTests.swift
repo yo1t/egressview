@@ -1,5 +1,6 @@
 import XCTest
 @testable import EgressViewAgentCore
+@testable import EgressViewAgentUI
 
 final class DecoyWatchTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
@@ -103,5 +104,41 @@ final class DecoyWatchTests: XCTestCase {
         XCTAssertEqual(state(true, true, nil), .checking)
         XCTAssertEqual(state(true, false, true), .countingOff)
         XCTAssertEqual(state(false, true, true), .monitoringOff)
+        XCTAssertEqual(
+            DecoyWatchState.evaluate(isEnabled: false, monitoringActive: true, countingEnabled: true, packetFilterRunning: true),
+            .switchedOff, "a watch the person turned off is never called working"
+        )
+    }
+
+    @MainActor
+    func testSwitchedOffKeepsTellsAndSendsNothing() throws {
+        let suite = "decoy-watch-tests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let watch = AgentDecoyWatchModel(defaults: defaults)
+        XCTAssertTrue(watch.isEnabled, "on until the person says otherwise")
+        watch.record([summary()], now: now)
+        watch.isEnabled = false
+        XCTAssertEqual(watch.state, .switchedOff)
+        XCTAssertTrue(watch.unseen.isEmpty && watch.due(now: now).isEmpty && watch.forHub([summary()]).isEmpty)
+        watch.record([summary("192.168.1.78")], now: now)
+        XCTAssertEqual(watch.log.attempts.map(\.sourceAddress), ["192.168.1.77"], "what was kept before stays")
+
+        let restarted = AgentDecoyWatchModel(defaults: defaults)
+        XCTAssertFalse(restarted.isEnabled)
+        restarted.isEnabled = true
+        XCTAssertEqual(restarted.unseen.count, 1)
+        XCTAssertEqual(restarted.forHub([summary()]).count, 1)
+    }
+
+    func testSwitchedOffLeavesThePortProbesWithoutTheDecoys() {
+        let probe = summary("192.168.1.78", ports: [22, 23, 80, 443, 3389, 8080])
+        let udp = summary("192.168.1.79", ports: [23, 53, 67, 123, 161], networkProtocol: .udp)
+        let onlyDecoys = summary("192.168.1.80", ports: [23, 2323, 3389, 5985, 5986])
+        let left = [summary(), onlyDecoys, probe, udp].withoutDecoyPorts
+        XCTAssertEqual(left.map(\.sourceAddress), ["192.168.1.78", "192.168.1.79"])
+        XCTAssertEqual(left.first?.samplePorts, [22, 80, 443, 8080])
+        XCTAssertEqual(left.first?.distinctPorts, 6, "the probe is as large as it was")
+        XCTAssertEqual(left.last, udp, "a decoy port is a TCP port")
     }
 }
