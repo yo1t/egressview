@@ -89,7 +89,8 @@ opens no port for this. Attempts on those five ports are also kept on this PC,
 with or without a Hub (`decoy-attempts.json` beside the database: the sender's
 address, the time and the ports, the newest 20 for up to 30 days). They are
 shown under "Honeypots" (EgressView Honeypots) at the top of the window, and a notification says
-that a device tried, without its address.
+that a device tried, without its address. Which of those attempts you have
+looked at is kept on this PC as well, and is not sent.
 
 `remoteHostname` is added only when the Hub advertises support for it. `agent` also carries `manufacturer` and `model`
 (the maker and model of this computer, such as Apple and Mac14,2) only when the

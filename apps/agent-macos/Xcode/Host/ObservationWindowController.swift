@@ -134,7 +134,10 @@ struct AgentMainView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                AgentDecoyBadge(state: decoyWatch.state, attempts: decoyWatch.log.attempts)
+                AgentDecoyBadge(
+                    state: decoyWatch.state, attempts: decoyWatch.log.attempts, unseen: decoyWatch.log.unseen,
+                    onSeen: { decoyWatch.markSeen($0) }
+                )
                 Group {
                     if model.selectedTab == .notifications {
                         Text(L("All local notification history"))

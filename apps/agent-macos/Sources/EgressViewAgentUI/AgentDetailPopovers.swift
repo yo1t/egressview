@@ -14,29 +14,37 @@ import SwiftUI
 /// closes it, so a tile that can be clicked took two clicks once its popover
 /// was open. Seen on 0.5.139 build 220.
 public struct AgentHoverPopover<Detail: View>: ViewModifier {
+    /// How long the panel has to be open before what it says counts as read.
+    static var readAfter: UInt64 { 1_000_000_000 }
+
     let isEnabled: Bool
+    /// Set for a panel whose reading matters. It can then also be opened with
+    /// a press, so that the keyboard and VoiceOver can do it too.
+    let onRead: (() -> Void)?
     let detail: () -> Detail
     @State private var isShown = false
+    @State private var isInside = false
     @State private var pending: Task<Void, Never>?
     @Environment(\.locale) private var locale
 
-    public init(isEnabled: Bool = true, @ViewBuilder detail: @escaping () -> Detail) {
+    public init(
+        isEnabled: Bool = true, onRead: (() -> Void)? = nil, @ViewBuilder detail: @escaping () -> Detail
+    ) {
         self.isEnabled = isEnabled
+        self.onRead = onRead
         self.detail = detail
     }
 
     public func body(content: Content) -> some View {
-        content
+        pressable(content)
             .onHover { inside in
+                isInside = inside
                 pending?.cancel()
                 guard inside, isEnabled else {
                     isShown = false
                     return
                 }
-                pending = Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: 500_000_000)
-                    if !Task.isCancelled { isShown = true }
-                }
+                open(after: 500_000_000)
             }
             .onDisappear { dismiss() }
             // Nothing else closes it now, and the pointer sends no exit when
@@ -54,6 +62,36 @@ public struct AgentHoverPopover<Detail: View>: ViewModifier {
                     // A hosting controller starts a new environment.
                     .environment(\.locale, locale)
             })
+    }
+
+    @ViewBuilder
+    private func pressable(_ content: Content) -> some View {
+        if onRead != nil {
+            Button {
+                if !isShown {
+                    open(after: 0)
+                } else if !isInside {
+                    dismiss()
+                }
+            } label: { content }
+            .buttonStyle(.plain)
+        } else {
+            content
+        }
+    }
+
+    /// `onRead` is the one from when the pointer arrived, so something that
+    /// came in after that is not counted as read.
+    private func open(after delay: UInt64) {
+        pending?.cancel()
+        pending = Task { @MainActor in
+            if delay > 0 { try? await Task.sleep(nanoseconds: delay) }
+            guard !Task.isCancelled else { return }
+            isShown = true
+            guard let onRead else { return }
+            try? await Task.sleep(nanoseconds: Self.readAfter)
+            if !Task.isCancelled { onRead() }
+        }
     }
 
     private func dismiss() {
@@ -100,9 +138,9 @@ private struct AgentPopoverAnchor<Detail: View>: NSViewRepresentable {
 
 public extension View {
     func agentHoverPopover<Detail: View>(
-        isEnabled: Bool = true, @ViewBuilder detail: @escaping () -> Detail
+        isEnabled: Bool = true, onRead: (() -> Void)? = nil, @ViewBuilder detail: @escaping () -> Detail
     ) -> some View {
-        modifier(AgentHoverPopover(isEnabled: isEnabled, detail: detail))
+        modifier(AgentHoverPopover(isEnabled: isEnabled, onRead: onRead, detail: detail))
     }
 }
 

@@ -115,6 +115,40 @@ public sealed class DecoyNoticePlanner
     }
 }
 
+/// Which attempts the person has looked at. An attempt is news until then,
+/// however long ago it was and whether or not a notice was shown: the notice
+/// names no device.
+public sealed class DecoySeenAttempts
+{
+    private HashSet<string> seen;
+
+    /// `state` is what State returned before the window last closed.
+    public DecoySeenAttempts(string? state = null)
+    {
+        try { seen = string.IsNullOrEmpty(state) ? [] : JsonSerializer.Deserialize<HashSet<string>>(state) ?? []; }
+        catch (JsonException) { seen = []; }
+    }
+
+    public string State => JsonSerializer.Serialize(seen);
+
+    public IReadOnlyList<DecoyAttempt> Unseen(IReadOnlyList<DecoyAttempt> attempts) =>
+        [.. attempts.Where(attempt => !seen.Contains(Key(attempt)))];
+
+    /// `shown` is only what was on the screen, so an attempt that arrived while
+    /// the person was reading stays unseen. `kept` is what the service still
+    /// has; the rest is forgotten, which bounds what is stored.
+    public void MarkSeen(IReadOnlyList<DecoyAttempt> shown, IReadOnlyList<DecoyAttempt> kept)
+    {
+        seen.UnionWith(shown.Select(Key));
+        seen.IntersectWith(kept.Concat(shown).Select(Key));
+    }
+
+    public static int Devices(IReadOnlyList<DecoyAttempt> attempts) => attempts.Select(attempt => attempt.SourceAddress).Distinct().Count();
+
+    private static string Key(DecoyAttempt attempt) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{attempt.At.ToUnixTimeSeconds()}|{attempt.SourceAddress}");
+}
+
 /// Whether the decoy ports are being watched, from what was measured rather
 /// than from what was asked for. "watching" says the watch works; it does not
 /// say the network is safe.

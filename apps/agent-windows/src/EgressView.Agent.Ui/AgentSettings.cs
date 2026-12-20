@@ -52,6 +52,10 @@ internal static class AgentSettings
     /// (DecoyNoticePlanner.State), so a restart does not repeat it.
     internal static string? DecoyNotices { get => Read("DecoyNotices"); set => Write("DecoyNotices", value ?? ""); }
 
+    /// Which decoy-port attempts the person has looked at
+    /// (DecoySeenAttempts.State).
+    internal static string? DecoySeen { get => Read("DecoySeen"); set => Write("DecoySeen", value ?? ""); }
+
     internal static void SetNotificationCategory(string kind, bool enabled) =>
         Write(kind switch { "Threat" => "NotifyThreat", "Monitoring" => "NotifyMonitoring", "HubDelivery" => "NotifyHubDelivery", "ThreatIntel" => "NotifyThreatIntel", "Recovery" => "NotifyRecovery", "OutboundAnomaly" => "NotifyOutboundAnomaly", "Update" => "NotifyUpdate", _ => throw new ArgumentOutOfRangeException(nameof(kind)) }, enabled ? "1" : "0");
 

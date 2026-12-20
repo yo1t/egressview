@@ -1087,6 +1087,11 @@
 "Signed in to AWS again. Finish the setup in Settings > AI." = "Signed in to AWS again. Finish the setup in Settings > AI.";
 "EgressView Honeypots" = "EgressView Honeypots";
 "Honeypots" = "Honeypots";
+"Honeypots: %lld new" = "Honeypots: %lld new";
+"Honeypots (stopped)" = "Honeypots (stopped)";
+"Honeypots: %lld not yet looked at..." = "Honeypots: %lld not yet looked at...";
+"%lld device(s) tried since you last looked." = "%lld device(s) tried since you last looked.";
+"An attempt does not mean anything was broken into. Apps that look for devices on the network can cause one too." = "An attempt does not mean anything was broken into. Apps that look for devices on the network can cause one too.";
 "The honeypot ports are being watched" = "The honeypot ports are being watched";
 "Checking the honeypot ports" = "Checking the honeypot ports";
 "The honeypot ports are not being watched" = "The honeypot ports are not being watched";

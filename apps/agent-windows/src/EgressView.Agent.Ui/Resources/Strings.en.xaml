@@ -191,4 +191,9 @@
   <system:String x:Key="DecoyServiceWindowsRemoteManagement">Windows remote management</system:String>
   <system:String x:Key="DecoyNoticeTitle">A device tried a honeypot port on this PC</system:String>
   <system:String x:Key="DecoyNoticeFormat">{0:N0} device(s) on your LAN tried to connect to {1} on this PC. Point at "Honeypots" at the top of the EgressView window to see which. If you did this yourself, nothing is wrong.</system:String>
+  <system:String x:Key="DecoyBadgeUnseenFormat">Honeypots: {0:N0} new</system:String>
+  <system:String x:Key="DecoyBadgeStopped">Honeypots (stopped)</system:String>
+  <system:String x:Key="DecoyTrayUnseenFormat">Honeypots: {0:N0} not yet looked at</system:String>
+  <system:String x:Key="DecoySinceLastLookFormat">{0:N0} device(s) tried since you last looked.</system:String>
+  <system:String x:Key="DecoyNotBreakIn">An attempt does not mean anything was broken into. Apps that look for devices on the network can cause one too.</system:String>
 </ResourceDictionary>

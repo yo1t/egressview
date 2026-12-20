@@ -55,6 +55,36 @@ final class DecoyWatchTests: XCTestCase {
         XCTAssertEqual(log.due(now: tomorrow).map(\.sourceAddress), ["192.168.1.77"])
     }
 
+    func testAnAttemptStaysUnseenUntilItWasShown() throws {
+        var log = DecoyAttemptLog()
+        log.record([summary(ports: [23]), summary(ago: 400), summary("192.168.1.78")], now: now)
+        XCTAssertEqual(log.unseen.count, 3)
+        XCTAssertEqual(log.unseen.deviceCount, 2, "two attempts by one device are one device")
+
+        let shown = log.unseen
+        log.record([summary(ago: 0)], now: now)
+        XCTAssertTrue(log.markSeen(shown))
+        XCTAssertEqual(log.unseen.map(\.at), [now], "what arrived while it was being read is not seen")
+        XCTAssertEqual(log.attempts.count, 4, "seen attempts stay in the list")
+        XCTAssertFalse(log.markSeen(shown), "nothing left to change")
+
+        // Told is not seen: the notice names no device.
+        log.settle(log.due(now: now), now: now)
+        XCTAssertEqual(log.unseen.count, 1)
+        let restored = try JSONDecoder().decode(DecoyAttemptLog.self, from: JSONEncoder().encode(log))
+        XCTAssertEqual(restored.unseen, log.unseen)
+        log.markSeen(log.unseen)
+        log.record([summary(ago: -300)], now: now)
+        XCTAssertEqual(log.unseen.count, 1, "the same device trying again is news")
+    }
+
+    func testReadsALogWrittenBeforeAttemptsCouldBeSeen() throws {
+        let old = #"{"attempts":[{"at":819389760,"sourceAddress":"192.168.1.77","ports":[5985]}],"settled":{"192.168.1.77":819389906}}"#
+        let log = try JSONDecoder().decode(DecoyAttemptLog.self, from: Data(old.utf8))
+        XCTAssertEqual(log.attempts.count, 1)
+        XCTAssertEqual(log.unseen.count, 1)
+    }
+
     func testSurvivesARestart() throws {
         var log = DecoyAttemptLog()
         log.record([summary()], now: now)

@@ -409,6 +409,18 @@ try
                && planner.Due([tried with { At = decoyNow.AddDays(1) }], decoyNow.AddDays(1)).Count == 1
                && new DecoyNoticePlanner("not json").Due([tried], decoyNow).Count == 1,
             "yesterday's attempt is not announced late, a new one the next day is, and a damaged state only forgets");
+        var seenDecoys = new DecoySeenAttempts();
+        var triedAgain = tried with { At = tried.At.AddMinutes(4) };
+        var otherDevice = tried with { SourceAddress = "192.168.20.62" };
+        Assert(seenDecoys.Unseen([tried, triedAgain, otherDevice]).Count == 3 && DecoySeenAttempts.Devices([tried, triedAgain, otherDevice]) == 2,
+            "an attempt is unseen until looked at, and devices are counted once");
+        seenDecoys.MarkSeen([tried, otherDevice], [triedAgain, tried, otherDevice]);
+        seenDecoys = new DecoySeenAttempts(seenDecoys.State);
+        Assert(seenDecoys.Unseen([triedAgain, tried, otherDevice]) is [{ SourceAddress: "192.168.20.61" } stillNew] && stillNew.At == triedAgain.At,
+            "what arrived while it was being read stays unseen, also across a restart");
+        seenDecoys.MarkSeen([triedAgain], [triedAgain]);
+        Assert(seenDecoys.Unseen([tried]).Count == 1 && seenDecoys.Unseen([triedAgain]).Count == 0 && new DecoySeenAttempts("not json").Unseen([tried]).Count == 1,
+            "what the service no longer has is forgotten, and a damaged state only forgets");
         Assert(DecoyWatch.Evaluate(true, true, null) == DecoyWatch.Watching && DecoyWatch.Evaluate(true, true, "x") == DecoyWatch.NotRunning
                && DecoyWatch.Evaluate(true, false, null) == DecoyWatch.NotRunning && DecoyWatch.Evaluate(false, true, null) == DecoyWatch.MonitoringOff,
             "green only while the events the attempts are seen in really arrive");
