@@ -13,14 +13,22 @@ const read = (...parts) => fs.readFileSync(path.join(root, ...parts), 'utf8');
 // scripts/check-data-folder-access.ps1 installs the package in CI and looks.
 describe('Windows Agent data folder access', () => {
   const packageWxs = read('apps', 'agent-windows', 'installer', 'Package.wxs');
-  const component = packageWxs.match(/<Component Id="ServiceDataFolder"[\s\S]*?<\/Component>/)[0];
-  const sddl = component.match(/<PermissionEx Sddl="([^"]+)" \/>/)[1];
+  const action = (id) => packageWxs.match(new RegExp(`<CustomAction Id="${id}"[\\s\\S]*?/>`))[0].replaceAll('&quot;', '"');
+  const lock = action('LockDataFolder');
 
   it('takes nothing from Program Files and names everyone who may open it', () => {
-    assert.ok(sddl.startsWith('D:P'), 'protected from inheritance');
-    const entries = [...sddl.matchAll(/\(A;OICI;([^;]+);;;([^)]+)\)/g)].map(([, rights, who]) => [who, rights]);
-    assert.equal(entries.length, (sddl.match(/\(/g) || []).length, 'and every entry reaches the files inside');
-    assert.deepEqual(Object.fromEntries(entries), { SY: 'FA', BA: 'FA', LS: '0x1301bf', '[UserSID]': '0x1200a9' });
+    assert.ok(lock.includes('"[DATAFOLDER]." /inheritance:r /grant:r '), 'nothing is inherited');
+    const entries = [...lock.matchAll(/ \*(\S+?):\(OI\)\(CI\)(\w+)/g)].map(([, who, rights]) => [who, rights]);
+    // The person first: installed as SYSTEM, both name one account, and the
+    // last entry is the one that stays.
+    assert.deepEqual(entries, [['[UserSID]', 'RX'], ['S-1-5-18', 'F'], ['S-1-5-32-544', 'F'], ['S-1-5-19', 'M']]);
+  });
+
+  it('is done as SYSTEM, and an installation that cannot do it fails', () => {
+    for (const each of [lock, action('ForgetPreviousUser')]) {
+      assert.match(each, /Execute="deferred" Impersonate="no" Return="check"/);
+    }
+    assert.match(packageWxs, /<Custom Action="LockDataFolder" After="ForgetPreviousUser" Condition="NOT REMOVE~=&quot;ALL&quot;" \/>/);
   });
 
   it('grants read to the same account the pipe answers', () => {

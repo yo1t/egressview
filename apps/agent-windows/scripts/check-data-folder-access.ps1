@@ -19,15 +19,20 @@ function Get-Grants([string] $path) {
 function Invoke-Installer([string] $verb) {
     $run = Start-Process msiexec.exe -ArgumentList @($verb, "`"$msi`"", '/qn', '/norestart', '/l*v', "`"$log`"") -Wait -PassThru
     if ($run.ExitCode -ne 0) {
-        Get-Content -LiteralPath $log -Tail 80
+        # What failed stands just above "Return value 3"; the end of the log
+        # is a list of properties.
+        Select-String -LiteralPath $log -Pattern 'Return value 3|\berror \d{4}\b|icacls' -Context 12, 2 | Select-Object -First 8 | Out-String -Width 400
         throw "msiexec $verb failed: $($run.ExitCode)"
     }
 }
 
 # As 0.1.203 and before left it: what Program Files hands down, and one entry
 # of its own. Guests stands for someone the Agent used to answer.
+$former = 'S-1-5-32-546'
+New-Item -Path 'HKLM:\SOFTWARE\EgressView\Agent' -Force | Out-Null
+Set-ItemProperty 'HKLM:\SOFTWARE\EgressView\Agent' -Name AllowedUserSid -Value $former
 New-Item -ItemType Directory -Force -Path (Join-Path $data 'country') | Out-Null
-& icacls.exe $data /grant '*S-1-5-19:(OI)(CI)M' '*S-1-5-32-546:(OI)(CI)RX' | Out-Null
+& icacls.exe $data /grant '*S-1-5-19:(OI)(CI)M' "*${former}:(OI)(CI)RX" | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "icacls failed: $LASTEXITCODE" }
 $old = @((Join-Path $data 'decoy-attempts.json'), (Join-Path $data 'country\old.mmdb'))
 $old | ForEach-Object { Set-Content -LiteralPath $_ -Value '[]' }

@@ -81,19 +81,8 @@
     </Component>
 
     <Component Id="ServiceDataFolder" Directory="DATAFOLDER" Guid="3E169592-177B-4420-A650-B3DB51022A13">
-      <!-- The whole list, not an addition to what Program Files hands down:
-           that lets every account on the PC read, and what is kept here is
-           which app talked to whom. The pipe already answers one account only.
-
-           SYSTEM and Administrators: full. LocalService, which the service
-           runs as: modify. The person the Agent answers (AllowedUserSid):
-           read, because the window reads two files here itself when the
-           service cannot answer - how far an update has got
-           (MigrationProgress) and why a start failed (ServiceFailure).
-           "P" keeps what Program Files grants out. -->
-      <CreateFolder>
-        <PermissionEx Sddl="D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;LS)(A;OICI;0x1200a9;;;[UserSID])" />
-      </CreateFolder>
+      <!-- Who may open it: LockDataFolder, below. -->
+      <CreateFolder />
       <RegistryValue Root="HKLM" Key="SOFTWARE\EgressView\Agent" Name="DataFolderCreated"
                      Type="integer" Value="1" KeyPath="yes" />
     </Component>
@@ -170,7 +159,40 @@
     <CustomAction Id="RemoveSignInTask" Directory="INSTALLFOLDER"
                   ExeCommand="&quot;[System64Folder]schtasks.exe&quot; /Delete /TN &quot;EgressView Agent UI&quot; /F"
                   Execute="deferred" Impersonate="no" Return="ignore" />
+
+    <!-- Who may open the data folder: the whole list, in place of what Program
+         Files hands down. That lets every account on the PC read, and what is
+         kept here is which app talked to whom. The pipe already answers one
+         account only.
+
+         SYSTEM and Administrators: full. LocalService, which the service runs
+         as: modify. The person the Agent answers (AllowedUserSid): read,
+         because the window reads two files here itself when the service cannot
+         answer - how far an update has got (MigrationProgress) and why a start
+         failed (ServiceFailure). That account is named first: a deployment tool
+         installs as SYSTEM, and of two entries for one account the last stays.
+
+         icacls also brings the files already there under the new list. Windows
+         Installer's own permission table (PermissionEx with Sddl) made the
+         installation fail with 1603. The "." keeps the folder's closing
+         backslash from escaping the quote. Well-known SIDs, not names: the
+         names are translated. -->
+    <CustomAction Id="LockDataFolder" Directory="INSTALLFOLDER"
+                  ExeCommand="&quot;[System64Folder]icacls.exe&quot; &quot;[DATAFOLDER].&quot; /inheritance:r /grant:r *[UserSID]:(OI)(CI)RX *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-19:(OI)(CI)M"
+                  Execute="deferred" Impersonate="no" Return="check" />
+    <!-- Whoever installs is who the Agent answers from then on. The one it
+         answered before loses the folder as well as the pipe. Before the list
+         is set, so that nothing on it can be taken away here. -->
+    <Property Id="PREVIOUSUSERSID" Secure="yes">
+      <RegistrySearch Id="FindPreviousUserSid" Root="HKLM" Key="SOFTWARE\EgressView\Agent" Name="AllowedUserSid" Type="raw" />
+    </Property>
+    <CustomAction Id="ForgetPreviousUser" Directory="INSTALLFOLDER"
+                  ExeCommand="&quot;[System64Folder]icacls.exe&quot; &quot;[DATAFOLDER].&quot; /remove:g *[PREVIOUSUSERSID]"
+                  Execute="deferred" Impersonate="no" Return="check" />
     <InstallExecuteSequence>
+      <Custom Action="ForgetPreviousUser" After="CreateFolders"
+              Condition="PREVIOUSUSERSID AND PREVIOUSUSERSID &lt;&gt; UserSID AND NOT REMOVE~=&quot;ALL&quot;" />
+      <Custom Action="LockDataFolder" After="ForgetPreviousUser" Condition="NOT REMOVE~=&quot;ALL&quot;" />
       <Custom Action="RemoveSignInTask" Before="RemoveFiles"
               Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
     </InstallExecuteSequence>
