@@ -16,6 +16,7 @@ struct AgentInsightPanel: View {
     /// window's period.
     var askedPeriodSnapshot: ((Date, Date) async -> AgentLocalInsightSnapshot?)?
     @ObservedObject var ollama: AgentOllamaController
+    @ObservedObject private var decoyWatch = AgentDecoyWatchModel.shared
 
     @State private var question = ""
     @State private var confirmsClearAll = false
@@ -36,6 +37,7 @@ struct AgentInsightPanel: View {
                 if let snapshot {
                     metrics(snapshot.context)
                     changes(snapshot.context)
+                    decoys
                     candidates
                     preview(snapshot)
                     conversation(snapshot)
@@ -54,7 +56,9 @@ struct AgentInsightPanel: View {
                     }
                     .frame(maxWidth: .infinity, minHeight: 280)
                     // Fourteen days, so an empty selected period says nothing
-                    // about them.
+                    // about them. Nor about the honeypot ports, which are
+                    // watched now.
+                    decoys
                     candidates
                 }
             }
@@ -537,6 +541,13 @@ struct AgentInsightPanel: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .background(cardBackground)
+    }
+
+    private var decoys: some View {
+        AgentDecoyInsight(state: decoyWatch.state, attempts: decoyWatch.log.attempts, unseen: decoyWatch.unseen)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .background(cardBackground)
     }
 
     @ViewBuilder

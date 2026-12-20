@@ -1144,3 +1144,7 @@
 "Watch the honeypot ports" = "おとりポートを見張る";
 "Tells you when a device on your LAN tries Telnet, Remote Desktop or Windows remote management on this Mac. No port is opened. With this off, an attempt is not listed, announced or sent to your Hub; data volume and the check for devices that try many ports are not affected." = "LAN内の機器が、このMacのTelnet・リモートデスクトップ・Windowsのリモート管理のポートに接続を試みたときに知らせます。ポートは開けません。オフにすると、試みがあっても記録も通知もせず、Hubにも送りません。データ量の計測と、多数のポートを試す機器の検知には影響しません。";
 "Not working now: it needs \"Count them from packet headers\" above." = "今は動いていません。上の「パケットのヘッダーから数える」をオンにする必要があります。";
+
+/* EgressView Honeypots on the Insights tab */
+"The yellow badge at the top of the window clears when you point at it." = "画面上部の黄色い表示は、マウスを重ねると消えます。";
+"This card is not part of what is sent to AI." = "このカードの内容は、AIには送りません。";
