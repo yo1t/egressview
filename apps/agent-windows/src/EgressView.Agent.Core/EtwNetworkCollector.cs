@@ -295,6 +295,9 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
         catch (Exception ex)
         {
             error = $"{ex.GetType().Name}: {ex.Message}";
+            // Nothing is counted after all, and the chart must not show that
+            // as no traffic.
+            AppTraffic.Pause(DateTimeOffset.UtcNow);
             session?.Dispose();
             session = null;
             throw new InvalidOperationException("ETW network collection could not start. Polling fallback is disabled.", ex);

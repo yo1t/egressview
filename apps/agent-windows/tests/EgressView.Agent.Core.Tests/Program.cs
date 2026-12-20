@@ -5423,6 +5423,13 @@ try
                     File.WriteAllText(file, unreadable);
                     Assert(!new AppTrafficHistory().Restore(file, now), "a damaged file is an empty chart, not a failed start");
                 }
+                File.WriteAllText(file + ".new", "{");
+                Assert(!new AppTrafficHistory().Restore(file, now) && !File.Exists(file + ".new"), "what a killed service was writing does not stay behind");
+                after.Pause(now);
+                after.Resume(now.AddSeconds(60));
+                after.Pause(now.AddSeconds(61));
+                Assert(after.Read(AppTrafficMeasure.Bytes, now.AddSeconds(120)).Gaps is { Count: > 0 } failed && failed[^1].Last == AppTrafficHistory.StepCount - 2,
+                    "a start that fails at once leaves it not counting");
                 after.Clear();
                 Assert(!after.Save(file, now) && !File.Exists(file), "deleted figures are not written again");
             }

@@ -145,6 +145,9 @@ public sealed class AppTrafficHistory
     /// clear. Everything since it was saved is a gap, once Resume is called.
     public bool Restore(string path, DateTimeOffset now)
     {
+        // Left by a service that was killed while it was writing.
+        try { File.Delete(path + ".new"); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
         Saved? saved;
         try
         {
