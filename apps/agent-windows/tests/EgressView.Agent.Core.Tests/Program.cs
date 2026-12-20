@@ -1727,7 +1727,7 @@ try
         ObservationStore.CreateVersion1FixtureForTesting(watched);
         var reported = new List<MigrationProgress>();
         using (var migrating = new ObservationStore(watched, reported.Add))
-            Assert(migrating.SchemaVersion == 36, "the fixture migrated");
+            Assert(migrating.SchemaVersion == 37, "the fixture migrated");
 
         // One per migration that rewrites the table: v26 moved the flow off
         // the row and v27 the time, and each says so before it starts.
@@ -2153,7 +2153,7 @@ try
     ObservationStore.CreateVersion1FixtureForTesting(legacyDatabase);
     using (var migrated = new ObservationStore(legacyDatabase))
     {
-        Assert(migrated.SchemaVersion == 36, "v1 database migrates through v2-v36");
+        Assert(migrated.SchemaVersion == 37, "v1 database migrates through v2-v37");
         Assert(!migrated.DeliveryEnabled, "delivery is opt-in after migration");
         Assert(migrated.Inspect().Integrity == "ok", "migrated database integrity is ok");
 
@@ -2205,7 +2205,7 @@ try
     Assert(migrationBackups.Length == 1 && migrationBackups.Single().EndsWith("pre-v29.bak", StringComparison.Ordinal),
         "migration retains only the newest consistent backup generation");
     using (var migratedAgain = new ObservationStore(legacyDatabase))
-        Assert(migratedAgain.SchemaVersion == 36, "migration is idempotent on restart");
+        Assert(migratedAgain.SchemaVersion == 37, "migration is idempotent on restart");
 
     // The backup that survives a migration is the one whose migration
     // succeeded, and nothing used to delete it. It is the size of the
@@ -3961,7 +3961,7 @@ try
             var baselineDatabase = Path.Combine(directory, "baseline.db");
             using (var store = new ObservationStore(baselineDatabase))
             {
-                Assert(store.SchemaVersion == 36 && store.ReadOutboundBaselineSummary().HoursRecorded == 0,
+                Assert(store.SchemaVersion == 37 && store.ReadOutboundBaselineSummary().HoursRecorded == 0,
                     "a new database starts with an empty baseline");
                 var now = DateTimeOffset.UtcNow;
                 var start = Hour(now).AddHours(-5);
@@ -4051,7 +4051,7 @@ try
             Assert(PairDayBytes("two.example") == 2300, "the fixture holds the merged sum");
             using (var store = new ObservationStore(rebuildDatabase))
             {
-                Assert(store.SchemaVersion == 36, "the baseline moves to v33");
+                Assert(store.SchemaVersion == 37, "the baseline moves to v33");
                 var known = store.ReadOutboundBaselineSummary();
                 store.CaptureBaselineHours(rebuildNow, maxHours: 1000);
                 Assert(store.ReadOutboundBaselineSummary() is { } after && after.PairsKnown == known.PairsKnown
@@ -6017,7 +6017,7 @@ try
         // and the new ending have to coexist.
         using (var reopened = new ObservationStore(shutdownDatabase))
         {
-            Assert(reopened.SchemaVersion == 36 && reopened.ReadRunHistory().Count == 3,
+            Assert(reopened.SchemaVersion == 37 && reopened.ReadRunHistory().Count == 3,
                 "reopening keeps every run recorded under the older vocabulary");
         }
     }
@@ -6127,6 +6127,17 @@ try
                 "a picked application is the whole name, typed text any part of it");
             Assert(Of("%", start.AddMinutes(-1)).Rows.Count == 0 && Of("' OR 1=1 --", start.AddMinutes(-1)).Rows.Count == 0,
                 "the name is text to look for, not a pattern or SQL");
+            // Typed text matching two applications gives the newest of both, in
+            // one order, as when every row was read.
+            Assert(Of("E", start.AddMinutes(-1)).Rows is var both && both.Count == Of("Client", start.AddMinutes(-1)).Rows.Count + Of("Responder", start.AddMinutes(-1)).Rows.Count
+                   && both.Zip(both.Skip(1)).All(pair => pair.First.LastSeen >= pair.Second.LastSeen)
+                   && both.Select(row => row.ProcessName).Distinct().Count() == 2,
+                "several applications matching the text are merged newest first");
+            // P3-212: a name was found by reading every row of the period.
+            foreach (var selection in new LogSelection[] { new("Client", start, Exact: true), new("li", start), new("absent", start) })
+                Assert(streaming.LogSelectionPlan(asEvents, selection) is var plan && !plan.Contains("SCAN", StringComparison.Ordinal)
+                       && (selection.Application == "absent" ? plan.Length == 0 : plan.Contains(asEvents ? "observations_process" : "flows_process", StringComparison.Ordinal)),
+                    $"an application is looked up by its name, not by reading the whole period ({selection.Application})");
         }
         {
             LogSelection? asked = null;
