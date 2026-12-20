@@ -70,6 +70,14 @@ jobs:
           Refused { .\scripts\build-msi.ps1 -Version 0.1.0 } 'already exists'
           Refused { .\scripts\build-msi.ps1 -Version 0.1.117 -Output (Join-Path $env:RUNNER_TEMP 'withdrawn') } 'withdrawn'
 
+      # Installed for real, over a folder an earlier version left: whether
+      # Windows Installer also closes the files already there cannot be read
+      # from the package.
+      - name: Keep other accounts out of the installed data folder
+        working-directory: apps/agent-windows
+        shell: pwsh
+        run: .\scripts\check-data-folder-access.ps1 -MsiPath artifacts\windows\EgressView-Agent-Windows-0.1.0-x64-unsigned.msi
+
       - name: Parse Windows Agent PowerShell scripts
         shell: pwsh
         run: |

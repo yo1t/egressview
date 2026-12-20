@@ -14,6 +14,11 @@ centre of this page.
   the PC, and follows the local history's retention and deletion. Enrolment
   with your own Hub, optional
   location lookups, and cloud AI can send selected data off-device as below.
+- **Other people who use this PC cannot open those records.** The installer
+  (version 0.1.204 and later) limits the Agent's data folder to Windows itself,
+  administrators, the service, and the person who installed the Agent, who may
+  read it. Earlier versions left it readable by every account on the PC;
+  installing a newer version closes it, including the files already there.
 - **There is no developer telemetry.** There is no analytics endpoint or crash
   reporter. Optional third-party lookups and cloud AI are listed below.
 - **Payloads are never read.** Monitoring is done through ETW (Event Tracing

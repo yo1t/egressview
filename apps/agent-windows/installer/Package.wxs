@@ -81,9 +81,18 @@
     </Component>
 
     <Component Id="ServiceDataFolder" Directory="DATAFOLDER" Guid="3E169592-177B-4420-A650-B3DB51022A13">
+      <!-- The whole list, not an addition to what Program Files hands down:
+           that lets every account on the PC read, and what is kept here is
+           which app talked to whom. The pipe already answers one account only.
+
+           SYSTEM and Administrators: full. LocalService, which the service
+           runs as: modify. The person the Agent answers (AllowedUserSid):
+           read, because the window reads two files here itself when the
+           service cannot answer - how far an update has got
+           (MigrationProgress) and why a start failed (ServiceFailure).
+           "P" keeps what Program Files grants out. -->
       <CreateFolder>
-        <util:PermissionEx User="NT AUTHORITY\LocalService" GenericRead="yes" GenericWrite="yes"
-                           Delete="yes" CreateFile="yes" CreateChild="yes" />
+        <PermissionEx Sddl="D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;LS)(A;OICI;0x1200a9;;;[UserSID])" />
       </CreateFolder>
       <RegistryValue Root="HKLM" Key="SOFTWARE\EgressView\Agent" Name="DataFolderCreated"
                      Type="integer" Value="1" KeyPath="yes" />
