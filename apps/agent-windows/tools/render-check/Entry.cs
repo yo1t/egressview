@@ -199,6 +199,18 @@ internal static class Entry
         }
         Console.WriteLine("duration formatting: seconds stay seconds");
 
+        // .NET's own words for these are English on every Windows.
+        foreach (var (failure, expected) in new (Exception, string)[]
+                 {
+                     (new TimeoutException(), "Agentに接続できません: サービスから時間内に応答がありませんでした。"),
+                     (new IOException("Pipe is broken."), "Agentに接続できません: 応答が届く前に接続が切れました。"),
+                 })
+        {
+            var actual = AgentFailure.Connection(failure);
+            if (actual != expected) throw new InvalidOperationException($"A failed request read \"{actual}\", expected \"{expected}\"");
+        }
+        Console.WriteLine("failed requests: said in the window's language");
+
         // "Cannot read state" is what the window says when the service is
         // broken, and it was also what it said during a two and a half minute
         // migration. Only one of those is worth acting on.

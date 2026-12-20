@@ -117,6 +117,7 @@ internal sealed class AgentIpcServer(ObservationStore store, Func<CollectorSnaps
 
     /// The window's run id, held here because the window cannot hold one.
     private long uiRunId;
+    private string? uiRunToken;
     // Requests are served concurrently now; the window's begin and end can
     // arrive on different listeners.
     private readonly object uiRunGate = new();
@@ -167,20 +168,25 @@ internal sealed class AgentIpcServer(ObservationStore store, Func<CollectorSnaps
         });
     }
 
-    private void RecordUiRun(string stage, string? fault)
+    /// <param name="detail">For "begin" the name the window gave its run, for
+    /// "fault" what went wrong, for "previous-exit" when.</param>
+    private void RecordUiRun(string stage, string? detail)
     {
         lock (uiRunGate)
         {
             switch (stage)
             {
-                case "begin": unclaimedUiRunId = 0; uiRunId = store.BeginRun(RunComponent.Ui, DiagnosticsReport.CurrentVersion); uiHeartbeatAt = DateTimeOffset.UtcNow; break;
+                // The same begin again: the window did not get the answer to the
+                // first in time. Opening another run would file this one as a crash.
+                case "begin" when detail is not null && detail == uiRunToken: break;
+                case "begin": unclaimedUiRunId = 0; uiRunId = store.BeginRun(RunComponent.Ui, DiagnosticsReport.CurrentVersion); uiRunToken = detail; uiHeartbeatAt = DateTimeOffset.UtcNow; break;
                 case "end" when uiRunId != 0: store.EndRun(uiRunId); uiRunId = 0; break;
-                case "fault" when uiRunId != 0: store.FaultRun(uiRunId, fault ?? "Unknown"); uiRunId = 0; break;
+                case "fault" when uiRunId != 0: store.FaultRun(uiRunId, detail ?? "Unknown"); uiRunId = 0; break;
                 // Signed out or shut down. With fast startup the service is
                 // not stopped, only hibernated with the kernel, so it never
                 // records a shutdown of its own for the window to be settled by.
                 case "session-end" when uiRunId != 0: store.EndSystemShutdownRun(uiRunId); uiRunId = 0; break;
-                case "previous-exit" when DateTimeOffset.TryParse(fault, System.Globalization.CultureInfo.InvariantCulture,
+                case "previous-exit" when DateTimeOffset.TryParse(detail, System.Globalization.CultureInfo.InvariantCulture,
                     System.Globalization.DateTimeStyles.RoundtripKind, out var exitedAt):
                     store.SettleWindowExit(exitedAt);
                     break;

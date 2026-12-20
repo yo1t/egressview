@@ -647,6 +647,12 @@ public partial class App : System.Windows.Application
     /// Whether this process opened a run. Only the window that did may end it.
     private static bool runOpened;
 
+    /// Names this window's run in its reports. "begin" is sent again when no
+    /// answer came in time, and the service may have taken the first one all
+    /// the same: after the update to 0.1.204 one start was filed as two, the
+    /// first of them as a crash.
+    private static readonly string RunToken = Guid.NewGuid().ToString("N");
+
     /// Nonzero while the current session is shutting down or signing out.
     ///
     /// Needed because the message alone does not say: on 2026-11-21 the
@@ -702,9 +708,7 @@ public partial class App : System.Windows.Application
     private static void ReportRun(string stage, string? fault = null, string? previousExit = null)
     {
         if (!runOpened) return;
-        var request = previousExit is null
-            ? System.Text.Json.JsonSerializer.Serialize(new { v = 1, op = "ui-run", stage, fault })
-            : System.Text.Json.JsonSerializer.Serialize(new { v = 1, op = "ui-run", stage, fault, previousExit });
+        var request = System.Text.Json.JsonSerializer.Serialize(new { v = 1, op = "ui-run", stage, fault, previousExit, run = RunToken });
         var reported = Task.Run(async () =>
         {
             // "begin" is retried; "end" and "fault" are not.

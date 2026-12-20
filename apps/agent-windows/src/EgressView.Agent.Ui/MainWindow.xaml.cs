@@ -108,7 +108,7 @@ public partial class MainWindow : Window
             refreshingVisible = true;
             try { await RefreshVisibleAsync(); }
             catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
-            catch (Exception exception) { LogStatus.Text = $"{LocalizationManager.Text("CannotConnect")}: {exception.Message}"; }
+            catch (Exception exception) { LogStatus.Text = AgentFailure.Connection(exception); }
             finally { refreshingVisible = false; }
         };
         logStreamTimer.Tick += async (_, _) => await StreamLogAsync();
@@ -354,7 +354,7 @@ public partial class MainWindow : Window
                 return;
             }
             NetworkLastUpdated.Text = LocalizationManager.Text("CannotConnect");
-            LogStatus.Text = $"{LocalizationManager.Text("CannotConnect")}: {exception.Message}";
+            LogStatus.Text = AgentFailure.Connection(exception);
         }
     }
 
@@ -399,7 +399,7 @@ public partial class MainWindow : Window
             ApplyLogFilter();
             ReconcileLogStream();
         }
-        catch (Exception exception) { LogStatus.Text = $"{LocalizationManager.Text("CannotConnect")}: {exception.Message}"; return; }
+        catch (Exception exception) { LogStatus.Text = AgentFailure.Connection(exception); return; }
         finally { logSnapshotReading = false; }
         // Another application was asked for while this one was being read.
         if (LogQuestion != logReadFor) await RefreshFlowsAsync();
@@ -669,7 +669,7 @@ public partial class MainWindow : Window
             ShowOutboundCandidates(current.OutboundCandidates);
             RefreshAiSurface();
         }
-        catch (Exception exception) { InsightChangeSummary.Text = $"{LocalizationManager.Text("CannotConnect")}: {exception.Message}"; }
+        catch (Exception exception) { InsightChangeSummary.Text = AgentFailure.Connection(exception); }
     }
 
     /// Drawn again only when something in it changed: this tab refreshes every
@@ -727,7 +727,7 @@ public partial class MainWindow : Window
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         catch (Exception exception)
         {
-            System.Windows.MessageBox.Show(this, $"{LocalizationManager.Text("WorthALookAnswerFailed")}: {exception.Message}",
+            System.Windows.MessageBox.Show(this, $"{LocalizationManager.Text("WorthALookAnswerFailed")}: {AgentFailure.Reason(exception)}",
                 LocalizationManager.Text("WorthALook"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
@@ -794,7 +794,7 @@ public partial class MainWindow : Window
             await RefreshOutboundSharingAsync();
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
-        catch (Exception exception) { OutboundSharingStatus.Text = exception.Message; await RefreshOutboundSharingAsync(); }
+        catch (Exception exception) { OutboundSharingStatus.Text = AgentFailure.Reason(exception); await RefreshOutboundSharingAsync(); }
     }
 
     private async Task<OutboundCandidateEvidence?> LoadOutboundEvidenceAsync(OutboundCandidate candidate)
@@ -820,7 +820,7 @@ public partial class MainWindow : Window
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         catch (Exception exception)
         {
-            System.Windows.MessageBox.Show(this, $"{LocalizationManager.Text("WorthALookAnswerFailed")}: {exception.Message}",
+            System.Windows.MessageBox.Show(this, $"{LocalizationManager.Text("WorthALookAnswerFailed")}: {AgentFailure.Reason(exception)}",
                 LocalizationManager.Text("WorthALook"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
@@ -2039,7 +2039,7 @@ public partial class MainWindow : Window
         }
         // Surface stream failure rather than silently leaving a stale table.
         // The five-second snapshot read can then reconcile when IPC recovers.
-        catch (Exception exception) { LogStatus.Text = $"{LocalizationManager.Text("CannotConnect")}: {exception.Message}"; }
+        catch (Exception exception) { LogStatus.Text = AgentFailure.Connection(exception); }
         finally { logStreaming = false; }
         // Another application was asked for while this was being read.
         if (LogQuestion != logReadFor) await RefreshFlowsAsync();
@@ -2115,7 +2115,7 @@ public partial class MainWindow : Window
             await File.WriteAllTextAsync(dialog.FileName, ObservationCsv.Export(export), lifetime.Token);
             LogStatus.Text = $"{LocalizationManager.Text("CsvComplete")} {export.Count:N0} {LocalizationManager.Text("Rows").ToLower(CultureInfo.CurrentCulture)}";
         }
-        catch (Exception exception) { LogStatus.Text = $"{LocalizationManager.Text("CsvFailed")} {exception.Message}"; }
+        catch (Exception exception) { LogStatus.Text = $"{LocalizationManager.Text("CsvFailed")} {AgentFailure.Reason(exception)}"; }
     }
 
     private void LoadSettings()
@@ -2882,7 +2882,7 @@ public partial class MainWindow : Window
             RenderHistoryStatus(document.RootElement.GetProperty("data").Deserialize<LocalHistoryStatus>() ?? throw new InvalidDataException());
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
-        catch (Exception exception) { HistoryOperationStatus.Text = $"{LocalizationManager.Text("CannotConnect")}: {exception.Message}"; }
+        catch (Exception exception) { HistoryOperationStatus.Text = AgentFailure.Connection(exception); }
     }
 
     private void RenderHistoryStatus(LocalHistoryStatus status)
@@ -2916,7 +2916,7 @@ public partial class MainWindow : Window
             await RefreshAllAsync();
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
-        catch (Exception exception) { HistoryOperationStatus.Text = $"{LocalizationManager.Text("HistoryOperationFailed")} {exception.Message}"; await RefreshHistoryStatusAsync(); }
+        catch (Exception exception) { HistoryOperationStatus.Text = $"{LocalizationManager.Text("HistoryOperationFailed")} {AgentFailure.Reason(exception)}"; await RefreshHistoryStatusAsync(); }
         finally { SetHistoryBusy(false); }
     }
 
@@ -2951,7 +2951,7 @@ public partial class MainWindow : Window
             await RefreshHistoryStatusAsync();
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
-        catch (Exception exception) { HistoryOperationStatus.Text = $"{LocalizationManager.Text("HistoryOperationFailed")} {exception.Message}"; }
+        catch (Exception exception) { HistoryOperationStatus.Text = $"{LocalizationManager.Text("HistoryOperationFailed")} {AgentFailure.Reason(exception)}"; }
         finally { SetHistoryBusy(false); }
     }
 
@@ -2990,7 +2990,7 @@ public partial class MainWindow : Window
         catch (Exception exception)
         {
             try { File.Delete(temporary); } catch { }
-            HistoryOperationStatus.Text = $"{LocalizationManager.Text("CsvFailed")} {exception.Message}";
+            HistoryOperationStatus.Text = $"{LocalizationManager.Text("CsvFailed")} {AgentFailure.Reason(exception)}";
             return false;
         }
     }
