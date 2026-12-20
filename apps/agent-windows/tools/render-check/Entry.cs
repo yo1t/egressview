@@ -436,6 +436,7 @@ internal static class Entry
         VerifyDropDownsOpenAcrossTheirWidth();
         VerifyLabelsNotCutInEitherLanguage(application);
         VerifyHeaderFits(application, output);
+        VerifyAppTraffic(application, output);
         VerifyDashboardFollowsWindowHeight();
         foreach (var width in new[] { 630, 340 })
         {
@@ -884,6 +885,54 @@ internal static class Entry
     {
         content.Width = 640;
         return content;
+    }
+
+    /// The chart above the connection log, at the usual and the smallest window
+    /// width, with each measure, and with nothing to show for each reason there can be.
+    private static void VerifyAppTraffic(Application application, string output)
+    {
+        var at = new DateTimeOffset(2026, 12, 20, 12, 30, 0, TimeSpan.Zero);
+        const int steps = 359;
+        string[] names = ["chrome.exe", "OneDrive.exe", "Teams.exe", "Code.exe", "svchost.exe", "steam.exe", "Spotify.exe",
+            "a-very-long-program-name-from-somewhere.exe", "powershell.exe", "explorer.exe"];
+        AppTrafficSeries Series(string name, int rank)
+        {
+            var bytes = Enumerable.Range(0, steps).Select(step => (long)(Math.Abs(Math.Sin((step + rank * 17) / (6.0 + rank))) * 4_000_000 / (rank + 1))).ToArray();
+            var sent = bytes.Select(value => value / 12).ToArray();
+            var transfers = bytes.Select(value => value / 1_200).ToArray();
+            return new(name, new(bytes.Sum(), sent.Sum(), transfers.Sum()), bytes, sent, transfers);
+        }
+        var full = new AppTrafficReport(at, at.AddMinutes(-45), at.AddMinutes(-30), names.Select(Series).ToArray(), new(48_000, 1_200, 31));
+        var recent = full with { Since = at.AddMinutes(-4), Applications = full.Applications.Take(3).ToArray() };
+        var empty = full with { Since = null, Applications = [], Unnamed = new(0, 0, 0) };
+        var strings = application.Resources.MergedDictionaries.First(dictionary => dictionary.Source?.OriginalString.Contains("Strings.", StringComparison.Ordinal) == true);
+        foreach (var language in new[] { "ja", "en" })
+        {
+            application.Resources.MergedDictionaries.Remove(strings);
+            strings = new ResourceDictionary { Source = new Uri($"pack://application:,,,/EgressView.Agent.Ui;component/Resources/Strings.{language}.xaml") };
+            application.Resources.MergedDictionaries.Add(strings);
+            void Draw(string name, int width, int height, AppTrafficReport? report, bool monitoring = true,
+                AppTrafficMeasure measure = AppTrafficMeasure.Bytes, bool collapsed = false)
+            {
+                var panel = new AppTrafficPanel();
+                panel.SetCollapsed(collapsed);
+                panel.Choose(measure);
+                panel.Show(report, monitoring);
+                panel.Width = width;
+                panel.Measure(new Size(width, double.PositiveInfinity));
+                if (panel.DesiredSize.Height > height)
+                    throw new InvalidOperationException($"The app traffic chart needs {panel.DesiredSize.Height:N0} px, not {height} ({name}, {language}).");
+                Save(panel, width, height, Path.Combine(output, $"app-traffic-{name}-{language}.png"));
+            }
+            Draw("wide", 1360, 260, full);
+            Draw("wide-transfers", 1360, 260, full, measure: AppTrafficMeasure.Transfers);
+            Draw("narrow", (int)MainWindow.MinimumWindowWidth - 80, 260, full);
+            Draw("recent", 1360, 200, recent);
+            Draw("nothing-yet", 1360, 120, empty);
+            Draw("monitoring-off", 1360, 120, empty, monitoring: false);
+            Draw("unavailable", 1360, 120, null);
+            Draw("folded", 1360, 70, full, collapsed: true);
+        }
     }
 
     private static void SaveDetail(FrameworkElement content, string path)

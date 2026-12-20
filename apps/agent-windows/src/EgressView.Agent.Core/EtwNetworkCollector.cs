@@ -111,6 +111,9 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
     private readonly ConnectionEndAudit connectionEnds = new();
     /// LAN senders turned away from this PC's closed ports (P3-191).
     public InboundProbeCounter InboundProbes { get; } = new();
+
+    /// What each application sent and received in the last half hour.
+    public AppTrafficHistory AppTraffic { get; } = new();
     /// Their summaries, waiting for the next batch to the Hub.
     public InboundProbeOutbox InboundProbeOutbox { get; } = new();
     private long tcpConnectFailures;
@@ -237,6 +240,7 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
             // drift is measured from here (P3-188).
             clock.Anchor();
             collectingSince = DateTimeOffset.UtcNow;
+            AppTraffic.Clear();
             session.Source.Dynamic.All += Dispatch;
             processing = Task.Run(() =>
             {
@@ -375,13 +379,13 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
         if (e.ProviderGuid == KernelProcess)
         {
             RecordProcessLifecycle(e);
-            Submit(deferredNames.Expire(eventAt));
+            SubmitUnnamed(deferredNames.Expire(eventAt));
             return;
         }
         if (e.ProviderGuid == DnsClient)
         {
             RecordDnsResult(e);
-            Submit(deferredNames.Expire(eventAt));
+            SubmitUnnamed(deferredNames.Expire(eventAt));
             return;
         }
         if (e.ProviderGuid == Tcpip)
@@ -399,7 +403,7 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
         // after the event, and a bucket judged against now would be closed
         // before the events that belong in it had been handed over.
         Submit(coalescer.Expire(eventAt));
-        Submit(deferredNames.Expire(eventAt));
+        SubmitUnnamed(deferredNames.Expire(eventAt));
     }
 
     private void RecordDnsResult(TraceEvent e)
@@ -442,11 +446,13 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
             foreach (var observation in deferredNames.Complete(pid, createdAt, stoppedName))
             {
                 var localInterface = FindInterface(observation.LocalAddress);
-                pipeline.TrySubmit(observation with
+                var named = observation with
                 {
                     Layer = IsVpnTransport(stoppedName, localInterface) ? ObservationLayer.VpnTransport : ObservationLayer.Logical,
                     ProcessInstanceId = stoppedIdentity.InstanceId,
-                });
+                };
+                CountTraffic(named);
+                pipeline.TrySubmit(named);
             }
         }
     }
@@ -547,6 +553,7 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
             && observation.ObservedAt >= processStartedAt
             && deferredNames.TryDefer(observation, processStartedAt, observation.ObservedAt))
             return;
+        CountTraffic(observation);
         // Deferred observations go straight to the pipeline when they are
         // released, and are left out of the summing on purpose: they are a few
         // hundred against millions, and folding a row whose bucket has already
@@ -706,7 +713,7 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
             try { await processing.WaitAsync(StopLimit); }
             catch (TimeoutException) { StopTimedOut = true; }
         }
-        Submit(deferredNames.Drain());
+        SubmitUnnamed(deferredNames.Drain());
         Submit(coalescer.Drain());
         session.Dispose();
         session = null;
@@ -775,6 +782,23 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
         return received && !tcp
             ? (destinationAddress, destinationPort, sourceAddress, sourcePort, false)
             : (sourceAddress, sourcePort, destinationAddress, destinationPort, true);
+    }
+
+    /// One send or receive, for the chart of the busiest applications. As in
+    /// the other charts, what stays inside this PC is left out, and so is the
+    /// VPN's own copy of what the applications sent.
+    private void CountTraffic(NetworkObservation observation)
+    {
+        if (observation.Layer != ObservationLayer.Logical || observation.RemoteAddress == "::1"
+            || observation.RemoteAddress.StartsWith("127.", StringComparison.Ordinal)) return;
+        AppTraffic.Record(observation.ObservedAt, observation.ProcessName, observation.BytesReceived ?? 0, observation.BytesSent ?? 0);
+    }
+
+    /// Events that waited for a name that never came.
+    private void SubmitUnnamed(IReadOnlyList<NetworkObservation> observations)
+    {
+        foreach (var observation in observations) CountTraffic(observation);
+        Submit(observations);
     }
 
     private void Submit(IEnumerable<NetworkObservation> observations)

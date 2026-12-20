@@ -11,7 +11,8 @@ internal sealed class AgentIpcServer(ObservationStore store, Func<CollectorSnaps
     Func<bool> readsHostnames, Func<bool, bool> setReadsHostnames,
     DeliveryController delivery, EnrichmentController enrichment, OutboundSharingController? sharing = null,
     Func<IReadOnlyList<DecoyAttempt>>? decoyAttempts = null,
-    Func<bool>? watchesDecoyPorts = null, Func<bool, bool>? setWatchesDecoyPorts = null) : IAsyncDisposable
+    Func<bool>? watchesDecoyPorts = null, Func<bool, bool>? setWatchesDecoyPorts = null,
+    AppTrafficHistory? appTraffic = null) : IAsyncDisposable
 {
     public const string PipeName = "egressview-agent-v1";
 
@@ -261,6 +262,7 @@ internal sealed class AgentIpcServer(ObservationStore store, Func<CollectorSnaps
         {
             var deleted = store.DeleteLocalHistory(cutoff, DateTimeOffset.UtcNow);
             delivery.History?.Forget(cutoff);
+            if (cutoff is null || cutoff > DateTimeOffset.UtcNow - AppTrafficHistory.Window) appTraffic?.Clear();
             return deleted;
         }, Diagnostics, PrepareUninstall, CountryHistory,
         store.ReadRecentObservations, store.ReadLogSnapshot, store.ReadObservationsSince, RecordUiRun, setReadsHostnames,
@@ -277,7 +279,8 @@ internal sealed class AgentIpcServer(ObservationStore store, Func<CollectorSnaps
         id => inFlight.Run($"outbound-evidence/{id}", () => store.ReadOutboundCandidateEvidence(id, DateTimeOffset.UtcNow)),
         sharing is null ? null : () => sharing.Sharer.State,
         sharing is null ? null : (enabled, notes) => { sharing.SetSwitches(enabled, notes); return sharing.Sharer.State; },
-        setWatchesDecoyPorts);
+        setWatchesDecoyPorts,
+        appTraffic is null ? null : measure => (monitoringEnabled(), appTraffic.Read(measure, DateTimeOffset.UtcNow)));
 
     /// Either the text of a GeoIP.conf, or nothing at all to withdraw.
     private bool SetCountryTableAccount(string? configuration)

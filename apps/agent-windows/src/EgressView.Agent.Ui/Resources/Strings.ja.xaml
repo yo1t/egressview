@@ -203,4 +203,17 @@
   <system:String x:Key="WatchDecoyPortsHint">LAN内の機器が、このPCのTelnet・リモートデスクトップ・Windowsのリモート管理のポートに接続を試みたときに知らせます。ポートは開けません。オフにすると、試みがあっても記録も通知もせず、Hubにも送りません。監視と、多数のポートを試す機器の検知には影響しません。</system:String>
   <system:String x:Key="DecoyWatchTurnedOn">オンにしました。</system:String>
   <system:String x:Key="DecoyWatchTurnedOff">オフにしました。</system:String>
+  <system:String x:Key="AppTrafficTitle">直近30分の通信量トップ10のアプリ</system:String>
+  <system:String x:Key="AppTrafficTransfers">送受信の回数</system:String>
+  <system:String x:Key="AppTrafficBytesPerStep">線は5秒ごとのデータ転送量です。高さは、アプリごとの最大値に合わせています。</system:String>
+  <system:String x:Key="AppTrafficTransfersPerStep">線は5秒ごとの送受信の回数です。高さは、アプリごとの最大値に合わせています。</system:String>
+  <system:String x:Key="AppTrafficPointFormat">{0}　{1}：受信 {2}、送信 {3}、送受信 {4:N0}回</system:String>
+  <system:String x:Key="AppTrafficSinceFormat">{0}から計測しています。</system:String>
+  <system:String x:Key="AppTrafficTransfersHint">アプリがデータを送った、または受け取ったとWindowsが報告した回数です。1回に複数のパケットが含まれることがあるため、パケット数ではありません。</system:String>
+  <system:String x:Key="AppTrafficUnnamedFormat">アプリ名が分からない通信：{0}、送受信 {1:N0}回</system:String>
+  <system:String x:Key="AppTrafficNothingYet">まだどのアプリも通信していません。</system:String>
+  <system:String x:Key="AppTrafficMonitoringOff">監視がオフのため、計測していません。</system:String>
+  <system:String x:Key="AppTrafficUnavailable">今はEgressViewのサービスから数値を読み取れません。</system:String>
+  <system:String x:Key="AppTrafficFolded">折りたたみ中</system:String>
+  <system:String x:Key="AppTrafficOpen">展開中</system:String>
 </ResourceDictionary>

@@ -62,7 +62,8 @@ public static class IpcProtocol
         Func<string, OutboundCandidateEvidence?>? outboundEvidence = null,
         Func<OutboundCandidateSharingState>? outboundSharing = null,
         Func<bool, bool, OutboundCandidateSharingState>? setOutboundSharing = null,
-        Func<bool, bool>? setWatchesDecoyPorts = null)
+        Func<bool, bool>? setWatchesDecoyPorts = null,
+        Func<AppTrafficMeasure, (bool Monitoring, AppTrafficReport Report)>? appTraffic = null)
     {
         try
         {
@@ -82,6 +83,7 @@ public static class IpcProtocol
                 "log-snapshot" => LogSnapshot(root, logSnapshot),
                 "log-delta" => LogDelta(root, observationsSince),
                 "globe" => Globe(root, globePoints),
+                "app-traffic" => AppTraffic(root, appTraffic),
                 "country-history" => CountryHistory(root, countryHistory),
                 "analysis" => Analysis(root, analysis),
                 "threats" => Threats(root, threats),
@@ -354,6 +356,22 @@ public static class IpcProtocol
             return JsonSerializer.Serialize(new { status = "ok", enabled });
         }
         catch { return Reject("monitoring-setting-failed"); }
+    }
+
+    /// The busiest applications now. Names, so for the window on this PC only,
+    /// as the connection log is.
+    private static string AppTraffic(JsonElement root, Func<AppTrafficMeasure, (bool Monitoring, AppTrafficReport Report)>? read)
+    {
+        if (read is null) return Reject("operation-unavailable");
+        AppTrafficMeasure? measure = (root.TryGetProperty("measure", out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null) switch
+        {
+            "bytes" => AppTrafficMeasure.Bytes,
+            "transfers" => AppTrafficMeasure.Transfers,
+            _ => null,
+        };
+        if (measure is null) return Reject("invalid-measure");
+        var (monitoring, report) = read(measure.Value);
+        return JsonSerializer.Serialize(new { status = "ok", monitoring, data = report });
     }
 
     private static string Globe(JsonElement root, Func<int, IReadOnlyList<GlobePoint>>? read)

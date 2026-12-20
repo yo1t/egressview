@@ -316,7 +316,7 @@ internal sealed class AgentWindowsService : ServiceBase
             () => monitoring.Enabled, monitoring.SetEnabled, () => monitoring.ReadsHostnames, monitoring.SetReadsHostnames,
             deliveryController, enrichmentController, sharing,
             () => monitoring.DecoyAttempts.Recent(DateTimeOffset.UtcNow),
-            () => monitoring.WatchesDecoyPorts, monitoring.SetWatchesDecoyPorts);
+            () => monitoring.WatchesDecoyPorts, monitoring.SetWatchesDecoyPorts, monitoring.AppTraffic);
         ipc.Start();
         // Written once per start, because a machine that answers nothing for
         // two minutes after a reboot looks like a machine that did not come

@@ -19,6 +19,12 @@ centre of this page.
 - **Payloads are never read.** Monitoring is done through ETW (Event Tracing
   for Windows), which **never hands over packet contents**. It records who
   connected to what, not what was said.
+- **It shows which apps are busiest now.** Bytes in, bytes out and the number
+  of sends and receives are added up per application, and the top ten of the
+  last 30 minutes are drawn above the connection log. Windows reports sends and
+  receives, not packets, and one can hold several packets. That half hour is
+  kept in the service's memory only: it is not written to disk, not sent to
+  your Hub, and gone when the service or monitoring restarts.
 - **If you enrol with a Hub, observations go to that Hub — which is yours.**
   You run it. The developer has no access to it.
 

@@ -1,0 +1,296 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+using EgressView.Agent.Core;
+using Brush = System.Windows.Media.Brush;
+using Button = System.Windows.Controls.Button;
+using ComboBox = System.Windows.Controls.ComboBox;
+using HorizontalAlignment = System.Windows.HorizontalAlignment;
+using MouseEventArgs = System.Windows.Input.MouseEventArgs;
+using Orientation = System.Windows.Controls.Orientation;
+using Pen = System.Windows.Media.Pen;
+using Point = System.Windows.Point;
+
+namespace EgressView.Agent.Ui;
+
+/// The ten applications with the most traffic in the last half hour, each
+/// with its own line. One chart with ten lines would need ten colours nobody
+/// can tell apart, and the largest would flatten the other nine.
+internal sealed class AppTrafficPanel : Border
+{
+    /// Two columns of five, also in the smallest window: ten rows would leave
+    /// the log below no room there.
+    private const int Columns = 2, RowsPerColumn = 5;
+
+    private sealed record Slot(TextBlock Name, AppTrafficLine Line, TextBlock Bytes, TextBlock Transfers)
+    {
+        public FrameworkElement[] Cells => [Name, Line, Bytes, Transfers];
+    }
+
+    private readonly Button fold = new() { Padding = new Thickness(6, 3, 10, 3), HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly TextBlock foldMark = new() { Width = 18, FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
+    private readonly ComboBox measureChoice = new() { MinWidth = 150 };
+    private readonly Grid table = new() { Margin = new Thickness(0, 8, 0, 0) };
+    private readonly TextBlock note = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
+    private readonly List<TextBlock[]> headings = [];
+    private readonly List<Slot> slots = [];
+    private AppTrafficReport? shown;
+    private bool counting, answered;
+    private (string Application, int Step)? pointed;
+
+    /// Asked for when the person wants the other measure, so that the answer
+    /// does not wait for the next second.
+    internal event Action? Changed;
+
+    internal AppTrafficPanel()
+    {
+        SetResourceReference(StyleProperty, "CardStyle");
+        Padding = new Thickness(14, 10, 14, 12);
+        fold.SetResourceReference(StyleProperty, "FluentButtonStyle");
+        var title = new TextBlock { FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        title.SetResourceReference(TextBlock.TextProperty, "AppTrafficTitle");
+        fold.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { foldMark, title } };
+        fold.Click += (_, _) =>
+        {
+            SetCollapsed(!Collapsed);
+            AgentSettings.AppTrafficCollapsed = Collapsed;
+            Changed?.Invoke();
+        };
+        foreach (var (measure, key) in new[] { (AppTrafficMeasure.Bytes, "DataVolume"), (AppTrafficMeasure.Transfers, "AppTrafficTransfers") })
+        {
+            var item = new ComboBoxItem { Tag = measure };
+            item.SetResourceReference(ContentControl.ContentProperty, key);
+            measureChoice.Items.Add(item);
+        }
+        measureChoice.SelectedIndex = AgentSettings.AppTrafficByTransfers ? 1 : 0;
+        measureChoice.SelectionChanged += (_, _) =>
+        {
+            if (IsLoaded) AgentSettings.AppTrafficByTransfers = SelectedMeasure == AppTrafficMeasure.Transfers;
+            Draw();
+            Changed?.Invoke();
+        };
+        note.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+        var header = new DockPanel { LastChildFill = false, Children = { fold, measureChoice } };
+        DockPanel.SetDock(measureChoice, Dock.Right);
+        Child = new StackPanel { Children = { header, table, note } };
+        FillTable();
+        ShowFolding();
+        Draw();
+    }
+
+    internal AppTrafficMeasure SelectedMeasure => measureChoice.SelectedItem is ComboBoxItem { Tag: AppTrafficMeasure measure } ? measure : AppTrafficMeasure.Bytes;
+
+    internal void Choose(AppTrafficMeasure measure) => measureChoice.SelectedIndex = measure == AppTrafficMeasure.Transfers ? 1 : 0;
+
+    internal bool Collapsed { get; private set; } = AgentSettings.AppTrafficCollapsed;
+
+    internal void SetCollapsed(bool value) { Collapsed = value; ShowFolding(); }
+
+    /// Null when the service did not answer, or does not know the question.
+    internal void Show(AppTrafficReport? report, bool monitoring)
+    {
+        answered = true;
+        shown = report;
+        counting = monitoring;
+        Draw();
+    }
+
+    private Slot NewSlot()
+    {
+        var name = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
+        var line = new AppTrafficLine { Height = 22, Margin = new Thickness(0, 2, 0, 2) };
+        var slot = new Slot(name, line, Figure(), Figure());
+        line.Pointed += step =>
+        {
+            pointed = step is { } at && name.Tag is string application ? (application, at) : null;
+            DrawNote();
+        };
+        return slot;
+
+        static TextBlock Figure() => new()
+        {
+            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0),
+        };
+    }
+
+    private void ShowFolding()
+    {
+        foldMark.Text = Collapsed ? "▸" : "▾";
+        AutomationProperties.SetItemStatus(fold, LocalizationManager.Text(Collapsed ? "AppTrafficFolded" : "AppTrafficOpen"));
+        measureChoice.Visibility = table.Visibility = note.Visibility = Collapsed ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void FillTable()
+    {
+        for (var row = 0; row <= RowsPerColumn; row++) table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        for (var side = 0; side < Columns; side++)
+        {
+            if (side > 0) table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
+            var left = table.ColumnDefinitions.Count;
+            table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(130) });
+            table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            // Wide enough for the figures, so that a digit more does not move
+            // the lines.
+            table.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MinWidth = 92 });
+            table.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MinWidth = 92 });
+            TextBlock[] heading = [Heading("Process", false), Heading("DataVolume", true), Heading("AppTrafficTransfers", true)];
+            headings.Add(heading);
+            Place([heading[0], new TextBlock(), heading[1], heading[2]], 0, left);
+            for (var row = 0; row < RowsPerColumn; row++)
+            {
+                var slot = NewSlot();
+                slots.Add(slot);
+                Place(slot.Cells, row + 1, left);
+            }
+        }
+
+        void Place(FrameworkElement[] cells, int row, int left)
+        {
+            for (var column = 0; column < cells.Length; column++)
+            {
+                Grid.SetRow(cells[column], row);
+                Grid.SetColumn(cells[column], left + column);
+                table.Children.Add(cells[column]);
+            }
+        }
+
+        static TextBlock Heading(string key, bool right)
+        {
+            var text = new TextBlock
+            {
+                FontSize = 12, Margin = new Thickness(right ? 14 : 0, 0, 0, 2),
+                HorizontalAlignment = right ? HorizontalAlignment.Right : HorizontalAlignment.Left,
+            };
+            text.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+            text.SetResourceReference(TextBlock.TextProperty, key);
+            return text;
+        }
+    }
+
+    private void Draw()
+    {
+        var applications = shown?.Applications ?? [];
+        for (var index = 0; index < headings.Count; index++)
+            foreach (var cell in headings[index]) cell.Visibility = applications.Count > index * RowsPerColumn ? Visibility.Visible : Visibility.Collapsed;
+        for (var index = 0; index < slots.Count; index++)
+        {
+            var slot = slots[index];
+            var used = index < applications.Count;
+            foreach (var cell in slot.Cells) cell.Visibility = used ? Visibility.Visible : Visibility.Collapsed;
+            if (!used) { slot.Name.Tag = null; continue; }
+            var series = applications[index];
+            slot.Name.Tag = slot.Name.Text = series.Application;
+            slot.Name.ToolTip = series.Application;
+            slot.Bytes.Text = FlowRow.FormatBytes(series.Total.BytesIn + series.Total.BytesOut);
+            slot.Transfers.Text = series.Total.Transfers.ToString("N0", CultureInfo.CurrentCulture);
+            slot.Line.SetValues(SelectedMeasure == AppTrafficMeasure.Bytes
+                ? [.. series.StepBytesIn.Zip(series.StepBytesOut, (received, sent) => received + sent)] : series.StepTransfers);
+        }
+        DrawNote();
+    }
+
+    /// What the pointer is on, or else what the figures are.
+    private void DrawNote()
+    {
+        note.SetResourceReference(TextBlock.ForegroundProperty, shown is null || !counting ? "WarningBrush" : "TextSecondaryBrush");
+        note.ToolTip = null;
+        // Nothing is wrong yet while the first answer is on its way.
+        if (!answered) { note.Text = ""; return; }
+        if (shown is not { } report) { note.Text = LocalizationManager.Text("AppTrafficUnavailable"); return; }
+        if (pointed is { } at && report.Applications.FirstOrDefault(item => item.Application == at.Application) is { } series && at.Step < series.StepTransfers.Count)
+        {
+            note.Text = string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("AppTrafficPointFormat"), series.Application,
+                Time(report.FirstStepAt + at.Step * AppTrafficHistory.Step), FlowRow.FormatBytes(series.StepBytesIn[at.Step]),
+                FlowRow.FormatBytes(series.StepBytesOut[at.Step]), series.StepTransfers[at.Step]);
+            return;
+        }
+        var parts = new List<string>();
+        if (!counting) parts.Add(LocalizationManager.Text("AppTrafficMonitoringOff"));
+        else if (report.Applications.Count == 0) parts.Add(LocalizationManager.Text("AppTrafficNothingYet"));
+        if (report.Since is { } since && report.At - since < AppTrafficHistory.Window)
+            parts.Add(string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("AppTrafficSinceFormat"), Time(since)));
+        if (report.Applications.Count > 0)
+        {
+            parts.Add(LocalizationManager.Text(SelectedMeasure == AppTrafficMeasure.Bytes ? "AppTrafficBytesPerStep" : "AppTrafficTransfersPerStep"));
+            note.ToolTip = LocalizationManager.Text("AppTrafficTransfersHint");
+        }
+        if (report.Unnamed.Transfers > 0)
+            parts.Add(string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("AppTrafficUnnamedFormat"),
+                FlowRow.FormatBytes(report.Unnamed.BytesIn + report.Unnamed.BytesOut), report.Unnamed.Transfers));
+        note.Text = string.Join("   ", parts);
+
+        static string Time(DateTimeOffset value) => value.LocalDateTime.ToString("T", CultureInfo.CurrentCulture);
+    }
+}
+
+/// One application's half hour, oldest on the left.
+internal sealed class AppTrafficLine : FrameworkElement
+{
+    private IReadOnlyList<long> values = [];
+    private int? pointedAt;
+
+    internal event Action<int?>? Pointed;
+
+    internal void SetValues(IReadOnlyList<long> steps)
+    {
+        values = steps;
+        InvalidateVisual();
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        if (values.Count > 1 && ActualWidth > 0)
+            PointAt((int)Math.Clamp(Math.Round(e.GetPosition(this).X / ActualWidth * (values.Count - 1)), 0, values.Count - 1));
+    }
+
+    protected override void OnMouseLeave(MouseEventArgs e)
+    {
+        base.OnMouseLeave(e);
+        PointAt(null);
+    }
+
+    private void PointAt(int? step)
+    {
+        if (pointedAt == step) return;
+        pointedAt = step;
+        InvalidateVisual();
+        Pointed?.Invoke(step);
+    }
+
+    protected override void OnRender(DrawingContext drawing)
+    {
+        base.OnRender(drawing);
+        // Without a fill the gaps between the strokes would not take the pointer.
+        drawing.DrawRectangle(System.Windows.Media.Brushes.Transparent, null, new Rect(0, 0, ActualWidth, ActualHeight));
+        var baseline = ActualHeight - 1;
+        drawing.DrawLine(new Pen((Brush)FindResource("StrokeBrush"), 1).Frozen(), new Point(0, baseline), new Point(ActualWidth, baseline));
+        var peak = values.Count > 1 ? values.Max() : 0;
+        if (peak <= 0) return;
+        Point At(int index) => new(ActualWidth * index / (values.Count - 1), baseline - (double)values[index] / peak * (baseline - 2));
+        var accent = (Brush)FindResource("AccentBrush");
+        var area = new StreamGeometry();
+        using (var context = area.Open())
+        {
+            context.BeginFigure(new Point(0, baseline), true, true);
+            for (var index = 0; index < values.Count; index++) context.LineTo(At(index), false, false);
+            context.LineTo(new Point(ActualWidth, baseline), false, false);
+        }
+        var line = new StreamGeometry();
+        using (var context = line.Open())
+        {
+            context.BeginFigure(At(0), false, false);
+            for (var index = 1; index < values.Count; index++) context.LineTo(At(index), true, true);
+        }
+        drawing.PushOpacity(0.12);
+        drawing.DrawGeometry(accent, null, area.Frozen());
+        drawing.Pop();
+        drawing.DrawGeometry(null, new Pen(accent, 1.5) { LineJoin = PenLineJoin.Round }.Frozen(), line.Frozen());
+        if (pointedAt is not { } step || step >= values.Count) return;
+        var at = At(step);
+        drawing.DrawLine(new Pen((Brush)FindResource("TextSecondaryBrush"), 1).Frozen(), new Point(at.X, 0), new Point(at.X, baseline));
+        drawing.DrawEllipse(accent, null, at, 3, 3);
+    }
+}

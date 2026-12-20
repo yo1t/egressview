@@ -5316,6 +5316,56 @@ try
                 "turning the decoy watch off reaches the service, and a request without a choice changes nothing");
         }
 
+        // The busiest applications of the last half hour.
+        {
+            var start = new DateTimeOffset(2026, 12, 20, 12, 0, 0, TimeSpan.Zero);
+            var traffic = new AppTrafficHistory();
+            Assert(traffic.Read(AppTrafficMeasure.Bytes, start) is { Since: null, Applications.Count: 0, Unnamed.Transfers: 0 },
+                "nothing counted yet is an empty report, not a failure");
+            traffic.Record(start.AddSeconds(1), "big.exe", 5_000, 100);
+            for (var count = 0; count < 3; count++) traffic.Record(start.AddSeconds(6), "chatty.exe", 0, 10);
+            traffic.Record(start.AddSeconds(6), null, 7, 0);
+            traffic.Record(start.AddSeconds(2), "big.exe", 1, 0);
+            traffic.Record(start.AddSeconds(11), "big.exe", 900, 0);
+            var byBytes = traffic.Read(AppTrafficMeasure.Bytes, start.AddSeconds(12));
+            Assert(byBytes.Applications.Select(item => item.Application).SequenceEqual(["big.exe", "chatty.exe"])
+                   && traffic.Read(AppTrafficMeasure.Transfers, start.AddSeconds(12)).Applications[0].Application == "big.exe"
+                   && traffic.Read(AppTrafficMeasure.Transfers, start.AddSeconds(12), 1).Applications.Count == 1,
+                "the order follows the measure, equal counts go by name, and the list is cut at the limit");
+            traffic.Record(start.AddSeconds(7), "chatty.exe", 0, 10);
+            Assert(traffic.Read(AppTrafficMeasure.Transfers, start.AddSeconds(12)).Applications[0].Application == "chatty.exe",
+                "four small sends come before three large receives when sends and receives are counted");
+            Assert(byBytes.Since == start.AddSeconds(1) && byBytes.Unnamed == new AppTrafficCounts(7, 0, 1),
+                "traffic without a name is told apart rather than ranked");
+            var big = byBytes.Applications[0];
+            Assert(big.Total == new AppTrafficCounts(5_901, 100, 3) && big.StepBytesIn.Count == AppTrafficHistory.StepCount - 1
+                   && big.StepBytesIn[^2] == 5_001 && big.StepTransfers[^2] == 2 && big.StepBytesIn[^1] == 0,
+                "a late event goes into its own step, and the step still filling up is in the total only");
+            Assert(byBytes.FirstStepAt + big.StepBytesIn.Count * AppTrafficHistory.Step == start.AddSeconds(10),
+                "the last step drawn ends where the unfinished one begins");
+            Assert(traffic.Read(AppTrafficMeasure.Bytes, start.AddMinutes(31)).Applications.Count == 0, "after half an hour it is gone");
+            traffic.Record(start.AddHours(-1), "big.exe", 3, 0);
+            var setBack = traffic.Read(AppTrafficMeasure.Bytes, start.AddHours(-1));
+            Assert(setBack.Since == start.AddHours(-1) && setBack.Applications is [{ Application: "big.exe", Total.BytesIn: 3 }],
+                "a clock set back starts again instead of mixing two times");
+
+            string AskTraffic(string request) => IpcProtocol.Handle(request, () => "{}", _ => [],
+                appTraffic: measure => (true, traffic.Read(measure, start.AddHours(-1))));
+            using (var answer = JsonDocument.Parse(AskTraffic("""{"v":1,"op":"app-traffic","measure":"bytes"}""")))
+            {
+                var received = answer.RootElement.GetProperty("data").Deserialize<AppTrafficReport>();
+                Assert(answer.RootElement.GetProperty("status").GetString() == "ok" && answer.RootElement.GetProperty("monitoring").GetBoolean()
+                       && received is { Applications: [{ Application: "big.exe", Total: { BytesIn: 3, Transfers: 1 } }] }
+                       && received.FirstStepAt == setBack.FirstStepAt && received.Applications[0].StepBytesOut.Count == AppTrafficHistory.StepCount - 1,
+                    "the window reads the report the service wrote");
+            }
+            Assert(AskTraffic("""{"v":1,"op":"app-traffic"}""").Contains("invalid-measure", StringComparison.Ordinal)
+                   && AskTraffic("""{"v":1,"op":"app-traffic","measure":"packets"}""").Contains("invalid-measure", StringComparison.Ordinal),
+                "an unknown measure is refused: Windows does not report packets");
+            traffic.Clear();
+            Assert(traffic.Read(AppTrafficMeasure.Bytes, start.AddHours(-1)) is { Since: null, Applications.Count: 0 }, "clearing forgets it all");
+        }
+
         // Health must judge what is being lost now, not what starting cost.
         //
         // On 0.1.58 the session lost 1,210,217 events in the gap between
