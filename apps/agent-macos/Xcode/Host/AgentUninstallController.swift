@@ -124,6 +124,8 @@ final class AgentUninstallController: ObservableObject {
                     try AgentDeliveryQueue.removePersistedQueue()
                     if removeHistory, let store {
                         _ = try store.removeAll()
+                        // Or quitting would write it to disk again.
+                        AgentAppTrafficModel.shared.forget(before: nil)
                     }
                     isRunning = false
                     isReadyToRemoveApplication = true

@@ -1054,7 +1054,9 @@ internal static class Entry
             return new(name, new(bytes.Sum(), sent.Sum(), transfers.Sum()), bytes, sent, transfers);
         }
         var full = new AppTrafficReport(at, at.AddMinutes(-45), at.AddMinutes(-30), names.Select(Series).ToArray(), new(48_000, 1_200, 31));
-        var recent = full with { Since = at.AddMinutes(-4), Applications = full.Applications.Take(3).ToArray() };
+        var recent = full with { Since = at.AddMinutes(-4), Gaps = [new(0, 311)], Applications = full.Applications.Take(3).ToArray() };
+        // As after an update: 130 steps of it stopped in the middle.
+        var broken = full with { Gaps = [new(150, 280)] };
         var empty = full with { Since = null, Applications = [], Unnamed = new(0, 0, 0) };
         var strings = application.Resources.MergedDictionaries.First(dictionary => dictionary.Source?.OriginalString.Contains("Strings.", StringComparison.Ordinal) == true);
         foreach (var language in new[] { "ja", "en" })
@@ -1082,6 +1084,8 @@ internal static class Entry
             var kept = full with { Applications = [.. full.Applications, Series("left-the-ten.exe", 10)] };
             Draw("chosen", 1360, 290, kept, chosen: "left-the-ten.exe");
             Draw("chosen-narrow", (int)MainWindow.MinimumWindowWidth - 80, 290, full, chosen: "Teams.exe");
+            Draw("break", 1360, 260, broken);
+            Draw("break-narrow", (int)MainWindow.MinimumWindowWidth - 80, 270, broken);
             Draw("recent", 1360, 200, recent);
             Draw("nothing-yet", 1360, 120, empty);
             Draw("monitoring-off", 1360, 120, empty, monitoring: false);

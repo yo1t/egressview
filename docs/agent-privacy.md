@@ -198,8 +198,11 @@ What it does, and what it does not:
 - **It shows which apps are busiest now.** The same four numbers are added up
   per application every second and handed to the app, which draws the top ten
   of the last 30 minutes above the connection log. That half hour is kept in
-  memory only: it is not written to disk, not sent to your Hub, and gone when
-  the app quits.
+  memory and not sent to your Hub. When the app quits, it is written to one file
+  beside the records, so that an update or a restart does not empty the chart.
+  The next start reads that file and deletes it. If you never start the app
+  again, the file stays until you remove the app's data. Deleting all local
+  history, or the last 30 minutes of it, also clears the chart.
 - **Every packet passes.** The filter never blocks, delays or changes a
   packet; it allows each one after reading its headers.
 

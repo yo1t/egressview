@@ -47,6 +47,35 @@ public final class AgentAppTrafficModel: ObservableObject {
         lastReportAt = now
         self.now = now
     }
+
+    /// Beside the records, which only this app and its extension can read.
+    public nonisolated static var defaultFileURL: URL? {
+        try? ObservationStore.defaultFileURL().deletingLastPathComponent().appendingPathComponent("app-traffic.json")
+    }
+
+    /// Written once, as the app quits: every few minutes would be a steady
+    /// stream of writes for half an hour of figures.
+    public func save(to file: URL? = AgentAppTrafficModel.defaultFileURL, now: Date = Date()) {
+        guard let file, let data = history.saved(at: now) else { return }
+        try? data.write(to: file, options: .atomic)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+    }
+
+    /// Takes the file away as it reads it. It then exists only while the app
+    /// is not running, and deleting the history has only memory to clear.
+    public func restore(from file: URL? = AgentAppTrafficModel.defaultFileURL, now: Date = Date()) {
+        guard let file, let data = try? Data(contentsOf: file) else { return }
+        try? FileManager.default.removeItem(at: file)
+        guard history.firstRecordedAt == nil, let kept = AppTrafficHistory(saved: data, at: now) else { return }
+        history = kept
+        self.now = now
+    }
+
+    /// For when the records are deleted. `cutoff` is nil for all of them.
+    public func forget(before cutoff: Date?, now: Date = Date()) {
+        if let cutoff, cutoff <= now.addingTimeInterval(-Double(AppTrafficHistory.windowSeconds)) { return }
+        history = AppTrafficHistory()
+    }
 }
 
 /// The ten applications with the most traffic in the last half hour, each with
@@ -115,17 +144,18 @@ public struct AgentAppTrafficView: View {
             header
             if !collapsed {
                 let series = history.top(by: measure, at: now, keeping: chosen)
+                let counted = history.counted(at: now)
                 if series.isEmpty {
                     Text(emptyText).font(.callout).foregroundStyle(.secondary)
                 } else {
                     ViewThatFits(in: .horizontal) {
                         HStack(alignment: .top, spacing: 28) {
-                            column(Array(series.prefix(5))).frame(minWidth: 430)
-                            column(Array(series.dropFirst(5))).frame(minWidth: 430)
+                            column(Array(series.prefix(5)), counted).frame(minWidth: 430)
+                            column(Array(series.dropFirst(5)), counted).frame(minWidth: 430)
                         }
-                        column(series)
+                        column(series, counted)
                     }
-                    footer(series)
+                    footer(series, counted)
                 }
             }
         }
@@ -162,7 +192,7 @@ public struct AgentAppTrafficView: View {
         }
     }
 
-    private func column(_ series: [AppTrafficHistory.Series]) -> some View {
+    private func column(_ series: [AppTrafficHistory.Series], _ counted: [Bool]) -> some View {
         Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
             if !series.isEmpty {
                 GridRow {
@@ -195,7 +225,7 @@ public struct AgentAppTrafficView: View {
                     .accessibilityAddTraits(isChosen ? .isSelected : [])
                     .modifier(ChosenRow(isChosen: isChosen))
                     AgentAppTrafficLine(
-                        values: item.steps.map(measure.value),
+                        values: item.steps.map(measure.value), counted: counted,
                         pointed: pointed?.application == item.application ? pointed?.step : nil
                     ) { step in
                         if let step {
@@ -219,36 +249,61 @@ public struct AgentAppTrafficView: View {
         }
     }
 
-    /// What the pointer is on, or else what the figures are.
-    private func footer(_ series: [AppTrafficHistory.Series]) -> some View {
-        HStack(spacing: 14) {
+    /// What the pointer is on, or else what the figures are. On two lines when
+    /// they do not fit on one.
+    private func footer(_ series: [AppTrafficHistory.Series], _ counted: [Bool]) -> some View {
+        Group {
             if let pointed, let item = series.first(where: { $0.application == pointed.application }),
                item.steps.indices.contains(pointed.step) {
                 let counts = item.steps[pointed.step]
-                Text(L(
-                    "%1$@ at %2$@: in %3$@, out %4$@, %5$@ packets", item.application,
-                    Self.time.string(from: AppTrafficHistory.time(ofStep: pointed.step, at: now)),
-                    Self.bytes(counts.bytesIn), Self.bytes(counts.bytesOut), counts.packets.formatted()
-                ))
+                let time = Self.time.string(from: AppTrafficHistory.time(ofStep: pointed.step, at: now))
+                Text(counted[pointed.step]
+                     ? L("%1$@ at %2$@: in %3$@, out %4$@, %5$@ packets", item.application, time,
+                         Self.bytes(counts.bytesIn), Self.bytes(counts.bytesOut), counts.packets.formatted())
+                     : L("Nothing was counted at %@.", time))
                 .foregroundStyle(.primary)
             } else {
-                if availability != .counting {
-                    Text(emptyText).foregroundStyle(.orange)
-                } else if let since = history.firstRecordedAt,
-                          now.timeIntervalSince(since) < Double(AppTrafficHistory.windowSeconds) {
-                    Text(L("Counted since %@.", Self.time.string(from: since)))
-                }
-                Text(L("Each line is scaled to that app's own highest point."))
-                let other = history.unattributed(at: now)
-                if other.packets > 0 {
-                    Text(L("Not tied to one app: %1$@, %2$@ packets", Self.bytes(other.bytes), other.packets.formatted()))
-                        .help(L("Incoming connections, and moments when several apps talk to the same server before macOS says which connection is whose."))
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 14) { whenCounted(counted); whatIsShown }
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 14) { whenCounted(counted) }
+                        HStack(spacing: 14) { whatIsShown }
+                    }
                 }
             }
         }
         .font(.caption)
         .foregroundStyle(.secondary)
         .lineLimit(1)
+    }
+
+    @ViewBuilder
+    private func whenCounted(_ counted: [Bool]) -> some View {
+        if availability != .counting {
+            Text(emptyText).foregroundStyle(.orange)
+        } else if let since = history.firstRecordedAt,
+                  now.timeIntervalSince(since) < Double(AppTrafficHistory.windowSeconds) {
+            Text(L("Counted since %@.", Self.time.string(from: since)))
+        }
+        if hasBreak(counted) { Text(L("No line: nothing was counted then.")) }
+    }
+
+    @ViewBuilder
+    private var whatIsShown: some View {
+        Text(L("Each line is scaled to that app's own highest point."))
+        let other = history.unattributed(at: now)
+        if other.packets > 0 {
+            Text(L("Not tied to one app: %1$@, %2$@ packets", Self.bytes(other.bytes), other.packets.formatted()))
+                .help(L("Incoming connections, and moments when several apps talk to the same server before macOS says which connection is whose."))
+        }
+    }
+
+    /// Counting stopped and went on again. What lies before the beginning is
+    /// said by the time it began.
+    private func hasBreak(_ counted: [Bool]) -> Bool {
+        guard let last = counted.lastIndex(of: true), let uncounted = counted[..<last].lastIndex(of: false),
+              let since = history.firstRecordedAt else { return false }
+        return AppTrafficHistory.time(ofStep: uncounted, at: now) >= since
     }
 
     private var emptyText: String {
@@ -296,18 +351,23 @@ private struct ChosenRow: ViewModifier {
 /// One application's half hour, oldest on the left.
 struct AgentAppTrafficLine: View {
     let values: [UInt64]
+    let counted: [Bool]
     let pointed: Int?
     let onPoint: (Int?) -> Void
 
     var body: some View {
         Canvas { context, size in
             let baseline = size.height - 1
-            var axis = Path()
-            axis.move(to: CGPoint(x: 0, y: baseline))
-            axis.addLine(to: CGPoint(x: size.width, y: baseline))
-            context.stroke(axis, with: .color(.secondary.opacity(0.35)), lineWidth: 1)
-            guard values.count > 1, let peak = values.max(), peak > 0 else { return }
+            guard values.count > 1 else { return }
             let across = size.width / CGFloat(values.count - 1)
+            let stretches = Self.stretches(counted)
+            var axis = Path()
+            for stretch in stretches {
+                axis.move(to: CGPoint(x: CGFloat(stretch.lowerBound) * across, y: baseline))
+                axis.addLine(to: CGPoint(x: CGFloat(stretch.upperBound) * across, y: baseline))
+            }
+            context.stroke(axis, with: .color(.secondary.opacity(0.35)), lineWidth: 1)
+            guard let peak = values.max(), peak > 0 else { return }
             func point(_ index: Int) -> CGPoint {
                 CGPoint(
                     x: CGFloat(index) * across,
@@ -315,15 +375,17 @@ struct AgentAppTrafficLine: View {
                 )
             }
             var line = Path()
-            line.move(to: point(0))
-            for index in values.indices.dropFirst() { line.addLine(to: point(index)) }
-            var area = line
-            area.addLine(to: CGPoint(x: size.width, y: baseline))
-            area.addLine(to: CGPoint(x: 0, y: baseline))
-            area.closeSubpath()
+            var area = Path()
+            for stretch in stretches {
+                let points = stretch.map(point)
+                line.addLines(points)
+                area.addLines([CGPoint(x: points[0].x, y: baseline)] + points
+                    + [CGPoint(x: points[points.count - 1].x, y: baseline)])
+                area.closeSubpath()
+            }
             context.fill(area, with: .color(.accentColor.opacity(0.12)))
             context.stroke(line, with: .color(.accentColor), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
-            if let pointed, values.indices.contains(pointed) {
+            if let pointed, values.indices.contains(pointed), counted[pointed] {
                 let at = point(pointed)
                 var rule = Path()
                 rule.move(to: CGPoint(x: at.x, y: 0))
@@ -344,5 +406,18 @@ struct AgentAppTrafficLine: View {
                 }
             }
         })
+    }
+
+    /// The unbroken runs of steps in which something was counted.
+    static func stretches(_ counted: [Bool]) -> [ClosedRange<Int>] {
+        var found: [ClosedRange<Int>] = []
+        for index in counted.indices where counted[index] {
+            if let last = found.last, last.upperBound == index - 1 {
+                found[found.count - 1] = last.lowerBound...index
+            } else {
+                found.append(index...index)
+            }
+        }
+        return found
     }
 }

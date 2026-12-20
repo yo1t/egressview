@@ -240,7 +240,7 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
             // drift is measured from here (P3-188).
             clock.Anchor();
             collectingSince = DateTimeOffset.UtcNow;
-            AppTraffic.Clear();
+            AppTraffic.Resume(collectingSince);
             session.Source.Dynamic.All += Dispatch;
             processing = Task.Run(() =>
             {
@@ -715,6 +715,7 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
         }
         SubmitUnnamed(deferredNames.Drain());
         Submit(coalescer.Drain());
+        AppTraffic.Pause(DateTimeOffset.UtcNow);
         session.Dispose();
         session = null;
         processing = null;

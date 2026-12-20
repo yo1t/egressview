@@ -407,7 +407,12 @@ internal sealed class AgentIpcServer(ObservationStore store, Func<CollectorSnaps
             revoked = true;
         }
         var result = store.CompleteUninstallPreparation(removeHistory, revoked, credential is not null && continueWithoutRevocation, DateTimeOffset.UtcNow);
-        if (removeHistory) delivery.History?.Forget(null);
+        if (removeHistory)
+        {
+            delivery.History?.Forget(null);
+            // Or stopping the service would write it to disk again.
+            appTraffic?.Clear();
+        }
         credentialStore.Delete();
         return result;
     }

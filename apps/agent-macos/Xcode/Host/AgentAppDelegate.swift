@@ -141,7 +141,7 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
                 self?.notificationCoordinator.announceDecoyAttempts()
             }
         },
-        // Kept for the chart above the connection log, and nowhere else.
+        // For the chart above the connection log, and nothing else.
         appTrafficHandler: { report in
             DispatchQueue.main.async { AgentAppTrafficModel.shared.record(report) }
         }
@@ -267,6 +267,7 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
         // Closes the current stretch of coverage. A session left open would
         // claim the app was watching for however long it was quit.
         controller.endCoverageForShutdown()
+        AgentAppTrafficModel.shared.save()
         try? store?.flushCountryVisitSummary()
         notificationCoordinator.stop()
     }
@@ -315,6 +316,7 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
         applyRetentionPolicy()
         startRunHeartbeat()
         startDecoyWatchChecks()
+        AgentAppTrafficModel.shared.restore()
         controller.restoreMonitoringState()
         // Asks macOS whether monitoring is really running, rather than assuming
         // that installing it was enough.
