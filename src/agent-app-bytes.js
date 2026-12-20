@@ -28,6 +28,9 @@ const { networkName } = require('./special-use-address');
 // which in Japan starts at 09:00. Measured 2026-11-15: about 230 applications
 // across three Agents in a day, so a week is tens of thousands of rows.
 const HOUR_MS = 60 * 60 * 1000;
+// What the Mac Agent records for traffic no app made: 'unknown', and since
+// 0.5.162 a name of its own for the file shares macOS mounts from the kernel.
+const NO_APP_NAMES_SQL = "('unknown', 'macOS (file sharing)')";
 // Applications listed per Agent; the totals cover the rest.
 const LIST_MAX_APPS = 10;
 
@@ -112,7 +115,7 @@ function listAppBytes(db, { since, limit = LIST_MAX_APPS } = {}) {
   const totals = db.prepare(`
     SELECT agentId, privateDestination,
       SUM(flows) AS flows, SUM(flowsWithBytes) AS flowsWithBytes, SUM(bytesOut) AS bytesOut,
-      SUM(CASE WHEN processName = 'unknown' THEN bytesOut ELSE 0 END) AS unnamedBytesOut
+      SUM(CASE WHEN processName IN ${NO_APP_NAMES_SQL} THEN bytesOut ELSE 0 END) AS unnamedBytesOut
     FROM agent_app_bytes_hourly WHERE hourStart >= ?
     GROUP BY agentId, privateDestination
   `).all(from);

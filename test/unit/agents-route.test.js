@@ -932,6 +932,14 @@ describe('sent bytes by application', () => {
         observationId: '00000000-0000-4000-8000-0000000000b3', remoteAddress: '192.168.1.5', remotePort: 445,
         processName: 'unknown', bundleID: null, bytesOut: '900000',
       }),
+      observation({
+        observationId: '00000000-0000-4000-8000-0000000000b4', remoteAddress: '192.168.1.5', remotePort: 445,
+        localPort: 50999, processName: 'macOS (file sharing)', bundleID: null, bytesOut: '100000',
+      }),
+      observation({
+        observationId: '00000000-0000-4000-8000-0000000000b5', remoteAddress: '192.168.1.6', remotePort: 443,
+        processName: 'Example', bytesOut: '7000',
+      }),
     ];
     assert.equal((await request(app, 'POST', '/api/agent/ingest', { body: envelope, headers: authorization })).status, 200);
     // A retry of the same upload is a duplicate and adds nothing.
@@ -948,13 +956,13 @@ describe('sent bytes by application', () => {
     assert.equal(typeof listed.body.startedAt, 'number');
     const [agent] = listed.body.agents;
     assert.equal(agent.agentId, enrolled.body.agentId);
-    assert.equal(agent.flows, 3);
-    assert.equal(agent.flowsWithBytes, 3);
+    assert.equal(agent.flows, 5);
+    assert.equal(agent.flowsWithBytes, 5);
     assert.deepEqual(agent.beyond, {
       bytesOut: 8000, totalApps: 1,
       apps: [{ appIdentity: 'com.example.app', processName: 'Example', bytesOut: 8000, flows: 2 }],
     });
-    assert.deepEqual(agent.private, { bytesOut: 900000, unnamedBytesOut: 900000 });
+    assert.deepEqual(agent.private, { bytesOut: 1007000, unnamedBytesOut: 1000000 });
     assert.equal((await request(app, 'GET', '/api/agents/app-bytes?days=7')).body.days, 7);
   });
 
