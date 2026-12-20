@@ -436,6 +436,7 @@ internal static class Entry
         VerifyDropDownsOpenAcrossTheirWidth();
         VerifyLabelsNotCutInEitherLanguage(application);
         VerifyHeaderFits(application, output);
+        VerifyTextSurvivesAScaleChange(application);
         VerifyDashboardFollowsWindowHeight();
         foreach (var width in new[] { 630, 340 })
         {
@@ -532,7 +533,8 @@ internal static class Entry
             new DateTimeOffset(2026, 9, 13, 19, 51, index % 60, TimeSpan.FromHours(9)),
             index % 2 == 0 ? "UDP" : "TCP", "192.0.2.1", 50_000, "224.0.0.251", 5353, index,
             index % 3 == 0 ? "Creative Cloud UI Helper" : "ChatGPT", 256 + index, 1_024 + index,
-            ObservationLayer.Logical, null, "etw", index % 4 == 1 ? "egressviewagentdistribution-artifacts.s3.ap-northeast-1.amazonaws.com" : "edge-mqtt.facebook.com", "IE"))).ToArray();
+            ObservationLayer.Logical, null, "etw", index % 4 == 1 ? "egressviewagentdistribution-artifacts.s3.ap-northeast-1.amazonaws.com" : "edge-mqtt.facebook.com", "IE",
+            EndedAt: new DateTimeOffset(2026, 12, 20, 23, 59, index % 60, TimeSpan.FromHours(9))))).ToArray();
         ((DataGrid)logWindow.FindName("ConnectionGrid")!).ItemsSource = logRows;
         ((TextBlock)logWindow.FindName("LogStatus")!).Text = "表示中 60 / 読込対象 60 件 · 有効なfilter 0";
         logTab.Content = null;
@@ -1212,6 +1214,41 @@ internal static class Entry
             if (!markedIcons.TryAdd(upper, name16)) throw new InvalidOperationException($"{name16} looks like {markedIcons[upper]} with the yellow mark.");
         }
         Use("ja");
+    }
+
+    /// Text measured at one scale and shown at another has to look like text
+    /// that was only ever at the second. Otherwise the last character of a
+    /// wrapped line goes missing.
+    private static void VerifyTextSurvivesAScaleChange(Application application)
+    {
+        var words = (string)application.Resources["UpdatePrivacy"];
+        foreach (var scale in new[] { 1.25, 1.5 })
+        for (var width = 640; width <= 760; width += 8)
+        {
+            byte[] Drawn(bool changed)
+            {
+                var text = new TextBlock { Text = words, TextWrapping = TextWrapping.Wrap, FontSize = 13, FontFamily = new System.Windows.Media.FontFamily("Segoe UI Variable Text"), Foreground = Brushes.Black };
+                TextOptions.SetTextFormattingMode(text, TextFormattingMode.Display);
+                var box = new Border { Width = width, Child = text };
+                void Lay()
+                {
+                    box.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                    box.Arrange(new Rect(box.DesiredSize));
+                    box.UpdateLayout();
+                }
+                if (changed) { VisualTreeHelper.SetRootDpi(box, new DpiScale(1, 1)); Lay(); }
+                VisualTreeHelper.SetRootDpi(box, new DpiScale(scale, scale));
+                if (changed) ScaledText.MeasureAgain(box);
+                Lay();
+                var bitmap = new RenderTargetBitmap((int)(800 * scale), (int)(80 * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+                bitmap.Render(box);
+                var pixels = new byte[bitmap.PixelWidth * bitmap.PixelHeight * 4];
+                bitmap.CopyPixels(pixels, bitmap.PixelWidth * 4, 0);
+                return pixels;
+            }
+            if (!Drawn(changed: true).AsSpan().SequenceEqual(Drawn(changed: false)))
+                throw new InvalidOperationException($"Text {width} wide is not drawn anew when the scale becomes {scale:P0}.");
+        }
     }
 
     private static void VerifyLabelsNotCutInEitherLanguage(Application application)
