@@ -18,7 +18,7 @@ namespace EgressView.Agent.Ui;
 /// The ten applications with the most traffic in the last half hour, each
 /// with its own line. One chart with ten lines would need ten colours nobody
 /// can tell apart, and the largest would flatten the other nine.
-internal sealed class AppTrafficPanel : Border
+public sealed class AppTrafficPanel : Border
 {
     /// Two columns of five, also in the smallest window: ten rows would leave
     /// the log below no room there.
@@ -44,7 +44,7 @@ internal sealed class AppTrafficPanel : Border
     /// does not wait for the next second.
     internal event Action? Changed;
 
-    internal AppTrafficPanel()
+    public AppTrafficPanel()
     {
         SetResourceReference(StyleProperty, "CardStyle");
         Padding = new Thickness(14, 10, 14, 12);
