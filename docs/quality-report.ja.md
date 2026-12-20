@@ -289,7 +289,7 @@ CriticalまたはHighの不具合は見つかりませんでした。前サイ�
 | サービスIDと最小権限 | 10 | サービスは **`NT AUTHORITY\LocalService`** でインストール。収集に管理者権限は要らないので、要求しない | -- |
 | IPC境界 | 9 | 名前付きパイプにACLを設定。Network SIDを明示的にDenyしてから、渡された1つのSIDにだけread/write/synchronizeを与える | 0.1.125の教訓（テストがクライアント側とサーバ側に同じSIDを渡していた）は記録済みで、今サイクルの再発はなし |
 | 資格情報保管 | 9 | Hubのbearerとabuse.chのAuth-Keyは **Windows Credential Manager** へ | 同じストアを触るvault実装が、いまも2つ（`Core` と `Ui`） |
-| インストーラーの正しさ | 9 | WiX、`Scope="perMachine"`、明示的な `ServiceInstall`/`ServiceControl`、データディレクトリを `LocalService` だけに与える `util:PermissionEx`。CIは毎PRでMSIをビルドし、1つの版の2度目のビルドを拒否 | 無署名でビルドされる |
+| インストーラーの正しさ | 9 | WiX、`Scope="perMachine"`、明示的な `ServiceInstall`/`ServiceControl`、データディレクトリを、サービスのアカウント・管理者・Agentの利用者本人（読み取りのみ）以外に閉じる権限設定。CIは毎PRでMSIをビルドし、1つの版の2度目のビルドを拒否 | 無署名でビルドされる |
 | サービスのresilience | 9 | `util:ServiceConfig` がWindows自身の障害復旧を設定。送信キューのあふれた分を消さずに脇へ置く（0.1.171以降） | 計測スクリプトはCIではなく手で走らせるもの |
 | Authenticodeと更新チェーン | 6 | 更新クライアントは完成していて、fail-closed。新しい版が出ると画面の上部とWindowsの通知で知らせ、0.1.190からはこの知らせを1日の通知上限に数えない | **MSIはいまも無署名。** マニフェストは `install: "manual"` で、自己更新チェーンは一度も通っていない。スマート アプリ コントロールがオンのPCでは画面が開かない |
 | Privacy by design | 10 | Macエージェントと同じ抑制、Hub内でも同じ境界。候補の共有は既定で無効。診断のプライバシー安全性をテストでassert | -- |
