@@ -1162,7 +1162,7 @@ internal static class Entry
         if (waiting == text.Text || !ReferenceEquals(open, badge.ToolTip))
             throw new InvalidOperationException("Reading the decoy tooltip has to clear the badge and leave the tooltip open.");
         // The box in Settings follows the service's last answer, not the badge.
-        var decoySwitch = (CheckBox)relabelled.FindName("DecoyWatchEnabled")!;
+        var decoySwitch = (System.Windows.Controls.CheckBox)relabelled.FindName("DecoyWatchEnabled")!;
         void ExpectSwitch(bool on, string when)
         {
             relabelled.ShowDecoyWatchSwitch();
