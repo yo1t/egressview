@@ -830,9 +830,14 @@ public partial class MainWindow : Window
         DailyChangesCard.Visibility = Visibility.Visible;
     }
 
-    /// The log opens on the period chosen above, filtered to the application.
+    /// The log opens on the last 24 hours, filtered to the application, as
+    /// the Mac opens its day view. Every row of the card is from today, so a
+    /// shorter period chosen above would open on an empty log, and a longer
+    /// one would bury today's rows among the rest.
     private void ShowApplicationInLog(string application)
     {
+        if (PeriodChoice.Items.OfType<ComboBoxItem>().FirstOrDefault(item => item.Tag?.ToString() == "1440") is { } day)
+            PeriodChoice.SelectedItem = day;
         chosenApplication = application;
         AppTraffic.Chosen = application;
         if (AppFilter.Text != application) AppFilter.Text = application;
