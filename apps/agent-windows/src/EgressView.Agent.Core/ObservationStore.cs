@@ -1737,6 +1737,7 @@ public sealed partial class ObservationStore : IDisposable
 
     public RetentionMaintenanceResult PruneRetentionBatch(DateTimeOffset now, int batchSize = 50_000)
     {
+        lock (gate) dailyChangeCache = null;
         if (batchSize is < 1 or > 250_000) throw new ArgumentOutOfRangeException(nameof(batchSize));
         lock (gate)
         {
@@ -1831,6 +1832,7 @@ public sealed partial class ObservationStore : IDisposable
 
     public LocalHistoryDeletionResult DeleteLocalHistory(DateTimeOffset? before, DateTimeOffset now)
     {
+        lock (gate) dailyChangeCache = null;
         var cutoff = (before ?? now).ToUniversalTime();
         if (cutoff > now.ToUniversalTime().AddMinutes(5)) throw new ArgumentOutOfRangeException(nameof(before));
         lock (gate)
@@ -3658,6 +3660,7 @@ public sealed partial class ObservationStore : IDisposable
                 OutboundBaselineReady = ReadUsableBaselineWindowsLocked() >= 96,
                 OutboundBaseline = ReadOutboundBaselineSummaryLocked(),
                 OutboundCandidates = ReadOutboundCandidatesLocked(DateTimeOffset.UtcNow),
+                DailyChanges = ReadDailyChangesLocked(DateTimeOffset.UtcNow, TimeZoneInfo.Local),
                 SleepPeriods = ReadSleepPeriodsLocked(from, to),
                 MonitoringGaps = ReadMonitoringGaps(from, to),
             };

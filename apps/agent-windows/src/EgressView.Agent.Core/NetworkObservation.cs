@@ -169,6 +169,10 @@ public sealed record PeriodAnalysis(
     /// not sent to the Hub and not given to the AI.
     public OutboundCandidateReport? OutboundCandidates { get; init; }
 
+    /// "What was different today" (P3-217): today, whatever period is
+    /// selected. Stays on this PC.
+    public DailyChangeReview? DailyChanges { get; init; }
+
     public IReadOnlyList<SleepPeriod> SleepPeriods { get; init; } = [];
     public double SleepSeconds => SleepPeriods.Sum(period => Math.Max(0, (period.End - period.Start).TotalSeconds));
 

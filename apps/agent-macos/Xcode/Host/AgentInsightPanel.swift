@@ -16,6 +16,9 @@ struct AgentInsightPanel: View {
     /// window's period.
     var askedPeriodSnapshot: ((Date, Date) async -> AgentLocalInsightSnapshot?)?
     @ObservedObject var ollama: AgentOllamaController
+    /// "What was different today" (P3-217), and where its rows lead.
+    var dailyChanges: DailyChangeReview?
+    var openLog: (String) -> Void = { _ in }
     /// A card to scroll to once the tab opens. Cleared when done, so coming
     /// back to the tab later does not jump.
     @Binding var scrollTarget: String?
@@ -59,6 +62,7 @@ struct AgentInsightPanel: View {
                 if let snapshot {
                     metrics(snapshot.context)
                     changes(snapshot.context)
+                    today
                     decoys
                     candidates
                     preview(snapshot)
@@ -80,6 +84,7 @@ struct AgentInsightPanel: View {
                     // Fourteen days, so an empty selected period says nothing
                     // about them. Nor about the honeypot ports, which are
                     // watched now.
+                    today
                     decoys
                     candidates
                 }
@@ -574,6 +579,21 @@ struct AgentInsightPanel: View {
     }
 
     @ViewBuilder
+    private var today: some View {
+        if let dailyChanges {
+            AgentDailyChangesView(
+                review: dailyChanges, judgments: outboundCandidateJudgments,
+                openLog: openLog, showCandidates: { scrollTarget = Self.candidatesID }
+            )
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+                .background(cardBackground)
+        }
+    }
+
+    static let candidatesID = "candidates"
+
+    @ViewBuilder
     private var candidates: some View {
         if let outboundCandidates {
             AgentOutboundCandidatesView(
@@ -583,6 +603,7 @@ struct AgentInsightPanel: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
                 .background(cardBackground)
+                .id(Self.candidatesID)
         }
     }
 

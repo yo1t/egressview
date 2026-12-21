@@ -778,6 +778,7 @@ public partial class MainWindow : Window
                 ? string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("InsightTopDestinationFormat"), topDestination.Name, topDestination.RawValue) : string.Empty;
             ShowOutboundAnomalies(current);
             ShowOutboundCandidates(current.OutboundCandidates);
+            ShowDailyChanges(current.DailyChanges, current.OutboundCandidates?.Judgments ?? []);
             RefreshAiSurface();
         }
         catch (Exception exception) { InsightChangeSummary.Text = AgentFailure.Connection(exception); }
@@ -807,6 +808,36 @@ public partial class MainWindow : Window
             ShowOutboundCandidates(report);
         }, () => _ = ForgetOutboundAnswersAsync(), LoadOutboundEvidenceAsync);
         OutboundCandidatesCard.Visibility = Visibility.Visible;
+    }
+
+    private string? shownDailyChanges;
+
+    /// Drawn again only when something in it changed, for the same reason as
+    /// the candidate list below it.
+    private void ShowDailyChanges(DailyChangeReview? review, IReadOnlyList<OutboundCandidateJudgment> judgments)
+    {
+        if (review is null)
+        {
+            DailyChangesCard.Visibility = Visibility.Collapsed;
+            shownDailyChanges = null;
+            return;
+        }
+        var shown = $"{LocalizationManager.Text("DailyChanges")}|{JsonSerializer.Serialize(review)}|{JsonSerializer.Serialize(judgments)}";
+        if (shown == shownDailyChanges) return;
+        shownDailyChanges = shown;
+        DailyChangesCard.Child = DailyChangesView.Build(review, judgments, ShowApplicationInLog, () =>
+            Dispatcher.BeginInvoke(() => OutboundCandidatesCard.BringIntoView(), System.Windows.Threading.DispatcherPriority.Loaded));
+        DailyChangesCard.Visibility = Visibility.Visible;
+    }
+
+    /// The log opens on the period chosen above, filtered to the application.
+    private void ShowApplicationInLog(string application)
+    {
+        chosenApplication = application;
+        AppTraffic.Chosen = application;
+        if (AppFilter.Text != application) AppFilter.Text = application;
+        else LogFilter_Changed(AppFilter, new RoutedEventArgs());
+        SelectTab(ConnectionLogTab);
     }
 
     /// P3-194: one answer, then the list again, which is where the answer

@@ -309,6 +309,8 @@ final class AgentMainViewModel: ObservableObject {
     /// rather than the selected period (P3-192 phase 2). Nil when it could not
     /// be read.
     @Published private(set) var outboundCandidates: OutboundCandidateReport?
+    /// "What was different today" on the Insights tab (P3-217).
+    @Published private(set) var dailyChanges: DailyChangeReview?
     /// The person's answers to those candidates, by candidate ID (P3-194).
     @Published private(set) var outboundCandidateJudgments: [String: OutboundCandidateJudgment] = [:]
     let ollama: AgentOllamaController
@@ -512,6 +514,17 @@ final class AgentMainViewModel: ObservableObject {
     /// and the `Binding`'s own `set` -- and **all three run inside the update**.
     /// It is not the place that matters, it is that the Picker's write and the
     /// model's write happen in the same transaction.
+    /// From a row of "What was different today": the log for that
+    /// application over the last 24 hours, which covers all of today.
+    func showInLog(application: String) {
+        // Picked, not typed: this application only, not every name that
+        // contains it.
+        var filter = ConnectionLogFilter()
+        filter.choose(application)
+        logFilter = filter
+        adopt(AgentMainSelection(tab: .log, scale: .day, metric: metric, grouping: destinationGrouping))
+    }
+
     func adopt(_ new: AgentMainSelection) {
         var changes: [AgentMainSelectionChange] = []
         if new.tab != selectedTab {
@@ -879,6 +892,8 @@ final class AgentMainViewModel: ObservableObject {
                 }
 
                 if tab == .insights {
+                    // Today, whatever period is chosen: the card is about today.
+                    data.dailyChanges = .some(try? store.dailyChangeReview())
                     let current = try store.appDestinationTotals(
                         from: from, to: to, grouping: .name
                     )
@@ -984,6 +999,8 @@ final class AgentMainViewModel: ObservableObject {
         /// which must clear the list rather than leave an old one standing.
         var outboundCandidates: OutboundCandidateReport??
         var outboundCandidateJudgments: [String: OutboundCandidateJudgment]?
+        /// Same two levels of nil as `outboundCandidates`.
+        var dailyChanges: DailyChangeReview??
         var sankey: SankeyModel?
         var timeline: TimelineModel?
         var globe: GlobeModel?
@@ -1002,6 +1019,7 @@ final class AgentMainViewModel: ObservableObject {
         if let value = data.localInsights { localInsights = value }
         if let value = data.outboundCandidates { outboundCandidates = value }
         if let value = data.outboundCandidateJudgments { outboundCandidateJudgments = value }
+        if let value = data.dailyChanges { dailyChanges = value }
         if let value = data.sankey { sankey = value }
         if let value = data.timeline { timeline = value }
         if let value = data.globe { globe = value }

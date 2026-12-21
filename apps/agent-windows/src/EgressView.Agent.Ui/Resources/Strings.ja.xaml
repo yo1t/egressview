@@ -235,4 +235,26 @@
   <system:String x:Key="DecoyPeriodCountFormat">この期間に{0}回、{1}台の機器から接続がありました。</system:String>
   <system:String x:Key="DecoyMayHaveDropped">記録は新しい500件までなので、実際はもっと多かったかもしれません。</system:String>
   <system:String x:Key="DecoyClickForAll">クリックすると、「インサイト」タブで全件を確認できます。</system:String>
+  <system:String x:Key="DailyChanges">今日、普段と違ったこと</system:String>
+  <system:String x:Key="DailyChangesMonitoredFormat">今日: 終わった時間のうち{0:P0}を監視できました。</system:String>
+  <system:String x:Key="DailyChangesNoCompleteHour">今日: 比べられる時間がまだありません（最初の1時間が終わっていません）。</system:String>
+  <system:String x:Key="DailyChangesLearningFormat">このPCの普段をまだ学習中です（監視できた時間は{1}時間のうち{0:0}時間）。新しい組や多すぎる量は、まだ判断できません。</system:String>
+  <system:String x:Key="DailyChangesLowCoverage">量が分からない通信が多いため、多すぎる量を見落とすことがあります。</system:String>
+  <system:String x:Key="DailyChangesHoursNotReadyFormat">珍しい時間帯は、その時間を{0}日監視できてから判断します。まだ準備中です。</system:String>
+  <system:String x:Key="DailyChangesNothing">今日は、このPCのこれまでと比べて目立つものはありません。</system:String>
+  <system:String x:Key="DailyChangesAnsweredExpected">回答: 想定内</system:String>
+  <system:String x:Key="DailyChangesAnsweredInvestigate">回答: 要調査</system:String>
+  <system:String x:Key="DailyChangesNotAnswered">未回答</system:String>
+  <system:String x:Key="DailyChangesShowInLog">通信ログで見る</system:String>
+  <system:String x:Key="DailyChangesOpenWorthALook">調べる候補で見る</system:String>
+  <system:String x:Key="DailyChangesShowingFormat">珍しい時間帯は{1}件のうち{0}件を表示しています。</system:String>
+  <system:String x:Key="DailyChangesDisclaimer">危険かどうかの判定ではなく、変わったことの一覧です。アップデートや初めてのサイト、夜更かしもここに出ます。このPCの記録だけを使い、どこにも送りません。</system:String>
+  <system:String x:Key="DailyChangesNewPair">新しいアプリと通信先の組</system:String>
+  <system:String x:Key="DailyChangesAboveUsual">普段より多く送信</system:String>
+  <system:String x:Key="DailyChangesMachine">このPC全体で普段より多く送信</system:String>
+  <system:String x:Key="DailyChangesUnusualHour">珍しい時間帯</system:String>
+  <system:String x:Key="DailyChangesNewPairFormat">学習が終わってから初めての組で、1週間以内に{0}を送信しました。集計の期間: {1}。</system:String>
+  <system:String x:Key="DailyChangesAboveUsualFormat">{0}を送信しました。普段は1日に{1}までです。集計の期間: {2}。</system:String>
+  <system:String x:Key="DailyChangesMachineFormat">24時間で{0}を送信しました。普段は{1}までです。集計の期間: {2}。</system:String>
+  <system:String x:Key="DailyChangesUnusualHourFormat">監視できた直近{0}日のどの日も、この時間には出ていませんでした。{2}に{1}。</system:String>
 </ResourceDictionary>

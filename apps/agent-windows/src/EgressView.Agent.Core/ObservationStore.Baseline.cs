@@ -429,6 +429,70 @@ public sealed partial class ObservationStore
         };
     }
 
+    /// What it reads grows once an hour, when the hour is captured, and the
+    /// window asks for the analysis every few seconds. Cleared when history
+    /// is deleted, so a deleted connection does not linger in the list.
+    private const int DailyChangeCacheSeconds = 300;
+    private DailyChangeReview? dailyChangeCache;
+
+    /// Today's changes against this PC's own past (P3-217). Reads the bounded
+    /// baseline and the hourly chart history, never the raw rows.
+    public DailyChangeReview ReadDailyChanges(DateTimeOffset now, TimeZoneInfo zone)
+    {
+        lock (gate) return ReadDailyChangesLocked(now, zone);
+    }
+
+    private DailyChangeReview ReadDailyChangesLocked(DateTimeOffset now, TimeZoneInfo zone)
+    {
+        if (dailyChangeCache is { } cached && now >= cached.GeneratedAt
+            && (now - cached.GeneratedAt).TotalSeconds < DailyChangeCacheSeconds
+            && DailyChangeRules.DayStart(now, zone) == cached.DayStart)
+            return cached;
+        static double Seconds(string text) => DateTimeOffset.Parse(text, System.Globalization.CultureInfo.InvariantCulture).ToUnixTimeSeconds();
+        var report = ReadOutboundCandidatesLocked(now);
+        var from = DailyChangeRules.DayStart(now, zone, DailyChangeRules.ComparisonDays).ToUniversalTime().ToString("O");
+
+        var monitored = new Dictionary<double, long>();
+        CheckOperation(WinSqlite.Prepare(db, "SELECT hour_start,monitored_seconds FROM baseline_hours WHERE hour_start >= ?", -1, out var statement, 0));
+        try
+        {
+            Bind(statement, 1, from);
+            while (WinSqlite.Step(statement) == WinSqlite.Row)
+                monitored[Seconds(Text(statement, 0))] = WinSqlite.ColumnInt64(statement, 1);
+        }
+        finally { WinSqlite.Finalize(statement); }
+
+        // Destinations on this network are left out, as the baseline leaves
+        // them out; each address is classified once, and SQLite adds up the rest.
+        var local = new List<string>();
+        CheckOperation(WinSqlite.Prepare(db, "SELECT DISTINCT remote_address FROM chart_hourly_destination WHERE bucket_start >= ?", -1, out statement, 0));
+        try
+        {
+            Bind(statement, 1, from);
+            while (WinSqlite.Step(statement) == WinSqlite.Row)
+            {
+                var address = Text(statement, 0);
+                if (PrivateAddress.StaysOnNetwork(address)) local.Add(address);
+            }
+        }
+        finally { WinSqlite.Finalize(statement); }
+        var exclude = local.Count == 0 ? "" : $" AND remote_address NOT IN ({string.Join(",", Enumerable.Repeat("?", local.Count))})";
+        var appHours = new List<DailyChangeRules.AppHour>();
+        CheckOperation(WinSqlite.Prepare(db, "SELECT bucket_start,application,SUM(bytes_sent+bytes_received+bytes_unknown) FROM chart_hourly_destination " +
+            $"WHERE bucket_start >= ? AND application != '' AND layer='logical'{exclude} GROUP BY bucket_start,application", -1, out statement, 0));
+        try
+        {
+            Bind(statement, 1, from);
+            for (var index = 0; index < local.Count; index++) Bind(statement, index + 2, local[index]);
+            while (WinSqlite.Step(statement) == WinSqlite.Row)
+                appHours.Add(new(Seconds(Text(statement, 0)), Text(statement, 1), (ulong)Math.Max(0, WinSqlite.ColumnInt64(statement, 2))));
+        }
+        finally { WinSqlite.Finalize(statement); }
+
+        dailyChangeCache = DailyChangeRules.Review(report, appHours, monitored, now, zone);
+        return dailyChangeCache;
+    }
+
     private static DateTimeOffset FloorHour(DateTimeOffset value)
     {
         var utc = value.ToUniversalTime();

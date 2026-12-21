@@ -4353,6 +4353,80 @@ try
                     new HashSet<string> { lastDay.Id, "aboveUsual|0.0|curl.exe|one.example" }).Candidates.Count == 4,
                 "an answer on the last day, or for a day never listed, moves nothing");
 
+            // P3-217: what was different today, the same cases as
+            // DailyChangesTests.swift on the Mac.
+            {
+                var tokyo = TimeZoneInfo.FindSystemTimeZoneById(OperatingSystem.IsWindows() ? "Tokyo Standard Time" : "Asia/Tokyo");
+                var dailyNow = new DateTimeOffset(2026, 12, 22, 15, 30, 0, TimeSpan.FromHours(9));
+                double Hour(int daysAgo, int hourOfDay) => DailyChangeRules.DayStart(dailyNow, tokyo, daysAgo).AddHours(hourOfDay).ToUnixTimeSeconds();
+                Dictionary<double, long> Watched(int days)
+                {
+                    var result = new Dictionary<double, long>();
+                    for (var day = 1; day <= days; day++) for (var hourOfDay = 0; hourOfDay < 24; hourOfDay++) result[Hour(day, hourOfDay)] = 3_600;
+                    for (var hourOfDay = 0; hourOfDay < 15; hourOfDay++) result[Hour(0, hourOfDay)] = 3_600;
+                    return result;
+                }
+                var ready = new OutboundCandidateReport(OutboundCandidateState.Ready, 400, 1, [], 0);
+                var rows = new List<DailyChangeRules.AppHour>();
+                for (var day = 1; day <= 10; day++)
+                {
+                    rows.Add(new(Hour(day, 9), "backup.exe", 100));
+                    rows.Add(new(Hour(day, 3), "mail.exe", 10));
+                }
+                rows.Add(new(Hour(0, 9), "backup.exe", 100));
+                rows.Add(new(Hour(0, 2), "backup.exe", 5_000));
+                rows.Add(new(Hour(0, 3), "mail.exe", 10));
+                rows.Add(new(Hour(1, 10), "new.exe", 1));
+                rows.Add(new(Hour(2, 10), "new.exe", 1));
+                rows.Add(new(Hour(0, 4), "new.exe", 1));
+                var daily = DailyChangeRules.Review(ready, rows, Watched(14), dailyNow, tokyo);
+                Assert(daily.HoursReady && daily.Changes is [{ Kind: DailyChangeKind.UnusualHour, Application: "backup.exe", Bytes: 5_000, ComparedDays: 14 } unusual]
+                       && unusual.PeriodStart.ToUnixTimeSeconds() == Hour(0, 2),
+                    "only the application seen at an hour it never was is listed");
+                var fewDays = DailyChangeRules.Review(ready, rows, Watched(5), dailyNow, tokyo);
+                Assert(!fewDays.HoursReady && fewDays.Changes.Count == 0, "five monitored days do not make an hour unusual");
+
+                var utcToday = new DateTimeOffset(dailyNow.UtcDateTime.Date, TimeSpan.Zero);
+                var withCandidates = ready with
+                {
+                    Candidates = [new OutboundCandidate(OutboundCandidateKind.NewPair, utcToday, "tool.exe", "example.com", 2UL << 20, null),
+                        new OutboundCandidate(OutboundCandidateKind.AboveUsual, utcToday.AddDays(-3), "sync.exe", "cloud.example", 50UL << 20, 1UL << 20)],
+                    Total = 2,
+                };
+                var listed = DailyChangeRules.Review(withCandidates, [], new Dictionary<double, long>(), dailyNow, tokyo);
+                Assert(listed.Changes is [{ Kind: DailyChangeKind.NewPair, Bytes: 2UL << 20 } candidate]
+                       && candidate.CandidateId == withCandidates.Candidates[0].Id && candidate.PeriodEnd <= dailyNow,
+                    "a candidate overlapping today is listed with its own value, and older ones are not");
+
+                var partly = Watched(1);
+                partly[Hour(0, 0)] = 1_800;
+                for (var hourOfDay = 10; hourOfDay < 15; hourOfDay++) partly.Remove(Hour(0, hourOfDay));
+                Assert(Math.Abs(DailyChangeRules.Review(ready, [], partly, dailyNow, tokyo).MonitoredShare!.Value - 9.5 / 15) < 0.0001
+                       && DailyChangeRules.Review(ready, [], partly, DailyChangeRules.DayStart(dailyNow, tokyo).AddMinutes(20), tokyo).MonitoredShare is null,
+                    "today's monitoring is divided by complete hours only, and there is none before the first");
+
+                using var dailyStore = new ObservationStore(Path.Combine(directory, "daily-changes.db"));
+                var dailySeed = new StringBuilder("BEGIN;");
+                foreach (var (hourStart, seconds) in Watched(14))
+                    dailySeed.Append($"INSERT INTO baseline_hours VALUES('{DateTimeOffset.FromUnixTimeSeconds((long)hourStart):O}',{seconds},0,1,1,1);");
+                string Bucket(double seconds) => DateTimeOffset.FromUnixTimeSeconds((long)seconds).ToString("O");
+                for (var day = 1; day <= 10; day++)
+                {
+                    dailySeed.Append($"INSERT INTO chart_hourly_destination VALUES('{Bucket(Hour(day, 9))}','backup.exe','203.0.113.5','logical',NULL,1,1,60,40,0);");
+                    dailySeed.Append($"INSERT INTO chart_hourly_destination VALUES('{Bucket(Hour(day, 9))}','printer.exe','192.168.1.20','logical',NULL,1,1,60,40,0);");
+                }
+                dailySeed.Append($"INSERT INTO chart_hourly_destination VALUES('{Bucket(Hour(0, 2))}','backup.exe','203.0.113.5','logical','backup.example',1,1,200,100,0);");
+                dailySeed.Append($"INSERT INTO chart_hourly_destination VALUES('{Bucket(Hour(0, 2))}','backup.exe','203.0.113.6','logical',NULL,1,1,150,50,0);");
+                dailySeed.Append($"INSERT INTO chart_hourly_destination VALUES('{Bucket(Hour(0, 2))}','printer.exe','192.168.1.20','logical',NULL,1,1,60,40,0);");
+                dailySeed.Append("COMMIT;");
+                dailyStore.ExecuteForTesting(dailySeed.ToString());
+                var stored = dailyStore.ReadDailyChanges(dailyNow, tokyo);
+                Assert(stored.Changes is [{ Application: "backup.exe", Bytes: 500 }] && stored.MonitoredShare == 1,
+                    "read from the stored history, both addresses added up, and a device on this network left out");
+                dailyStore.DeleteLocalHistory(null, dailyNow);
+                Assert(dailyStore.ReadDailyChanges(dailyNow, tokyo).Changes.Count == 0, "deleted history does not stay in a remembered list");
+            }
+
             // The store: an answer is kept apart, read back with the list, and
             // follows the history's retention and deletion.
             var answersDatabase = Path.Combine(directory, "outbound-answers.db");
