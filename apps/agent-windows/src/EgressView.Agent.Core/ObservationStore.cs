@@ -5,7 +5,7 @@ namespace EgressView.Agent.Core;
 
 public sealed partial class ObservationStore : IDisposable
 {
-    private const int CurrentSchemaVersion = 36;
+    private const int CurrentSchemaVersion = 37;
     public static readonly int[] AllowedRetentionDays = [1, 7, 30, 90];
     public const int DefaultRawRetentionDays = 14;
     public static readonly TimeSpan CoverageHeartbeatInterval = TimeSpan.FromSeconds(5);
@@ -565,7 +565,7 @@ public sealed partial class ObservationStore : IDisposable
             var existingTables = ScalarInt64("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'");
             if (existingTables != 0)
                 throw new ObservationStoreException(StoreFailureKind.SchemaInvalid, "Database has tables but no schema version; refusing to treat existing data as a new database.");
-            Execute($"BEGIN IMMEDIATE; {Version1Schema} {Version2Schema} {Version3Schema} {Version4Schema} {Version5Schema} {Version6Schema} {Version7Schema} {Version8Schema} {Version9Schema} {Version10Schema} {Version11Schema} {Version12Schema} {Version13Schema} {Version14Schema} {Version15Schema} {Version16Schema} {Version17Schema} {Version18Schema} {Version19Schema} {Version20Schema} {Version21Schema} {Version22Schema} {Version23Schema} {Version24Schema} {Version25Schema} {Version27Schema} {Version28Schema} DROP TABLE observations; ALTER TABLE observations_v27 RENAME TO observations; DROP TABLE chart_hourly; ALTER TABLE chart_hourly_v28 RENAME TO chart_hourly; CREATE INDEX IF NOT EXISTS chart_hourly_bucket ON chart_hourly(bucket_start); CREATE INDEX IF NOT EXISTS observations_observed_at ON observations(observed_at); {Version29Schema} {Version30Schema} {Version31Schema} {Version32Schema} {Version34Schema} {Version35Schema} {Version36Schema} UPDATE schema_version SET version={CurrentSchemaVersion}; COMMIT;");
+            Execute($"BEGIN IMMEDIATE; {Version1Schema} {Version2Schema} {Version3Schema} {Version4Schema} {Version5Schema} {Version6Schema} {Version7Schema} {Version8Schema} {Version9Schema} {Version10Schema} {Version11Schema} {Version12Schema} {Version13Schema} {Version14Schema} {Version15Schema} {Version16Schema} {Version17Schema} {Version18Schema} {Version19Schema} {Version20Schema} {Version21Schema} {Version22Schema} {Version23Schema} {Version24Schema} {Version25Schema} {Version27Schema} {Version28Schema} DROP TABLE observations; ALTER TABLE observations_v27 RENAME TO observations; DROP TABLE chart_hourly; ALTER TABLE chart_hourly_v28 RENAME TO chart_hourly; CREATE INDEX IF NOT EXISTS chart_hourly_bucket ON chart_hourly(bucket_start); CREATE INDEX IF NOT EXISTS observations_observed_at ON observations(observed_at); {Version29Schema} {Version30Schema} {Version31Schema} {Version32Schema} {Version34Schema} {Version35Schema} {Version36Schema} {Version37Schema} UPDATE schema_version SET version={CurrentSchemaVersion}; COMMIT;");
             return;
         }
 
@@ -612,7 +612,8 @@ public sealed partial class ObservationStore : IDisposable
         if (version == 32) { MigrateVersion32To33(); version = 33; }
         if (version == 33) { MigrateVersion33To34(); version = 34; }
         if (version == 34) { MigrateVersion34To35(); version = 35; }
-        if (version == 35) MigrateVersion35To36();
+        if (version == 35) { MigrateVersion35To36(); version = 36; }
+        if (version == 36) MigrateVersion36To37();
         ValidateSchema();
         }
         catch { ReportMigrationFailed(startedAt); throw; }
@@ -2907,13 +2908,15 @@ public sealed partial class ObservationStore : IDisposable
         lock (gate)
         {
             const string columns = "f.first_seen,f.last_seen,f.protocol,f.local_address,f.local_port,f.remote_address,f.remote_port,f.process_id,f.process_name,f.bytes_sent,f.bytes_received,f.layer,f.interface_id,f.origin,f.remote_hostname,COALESCE(g.country_code,lc.country_code),f.process_instance_id,f.ended_at";
+            var names = selection is null ? null : SelectedApplications(selection, "flows");
+            if (names is { Count: 0 }) return [];
             var sql = $"SELECT {columns} FROM flows f LEFT JOIN geo_locations g ON g.ip=f.remote_address LEFT JOIN local_country_cache lc ON lc.ip=f.remote_address " +
-                (selection is null ? "" : $"WHERE f.last_seen>=?2 AND {selection.Condition("f.process_name")} ") +
+                (names is null ? "" : $"WHERE f.rowid IN ({NewestOfEach(names.Count, "rowid", "flows", "last_seen>=?1", "last_seen DESC,flow_key", limit + offset)}) ") +
                 $"ORDER BY f.last_seen DESC,f.flow_key LIMIT {limit} OFFSET {offset}";
-            return ReadRecentFlowQuery(sql, out _, selection is null ? null : statement =>
+            return ReadRecentFlowQuery(sql, out _, names is null ? null : statement =>
             {
-                Bind(statement, 1, selection.Application);
-                Bind(statement, 2, selection.From.ToUniversalTime().ToString("O"));
+                Bind(statement, 1, selection!.From.ToUniversalTime().ToString("O"));
+                for (var index = 0; index < names.Count; index++) Bind(statement, index + 2, names[index]);
             });
         }
     }
@@ -2942,10 +2945,15 @@ public sealed partial class ObservationStore : IDisposable
             // the event, so this reads as unresolved rather than as wrong.
             const string columns = "o.observed_at,o.observed_at,fl.protocol,fl.local_address,fl.local_port,o.remote_address," +
                 "fl.remote_port,fl.process_id,o.process_name,o.bytes_sent,o.bytes_received,o.layer,fl.interface_id,o.source,NULL,COALESCE(g.country_code,lc.country_code),fl.process_instance_id,NULL";
+            var names = selection is null ? null : SelectedApplications(selection, "observations");
+            if (names is { Count: 0 }) return [];
             var sql = $"SELECT {columns} FROM observations o JOIN flows fl ON fl.rowid=o.flow_id LEFT JOIN geo_locations g ON g.ip=o.remote_address LEFT JOIN local_country_cache lc ON lc.ip=o.remote_address " +
-                (selection is null ? "" : $"WHERE o.observed_at>={selection.From.UtcTicks} AND {selection.Condition("o.process_name")} ") +
+                (names is null ? "" : $"WHERE o.id IN ({NewestOfEach(names.Count, "id", "observations", $"observed_at>={selection!.From.UtcTicks}", "observed_at DESC,id DESC", limit + offset)}) ") +
                 $"ORDER BY o.observed_at DESC,o.id DESC LIMIT {limit} OFFSET {offset}";
-            return ReadRecentFlowQuery(sql, out _, selection is null ? null : statement => Bind(statement, 1, selection.Application));
+            return ReadRecentFlowQuery(sql, out _, names is null ? null : statement =>
+            {
+                for (var index = 0; index < names.Count; index++) Bind(statement, index + 2, names[index]);
+            });
         }
     }
 

@@ -90,7 +90,11 @@ public sealed record ObservationPage(long Cursor, bool More, IReadOnlyList<Recen
 /// with <paramref name="Exact"/> it is the whole name, as picked in the chart.
 public sealed record LogSelection(string Application, DateTimeOffset From, bool Exact = false)
 {
-    internal string Condition(string column) => Exact ? $"{column}=?1" : $"instr(lower({column}),lower(?1))>0";
+    /// Whether a name is this selection's: the whole name when picked, any
+    /// part of it, ignoring case, when typed.
+    internal bool Matches(string name) => Exact
+        ? string.Equals(name, Application, StringComparison.Ordinal)
+        : name.Contains(Application, StringComparison.OrdinalIgnoreCase);
 }
 
 public sealed record GeoLocation(string Ip, double Latitude, double Longitude, string? CountryCode, string? City);
