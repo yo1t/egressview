@@ -126,6 +126,51 @@ final class ObservationStoreTests: XCTestCase {
         XCTAssertEqual(databaseFileSize(), before, "the file was rewritten for nothing")
     }
 
+    // A quiet app was found by reading every row of the period, 0.3 to 1 s
+    // with the store locked (P3-212). Now only the hours the chart says it was
+    // seen in are read; the answer must not change.
+    func testアプリの絞り込みは_見かけた時間だけ読んでも同じ行を返す() throws {
+        let store = try makeStore()
+        let start = Date(timeIntervalSince1970: 1_700_000_000 / 3600 * 3600)
+        var rows: [ConnectionObservation] = []
+        for hour in 0..<48 {
+            let at = start.addingTimeInterval(Double(hour) * 3600)
+            rows += (0..<5).map { observation(process: "Busy", remote: "203.0.113.\($0)", at: at.addingTimeInterval(Double($0))) }
+            if hour % 7 == 0 { rows.append(observation(process: "Quiet", at: at.addingTimeInterval(30))) }
+            if hour == 3 { rows.append(observation(process: "", at: at.addingTimeInterval(40))) }
+        }
+        try store.append(rows)
+        try store.foldCompletedHoursForCharts(now: start.addingTimeInterval(47 * 3600))
+        try store.append([observation(process: "Quiet", at: start.addingTimeInterval(47 * 3600 + 50))])
+
+        let everything = try store.observations(limit: 10_000)
+        func expected(_ filter: ConnectionLogFilter, since: Date? = nil, limit: Int) -> [String] {
+            everything.filter { row in
+                filter.matchesApplication(processName: row.processName, processID: row.processID)
+                    && (since.map { row.lastObservedAt >= $0 } ?? true)
+            }.prefix(limit).map { "\($0.processName) \($0.lastObservedAt.timeIntervalSince1970)" }
+        }
+        func actual(_ filter: ConnectionLogFilter, since: Date? = nil, limit: Int) throws -> [String] {
+            try store.observations(since: since, limit: limit, filter: filter)
+                .map { "\($0.processName) \($0.lastObservedAt.timeIntervalSince1970)" }
+        }
+        var picked = ConnectionLogFilter()
+        picked.choose("Quiet")
+        var typed = ConnectionLogFilter()
+        typed.application = "uie"
+        var pid = ConnectionLogFilter()
+        pid.application = "pid"
+        for filter in [picked, typed, pid] {
+            for limit in [1, 3, 500] {
+                XCTAssertEqual(try actual(filter, limit: limit), expected(filter, limit: limit), "\(filter.application) \(limit)")
+            }
+            let since = start.addingTimeInterval(10 * 3600 + 60)
+            XCTAssertEqual(try actual(filter, since: since, limit: 500), expected(filter, since: since, limit: 500))
+        }
+        XCTAssertEqual(try actual(picked, limit: 500).count, 8, "seven folded hours and the hour in progress")
+        XCTAssertEqual(try actual(pid, limit: 500).count, 1)
+    }
+
     private func observation(
         process: String = "Safari",
         remote: String = "203.0.113.5",

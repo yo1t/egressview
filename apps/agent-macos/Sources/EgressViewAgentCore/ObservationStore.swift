@@ -1591,38 +1591,124 @@ public final class ObservationStore: @unchecked Sendable {
     public func observations(
         since: Date? = nil, limit: Int = 500, filter: ConnectionLogFilter = ConnectionLogFilter()
     ) throws -> [ConnectionObservation] {
-        let narrowed = !filter.application.isEmpty
-        return try lock.withLock {
-            var sql = "SELECT *, process_name, process_id FROM observations"
-            if since != nil { sql += " WHERE last_observed_at >= ?" }
-            sql += " ORDER BY last_observed_at DESC LIMIT ?"
-            let statement = try prepare(sql)
-            defer { sqlite3_finalize(statement) }
-            var index: Int32 = 1
-            if let since {
-                sqlite3_bind_double(statement, index, since.timeIntervalSince1970)
-                index += 1
+        try lock.withLock {
+            guard !filter.application.isEmpty else {
+                return try newestObservations(from: since?.timeIntervalSince1970, until: nil, limit: limit, filter: nil)
             }
-            sqlite3_bind_int64(statement, index, narrowed ? -1 : Int64(max(0, limit)))
-
-            // Each name is compared once, not once for each of its rows.
-            let nameColumn = sqlite3_column_count(statement) - 2
-            var verdicts: [String: Bool] = [:]
-            var rows: [ConnectionObservation] = []
-            while rows.count < limit, sqlite3_step(statement) == SQLITE_ROW {
-                if narrowed {
-                    let name = text(statement, nameColumn) ?? ""
-                    let processID = sqlite3_column_int(statement, nameColumn + 1)
-                    let known = name.isEmpty ? nil : verdicts[name]
-                    let matches = known
-                        ?? filter.matchesApplication(processName: name, processID: processID)
-                    if !name.isEmpty { verdicts[name] = matches }
-                    guard matches else { continue }
-                }
-                rows.append(decodeObservation(statement))
-            }
-            return rows
+            return try newestObservations(of: filter, since: since?.timeIntervalSince1970, limit: limit)
         }
+    }
+
+    /// The newest rows of one application, without reading every row of the
+    /// period.
+    ///
+    /// Reading the whole period and comparing each name took 0.3 to 1 s for an
+    /// application that had not been seen for weeks, with the store locked, and
+    /// the log asks again every five seconds (P3-212). `chart_hourly` already
+    /// says in which hours each name was seen, so only those hours are read:
+    /// the raw rows after the fold watermark first, then the folded hours,
+    /// newest first, until the limit is reached. A row stored in an hour after
+    /// that hour was folded is not in `chart_hourly` either, so the chart and
+    /// this list leave out the same rows.
+    private func newestObservations(
+        of filter: ConnectionLogFilter, since: Double?, limit: Int
+    ) throws -> [ConnectionObservation] {
+        let watermark = try scalarDouble("SELECT folded_through FROM chart_hourly_state") ?? 0
+        var rows = try newestObservations(
+            from: max(since ?? 0, watermark), until: nil, limit: limit, filter: filter
+        )
+        let names = try chartNames(matching: filter, since: since, before: watermark)
+        guard rows.count < limit, !names.isEmpty else { return rows }
+
+        let placeholders = Array(repeating: "?", count: names.count).joined(separator: ",")
+        let statement = try prepare("""
+        SELECT DISTINCT hour_start FROM chart_hourly
+        WHERE hour_start >= ? AND hour_start < ? AND process_name IN (\(placeholders))
+        ORDER BY hour_start DESC
+        """)
+        defer { sqlite3_finalize(statement) }
+        sqlite3_bind_double(statement, 1, ((since ?? 0) / 3600).rounded(.down) * 3600)
+        sqlite3_bind_double(statement, 2, watermark)
+        for (offset, name) in names.enumerated() {
+            sqlite3_bind_text(statement, Int32(offset + 3), name, -1, SQLITE_TRANSIENT)
+        }
+        // Stepped one hour at a time: a busy application fills the limit in
+        // its newest hour, and the rest of the list is never read.
+        while rows.count < limit, sqlite3_step(statement) == SQLITE_ROW {
+            let hour = sqlite3_column_double(statement, 0)
+            rows += try newestObservations(
+                from: max(hour, since ?? 0), until: hour + 3600,
+                limit: limit - rows.count, filter: filter
+            )
+        }
+        return rows
+    }
+
+    /// The names in `chart_hourly` that the application filter can match. A
+    /// picked name needs no search. Rows without a name are shown as "PID n"
+    /// and folded as "", so "" stands for all of them.
+    private func chartNames(
+        matching filter: ConnectionLogFilter, since: Double?, before watermark: Double
+    ) throws -> [String] {
+        if let chosen = filter.chosenApplication {
+            return chosen.hasPrefix("PID ") ? [chosen, ""] : [chosen]
+        }
+        let statement = try prepare("""
+        SELECT DISTINCT process_name FROM chart_hourly WHERE hour_start >= ? AND hour_start < ?
+        """)
+        defer { sqlite3_finalize(statement) }
+        sqlite3_bind_double(statement, 1, ((since ?? 0) / 3600).rounded(.down) * 3600)
+        sqlite3_bind_double(statement, 2, watermark)
+        // Typed text can only match "PID n" if it is made of those characters.
+        let couldNamePID = filter.application.lowercased().allSatisfy { "pid 0123456789".contains($0) }
+        var names: [String] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            let name = text(statement, 0) ?? ""
+            if name.isEmpty ? couldNamePID : filter.matchesApplication(processName: name, processID: 0) {
+                names.append(name)
+            }
+        }
+        return names
+    }
+
+    /// Rows in `[from, until)`, newest first, keeping only those the
+    /// application filter passes when one is given.
+    private func newestObservations(
+        from: Double?, until: Double?, limit: Int, filter: ConnectionLogFilter?
+    ) throws -> [ConnectionObservation] {
+        var sql = "SELECT *, process_name, process_id FROM observations"
+        var conditions: [String] = []
+        if from != nil { conditions.append("last_observed_at >= ?") }
+        if until != nil { conditions.append("last_observed_at < ?") }
+        if !conditions.isEmpty { sql += " WHERE " + conditions.joined(separator: " AND ") }
+        sql += " ORDER BY last_observed_at DESC LIMIT ?"
+        let statement = try prepare(sql)
+        defer { sqlite3_finalize(statement) }
+        var index: Int32 = 1
+        for bound in [from, until] {
+            guard let bound else { continue }
+            sqlite3_bind_double(statement, index, bound)
+            index += 1
+        }
+        sqlite3_bind_int64(statement, index, filter == nil ? Int64(max(0, limit)) : -1)
+
+        // Each name is compared once, not once for each of its rows.
+        let nameColumn = sqlite3_column_count(statement) - 2
+        var verdicts: [String: Bool] = [:]
+        var rows: [ConnectionObservation] = []
+        while rows.count < limit, sqlite3_step(statement) == SQLITE_ROW {
+            if let filter {
+                let name = text(statement, nameColumn) ?? ""
+                let processID = sqlite3_column_int(statement, nameColumn + 1)
+                let known = name.isEmpty ? nil : verdicts[name]
+                let matches = known
+                    ?? filter.matchesApplication(processName: name, processID: processID)
+                if !name.isEmpty { verdicts[name] = matches }
+                guard matches else { continue }
+            }
+            rows.append(decodeObservation(statement))
+        }
+        return rows
     }
 
     /// Hourly totals across both storage shapes, so a chart spanning the
