@@ -563,8 +563,8 @@ final class AgentMainViewModel: ObservableObject {
 
     /// The same rule for the network tab, at its own pace.
     ///
-    /// The log shows individual connections, so it follows the rate they can
-    /// arrive at -- one second, the System Extension's drain. This tab shows
+    /// The log shows individual connections, so it is read as soon as some
+    /// arrive, every few seconds with the Extension's drain. This tab shows
     /// totals and a chart of them, which nobody reads line by line, so a
     /// slower pace is not a worse screen. It is one read per interval either
     /// way; the interval is the only difference.

@@ -30,13 +30,15 @@ import Foundation
 }
 
 public enum FullMonitoringXPC {
-    /// How often the app collects what the Extension has gathered.
-    ///
-    /// Public because it is the floor on how fresh anything downstream can be:
-    /// the connection log cannot show a connection sooner than the drain that
-    /// carried it across, so the live log paces itself by this rather than
-    /// repeating the number (P3-107).
-    public static let drainInterval: TimeInterval = 1
+    /// How often the app talks to the Extension. The chart above the log is
+    /// live at this pace.
+    public static let pollInterval: TimeInterval = 1
+
+    /// How often the app collects, and stores, the connections the Extension
+    /// has gathered. The connection log cannot show one sooner than this.
+    /// Longer than a poll so that fewer commits rewrite the same database
+    /// pages -- see `ObservationDrainSchedule` (P3-211).
+    public static let drainInterval: TimeInterval = 5
 
     // NetworkExtension requires this name to begin with an App Group
     // entitlement. The build suffix is also required: launchd retains the old
