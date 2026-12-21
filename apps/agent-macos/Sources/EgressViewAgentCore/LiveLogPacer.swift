@@ -13,14 +13,14 @@ import Foundation
 /// mutable variables inside a view model where the only way to ask whether
 /// they are right is to watch a screen and count.
 public struct LiveLogPacer {
-    /// One second: how often observations can arrive at all.
+    /// One second, the pace of the live screen.
     ///
-    /// The System Extension hands its records over on a one-second drain, so
-    /// a faster screen would re-read rows it already has. The floor is set by
-    /// what can arrive rather than by what reading costs -- measured
+    /// Connections arrive less often, every `drainInterval`, so this adds no
+    /// reads while following; it only keeps resuming a paused log from waiting
+    /// for that long. It is not set by what reading costs -- measured
     /// 2026-09-12, a 500-row page with its country lookup is 0.72 ms against a
     /// 20,000-row store, which is not what should decide this.
-    public static let defaultInterval: TimeInterval = FullMonitoringXPC.drainInterval
+    public static let defaultInterval: TimeInterval = FullMonitoringXPC.pollInterval
 
     private let interval: TimeInterval
     private var isScheduled = false

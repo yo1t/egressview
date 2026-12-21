@@ -26,6 +26,8 @@ final class FullMonitoringCollector {
     /// an extension that has stopped answering.
     private var isDraining = false
     private var drainRequestGeneration: UInt64 = 0
+    /// The polls that also ask for connections (P3-211).
+    private var drainSchedule = ObservationDrainSchedule()
     /// Which batch was last stored, sent back with each request so the
     /// Extension can let it go (P3-181).
     private var handoff = ObservationHandoffReceiver()
@@ -97,8 +99,9 @@ final class FullMonitoringCollector {
         stopOnQueue()
         isRunning = true
         persistenceDiagnostics = FlowPersistenceDiagnostics()
+        drainSchedule = ObservationDrainSchedule()
         let timer = DispatchSource.makeTimerSource(queue: queue)
-        timer.schedule(deadline: .now(), repeating: FullMonitoringXPC.drainInterval)
+        timer.schedule(deadline: .now(), repeating: FullMonitoringXPC.pollInterval)
         timer.setEventHandler { [weak self] in self?.poll() }
         self.timer = timer
         timer.resume()
@@ -127,20 +130,23 @@ final class FullMonitoringCollector {
         // The timer fires every second, but a previous reply must arrive before
         // starting another drain. Otherwise unanswered XPC requests accumulate.
         guard !isDraining else { return }
-        isDraining = true
+        let drainsObservations = drainSchedule.poll(hasReceivedObservations: reportedActive)
         drainRequestGeneration &+= 1
         let generation = drainRequestGeneration
-        // A completed request leaves its deadline callback scheduled. Without
-        // the generation check, that old callback can cut off a newer reply
-        // after the extension has already removed its observations from queue.
-        let deadline = DispatchTime.now() + Self.drainTimeout
-        queue.asyncAfter(deadline: deadline) { [weak self] in
-            guard let self, self.isDraining,
-                  generation == self.drainRequestGeneration else { return }
-            // The reply never came. Drop the connection so the next tick starts
-            // a fresh one rather than queueing behind a dead one.
-            self.persistenceDiagnostics.recordDrainTimeout()
-            self.resetConnection()
+        if drainsObservations {
+            isDraining = true
+            // A completed request leaves its deadline callback scheduled. Without
+            // the generation check, that old callback can cut off a newer reply
+            // after the extension has already removed its observations from queue.
+            let deadline = DispatchTime.now() + Self.drainTimeout
+            queue.asyncAfter(deadline: deadline) { [weak self] in
+                guard let self, self.isDraining,
+                      generation == self.drainRequestGeneration else { return }
+                // The reply never came. Drop the connection so the next tick starts
+                // a fresh one rather than queueing behind a dead one.
+                self.persistenceDiagnostics.recordDrainTimeout()
+                self.resetConnection()
+            }
         }
         let connection = connection ?? makeConnection()
         guard let proxy = connection.remoteObjectProxyWithErrorHandler({ [weak self] _ in
@@ -165,12 +171,13 @@ final class FullMonitoringCollector {
                 self?.inboundProbeHandler(probes)
             }
         }
-        // Every second, like the connections: the chart above the log is live.
+        // On every poll, unlike the connections: the chart above the log is live.
         proxy.drainAppTraffic? { [weak self] data in
             guard !data.isEmpty,
                   let report = try? FullMonitoringXPC.decoder().decode(AppTrafficReport.self, from: data) else { return }
             self?.appTrafficHandler(report)
         }
+        guard drainsObservations else { return }
         proxy.drainObservations?(acknowledging: handoff.acknowledgement) { [weak self] batchID, data in
             self?.queue.async {
                 guard let self, generation == self.drainRequestGeneration else { return }

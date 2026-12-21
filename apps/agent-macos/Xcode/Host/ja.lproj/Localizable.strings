@@ -1186,4 +1186,4 @@
 "First seen together since learning finished; %1$@ sent within a week. Counted for %2$@." = "学習が終わってから初めての組で、1週間以内に%1$@を送信しました。集計の期間: %2$@。";
 "%1$@ sent, usually up to %2$@ a day. Counted for %3$@." = "%1$@を送信しました。普段は1日に%2$@までです。集計の期間: %3$@。";
 "%1$@ sent in 24 hours, usually up to %2$@. Counted for %3$@." = "24時間で%1$@を送信しました。普段は%2$@までです。集計の期間: %3$@。";
-"Not seen at this hour on any of the last %1$lld monitored days. %2$@ in %3$@." = "監視できた直近%1$lld日のどの日も、この時間には出ていませんでした。%3$@に%2$@。";
+"Not seen at this hour on any of the last %1$lld monitored days. %2$@ in %3$@." = "監視できた直近%1$lld日のどの日も、この時間には出ていませんでした。%3$@に%2$@を通信しました。";

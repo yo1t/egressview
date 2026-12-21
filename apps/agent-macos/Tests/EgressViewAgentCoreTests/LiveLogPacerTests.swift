@@ -45,10 +45,10 @@ final class LiveLogPacerTests: XCTestCase {
     }
 
     func test間隔は取り込み周期から導かれる() {
-        // Written as a number, this would keep its value when the drain
-        // changed and read the same rows over again.
-        XCTAssertEqual(LiveLogPacer.defaultInterval, FullMonitoringXPC.drainInterval)
-        XCTAssertGreaterThan(FullMonitoringXPC.drainInterval, 0)
+        // Slower than the drain would leave arrived rows off the screen.
+        XCTAssertEqual(LiveLogPacer.defaultInterval, FullMonitoringXPC.pollInterval)
+        XCTAssertGreaterThan(FullMonitoringXPC.pollInterval, 0)
+        XCTAssertLessThanOrEqual(LiveLogPacer.defaultInterval, FullMonitoringXPC.drainInterval)
     }
 
     /// The network tab follows arrivals through the same rule at its own pace.
