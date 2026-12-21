@@ -36,11 +36,22 @@ public sealed record DecoyAttempt(DateTimeOffset At, string SourceAddress, IRead
 public sealed class DecoyAttemptLog(string directory)
 {
     public const string FileName = "decoy-attempts.json";
-    public const int Capacity = 20;
+    // Enough for the Network status card to count a busy month. It was 20,
+    // which made a count over 30 days come out lower than what happened.
+    public const int Capacity = 500;
     public static readonly TimeSpan KeptFor = TimeSpan.FromDays(30);
 
     private readonly object gate = new();
     private List<DecoyAttempt> attempts = Read(Path.Combine(directory, FileName));
+
+    /// The attempts that fall inside a period, newest first.
+    public static IReadOnlyList<DecoyAttempt> InPeriod(IReadOnlyList<DecoyAttempt> attempts, DateTimeOffset from, DateTimeOffset to) =>
+        [.. attempts.Where(attempt => attempt.At >= from && attempt.At <= to)];
+
+    /// Whether older attempts in a period may have been dropped to keep the
+    /// list at its capacity, so a count from it is a lower bound.
+    public static bool MayHaveDropped(IReadOnlyList<DecoyAttempt> attempts, DateTimeOffset from) =>
+        attempts.Count >= Capacity && attempts.Min(attempt => attempt.At) > from;
 
     /// Newest first.
     public IReadOnlyList<DecoyAttempt> Recent(DateTimeOffset now)

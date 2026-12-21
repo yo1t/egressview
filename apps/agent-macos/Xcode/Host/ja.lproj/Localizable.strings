@@ -1153,3 +1153,16 @@
 /* EgressView Honeypots on the Insights tab */
 "The yellow badge at the top of the window clears when you point at it." = "画面上部の黄色い表示は、マウスを重ねると消えます。";
 "This card is not part of what is sent to AI." = "このカードの内容は、AIには送りません。";
+"%lld older attempt(s) are not listed." = "古い%lld件は、ここには出していません。";
+"Show the unwatched times on the timeline" = "監視していなかった時間を時系列グラフで示す";
+"Open the honeypot card in the Insights tab" = "「インサイト」タブのおとりポートのカードを開く";
+"Open the Connection log tab" = "「通信ログ」タブを開く";
+"Open the Connection log tab for this period" = "クリックで、この期間の「通信ログ」タブを開きます";
+"%lld attempt(s) from %lld device(s) in this period." = "この期間に%lld回、%lld台の機器から接続がありました。";
+"Only the newest 500 attempts are kept, so there may have been more." = "記録は新しい500件までなので、実際はもっと多かったかもしれません。";
+"Click to see every attempt in the Insights tab." = "クリックすると、「インサイト」タブで全件を確認できます。";
+"Watched for the whole period." = "この期間は、ずっと監視できていました。";
+"Not watched, longest first" = "監視していなかった時間（長い順）";
+"%lld shorter one(s) are not listed." = "短い%lld件は、ここには出していません。";
+"The Mac was asleep for %@ of this period; nothing runs then." = "この期間のうち%@は、Macがスリープしていました。スリープ中は何も動きません。";
+"Click to show them on the timeline." = "クリックすると、時系列グラフの枠が光ります。線のない部分が監視していなかった時間です。";

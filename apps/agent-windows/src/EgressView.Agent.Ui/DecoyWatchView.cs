@@ -131,9 +131,30 @@ internal static class DecoyWatchView
                 Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 6, 0, 2), HorizontalAlignment = System.Windows.HorizontalAlignment.Left, Child = waiting,
             });
         }
-        panel.Children.Add(Attempts(status.Attempts));
+        // The service keeps up to 500 now; a card listing them all would be pages long.
+        panel.Children.Add(Attempts([.. status.Attempts.Take(InsightAttempts)]));
+        if (status.Attempts.Count > InsightAttempts)
+            panel.Children.Add(Note(string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("DecoyOlderNotListed"), status.Attempts.Count - InsightAttempts), 6));
         if (status.Attempts.Count > 0) panel.Children.Add(Note(LocalizationManager.Text("DecoyNotBreakIn"), 6));
         panel.Children.Add(Note(LocalizationManager.Text("DecoyInsightNotSentToAi"), 6));
+        return panel;
+    }
+
+    private const int InsightAttempts = 20;
+
+    /// The honeypot card's tooltip on Network status: this period's attempts.
+    internal static FrameworkElement Period(DecoyWatchStatus status, IReadOnlyList<DecoyAttempt> attempts, bool mayHaveDropped)
+    {
+        var panel = new StackPanel { Width = 400 };
+        panel.Children.Add(Text(LocalizationManager.Text("HoneypotsName"), 15, true));
+        panel.Children.Add(Text(string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("DecoyPeriodCountFormat"),
+            attempts.Count, DecoySeenAttempts.Devices(attempts)), 13, true, 3));
+        panel.Children.Add(Text(LocalizationManager.Text(status.TitleKey), 13, false, 3));
+        if (mayHaveDropped) panel.Children.Add(Note(LocalizationManager.Text("DecoyMayHaveDropped"), 6));
+        panel.Children.Add(Attempts([.. attempts.Take(ShownAttempts)]));
+        if (attempts.Count > ShownAttempts)
+            panel.Children.Add(Note(string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("DecoyOlderNotListed"), attempts.Count - ShownAttempts), 6));
+        panel.Children.Add(Note(LocalizationManager.Text("DecoyClickForAll"), 6));
         return panel;
     }
 

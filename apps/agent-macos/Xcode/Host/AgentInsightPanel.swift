@@ -16,6 +16,10 @@ struct AgentInsightPanel: View {
     /// window's period.
     var askedPeriodSnapshot: ((Date, Date) async -> AgentLocalInsightSnapshot?)?
     @ObservedObject var ollama: AgentOllamaController
+    /// A card to scroll to once the tab opens. Cleared when done, so coming
+    /// back to the tab later does not jump.
+    @Binding var scrollTarget: String?
+    static let honeypotsID = "honeypots"
     @ObservedObject private var decoyWatch = AgentDecoyWatchModel.shared
 
     @State private var question = ""
@@ -31,6 +35,24 @@ struct AgentInsightPanel: View {
     @ObservedObject private var language = AgentLanguageSettings.shared
 
     var body: some View {
+        ScrollViewReader { proxy in
+            content
+                .onAppear { scroll(proxy) }
+                .onChange(of: scrollTarget) { _ in scroll(proxy) }
+        }
+    }
+
+    private func scroll(_ proxy: ScrollViewProxy) {
+        guard let target = scrollTarget else { return }
+        // After this layout pass: on the first appearance the card is not
+        // placed yet and scrollTo would do nothing.
+        DispatchQueue.main.async {
+            withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo(target, anchor: .top) }
+            scrollTarget = nil
+        }
+    }
+
+    private var content: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 header
@@ -545,6 +567,7 @@ struct AgentInsightPanel: View {
 
     private var decoys: some View {
         AgentDecoyInsight(state: decoyWatch.state, attempts: decoyWatch.log.attempts, unseen: decoyWatch.unseen)
+            .id(Self.honeypotsID)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
             .background(cardBackground)

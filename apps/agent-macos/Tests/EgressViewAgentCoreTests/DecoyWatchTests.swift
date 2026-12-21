@@ -37,9 +37,22 @@ final class DecoyWatchTests: XCTestCase {
         var log = DecoyAttemptLog()
         log.record([summary("192.168.1.9", ago: DecoyAttemptLog.keptFor + 1)], now: now)
         XCTAssertTrue(log.attempts.isEmpty)
-        log.record((1...30).map { summary("192.168.1.\($0)", ago: TimeInterval($0)) }, now: now)
+        let many = DecoyAttemptLog.capacity + 10
+        log.record((1...many).map { summary("10.0.\($0 / 256).\($0 % 256)", ago: TimeInterval($0 * 120)) }, now: now)
         XCTAssertEqual(log.attempts.count, DecoyAttemptLog.capacity)
-        XCTAssertEqual(log.attempts.first?.sourceAddress, "192.168.1.1")
+        XCTAssertEqual(log.attempts.first?.sourceAddress, "10.0.0.1")
+    }
+
+    func test期間内の試行だけを数え_上限で落ちたかもしれないときは分かる() {
+        var log = DecoyAttemptLog()
+        log.record([summary("192.168.1.2", ago: 600), summary("192.168.1.3", ago: 7_200)], now: now)
+        XCTAssertEqual(log.attempts(from: now.addingTimeInterval(-3_600), to: now).map(\.sourceAddress), ["192.168.1.2"])
+        XCTAssertEqual(log.attempts(from: now.addingTimeInterval(-86_400), to: now).count, 2)
+        XCTAssertFalse(log.mayHaveDropped(from: now.addingTimeInterval(-86_400)))
+        var full = DecoyAttemptLog()
+        full.record((1...DecoyAttemptLog.capacity + 1).map { summary("10.1.\($0 / 256).\($0 % 256)", ago: TimeInterval($0 * 120)) }, now: now)
+        XCTAssertTrue(full.mayHaveDropped(from: now.addingTimeInterval(-30 * 86_400)))
+        XCTAssertFalse(full.mayHaveDropped(from: now.addingTimeInterval(-3_600)))
     }
 
     func testOneNoticePerDevicePerDay() {

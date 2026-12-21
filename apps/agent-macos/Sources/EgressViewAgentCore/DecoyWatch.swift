@@ -49,7 +49,10 @@ public struct DecoyAttempt: Codable, Equatable, Sendable, Identifiable {
 /// What this Mac remembers about its decoy ports without a Hub: the newest
 /// attempts, and which devices a notification was already shown for.
 public struct DecoyAttemptLog: Codable, Equatable, Sendable {
-    public static let capacity = 20
+    /// Enough for the Network status tile to count a busy month. It was 20,
+    /// which made a count over 30 days come out lower than what happened.
+    /// About 100 bytes each, so the whole log stays near 50 KB.
+    public static let capacity = 500
     public static let keptFor: TimeInterval = 30 * 86_400
     /// One notice per device per day, as on the Hub (src/decoy-ports.js).
     public static let repeatAfter: TimeInterval = 86_400
@@ -78,6 +81,17 @@ public struct DecoyAttemptLog: Codable, Equatable, Sendable {
             .sorted { $0.at > $1.at }
             .prefix(Self.capacity))
         return true
+    }
+
+    /// The attempts that fall inside a period, newest first.
+    public func attempts(from start: Date, to end: Date) -> [DecoyAttempt] {
+        attempts.filter { $0.at >= start && $0.at <= end }
+    }
+
+    /// Whether older attempts in a period may have been dropped to keep the
+    /// log at its capacity, so a count from it is a lower bound.
+    public func mayHaveDropped(from start: Date) -> Bool {
+        attempts.count >= Self.capacity && (attempts.last?.at ?? .distantPast) > start
     }
 
     /// The attempts nobody has looked at yet, newest first.
