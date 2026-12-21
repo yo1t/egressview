@@ -4393,8 +4393,8 @@ try
                         new OutboundCandidate(OutboundCandidateKind.AboveUsual, utcToday.AddDays(-3), "sync.exe", "cloud.example", 50UL << 20, 1UL << 20)],
                     Total = 2,
                 };
-                var listed = DailyChangeRules.Review(withCandidates, [], new Dictionary<double, long>(), dailyNow, tokyo);
-                Assert(listed.Changes is [{ Kind: DailyChangeKind.NewPair, Bytes: 2UL << 20 } candidate]
+                var todayListed = DailyChangeRules.Review(withCandidates, [], new Dictionary<double, long>(), dailyNow, tokyo);
+                Assert(todayListed.Changes is [{ Kind: DailyChangeKind.NewPair, Bytes: 2UL << 20 } candidate]
                        && candidate.CandidateId == withCandidates.Candidates[0].Id && candidate.PeriodEnd <= dailyNow,
                     "a candidate overlapping today is listed with its own value, and older ones are not");
 

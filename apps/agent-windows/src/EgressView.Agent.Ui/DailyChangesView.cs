@@ -111,9 +111,9 @@ internal static class DailyChangesView
         return new TextBlock(link) { FontSize = 12, Margin = new Thickness(0, 4, 16, 0), TextWrapping = TextWrapping.Wrap };
     }
 
-    private static TextBox Selectable(string text, double top)
+    private static System.Windows.Controls.TextBox Selectable(string text, double top)
     {
-        var box = new TextBox
+        var box = new System.Windows.Controls.TextBox
         {
             Text = text, IsReadOnly = true, BorderThickness = new Thickness(0), Padding = new Thickness(0),
             Background = System.Windows.Media.Brushes.Transparent, TextWrapping = TextWrapping.Wrap,

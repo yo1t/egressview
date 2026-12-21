@@ -7,7 +7,8 @@ const { describe, it } = require('node:test');
 const { agentRoot } = require('../helpers/agent-macos-sources.js');
 
 // A note on a candidate can name people, places and projects. Answers and
-// notes are read by the store, the Insights screen, and the AI context --
+// notes are read by the store, the Insights screen (the daily-change card
+// shows only whether a candidate was answered), and the AI context --
 // which a person sees in its preview and sends only with a question. A
 // notification may mention an answer but never a note, because it can show
 // on a locked screen. The diagnostics report reads neither, and observation
@@ -19,6 +20,7 @@ const allowed = [
   'Sources/EgressViewAgentCore/OutboundCandidateSharing.swift',
   'Sources/EgressViewAgentCore/ObservationStore.swift',
   'Sources/EgressViewAgentCore/OutboundCandidateTriage.swift',
+  'Sources/EgressViewAgentUI/AgentDailyChanges.swift',
   'Sources/EgressViewAgentUI/AgentDetailPopovers.swift',
   'Xcode/Host/AgentInsightPanel.swift',
   'Xcode/Host/AgentMainViewModel.swift',
