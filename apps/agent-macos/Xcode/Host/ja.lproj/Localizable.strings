@@ -1165,4 +1165,4 @@
 "Not watched, longest first" = "監視していなかった時間（長い順）";
 "%lld shorter one(s) are not listed." = "短い%lld件は、ここには出していません。";
 "The Mac was asleep for %@ of this period; nothing runs then." = "この期間のうち%@は、Macがスリープしていました。スリープ中は何も動きません。";
-"Click to show them on the timeline." = "クリックすると、時系列グラフの枠が光ります。線のない部分が監視していなかった時間です。";
+"Click to show them on the timeline." = "クリックすると、時系列グラフの枠が光ります。監視していなかった時間は、そのグラフに示されています。";
