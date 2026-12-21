@@ -223,4 +223,16 @@
   <system:String x:Key="AppTrafficOpen">Open</system:String>
   <system:String x:Key="DecoyInsightUnseenHint">The yellow badge at the top of the window clears when you point at it.</system:String>
   <system:String x:Key="DecoyInsightNotSentToAi">This card is not part of what is sent to AI.</system:String>
+  <system:String x:Key="OpenConnectionLogForPeriod">Open the Connection log tab for this period</system:String>
+  <system:String x:Key="ShowGapsOnTimeline">Show the unwatched times on the timeline</system:String>
+  <system:String x:Key="OpenHoneypotsInInsights">Open the honeypot card in the Insights tab</system:String>
+  <system:String x:Key="HoneypotsMetric">Honeypots</system:String>
+  <system:String x:Key="WatchedWholePeriod">Watched for the whole period.</system:String>
+  <system:String x:Key="NotWatchedLongestFirst">Not watched, longest first</system:String>
+  <system:String x:Key="ShorterGapsNotListed">{0} shorter one(s) are not listed.</system:String>
+  <system:String x:Key="ClickToShowGaps">Click to show them on the timeline.</system:String>
+  <system:String x:Key="DecoyOlderNotListed">{0} older attempt(s) are not listed.</system:String>
+  <system:String x:Key="DecoyPeriodCountFormat">{0} attempt(s) from {1} device(s) in this period.</system:String>
+  <system:String x:Key="DecoyMayHaveDropped">Only the newest 500 attempts are kept, so there may have been more.</system:String>
+  <system:String x:Key="DecoyClickForAll">Click to see every attempt in the Insights tab.</system:String>
 </ResourceDictionary>

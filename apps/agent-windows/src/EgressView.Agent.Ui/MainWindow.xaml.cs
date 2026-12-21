@@ -175,6 +175,112 @@ public partial class MainWindow : Window
     /// had to go looking for the tab with the number in their head (P3-180).
     private void ThreatCard_MouseLeftButtonUp(object sender, System.Windows.Input.MouseButtonEventArgs e) => SelectTab(3);
 
+    private const int ConnectionLogTab = 2;
+
+    /// The counting cards open the rows they count. The log follows the
+    /// period chosen here, so it opens on the same period.
+    private void LogCard_MouseLeftButtonUp(object sender, System.Windows.Input.MouseButtonEventArgs e) => SelectTab(ConnectionLogTab);
+
+    private void LogCard_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (!IsPress(e)) return;
+        SelectTab(ConnectionLogTab);
+    }
+
+    private static bool IsPress(System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key is not (System.Windows.Input.Key.Enter or System.Windows.Input.Key.Space)) return false;
+        e.Handled = true;
+        return true;
+    }
+
+    /// The gaps are drawn on the timeline; the card points the reader there.
+    private void CoverageCard_MouseLeftButtonUp(object sender, System.Windows.Input.MouseButtonEventArgs e) => FlashTimeline();
+
+    private void CoverageCard_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (IsPress(e)) FlashTimeline();
+    }
+
+    private System.Windows.Threading.DispatcherTimer? timelineFlash;
+
+    private void FlashTimeline()
+    {
+        TimelineCard.BringIntoView();
+        TimelineCard.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
+        TimelineCard.BorderThickness = new Thickness(3);
+        timelineFlash?.Stop();
+        timelineFlash = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1.6) };
+        timelineFlash.Tick += (_, _) =>
+        {
+            timelineFlash?.Stop();
+            TimelineCard.ClearValue(Border.BorderBrushProperty);
+            TimelineCard.ClearValue(Border.BorderThicknessProperty);
+        };
+        timelineFlash.Start();
+    }
+
+    /// When the period was not watched, longest first.
+    private static FrameworkElement CoverageGapList(PeriodAnalysis data)
+    {
+        const int shown = 5;
+        var panel = new StackPanel { Width = 320 };
+        var gaps = data.MonitoringGaps.OrderByDescending(gap => gap.End - gap.Start).ToList();
+        if (gaps.Count == 0)
+        {
+            panel.Children.Add(new TextBlock { Text = LocalizationManager.Text("WatchedWholePeriod"), FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+            return panel;
+        }
+        panel.Children.Add(new TextBlock { Text = LocalizationManager.Text("NotWatchedLongestFirst"), FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+        foreach (var gap in gaps.Take(shown))
+            panel.Children.Add(new TextBlock
+            {
+                Text = $"{gap.Start.LocalDateTime.ToString("g", CultureInfo.CurrentCulture)}  ·  {FormatDuration((gap.End - gap.Start).TotalSeconds)}",
+                Margin = new Thickness(0, 3, 0, 0),
+            });
+        if (gaps.Count > shown)
+            panel.Children.Add(SecondaryNote(string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("ShorterGapsNotListed"), gaps.Count - shown)));
+        panel.Children.Add(SecondaryNote(LocalizationManager.Text("ClickToShowGaps")));
+        return panel;
+    }
+
+    private static TextBlock SecondaryNote(string text)
+    {
+        var note = new TextBlock { Text = text, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
+        note.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+        return note;
+    }
+
+    /// The period the honeypot card counts: the one the other cards show.
+    private (DateTimeOffset From, DateTimeOffset To)? honeypotPeriod;
+
+    /// The attempts are kept by the service apart from the database, so they
+    /// are counted here for the period on the screen. A dash when nothing was
+    /// watched and nothing came: zero would say the ports were watched and quiet.
+    private void RenderHoneypotCard()
+    {
+        if (HoneypotCount is null || honeypotPeriod is not { } period || shownDecoyWatch is not { } status) return;
+        IReadOnlyList<DecoyAttempt> attempts = status.State == DecoyWatch.SwitchedOff ? [] : DecoyAttemptLog.InPeriod(status.Attempts, period.From, period.To);
+        var dropped = DecoyAttemptLog.MayHaveDropped(status.Attempts, period.From);
+        HoneypotCount.Text = attempts.Count == 0 && status.State != DecoyWatch.Watching ? "—"
+            : dropped ? $"≥ {attempts.Count:N0}" : attempts.Count.ToString("N0", CultureInfo.CurrentCulture);
+        AnomalyDetailView.Attach(HoneypotCard, DecoyWatchView.Period(status, attempts, dropped));
+        AutomationProperties.SetName(HoneypotCard, $"{LocalizationManager.Text("HoneypotsMetric")}: {HoneypotCount.Text}");
+    }
+
+    private void HoneypotCard_MouseLeftButtonUp(object sender, System.Windows.Input.MouseButtonEventArgs e) => OpenHoneypots();
+
+    private void HoneypotCard_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (IsPress(e)) OpenHoneypots();
+    }
+
+    private void OpenHoneypots()
+    {
+        SelectTab(1);
+        Dispatcher.BeginInvoke(() => DecoyInsight.BringIntoView(), System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
     /// How much of the period was actually watched: a proportion, or nothing
     /// when there is no answer yet.
     ///
@@ -430,6 +536,11 @@ public partial class MainWindow : Window
     {
         if (currentAnalysis is not { } data) return;
         ConnectionCount.Text = data.Connections.ToString("N0");
+        honeypotPeriod = (data.From, data.To);
+        RenderHoneypotCard();
+        AnomalyDetailView.Attach(CoverageCard, CoverageGapList(data));
+        var namesDetail = DestinationNamesNote(data);
+        DestinationNamesCard.ToolTip = namesDetail.Length == 0 ? null : AnomalyDetailView.Wrap(new TextBlock { Text = namesDetail, TextWrapping = TextWrapping.Wrap, Width = 360 });
         ApplicationCount.Text = data.Applications.ToString("N0");
         DestinationCount.Text = data.Destinations.ToString("N0");
         SentVolumeValue.Text = FlowRow.FormatBytes(data.BytesSent);
@@ -1844,6 +1955,7 @@ public partial class MainWindow : Window
         DecoyAlert.Visibility = unseen || status.State == DecoyWatch.NotRunning ? Visibility.Visible : Visibility.Collapsed;
         if (!sameTooltip) AttachDecoyDetail(status);
         DecoyInsight.Child = DecoyWatchView.Insight(status);
+        RenderHoneypotCard();
         System.Windows.Automation.AutomationProperties.SetName(DecoyBadge,
             $"{status.BadgeText}: {LocalizationManager.Text(status.TitleKey)}");
     }

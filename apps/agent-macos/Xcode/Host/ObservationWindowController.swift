@@ -72,6 +72,11 @@ struct AgentMainView: View {
     @State private var selection = AgentMainSelection(
         tab: .network, scale: .hour, metric: .sessions, grouping: .name
     )
+    /// Where the Insights tab should scroll to when it opens, set by a tile
+    /// that sends the reader there for one card.
+    @State private var insightScrollTarget: String?
+    /// Set by the Monitored tile: the timeline is where the gaps are drawn.
+    @State private var flashesTimeline = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -222,7 +227,13 @@ struct AgentMainView: View {
                             outboundCandidates: model.outboundCandidates,
                             usesRolledUpHistory: model.usesRolledUpHistory,
                             openThreats: { selection.tab = .threats },
-                            openInsights: { selection.tab = .insights }
+                            openInsights: { selection.tab = .insights },
+                            openHoneypots: {
+                                insightScrollTarget = AgentInsightPanel.honeypotsID
+                                selection.tab = .insights
+                            },
+                            openLog: { selection.tab = .log },
+                            showGaps: { flashesTimeline = true }
                         )
                         .frame(maxWidth: .infinity)
                         .frame(height: metrics.topHeight)
@@ -240,6 +251,7 @@ struct AgentMainView: View {
                             monitoringGaps: model.coverage.gaps
                         )
                             .frame(maxWidth: .infinity)
+                            .modifier(AgentFlashOutline(isOn: $flashesTimeline))
                     }
                     .frame(height: metrics.middleHeight)
                 }
@@ -271,7 +283,8 @@ struct AgentMainView: View {
                 outboundCandidateJudgments: model.outboundCandidateJudgments,
                 outboundCandidateActions: model.outboundCandidateActions,
                 askedPeriodSnapshot: { [model] from, to in await model.insightSnapshot(from: from, to: to) },
-                ollama: model.ollama
+                ollama: model.ollama,
+                scrollTarget: $insightScrollTarget
             )
             .padding(.horizontal, 20)
             .padding(.bottom, 18)
@@ -954,6 +967,14 @@ struct AgentOverviewPanel: View {
     let openThreats: () -> Void
     /// The candidates are listed in Insights, so the anomaly tile goes there.
     let openInsights: () -> Void
+    /// The honeypot card is in Insights too, below the fold.
+    let openHoneypots: () -> Void
+    /// The counting tiles go to the rows they count. The log shares this
+    /// tab's period, so what opens is the same period.
+    let openLog: () -> Void
+    /// The gaps are drawn on the timeline beside this panel.
+    let showGaps: () -> Void
+    @ObservedObject private var decoyWatch = AgentDecoyWatchModel.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -994,18 +1015,12 @@ struct AgentOverviewPanel: View {
                 alignment: .leading,
                 spacing: 10
             ) {
-                tile(L("Connections"), summary.sessionCount.formatted(),
-                     "point.3.connected.trianglepath.dotted")
-                tile(L("Applications"), summary.applicationCount.formatted(), "app.dashed")
-                tile(L("Destinations"), summary.destinationCount.formatted(), "network")
-                tile(
-                    L("Received"), trafficValue(summary.bytesIn),
-                    "arrow.down.circle"
-                )
-                tile(
-                    L("Sent"), trafficValue(summary.bytesOut),
-                    "arrow.up.circle"
-                )
+                logLink(tile(L("Connections"), summary.sessionCount.formatted(),
+                     "point.3.connected.trianglepath.dotted"))
+                logLink(tile(L("Applications"), summary.applicationCount.formatted(), "app.dashed"))
+                logLink(tile(L("Destinations"), summary.destinationCount.formatted(), "network"))
+                logLink(tile(L("Received"), trafficValue(summary.bytesIn), "arrow.down.circle"))
+                logLink(tile(L("Sent"), trafficValue(summary.bytesOut), "arrow.up.circle"))
                 Button(action: openInsights) {
                     tile(
                         L("Outbound anomalies"), summary.outboundAnomalyCount.formatted(),
@@ -1025,7 +1040,10 @@ struct AgentOverviewPanel: View {
                     if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() }
                 }
                 .accessibilityHint(L("Open the Insights tab"))
-                tile(L("Monitored"), "\(Int((coverage.share * 100).rounded()))%", "clock.badge.checkmark")
+                link(L("Show the unwatched times on the timeline"), showGaps) {
+                    tile(L("Monitored"), "\(Int((coverage.share * 100).rounded()))%", "clock.badge.checkmark")
+                        .agentHoverPopover { AgentCoverageGapList(coverage: coverage) }
+                }
                 // In the ordinary style whatever the value. A low share is a
                 // fact about the traffic -- browsers resolving over DoH,
                 // connections to literal addresses -- not a fault, and
@@ -1035,6 +1053,14 @@ struct AgentOverviewPanel: View {
                     summary.destinationNames.share.map { "\(Int(($0 * 100).rounded()))%" } ?? "—",
                     "tag"
                 )
+                // Nothing to open: there is no list behind this number. The
+                // reason a share is low is what a reader needs, so it is here.
+                .agentHoverPopover(isEnabled: destinationNamesNote != nil) {
+                    Text(destinationNamesNote?.full ?? "")
+                        .font(.callout)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(width: 340, alignment: .leading)
+                }
                 // A dash, not a zero, when nothing checked. Zero is an answer
                 // and this would not be one.
                 Button(action: openThreats) {
@@ -1052,6 +1078,15 @@ struct AgentOverviewPanel: View {
                 }
                 .help(L("Open the Threats tab"))
                 .accessibilityHint(L("Open the Threats tab"))
+                link(L("Open the honeypot card in the Insights tab"), openHoneypots) {
+                    tile(L("Honeypots"), honeypotValue, honeypotSymbol)
+                        .agentHoverPopover {
+                            AgentDecoyPeriodDetail(
+                                state: decoyWatch.state, attempts: honeypotAttempts,
+                                mayHaveDropped: decoyWatch.log.mayHaveDropped(from: summary.periodStart)
+                            )
+                        }
+                }
             }
 
             Spacer(minLength: 0)
@@ -1156,6 +1191,43 @@ struct AgentOverviewPanel: View {
         // is missing, the measured total is a lower bound rather than an exact
         // zero for that flow.
         return summary.observationsWithoutBytes > 0 ? "≥ \(value)" : value
+    }
+
+    /// The honeypot attempts in this period. Kept by the app, not the
+    /// database, so counted here for the panel's period.
+    private var honeypotAttempts: [DecoyAttempt] {
+        guard decoyWatch.isEnabled else { return [] }
+        return decoyWatch.log.attempts(from: summary.periodStart, to: summary.periodEnd)
+    }
+
+    /// A dash when nothing was watched and nothing came: zero would say the
+    /// ports were watched and quiet.
+    private var honeypotValue: String {
+        let count = honeypotAttempts.count
+        if count == 0, decoyWatch.state != .watching { return "—" }
+        return decoyWatch.log.mayHaveDropped(from: summary.periodStart) ? "≥ \(count)" : count.formatted()
+    }
+
+    private var honeypotSymbol: String {
+        if !honeypotAttempts.isEmpty { return "exclamationmark.shield.fill" }
+        return decoyWatch.state == .watching ? "checkmark.shield" : "shield.slash"
+    }
+
+    /// The tiles that open the connection log.
+    private func logLink(_ content: some View) -> some View {
+        link(L("Open the Connection log tab"), openLog) { content }
+            .help(L("Open the Connection log tab for this period"))
+    }
+
+    private func link<Content: View>(
+        _ hint: String, _ action: @escaping () -> Void, @ViewBuilder _ content: () -> Content
+    ) -> some View {
+        Button(action: action) { content().contentShape(Rectangle()) }
+            .buttonStyle(.plain)
+            .onHover { inside in
+                if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+            }
+            .accessibilityHint(hint)
     }
 
     private func tile(_ title: String, _ value: String, _ symbol: String) -> some View {
@@ -1301,5 +1373,73 @@ final class ObservationWindowController: NSWindowController, NSWindowDelegate {
         // when `windowWillClose` runs, and the callback drops the last
         // reference to the controller that owns it.
         DispatchQueue.main.async { [onClose] in onClose() }
+    }
+}
+
+/// The Monitored tile's popover: when this period was not watched.
+struct AgentCoverageGapList: View {
+    static let shown = 5
+    let coverage: CoverageSummary
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if coverage.gaps.isEmpty {
+                Text(L("Watched for the whole period.")).font(.callout.weight(.semibold))
+            } else {
+                Text(L("Not watched, longest first")).font(.callout.weight(.semibold))
+                Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 4) {
+                    ForEach(Array(coverage.gaps.prefix(Self.shown)), id: \.self) { gap in
+                        GridRow {
+                            Text(DateFormatter.localizedString(from: gap.start, dateStyle: .short, timeStyle: .short))
+                            Text(Self.duration(gap.duration)).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .font(.caption)
+                if coverage.gaps.count > Self.shown {
+                    note(L("%lld shorter one(s) are not listed.", coverage.gaps.count - Self.shown))
+                }
+                if coverage.asleep > 0 {
+                    note(L("The Mac was asleep for %@ of this period; nothing runs then.", Self.duration(coverage.asleep)))
+                }
+                note(L("Click to show them on the timeline."))
+            }
+        }
+        .frame(width: 300, alignment: .leading)
+    }
+
+    private static func duration(_ seconds: TimeInterval) -> String {
+        let formatter = DateComponentsFormatter()
+        formatter.allowedUnits = seconds >= 3_600 ? [.day, .hour, .minute] : [.minute, .second]
+        formatter.unitsStyle = .abbreviated
+        formatter.maximumUnitCount = 2
+        return formatter.string(from: seconds) ?? ""
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// A short outline around a view, to show where a click sent the reader.
+struct AgentFlashOutline: ViewModifier {
+    @Binding var isOn: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(Color.accentColor, lineWidth: 3)
+                    .opacity(isOn ? 1 : 0)
+                    .allowsHitTesting(false)
+            )
+            .onChange(of: isOn) { on in
+                guard on else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
+                    if reduceMotion { isOn = false } else { withAnimation(.easeOut(duration: 0.4)) { isOn = false } }
+                }
+            }
+            .animation(reduceMotion ? nil : .easeIn(duration: 0.15), value: isOn)
     }
 }

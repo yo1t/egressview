@@ -405,8 +405,15 @@ try
             "only TCP attempts on decoy ports are kept, and the same window once");
         Assert(new DecoyAttemptLog(decoyDirectory).Recent(decoyNow) is [{ SourceAddress: "192.168.20.61" }]
                && decoyLog.Recent(decoyNow + DecoyAttemptLog.KeptFor).Count == 0, "they survive a restart and are forgotten after 30 days");
-        decoyLog.Record(Enumerable.Range(0, 30).Select(index => decoys[0] with { SourceAddress = $"192.168.20.{100 + index}" }), decoyNow);
+        decoyLog.Record(Enumerable.Range(0, DecoyAttemptLog.Capacity + 10).Select(index => decoys[0] with { SourceAddress = $"10.0.{index / 256}.{index % 256}" }), decoyNow);
         Assert(decoyLog.Recent(decoyNow).Count == DecoyAttemptLog.Capacity, "the list is bounded");
+        Assert(DecoyAttemptLog.MayHaveDropped(decoyLog.Recent(decoyNow), decoyNow.AddDays(-30))
+               && !DecoyAttemptLog.MayHaveDropped(decoyLog.Recent(decoyNow), decoyNow.AddMinutes(-1)),
+            "a full list says a long period may have lost attempts, and a period after its oldest attempt has not");
+        var inPeriod = DecoyAttemptLog.InPeriod(
+            [new DecoyAttempt(decoyNow.AddMinutes(-10), "192.168.20.2", [3389]), new DecoyAttempt(decoyNow.AddHours(-2), "192.168.20.3", [3389])],
+            decoyNow.AddHours(-1), decoyNow);
+        Assert(inPeriod is [{ SourceAddress: "192.168.20.2" }], "only the attempts inside the period are counted");
         var tried = new DecoyAttempt(decoyNow.AddMinutes(-2), "192.168.20.61", [3389]);
         var planner = new DecoyNoticePlanner();
         Assert(planner.Due([tried], decoyNow).Count == 1 && planner.Due([tried], decoyNow).Count == 1, "due until someone was told");

@@ -353,6 +353,8 @@ public struct AgentDecoyDetail: View {
 /// nothing as seen. A card can be on the screen with nobody reading it, so the
 /// yellow badge stays until somebody points at it, and the card says so.
 public struct AgentDecoyInsight: View {
+    /// The log keeps up to 500 now; a card listing them all would be pages long.
+    static let listed = 20
     let state: DecoyWatchState
     let attempts: [DecoyAttempt]
     let unseen: [DecoyAttempt]
@@ -388,7 +390,10 @@ public struct AgentDecoyInsight: View {
                 .padding(.vertical, 6)
                 .background(Color(nsColor: AgentAttentionColor.strong), in: RoundedRectangle(cornerRadius: 8))
             }
-            AgentDecoyAttemptList(attempts: attempts)
+            AgentDecoyAttemptList(attempts: Array(attempts.prefix(Self.listed)))
+            if attempts.count > Self.listed {
+                note(L("%lld older attempt(s) are not listed.", attempts.count - Self.listed))
+            }
             if !attempts.isEmpty {
                 note(L("An attempt does not mean anything was broken into. Apps that look for devices on the network can cause one too."))
             }
@@ -461,5 +466,40 @@ public struct AgentDecoyWatchSettings: View {
                     .foregroundStyle(.orange)
             }
         }
+    }
+}
+
+/// The honeypot tile's popover on Network status: this period's attempts.
+public struct AgentDecoyPeriodDetail: View {
+    let state: DecoyWatchState
+    let attempts: [DecoyAttempt]
+    let mayHaveDropped: Bool
+
+    public init(state: DecoyWatchState, attempts: [DecoyAttempt], mayHaveDropped: Bool) {
+        self.state = state
+        self.attempts = attempts
+        self.mayHaveDropped = mayHaveDropped
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(L("EgressView Honeypots")).font(.headline)
+            Text(L("%lld attempt(s) from %lld device(s) in this period.", attempts.count, attempts.deviceCount))
+                .font(.callout.weight(.semibold))
+            Text(AgentDecoyDetail.title(state)).font(.callout)
+            if mayHaveDropped {
+                note(L("Only the newest 500 attempts are kept, so there may have been more."))
+            }
+            AgentDecoyAttemptList(attempts: Array(attempts.prefix(AgentDecoyDetail.shownAttempts)))
+            if attempts.count > AgentDecoyDetail.shownAttempts {
+                note(L("%lld older attempt(s) are not listed.", attempts.count - AgentDecoyDetail.shownAttempts))
+            }
+            note(L("Click to see every attempt in the Insights tab."))
+        }
+        .frame(width: 340, alignment: .leading)
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }

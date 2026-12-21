@@ -223,4 +223,16 @@
   <system:String x:Key="AppTrafficOpen">展開中</system:String>
   <system:String x:Key="DecoyInsightUnseenHint">画面上部の黄色い表示は、マウスを重ねると消えます。</system:String>
   <system:String x:Key="DecoyInsightNotSentToAi">このカードの内容は、AIには送りません。</system:String>
+  <system:String x:Key="OpenConnectionLogForPeriod">クリックで、この期間の「通信ログ」タブを開きます</system:String>
+  <system:String x:Key="ShowGapsOnTimeline">監視していなかった時間を時系列グラフで示す</system:String>
+  <system:String x:Key="OpenHoneypotsInInsights">「インサイト」タブのおとりポートのカードを開く</system:String>
+  <system:String x:Key="HoneypotsMetric">おとりポート</system:String>
+  <system:String x:Key="WatchedWholePeriod">この期間は、ずっと監視できていました。</system:String>
+  <system:String x:Key="NotWatchedLongestFirst">監視していなかった時間（長い順）</system:String>
+  <system:String x:Key="ShorterGapsNotListed">短い{0}件は、ここには出していません。</system:String>
+  <system:String x:Key="ClickToShowGaps">クリックすると、時系列グラフの枠が光ります。監視していなかった時間は、そのグラフに示されています。</system:String>
+  <system:String x:Key="DecoyOlderNotListed">古い{0}件は、ここには出していません。</system:String>
+  <system:String x:Key="DecoyPeriodCountFormat">この期間に{0}回、{1}台の機器から接続がありました。</system:String>
+  <system:String x:Key="DecoyMayHaveDropped">記録は新しい500件までなので、実際はもっと多かったかもしれません。</system:String>
+  <system:String x:Key="DecoyClickForAll">クリックすると、「インサイト」タブで全件を確認できます。</system:String>
 </ResourceDictionary>

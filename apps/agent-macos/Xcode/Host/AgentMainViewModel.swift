@@ -21,6 +21,10 @@ struct AgentPeriodSummary: Equatable {
     /// What this Mac usually sends, over all it has learned rather than this
     /// period (P3-192 phase 1). Nil when it could not be read.
     var outboundBaseline: OutboundBaselineSummary?
+    /// The period these numbers are for, so a tile counting something kept
+    /// elsewhere (the honeypot attempts) counts the same period.
+    var periodStart = Date.distantPast
+    var periodEnd = Date.distantPast
 }
 
 /// What one line of the connection log stands for (P3-107 stage 3).
@@ -837,7 +841,9 @@ final class AgentMainViewModel: ObservableObject {
                         outboundAnomalyCount: try store.outboundAnomalyCount(from: from, to: to),
                         outboundAnomalies: try store.outboundAnomalies(from: from, to: to),
                         destinationNames: try store.destinationNameCoverage(from: from, to: to),
-                        outboundBaseline: try? store.outboundBaselineSummary()
+                        outboundBaseline: try? store.outboundBaselineSummary(),
+                        periodStart: from,
+                        periodEnd: to
                     )
                     let buckets = try store.appTimeline(
                         from: from, to: to, buckets: VisualizationSelection.bucketCount

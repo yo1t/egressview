@@ -1153,3 +1153,16 @@
 /* EgressView Honeypots on the Insights tab */
 "The yellow badge at the top of the window clears when you point at it." = "The yellow badge at the top of the window clears when you point at it.";
 "This card is not part of what is sent to AI." = "This card is not part of what is sent to AI.";
+"%lld older attempt(s) are not listed." = "%lld older attempt(s) are not listed.";
+"Show the unwatched times on the timeline" = "Show the unwatched times on the timeline";
+"Open the honeypot card in the Insights tab" = "Open the honeypot card in the Insights tab";
+"Open the Connection log tab" = "Open the Connection log tab";
+"Open the Connection log tab for this period" = "Open the Connection log tab for this period";
+"%lld attempt(s) from %lld device(s) in this period." = "%lld attempt(s) from %lld device(s) in this period.";
+"Only the newest 500 attempts are kept, so there may have been more." = "Only the newest 500 attempts are kept, so there may have been more.";
+"Click to see every attempt in the Insights tab." = "Click to see every attempt in the Insights tab.";
+"Watched for the whole period." = "Watched for the whole period.";
+"Not watched, longest first" = "Not watched, longest first";
+"%lld shorter one(s) are not listed." = "%lld shorter one(s) are not listed.";
+"The Mac was asleep for %@ of this period; nothing runs then." = "The Mac was asleep for %@ of this period; nothing runs then.";
+"Click to show them on the timeline." = "Click to show them on the timeline.";
