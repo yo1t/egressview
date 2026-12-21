@@ -119,7 +119,7 @@ internal static class DailyChangesView
             Background = System.Windows.Media.Brushes.Transparent, TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(-2, top, 0, 0),
         };
-        box.SetResourceReference(Control.ForegroundProperty, "TextPrimaryBrush");
+        box.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "TextPrimaryBrush");
         return box;
     }
 
