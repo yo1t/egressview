@@ -1612,6 +1612,9 @@ try
         var activeAfterRestart = coverageStore.BeginCoverage(snapshot, started.AddSeconds(10));
         Assert(coverageStore.ReadCoverage() == (3, 1, 1), "previous open coverage is abandoned");
         var crashWindow = coverageStore.ReadPeriodAnalysis(started.AddSeconds(3), started.AddSeconds(10));
+        // Held in memory for the analysis only: left on, a VACUUM would build
+        // its whole copy of the database in memory.
+        Assert(coverageStore.TempStore == 0, "temporary data goes back to its usual place after an analysis");
         Assert(Math.Abs(crashWindow.CoverageRatio - (2d / 7d)) < 0.001,
             "abrupt termination stops coverage at the last heartbeat instead of extending to restart");
 
@@ -4858,6 +4861,17 @@ try
             Assert(store.ReadLocalCountryCount() == 1,
                 "the screen can say whether the table is doing anything, not only that it loaded");
             var countries = store.ReadCountryHistory().ToDictionary(row => row.CountryCode, row => row.Connections);
+            {
+                // Counted in C# now; the same answers as SQLite's MIN, MAX and
+                // the greatest of time and name joined.
+                var tally = new CountryTally();
+                tally.Add("2026-12-21T10:00:00.0000000+00:00", "2026-12-21T11:00:00.0000000+00:00", "b");
+                tally.Add("2026-12-21T09:00:00.0000000+00:00", "2026-12-21T12:00:00.0000000+00:00", "a");
+                tally.Add("2026-12-21T09:30:00.0000000+00:00", "2026-12-21T12:00:00.0000000+00:00", "c");
+                tally.Add("2026-12-21T09:40:00.0000000+00:00", "2026-12-21T12:00:00.0000000+00:00", "");
+                Assert(tally is { Count: 4, FirstSeen: "2026-12-21T09:00:00.0000000+00:00", LastSeen: "2026-12-21T12:00:00.0000000+00:00", RecentApplication: "c" },
+                    "a country's count, first and last times and latest application are what the SQL gave");
+            }
             Assert(countries.ContainsKey("JP") && countries.ContainsKey("US"),
                 "a country worked out on this PC counts beside one the Hub supplied");
             Assert(store.ReadAddressesWithoutCountry(now.AddHours(-1)).Count == 0,

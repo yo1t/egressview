@@ -3311,32 +3311,36 @@ public sealed partial class ObservationStore : IDisposable
             var range = from is not null && to is not null
                 ? $" AND f.last_seen>='{from.Value.ToUniversalTime():O}' AND f.first_seen<'{to.Value.ToUniversalTime():O}'"
                 : string.Empty;
+            // Counted here as the rows go by, not grouped in SQL. There are a
+            // few dozen countries, but SQLite sorts every conversation to group
+            // them, and past its two-megabyte cache the sort goes to a file:
+            // 84 MB written and 640 MB read for 0.86 million conversations,
+            // every time the window refreshed, which behind other windows is
+            // every 30 seconds.
             var sql = $"""
-                SELECT UPPER(COALESCE(g.country_code,lc.country_code)),COUNT(*),MIN(f.first_seen),MAX(f.last_seen),
-                       MAX(f.last_seen || CHAR(31) || COALESCE(f.process_name,''))
+                SELECT UPPER(COALESCE(g.country_code,lc.country_code)),f.first_seen,f.last_seen,COALESCE(f.process_name,'')
                 FROM flows f
                 LEFT JOIN geo_locations g ON g.ip=f.remote_address
                 LEFT JOIN local_country_cache lc ON lc.ip=f.remote_address
                 WHERE f.layer='logical' AND COALESCE(g.country_code,lc.country_code) IS NOT NULL AND TRIM(COALESCE(g.country_code,lc.country_code))<>''{range}
-                GROUP BY UPPER(COALESCE(g.country_code,lc.country_code))
-                ORDER BY COUNT(*) DESC,UPPER(COALESCE(g.country_code,lc.country_code))
                 """;
             CheckOperation(WinSqlite.Prepare(db, sql, -1, out var statement, 0));
-            var result = new List<CountryHistoryRow>();
+            var countries = new Dictionary<string, CountryTally>(StringComparer.Ordinal);
             try
             {
                 while (WinSqlite.Step(statement) == WinSqlite.Row)
                 {
-                    var latest = Text(statement, 4);
-                    var separator = latest.IndexOf((char)31);
-                    var recentApp = separator >= 0 ? latest[(separator + 1)..] : string.Empty;
-                    result.Add(new CountryHistoryRow(Text(statement, 0), WinSqlite.ColumnInt64(statement, 1),
-                        DateTimeOffset.Parse(Text(statement, 2)), DateTimeOffset.Parse(Text(statement, 3)),
-                        string.IsNullOrWhiteSpace(recentApp) ? null : recentApp));
+                    var code = Text(statement, 0);
+                    if (!countries.TryGetValue(code, out var tally)) countries[code] = tally = new();
+                    tally.Add(Text(statement, 1), Text(statement, 2), Text(statement, 3));
                 }
             }
             finally { WinSqlite.Finalize(statement); }
-            return result;
+            return countries.OrderByDescending(pair => pair.Value.Count).ThenBy(pair => pair.Key, StringComparer.Ordinal)
+                .Select(pair => new CountryHistoryRow(pair.Key, pair.Value.Count,
+                    DateTimeOffset.Parse(pair.Value.FirstSeen!), DateTimeOffset.Parse(pair.Value.LastSeen!),
+                    string.IsNullOrWhiteSpace(pair.Value.RecentApplication) ? null : pair.Value.RecentApplication))
+                .ToList();
         }
     }
 
@@ -3345,6 +3349,25 @@ public sealed partial class ObservationStore : IDisposable
         if (from >= to) throw new ArgumentOutOfRangeException(nameof(from));
         if (bucketCount is < 12 or > 120) throw new ArgumentOutOfRangeException(nameof(bucketCount));
         lock (gate)
+        {
+            // The grouping below sorts every observation of the period, and a
+            // sort larger than SQLite's two-megabyte cache goes to a temporary
+            // file. For a day on a real PC that was 105 MB written and read
+            // back per refresh, every 30 seconds while the window was open:
+            // most of what the service wrote to disk. Held in memory for this
+            // read only, as the same setting would also hold a VACUUM's whole
+            // copy of the database in memory.
+            Execute("PRAGMA temp_store=MEMORY");
+            try { return ReadPeriodAnalysisLocked(from, to, bucketCount); }
+            finally { Execute("PRAGMA temp_store=DEFAULT"); }
+        }
+    }
+
+    /// For tests: where SQLite keeps temporary data now (0 is its default).
+    internal long TempStore { get { lock (gate) return ScalarInt64("PRAGMA temp_store"); } }
+
+    private PeriodAnalysis ReadPeriodAnalysisLocked(DateTimeOffset from, DateTimeOffset to, int bucketCount)
+    {
         {
             var fromText = from.ToUniversalTime().ToString("O");
             var toText = to.ToUniversalTime().ToString("O");
