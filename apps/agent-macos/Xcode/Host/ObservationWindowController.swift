@@ -284,6 +284,8 @@ struct AgentMainView: View {
                 outboundCandidateActions: model.outboundCandidateActions,
                 askedPeriodSnapshot: { [model] from, to in await model.insightSnapshot(from: from, to: to) },
                 ollama: model.ollama,
+                dailyChanges: model.dailyChanges,
+                openLog: { [model] application in model.showInLog(application: application) },
                 scrollTarget: $insightScrollTarget
             )
             .padding(.horizontal, 20)

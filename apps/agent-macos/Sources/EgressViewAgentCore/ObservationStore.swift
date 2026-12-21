@@ -2784,6 +2784,7 @@ public final class ObservationStore: @unchecked Sendable {
     /// with its first sighting moved to the cutoff: that it existed then is
     /// within what may be kept; when it began is not.
     private func pruneBaselineLocked(cutoff: Double, now: Date) throws {
+        dailyChangeCache = nil
         let pairDayCutoff = max(cutoff, now.timeIntervalSince1970 - Self.baselinePairDays * 86_400)
         try execute("DELETE FROM baseline_hours WHERE hour_start < \(cutoff)")
         try execute("DELETE FROM baseline_pair_days WHERE day < \(pairDayCutoff)")
@@ -2917,6 +2918,76 @@ public final class ObservationStore: @unchecked Sendable {
             )
         }
     }
+
+    /// Today's changes against this Mac's own past (P3-217). Reads the
+    /// bounded baseline and the hourly chart history, never the raw rows.
+    public func dailyChangeReview(now: Date = Date(), calendar: Calendar = .current) throws -> DailyChangeReview {
+        // What it reads grows once an hour, when the hour is folded, and it
+        // took about 200 ms on a copy of a month of real history (release
+        // build, 2026-12-22). The Insights tab refreshes far more often.
+        if let cached = lock.withLock({ dailyChangeCache }),
+           cached.timeZone == calendar.timeZone,
+           now >= cached.review.generatedAt,
+           now.timeIntervalSince(cached.review.generatedAt) < Self.dailyChangeCacheSeconds,
+           calendar.isDate(now, inSameDayAs: cached.review.generatedAt) {
+            return cached.review
+        }
+        let report = try outboundCandidates(now: now)
+        let review = try lock.withLock {
+            let dayStart = calendar.startOfDay(for: now)
+            let from = (calendar.date(byAdding: .day, value: -DailyChangeRules.comparisonDays, to: dayStart) ?? dayStart)
+                .timeIntervalSince1970
+            var monitored: [Double: Int] = [:]
+            let hourRows = try prepare("SELECT hour_start, monitored_seconds FROM baseline_hours WHERE hour_start >= ?")
+            defer { sqlite3_finalize(hourRows) }
+            sqlite3_bind_double(hourRows, 1, from)
+            while sqlite3_step(hourRows) == SQLITE_ROW {
+                monitored[sqlite3_column_double(hourRows, 0)] = Int(sqlite3_column_int64(hourRows, 1))
+            }
+            // Local destinations are left out, as the outbound baseline leaves
+            // them out. Classified once per address and excluded in SQL, so
+            // SQLite adds up the rest: passing every address row to Swift took
+            // ten times as long as the query (105,065 rows, 2026-12-22).
+            let addressRows = try prepare(
+                "SELECT DISTINCT remote_address FROM chart_hourly WHERE hour_start >= ?"
+            )
+            defer { sqlite3_finalize(addressRows) }
+            sqlite3_bind_double(addressRows, 1, from)
+            var local: [String] = []
+            while sqlite3_step(addressRows) == SQLITE_ROW {
+                let address = text(addressRows, 0) ?? ""
+                if NonPublicAddress.isExcludedFromOutboundAnomaly(address) { local.append(address) }
+            }
+            let placeholders = Array(repeating: "?", count: local.count).joined(separator: ",")
+            let appRows = try prepare("""
+            SELECT hour_start, process_name, SUM(bytes)
+            FROM chart_hourly
+            WHERE hour_start >= ? AND process_name != ''\(local.isEmpty ? "" : " AND remote_address NOT IN (\(placeholders))")
+            GROUP BY hour_start, process_name
+            """)
+            defer { sqlite3_finalize(appRows) }
+            sqlite3_bind_double(appRows, 1, from)
+            for (index, address) in local.enumerated() {
+                sqlite3_bind_text(appRows, Int32(index + 2), address, -1, SQLITE_TRANSIENT)
+            }
+            var appHours: [DailyChangeRules.AppHour] = []
+            while sqlite3_step(appRows) == SQLITE_ROW {
+                guard let application = text(appRows, 1) else { continue }
+                appHours.append(.init(
+                    start: sqlite3_column_double(appRows, 0), application: application,
+                    bytes: UInt64(max(0, sqlite3_column_int64(appRows, 2)))
+                ))
+            }
+            return DailyChangeRules.review(
+                report: report, appHours: appHours, monitored: monitored, now: now, calendar: calendar
+            )
+        }
+        lock.withLock { dailyChangeCache = (calendar.timeZone, review) }
+        return review
+    }
+
+    static let dailyChangeCacheSeconds: TimeInterval = 300
+    private var dailyChangeCache: (timeZone: TimeZone, review: DailyChangeReview)?
 
     // MARK: - Judging a candidate (P3-194 phase 1)
 
@@ -3486,6 +3557,8 @@ public final class ObservationStore: @unchecked Sendable {
     @discardableResult
     public func removeObservations(before cutoff: Date) throws -> Int {
         try lock.withLock {
+            // Deleted history must not linger in a cached list.
+            dailyChangeCache = nil
             let seconds = cutoff.timeIntervalSince1970
             let removed = try scalar(
                 "SELECT COUNT(*) FROM observations WHERE last_observed_at < ?",
@@ -3512,6 +3585,8 @@ public final class ObservationStore: @unchecked Sendable {
     @discardableResult
     public func removeAll() throws -> Int {
         try lock.withLock {
+            // Deleted history must not linger in a cached list.
+            dailyChangeCache = nil
             let removed = try scalar("SELECT COUNT(*) FROM observations") ?? 0
             try execute("DELETE FROM observations")
             try execute("DELETE FROM hourly_rollup")

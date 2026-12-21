@@ -235,4 +235,26 @@
   <system:String x:Key="DecoyPeriodCountFormat">{0} attempt(s) from {1} device(s) in this period.</system:String>
   <system:String x:Key="DecoyMayHaveDropped">Only the newest 500 attempts are kept, so there may have been more.</system:String>
   <system:String x:Key="DecoyClickForAll">Click to see every attempt in the Insights tab.</system:String>
+  <system:String x:Key="DailyChanges">What was different today</system:String>
+  <system:String x:Key="DailyChangesMonitoredFormat">Today: {0:P0} of the complete hours were monitored.</system:String>
+  <system:String x:Key="DailyChangesNoCompleteHour">Today: no complete hour yet to compare.</system:String>
+  <system:String x:Key="DailyChangesLearningFormat">Still learning this PC ({0:0} of {1} monitored hours), so new pairs and unusual amounts cannot be judged yet.</system:String>
+  <system:String x:Key="DailyChangesLowCoverage">Much of the traffic has no byte count, so unusual amounts can be missed.</system:String>
+  <system:String x:Key="DailyChangesHoursNotReadyFormat">Unusual hours need {0} monitored days of an hour first, so they are not judged yet.</system:String>
+  <system:String x:Key="DailyChangesNothing">Nothing stood out today against this PC's own past.</system:String>
+  <system:String x:Key="DailyChangesAnsweredExpected">Answered: expected</system:String>
+  <system:String x:Key="DailyChangesAnsweredInvestigate">Answered: look into it</system:String>
+  <system:String x:Key="DailyChangesNotAnswered">Not answered</system:String>
+  <system:String x:Key="DailyChangesShowInLog">Show in the connection log</system:String>
+  <system:String x:Key="DailyChangesOpenWorthALook">Open in Worth a look</system:String>
+  <system:String x:Key="DailyChangesShowingFormat">Showing {0} of {1} unusual hours.</system:String>
+  <system:String x:Key="DailyChangesDisclaimer">A list of what changed, not a verdict: updates, new sites and late nights appear here too. Only this PC's own history is used, and nothing is sent anywhere.</system:String>
+  <system:String x:Key="DailyChangesNewPair">New application and destination</system:String>
+  <system:String x:Key="DailyChangesAboveUsual">More sent than usual</system:String>
+  <system:String x:Key="DailyChangesMachine">This PC sent more than usual</system:String>
+  <system:String x:Key="DailyChangesUnusualHour">At an unusual hour</system:String>
+  <system:String x:Key="DailyChangesNewPairFormat">First seen together since learning finished; {0} sent within a week. Counted for {1}.</system:String>
+  <system:String x:Key="DailyChangesAboveUsualFormat">{0} sent, usually up to {1} a day. Counted for {2}.</system:String>
+  <system:String x:Key="DailyChangesMachineFormat">{0} sent in 24 hours, usually up to {1}. Counted for {2}.</system:String>
+  <system:String x:Key="DailyChangesUnusualHourFormat">Not seen at this hour on any of the last {0} monitored days. {1} in {2}.</system:String>
 </ResourceDictionary>
