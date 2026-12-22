@@ -447,6 +447,7 @@ internal static class Entry
             throw new InvalidOperationException("Input controls lost their dark theme or selection.");
         VerifyDropDownsOpenAcrossTheirWidth();
         VerifyLabelsNotCutInEitherLanguage(application);
+        VerifyGridHeadingsFollowTheLanguage();
         VerifyHeaderFits(application, output);
         VerifyAppTraffic(application, output);
         VerifyTextSurvivesAScaleChange(application);
@@ -636,7 +637,7 @@ internal static class Entry
                     needed.Measure(new Size(cell.ActualWidth, double.PositiveInfinity));
                     if (cell.ActualHeight + 0.5 < needed.DesiredSize.Height || cell.ActualWidth < WidestWord(cell.Text, cell, FontWeights.Normal))
                         throw new InvalidOperationException($"Threat column {column} cuts \"{cell.Text}\" short.");
-                    foreach (var heading in new[] { (string)grid.Columns[column].Header, column == 6 ? "Connections" : "" })
+                    foreach (var heading in new[] { grid.Columns[column].Header as string ?? ((TextBlock)grid.Columns[column].Header).Text, column == 6 ? "Connections" : "" })
                         if (grid.Columns[column].ActualWidth < WidestWord(heading, cell, FontWeights.SemiBold) + 12)
                             throw new InvalidOperationException($"Threat column {column} cuts its heading \"{heading}\" short.");
                 }
@@ -1478,6 +1479,19 @@ internal static class Entry
             if (!Drawn(changed: true).AsSpan().SequenceEqual(Drawn(changed: false)))
                 throw new InvalidOperationException($"Text {width} wide is not drawn anew when the scale becomes {scale:P0}.");
         }
+    }
+
+    /// Switching the language in Settings left the log's headings in the old
+    /// one until the window was opened again: a DataGrid column is not in the
+    /// element tree, so a string Header="{DynamicResource ...}" is looked up
+    /// once. A TextBlock header follows the switch, as "Ended" always did.
+    private static void VerifyGridHeadingsFollowTheLanguage()
+    {
+        var window = new MainWindow();
+        foreach (var name in new[] { "ConnectionGrid", "ThreatGrid" })
+            foreach (var column in ((DataGrid)window.FindName(name)!).Columns)
+                if (column.Header is string heading)
+                    throw new InvalidOperationException($"The {name} heading \"{heading}\" is a string and stays in the old language after a switch.");
     }
 
     private static void VerifyLabelsNotCutInEitherLanguage(Application application)
