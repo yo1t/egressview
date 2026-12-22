@@ -22,21 +22,21 @@ HubはルーターなしでもAgentの観測を受け取れます。Agent単独�
 
 ### Hub: ネットワーク全体を把握
 
-<img src="docs/assets/egressview-ai-insights-ja.png" alt="ネットワークの統計と接続端末を表示するHubのAI洞察画面" width="760">
+<img src="docs/assets/egressview-ai-insights-ja.png" alt="ネットワークの統計を表示するHubのAI洞察画面" width="760">
 
-Yamaha RTXとCisco IOSを任意に組み合わせ、最大10台から収集できます。同じ通信を複数のルーターが見ても1件として保存し、SQLiteに履歴を残します。グラフマップ、通信・端末一覧、脅威検出、任意のAI分析を利用できます。Agentから受け取っている場合は、Agentタブにコンピューターごとの様子が出ます。報告が届いているか、どのアプリが多く送ったか、そのコンピューターに向けたLAN内の探り、利用者が共有した外向き通信の候補です。そのPCでAgentを開かなくても、何が起きたかが分かります。[グラフマップの画像](docs/assets/egressview-graph-map.png) · [構成の説明](docs/architecture.ja.md)
+Yamaha RTXとCisco IOSを任意に組み合わせ、最大10台から収集できます。同じ通信を複数のルーターが見ても1件として保存し、SQLiteに履歴を残します。グラフマップ、通信・端末一覧、脅威検出、任意のAI分析を利用できます。ルーターの版と公表済みの脆弱性の照合、ルーターが外に開いた入口の一覧、普段静かな機器の変化の通知もあります。Agentから受け取っている場合は、Agentタブにコンピューターごとの様子が出ます。報告が届いているか、どのアプリが多く送ったか、そのコンピューターに向けたLAN内の探り、利用者が共有した外向き通信の候補です。そのPCでAgentを開かなくても、何が起きたかが分かります。[グラフマップの画像](docs/assets/egressview-graph-map.png) · [構成の説明](docs/architecture.ja.md)
 
 ### Agent for Mac: このMacの通信を把握
 
 <img src="site/assets/shot-agent-ja.png" alt="地球儀、アプリ別の通信先、時間推移を表示するMac Agent" width="760">
 
-Hubを設置しなくても、宛先・アプリ名・データ量・ローカル履歴を確認できます。必要になれば後からHubへの送信を有効にできます。[導入方法と監視の承認](apps/agent-macos/README.ja.md) · [Agentが送る情報](docs/agent-privacy.ja.md)
+Hubを設置しなくても、宛先・アプリ名・データ量・ローカル履歴を確認できます。インサイトタブに、今日このMacの通信で普段と違ったことが並ぶので、一日中見張る必要はありません。必要になれば後からHubへの送信を有効にできます。[導入方法と監視の承認](apps/agent-macos/README.ja.md) · [Agentが送る情報](docs/agent-privacy.ja.md)
 
 ### Agent for Windows: このPCの通信を把握
 
 <img src="docs/assets/egressview-agent-windows.png" alt="地球儀、アプリ別の通信先、時間推移を表示するWindows Agent" width="760">
 
-Windowsサービスが通信を観測し、そのPC内に履歴を残します。Hubへの送信は任意です。**現在のWindows配布物はAuthenticode未署名**のため、SmartScreenが発行元不明と警告する場合があります。スマート アプリ コントロールがオンのPCではAgentの画面が開けません（[詳細](apps/agent-windows/README.md#スマート-アプリ-コントロールがオンのpc)）。インストール前に[ダウンロードページの手順](https://dl.egressview.com/)でMSIのチェックサムを照合してください。[Windows導入ガイド](apps/agent-windows/README.md) · [Agentが送る情報](docs/agent-privacy-windows.ja.md)
+Windowsサービスが通信を観測し、そのPC内に履歴を残します。今日このPCの通信で普段と違ったことも一覧で確かめられます。Hubへの送信は任意です。**現在のWindows配布物はAuthenticode未署名**のため、SmartScreenが発行元不明と警告する場合があります。スマート アプリ コントロールがオンのPCではAgentの画面が開けません（[詳細](apps/agent-windows/README.md#スマート-アプリ-コントロールがオンのpc)）。インストール前に[ダウンロードページの手順](https://dl.egressview.com/)でMSIのチェックサムを照合してください。[Windows導入ガイド](apps/agent-windows/README.md) · [Agentが送る情報](docs/agent-privacy-windows.ja.md)
 
 ## 試してみる
 

@@ -153,6 +153,8 @@
   .fact{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px 22px}
   .fact b{display:block;font-size:1.02rem;margin-bottom:7px;font-weight:640}
   .fact p{margin:0;color:var(--muted);font-size:.93rem}
+  .answers{display:grid;gap:14px;margin-bottom:22px;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr))}
+  .fact .need{margin-top:10px;padding-top:10px;border-top:1px solid var(--border);font-size:.84rem}
 
   /* Key insight */
   .insight{background:linear-gradient(180deg,var(--surface-2),var(--surface));
@@ -316,6 +318,49 @@
   </figure>
 </section>
 
+<section class="wrap" id="answers">
+  <h2 data-ja="開くと分かること" data-en="What you can find out">開くと分かること</h2>
+  <p class="sub" data-ja="どれも調べる手がかりで、攻撃かどうかの判定ではありません。普段のバックアップや更新でも表示されることがあります。" data-en="These are places to start looking, not verdicts. Ordinary backups and updates can show up too.">どれも調べる手がかりで、攻撃かどうかの判定ではありません。普段のバックアップや更新でも表示されることがあります。</p>
+  <div class="answers">
+    <div class="fact">
+      <b data-ja="今日、普段と違ったことはある？" data-en="Did anything unusual happen today?">今日、普段と違ったことはある？</b>
+      <p data-ja="Agentのインサイトタブに、初めての組み合わせのアプリと通信先、普段より大幅に多い送信、普段は通信しない時間帯の通信が、比べた普段の値とともに並びます。一日中画面を見張らなくても、あとで確かめられます。" data-en="The Agent's Insights tab lists apps reaching a destination for the first time, sending far above the usual, and apps active at an hour they normally are not, each beside the usual level it was compared with. You can check afterwards instead of watching all day.">Agentのインサイトタブに、初めての組み合わせのアプリと通信先、普段より大幅に多い送信、普段は通信しない時間帯の通信が、比べた普段の値とともに並びます。一日中画面を見張らなくても、あとで確かめられます。</p>
+      <p class="need" data-ja="Mac・Windows Agent。普段の通信を覚えるまで、約1週間の監視が必要です。" data-en="Mac and Windows Agents. Needs about a week of monitoring to learn what is usual.">Mac・Windows Agent。普段の通信を覚えるまで、約1週間の監視が必要です。</p>
+    </div>
+    <div class="fact">
+      <b data-ja="LANの中で、このPCを探っている機器はない？" data-en="Is something on my LAN probing this computer?">LANの中で、このPCを探っている機器はない？</b>
+      <p data-ja="おとりポート（EgressView Honeypots）は、普通は誰も使わないリモート操作用のポートへの接続を、1回でも知らせます。ポートは開けず、応答もしません。" data-en="EgressView Honeypots tells you when a LAN device tries a remote-access port nobody should need, even once. It opens no port and sends no answer.">おとりポート（EgressView Honeypots）は、普通は誰も使わないリモート操作用のポートへの接続を、1回でも知らせます。ポートは開けず、応答もしません。</p>
+      <p class="need" data-ja="Mac・Windows Agent。Macでは「パケットのヘッダーから数える」をオンにします（初期設定はオフ）。" data-en="Mac and Windows Agents. On a Mac, turn on “Count them from packet headers” (off by default).">Mac・Windows Agent。Macでは「パケットのヘッダーから数える」をオンにします（初期設定はオフ）。</p>
+    </div>
+    <div class="fact">
+      <b data-ja="いま回線を使っているのは、どのアプリ？" data-en="Which app is using the connection right now?">いま回線を使っているのは、どのアプリ？</b>
+      <p data-ja="通信ログの上に、直近30分の通信量が多い10個のアプリをグラフで表示します。アプリを選ぶと、ログがそのアプリに絞られるので、相手先まですぐたどれます。" data-en="A chart above the connection log shows the ten busiest apps of the last 30 minutes. Pick one and the log narrows to it, so you can see where it is going.">通信ログの上に、直近30分の通信量が多い10個のアプリをグラフで表示します。アプリを選ぶと、ログがそのアプリに絞られるので、相手先まですぐたどれます。</p>
+      <p class="need" data-ja="Mac・Windows Agent。Macでは「パケットのヘッダーから数える」をオンにします（初期設定はオフ）。" data-en="Mac and Windows Agents. On a Mac, turn on “Count them from packet headers” (off by default).">Mac・Windows Agent。Macでは「パケットのヘッダーから数える」をオンにします（初期設定はオフ）。</p>
+    </div>
+    <div class="fact">
+      <b data-ja="ルーターに、直すべき弱点はない？" data-en="Does my router have a weakness to fix?">ルーターに、直すべき弱点はない？</b>
+      <p data-ja="ルーターの版を公表済みの脆弱性と照合し、外に開いた入口（ポート転送など）を一覧にします。入口が増えたら知らせます。外から実際に届くかどうかまでは確かめません。" data-en="The Hub compares the router's release with published vulnerabilities and lists the ways in it leaves open, such as port forwards. It tells you when one is added. It does not test whether they can be reached from outside.">ルーターの版を公表済みの脆弱性と照合し、外に開いた入口（ポート転送など）を一覧にします。入口が増えたら知らせます。外から実際に届くかどうかまでは確かめません。</p>
+      <p class="need" data-ja="HubとYamaha RTXまたはCisco IOS。" data-en="Hub with a Yamaha RTX or Cisco IOS router.">HubとYamaha RTXまたはCisco IOS。</p>
+    </div>
+    <div class="fact">
+      <b data-ja="カメラやNASが、急に違う動きをしていない？" data-en="Has a camera or NAS started behaving differently?">カメラやNASが、急に違う動きをしていない？</b>
+      <p data-ja="普段は決まった相手としか通信しない機器が、初めての国やポートへ接続したときや、1時間に多くの新しい通信先へ接続したときに知らせます。Agentを入れられない機器も対象です。" data-en="When a device that normally talks to few places reaches a new country or port, or many new destinations in an hour, the Hub tells you. This covers devices that cannot run an Agent.">普段は決まった相手としか通信しない機器が、初めての国やポートへ接続したときや、1時間に多くの新しい通信先へ接続したときに知らせます。Agentを入れられない機器も対象です。</p>
+      <p class="need" data-ja="Hubと対応ルーター。機器ごとに7日分の記録が必要です。" data-en="Hub with a supported router. Needs seven days of records for each device.">Hubと対応ルーター。機器ごとに7日分の記録が必要です。</p>
+    </div>
+    <div class="fact">
+      <b data-ja="記録を読み解くのを、手伝ってもらえる？" data-en="Can something help me read the record?">記録を読み解くのを、手伝ってもらえる？</b>
+      <p data-ja="「いちばん多く送信したアプリは？」のように、AIへ普段の言葉で質問できます。使うかどうかは任意で、クラウドのAIを選んだ場合は、送る内容を確認してから送信します。" data-en="Ask an AI in plain words, such as “which app sent the most?” It is optional, and with a cloud AI you see what will be sent before it goes.">「いちばん多く送信したアプリは？」のように、AIへ普段の言葉で質問できます。使うかどうかは任意で、クラウドのAIを選んだ場合は、送る内容を確認してから送信します。</p>
+      <p class="need" data-ja="Mac・Windows Agent。AIサービスのアカウント、または手元で動かすOllamaが必要です。" data-en="Mac and Windows Agents. Needs an account with an AI service, or Ollama running on your own machine.">Mac・Windows Agent。AIサービスのアカウント、または手元で動かすOllamaが必要です。</p>
+    </div>
+  </div>
+  <p data-ja="&lt;a href=&quot;docs/attack-mapping.ja.html&quot;&gt;兆候ごとの条件と、見逃すもの →&lt;/a&gt;" data-en="&lt;a href=&quot;docs/attack-mapping.html&quot;&gt;What triggers each sign, and what it misses →&lt;/a&gt;"><a href="docs/attack-mapping.ja.html">兆候ごとの条件と、見逃すもの →</a></p>
+  <figure class="inline-shot wide">
+    <img src="assets/shot-hub-alerts-ja.webp" data-en="assets/shot-hub-alerts-en.webp" data-ja="assets/shot-hub-alerts-ja.webp" width="1269" height="874" loading="lazy" decoding="async"
+         alt="EgressView Hub alerts: router releases checked against known vulnerabilities, and a log of threats, new devices and unusual outbound traffic">
+    <figcaption data-ja="Hubの検出ログ。上はルーターの版と脆弱性の照合、下は検出の記録。脅威情報との照合は、あなたの機器の中で行われます。画像はIPアドレスやルーターの詳細をぼかしています。" data-en="The Hub's Alerts tab: router releases checked against known vulnerabilities above, the detections below. Threat lists are matched on your own hardware. IP addresses and router details are blurred here.">Hubの検出ログ。上はルーターの版と脆弱性の照合、下は検出の記録。脅威情報との照合は、あなたの機器の中で行われます。画像はIPアドレスやルーターの詳細をぼかしています。</figcaption>
+  </figure>
+</section>
+
 <section class="wrap" id="choose">
   <h2 data-ja="3つの始め方" data-en="Three ways to start">3つの始め方</h2>
   <p class="sub" data-ja="Hub・Mac Agent・Windows Agent。AgentだけならルーターもHubも不要です。Hubへ送るかどうかはAgent側で選べます。" data-en="Hub, Mac Agent, or Windows Agent. An Agent needs neither a router nor a Hub; sending its observations to a Hub is opt-in.">Hub・Mac Agent・Windows Agent。AgentだけならルーターもHubも不要です。Hubへ送るかどうかはAgent側で選べます。</p>
@@ -350,7 +395,7 @@
       <div class="role" data-ja="ネットワーク全体" data-en="A whole network">ネットワーク全体</div>
       <h3 data-ja="EgressView Hub" data-en="EgressView Hub">EgressView Hub</h3>
       <p data-ja="対応ルーター配下の機器と、送信を有効にしたAgentの観測を1つの履歴にまとめます。" data-en="Combines supported-router observations and those Agents choose to send into one history.">対応ルーター配下の機器と、送信を有効にしたAgentの観測を1つの履歴にまとめます。</p>
-      <img class="product-shot" id="hub-product-shot" src="docs/assets/egressview-ai-insights-ja.png" data-en="docs/assets/egressview-ai-insights-en.png" data-ja="docs/assets/egressview-ai-insights-ja.png" loading="lazy" decoding="async" alt="Hub AI Insights dashboard showing network statistics and connected devices">
+      <img class="product-shot" id="hub-product-shot" src="docs/assets/egressview-ai-insights-ja.png" data-en="docs/assets/egressview-ai-insights-en.png" data-ja="docs/assets/egressview-ai-insights-ja.png" loading="lazy" decoding="async" alt="Hub AI Insights dashboard showing network statistics">
       <ul>
         <li data-ja="Agentを入れられない機器も見える（IoT、テレビ、プリンタ）" data-en="Sees devices that cannot run an agent — IoT, TVs, printers">Agentを入れられない機器も見える（IoT、テレビ、プリンタ）</li>
         <li data-ja="複数ルーターの観測を重複排除して保存" data-en="Deduplicates observations from multiple routers">複数ルーターの観測を重複排除して保存</li>
@@ -363,9 +408,14 @@
   </div>
   <p><a href="products.html" data-ja="3製品の違いと導入条件を比較する →" data-en="Compare the three products and their setup requirements →">3製品の違いと導入条件を比較する →</a></p>
   <figure class="inline-shot wide">
-    <img src="assets/shot-hub-graph-map.png" loading="lazy" decoding="async"
+    <img src="assets/shot-hub-graph-map-ja.webp" data-en="assets/shot-hub-graph-map-en.webp" data-ja="assets/shot-hub-graph-map-ja.webp" width="1269" height="868" loading="lazy" decoding="async"
          alt="EgressView Hub graph map: every device on the network and the destinations each reached">
-    <figcaption data-ja="Hubから見たネットワーク全体。中央が端末、外側が通信先。Agentを入れられない機器もここに出ます。" data-en="The Hub's view of a whole network: devices at the centre, destinations around them — including the ones that cannot run an agent.">Hubから見たネットワーク全体。中央が端末、外側が通信先。Agentを入れられない機器もここに出ます。</figcaption>
+    <figcaption data-ja="Hubから見たネットワーク全体。下の色付きの丸が端末、上の紫の輪が通信先。Agentを入れられない機器もここに出ます。画像は名前をぼかしています。" data-en="The Hub's view of a whole network: devices in colour at the bottom, destinations as purple rings above, including devices that cannot run an Agent. Names are blurred here.">Hubから見たネットワーク全体。下の色付きの丸が端末、上の紫の輪が通信先。Agentを入れられない機器もここに出ます。画像は名前をぼかしています。</figcaption>
+  </figure>
+  <figure class="inline-shot wide">
+    <img src="assets/shot-hub-agents-ja.webp" data-en="assets/shot-hub-agents-en.webp" data-ja="assets/shot-hub-agents-ja.webp" width="1269" height="706" loading="lazy" decoding="async"
+         alt="EgressView Hub Agent tab: for each computer, whether its reports arrive, how much it sent and how many items are waiting for an answer">
+    <figcaption data-ja="HubのAgentタブ。どのPCから報告が届いているか、どれだけ外へ送ったかを1か所で見られます。止まっているAgentにも気づけます。画像はPC名をぼかしています。" data-en="The Hub's Agent tab: which computers are reporting and how much each sent, in one place, so a stopped Agent does not go unnoticed. Computer names are blurred here.">HubのAgentタブ。どのPCから報告が届いているか、どれだけ外へ送ったかを1か所で見られます。止まっているAgentにも気づけます。画像はPC名をぼかしています。</figcaption>
   </figure>
 </section>
 
@@ -386,11 +436,6 @@
       <b data-ja="分からないことを、分かったふりで表示しない" data-en="It does not present a guess as a finding">分からないことを、分かったふりで表示しない</b>
       <span data-ja="照合していなければ「照合していない」と表示します。空のリストを「脅威なし」とは呼びません。" data-en="If nothing was checked, it says so. An empty list is never labelled &quot;no threats&quot;.">照合していなければ「照合していない」と表示します。空のリストを「脅威なし」とは呼びません。</span></div></div>
   </div>
-  <figure class="inline-shot wide">
-    <img src="assets/shot-hub-detection-log.png" loading="lazy" decoding="async"
-         alt="EgressView Hub detection log: destinations that appear on a threat feed, with the device that reached them">
-    <figcaption data-ja="脅威フィードに載った通信先は、到達した端末とセットで出ます。照合はあなたの機器の中で行われます。" data-en="A destination on a threat feed arrives with the device that reached it — and the matching happened on your own hardware.">脅威フィードに載った通信先は、到達した端末とセットで出ます。照合はあなたの機器の中で行われます。</figcaption>
-  </figure>
 </section>
 
 <section class="wrap">
@@ -520,9 +565,8 @@
   const buttons = Array.from(document.querySelectorAll('.lang button'));
   function apply(lang) {
     nodes.forEach(n => n.innerHTML = lang === 'ja' ? n.dataset.ja : n.dataset.en);
-    ['shot-agent', 'hero-shot', 'mac-product-shot', 'hub-product-shot'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) el.src = lang === 'ja' ? el.dataset.ja : el.dataset.en;
+    document.querySelectorAll('img[data-ja]').forEach(el => {
+      el.src = lang === 'ja' ? el.dataset.ja : el.dataset.en;
     });
     buttons.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
     document.documentElement.lang = lang;
