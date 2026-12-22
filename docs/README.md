@@ -13,6 +13,13 @@ Start with the [project overview](../README.md) or [日本語の概要](../READM
 
 Agent installers are available from the [download page](https://dl.egressview.com/). The Hub is not required for local Agent history, and sending observations to a Hub is optional.
 
+## See where your devices connect
+
+| I want to... | English | 日本語 |
+|---|---|---|
+| See where the apps on my Mac connect | [Guide](guide-mac-apps.md) | [解説](guide-mac-apps.ja.md) |
+| See where devices behind a Yamaha RTX connect | [Guide](guide-yamaha-rtx.md) | [解説](guide-yamaha-rtx.ja.md) |
+
 ## Set up the Hub
 
 | Topic | English | 日本語 |
