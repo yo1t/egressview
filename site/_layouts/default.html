@@ -1,7 +1,9 @@
 {%- comment -%}
-  jekyll-theme-primer 0.6.0's default layout (MIT) with one change: the page's
-  own language. The theme writes site.lang on every page, so the Japanese
-  guides told search engines and screen readers they were in English.
+  jekyll-theme-primer 0.6.0's default layout (MIT) with two changes. The page
+  states its own language: the theme writes site.lang on every page, so the
+  Japanese guides told search engines and screen readers they were in English.
+  And the links beside headings are made here, not by a script from a CDN, so
+  reading a guide contacts no other host.
 {%- endcomment -%}
 <!DOCTYPE html>
 <html lang="{{ page.lang | default: site.lang | default: "en" }}">
@@ -28,7 +30,15 @@
       </div>
       {% endif %}
     </div>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/anchor-js/4.1.0/anchor.min.js" integrity="sha256-lZaRhKri35AyJSypXXs4o6OPFTbTmUoltBbDCbdzegg=" crossorigin="anonymous"></script>
-    <script>anchors.add();</script>
+    <script>
+      document.querySelectorAll('.markdown-body h2[id], .markdown-body h3[id], .markdown-body h4[id]').forEach(function (heading) {
+        var link = document.createElement('a');
+        link.className = 'heading-link';
+        link.href = '#' + heading.id;
+        link.textContent = '#';
+        link.setAttribute('aria-label', heading.textContent);
+        heading.appendChild(link);
+      });
+    </script>
   </body>
 </html>

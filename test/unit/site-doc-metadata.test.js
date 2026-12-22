@@ -38,4 +38,9 @@ describe('公開する文書の検索結果向けの説明', () => {
     const layout = fs.readFileSync(path.join(root, 'site', '_layouts', 'default.html'), 'utf8');
     assert.match(layout, /<html lang="\{\{ page\.lang \| default: site\.lang/);
   });
+
+  it('ガイドを開いても、ほかのホストからスクリプトを読み込まない', () => {
+    const layout = fs.readFileSync(path.join(root, 'site', '_layouts', 'default.html'), 'utf8');
+    assert.doesNotMatch(layout, /<script[^>]+src=/);
+  });
 });
