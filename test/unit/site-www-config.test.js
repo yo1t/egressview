@@ -101,6 +101,7 @@ describe('product site Jekyll configuration', () => {
     const yaml = fs.readFileSync(workflow, 'utf8');
     assert.match(yaml, /for page in index\.html index\.ja\.html products\.html/);
     assert.match(yaml, /https:\/\/www\.egressview\.com\/products\.html/);
+    assert.match(yaml, /https:\/\/www\.egressview\.com\/products\.ja\.html/);
   });
 
   it('両方の言語のページを公開対象として確認する', () => {

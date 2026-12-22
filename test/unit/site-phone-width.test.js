@@ -11,7 +11,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..', '..');
-const PAGES = ['site/index.html', 'site/index.ja.html', 'site/products.html', 'site/dl/index.html'];
+const PAGES = ['site/index.html', 'site/index.ja.html', 'site/products.html', 'site/products.ja.html', 'site/dl/index.html'];
 
 describe('製品サイトがスマホの幅に収まる', () => {
   for (const page of PAGES) {

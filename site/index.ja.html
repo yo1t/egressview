@@ -6,7 +6,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EgressView — アウトバウンド通信を、通信先とアプリごとに見える化</title>
-<meta name="description" content="EgressViewは、ネットワークから外へ出ていくアウトバウンド通信を見える化します。HubはYamaha・Ciscoルーター配下の機器ごとに、Mac・Windows Agentは送信したアプリごとに通信先を記録します。単独でも組み合わせても使えます。通信内容は収集しません。">
+<meta name="description" content="無料・オープンソース。EgressViewは、ネットワークから外へ出ていくアウトバウンド通信を見える化します。HubはYamaha・Ciscoルーター配下の機器ごとに、Mac・Windows Agentは送信したアプリごとに通信先を記録します。単独でも組み合わせても使えます。通信内容は収集しません。">
 <meta name="color-scheme" content="dark light">
 <link rel="canonical" href="https://www.egressview.com/index.ja.html">
 <!-- The same page in Japanese, as its own URL with the Japanese in the markup
@@ -260,65 +260,12 @@
     <div class="cta">
       <a class="btn" href="https://dl.egressview.com/"><span data-ja="Mac・Windows Agentを入手" data-en="Get an Agent for Mac or Windows">Mac・Windows Agentを入手</span></a>
       <a class="btn ghost" href="#choose"><span data-ja="3つの始め方を見る" data-en="Choose your starting point">3つの始め方を見る</span></a>
-      <p class="cta-note" data-ja="Agentは単体で動作 · Hubは自分のサーバーに設置" data-en="Agents work standalone &amp;middot; Install the Hub on your own server">Agentは単体で動作 · Hubは自分のサーバーに設置</p>
+      <p class="cta-note" data-ja="無料・オープンソース · Agentだけならルーターもサーバーも不要" data-en="Free and open source &amp;middot; An Agent needs no router or server">無料・オープンソース · Agentだけならルーターもサーバーも不要</p>
     </div>
   </div>
 </header>
 
 <main>
-<section class="wrap">
-  <h2 data-ja="前提を変える" data-en="Start from a different premise">前提を変える</h2>
-  <p class="sub" data-ja="「入らせない」だけを前提にすると、入られた瞬間に打つ手がなくなります。" data-en="If your plan is only to keep attackers out, you have no plan for the day one gets in.">「入らせない」だけを前提にすると、入られた瞬間に打つ手がなくなります。</p>
-  <div class="premise">
-    <div class="fact">
-      <b data-ja="防御は完璧にならない" data-en="Prevention is never complete">防御は完璧にならない</b>
-      <p data-ja="パッチ、認証、境界。どれも必要ですが、どれも破られます。破られた前提で設計する方が現実的です。" data-en="Patching, authentication, perimeters — all necessary, all eventually bypassed. Designing as though one will fail is simply realistic.">パッチ、認証、境界。どれも必要ですが、どれも破られます。破られた前提で設計する方が現実的です。</p>
-    </div>
-    <div class="fact">
-      <b data-ja="被害は「出ていく」ときに確定する" data-en="The damage happens on the way out">被害は「出ていく」ときに確定する</b>
-      <p data-ja="盗まれたデータは送信されて初めて失われます。指令を受け取る通信がなければ、多くの攻撃は先へ進めません。" data-en="Stolen data is only lost once it is sent. Most intrusions also need to reach back out for instructions before they can go further.">盗まれたデータは送信されて初めて失われます。指令を受け取る通信がなければ、多くの攻撃は先へ進めません。</p>
-    </div>
-    <div class="fact">
-      <b data-ja="外向きは、いちばん見られていない" data-en="Outbound is the least-watched direction">外向きは、いちばん見られていない</b>
-      <p data-ja="ファイアウォールもWAFも、多くは「入ってくるもの」を見ています。出ていくもの、つまりアウトバウンド通信は、静かに通り抜けます。" data-en="Firewalls and WAFs mostly face inward. What goes the other way tends to pass quietly.">ファイアウォールもWAFも、多くは「入ってくるもの」を見ています。出ていくもの、つまりアウトバウンド通信は、静かに通り抜けます。</p>
-    </div>
-  </div>
-</section>
-
-<section class="wrap">
-  <h2 data-ja="宛先だけでは、もう区別がつきません" data-en="A destination alone no longer tells you anything">宛先だけでは、もう区別がつきません</h2>
-  <p class="sub" data-ja="攻撃者は正規のクラウドサービスを中継に使います。宛先は「信頼できるドメイン」に見えます。" data-en="Attackers relay through legitimate cloud services. The destination looks like a trusted domain, because it is one.">攻撃者は正規のクラウドサービスを中継に使います。宛先は「信頼できるドメイン」に見えます。</p>
-
-  <div class="insight">
-    <p data-ja="ある端末が、大手CDNへ5分おきに小さな接続をしている。&lt;span class=&quot;hl&quot;&gt;これは何ですか？&lt;/span&gt;" data-en="A machine makes a small connection to a major CDN every five minutes.
-      &lt;span class=&quot;hl&quot;&gt;What is it?&lt;/span&gt;">ある端末が、大手CDNへ5分おきに小さな接続をしている。<span class="hl">これは何ですか？</span></p>
-    <p data-ja="宛先だけでは答えられません。ソフトウェア更新の確認かもしれず、指令サーバーへの定期通信かもしれない。&lt;strong&gt;どちらも同じ宛先を使えます。&lt;/strong&gt;" data-en="You cannot answer from the destination. It could be a software updater checking
-      in. It could be malware collecting instructions. &lt;strong&gt;Both can use the same
-      address.&lt;/strong&gt;">宛先だけでは答えられません。ソフトウェア更新の確認かもしれず、指令サーバーへの定期通信かもしれない。<strong>どちらも同じ宛先を使えます。</strong></p>
-    <p data-ja="答えを分けるのは&lt;span class=&quot;hl&quot;&gt;どのアプリが接続したか&lt;/span&gt;です。EgressView が記録するのは、そこです。" data-en="What separates them is &lt;span class=&quot;hl&quot;&gt;which application opened the connection&lt;/span&gt;.
-      That is what EgressView records.">答えを分けるのは<span class="hl">どのアプリが接続したか</span>です。EgressView が記録するのは、そこです。</p>
-
-    <table class="cmp">
-      <tr><th data-ja="見えるもの" data-en="What you see">見えるもの</th><th data-ja="宛先だけの場合" data-en="Destination only">宛先だけの場合</th><th data-ja="アプリ名がある場合" data-en="With the application">アプリ名がある場合</th></tr>
-      <tr>
-        <td><code>cdn.example.net</code> — 5 min</td>
-        <td class="verdict-bad" data-ja="判断できない" data-en="Cannot tell">判断できない</td>
-        <td class="verdict-good" data-ja="更新エージェント。正常" data-en="&lt;code&gt;SoftwareUpdate&lt;/code&gt; — expected">更新エージェント。正常</td>
-      </tr>
-      <tr>
-        <td><code>cdn.example.net</code> — 5 min</td>
-        <td class="verdict-bad" data-ja="判断できない" data-en="Cannot tell">判断できない</td>
-        <td class="verdict-good" data-ja="心当たりのないプロセス。調べる価値がある" data-en="An unfamiliar process — worth looking at">心当たりのないプロセス。調べる価値がある</td>
-      </tr>
-    </table>
-  </div>
-  <figure class="inline-shot">
-    <img id="shot-agent" src="assets/shot-agent-ja.png" data-en="assets/shot-agent-en.png" data-ja="assets/shot-agent-ja.png"
-         loading="lazy" decoding="async" alt="EgressView Agent showing which application reached which destination">
-    <figcaption data-ja="Agentの「どのアプリがどこへ」。帯の太さが接続数で、左が通信元のアプリ、右が通信先。" data-en="The agent's own answer: applications on the left, destinations on the right, ribbon width the number of connections.">Agentの「どのアプリがどこへ」。帯の太さが接続数で、左が通信元のアプリ、右が通信先。</figcaption>
-  </figure>
-</section>
-
 <section class="wrap" id="answers">
   <h2 data-ja="開くと分かること" data-en="What you can find out">開くと分かること</h2>
   <p class="sub" data-ja="どれも調べる手がかりで、攻撃かどうかの判定ではありません。普段のバックアップや更新でも表示されることがあります。" data-en="These are places to start looking, not verdicts. Ordinary backups and updates can show up too.">どれも調べる手がかりで、攻撃かどうかの判定ではありません。普段のバックアップや更新でも表示されることがあります。</p>
@@ -423,7 +370,7 @@
       <div class="product-links"><a href="https://github.com/yo1t/egressview#run-the-hub" data-ja="Hubの導入手順" data-en="Hub setup">Hubの導入手順</a> · <a href="https://github.com/yo1t/egressview" data-ja="ソースコード" data-en="Source code">ソースコード</a></div>
     </div>
   </div>
-  <p><a href="products.html" data-ja="3製品の違いと導入条件を比較する →" data-en="Compare the three products and their setup requirements →">3製品の違いと導入条件を比較する →</a></p>
+  <p><a href="products.ja.html" data-ja="3製品の違いと導入条件を比較する →" data-en="Compare the three products and their setup requirements →">3製品の違いと導入条件を比較する →</a></p>
   <figure class="inline-shot wide">
     <img src="assets/shot-hub-graph-map-ja.webp" data-en="assets/shot-hub-graph-map-en.webp" data-ja="assets/shot-hub-graph-map-ja.webp" width="1269" height="868" loading="lazy" decoding="async"
          alt="EgressView Hub graph map: every device on the network and the destinations each reached">
@@ -433,6 +380,59 @@
     <img src="assets/shot-hub-agents-ja.webp" data-en="assets/shot-hub-agents-en.webp" data-ja="assets/shot-hub-agents-ja.webp" width="1269" height="706" loading="lazy" decoding="async"
          alt="EgressView Hub Agent tab: for each computer, whether its reports arrive, how much it sent and how many items are waiting for an answer">
     <figcaption data-ja="HubのAgentタブ。どのPCから報告が届いているか、どれだけ外へ送ったかを1か所で見られます。止まっているAgentにも気づけます。画像はPC名をぼかしています。" data-en="The Hub's Agent tab: which computers are reporting and how much each sent, in one place, so a stopped Agent does not go unnoticed. Computer names are blurred here.">HubのAgentタブ。どのPCから報告が届いているか、どれだけ外へ送ったかを1か所で見られます。止まっているAgentにも気づけます。画像はPC名をぼかしています。</figcaption>
+  </figure>
+</section>
+
+<section class="wrap">
+  <h2 data-ja="前提を変える" data-en="Start from a different premise">前提を変える</h2>
+  <p class="sub" data-ja="「入らせない」だけを前提にすると、入られた瞬間に打つ手がなくなります。" data-en="If your plan is only to keep attackers out, you have no plan for the day one gets in.">「入らせない」だけを前提にすると、入られた瞬間に打つ手がなくなります。</p>
+  <div class="premise">
+    <div class="fact">
+      <b data-ja="防御は完璧にならない" data-en="Prevention is never complete">防御は完璧にならない</b>
+      <p data-ja="パッチ、認証、境界。どれも必要ですが、どれも破られます。破られた前提で設計する方が現実的です。" data-en="Patching, authentication, perimeters — all necessary, all eventually bypassed. Designing as though one will fail is simply realistic.">パッチ、認証、境界。どれも必要ですが、どれも破られます。破られた前提で設計する方が現実的です。</p>
+    </div>
+    <div class="fact">
+      <b data-ja="被害は「出ていく」ときに確定する" data-en="The damage happens on the way out">被害は「出ていく」ときに確定する</b>
+      <p data-ja="盗まれたデータは送信されて初めて失われます。指令を受け取る通信がなければ、多くの攻撃は先へ進めません。" data-en="Stolen data is only lost once it is sent. Most intrusions also need to reach back out for instructions before they can go further.">盗まれたデータは送信されて初めて失われます。指令を受け取る通信がなければ、多くの攻撃は先へ進めません。</p>
+    </div>
+    <div class="fact">
+      <b data-ja="外向きは、いちばん見られていない" data-en="Outbound is the least-watched direction">外向きは、いちばん見られていない</b>
+      <p data-ja="ファイアウォールもWAFも、多くは「入ってくるもの」を見ています。出ていくもの、つまりアウトバウンド通信は、静かに通り抜けます。" data-en="Firewalls and WAFs mostly face inward. What goes the other way tends to pass quietly.">ファイアウォールもWAFも、多くは「入ってくるもの」を見ています。出ていくもの、つまりアウトバウンド通信は、静かに通り抜けます。</p>
+    </div>
+  </div>
+</section>
+
+<section class="wrap">
+  <h2 data-ja="宛先だけでは、もう区別がつきません" data-en="A destination alone no longer tells you anything">宛先だけでは、もう区別がつきません</h2>
+  <p class="sub" data-ja="攻撃者は正規のクラウドサービスを中継に使います。宛先は「信頼できるドメイン」に見えます。" data-en="Attackers relay through legitimate cloud services. The destination looks like a trusted domain, because it is one.">攻撃者は正規のクラウドサービスを中継に使います。宛先は「信頼できるドメイン」に見えます。</p>
+
+  <div class="insight">
+    <p data-ja="ある端末が、大手CDNへ5分おきに小さな接続をしている。&lt;span class=&quot;hl&quot;&gt;これは何ですか？&lt;/span&gt;" data-en="A machine makes a small connection to a major CDN every five minutes.
+      &lt;span class=&quot;hl&quot;&gt;What is it?&lt;/span&gt;">ある端末が、大手CDNへ5分おきに小さな接続をしている。<span class="hl">これは何ですか？</span></p>
+    <p data-ja="宛先だけでは答えられません。ソフトウェア更新の確認かもしれず、指令サーバーへの定期通信かもしれない。&lt;strong&gt;どちらも同じ宛先を使えます。&lt;/strong&gt;" data-en="You cannot answer from the destination. It could be a software updater checking
+      in. It could be malware collecting instructions. &lt;strong&gt;Both can use the same
+      address.&lt;/strong&gt;">宛先だけでは答えられません。ソフトウェア更新の確認かもしれず、指令サーバーへの定期通信かもしれない。<strong>どちらも同じ宛先を使えます。</strong></p>
+    <p data-ja="答えを分けるのは&lt;span class=&quot;hl&quot;&gt;どのアプリが接続したか&lt;/span&gt;です。EgressView が記録するのは、そこです。" data-en="What separates them is &lt;span class=&quot;hl&quot;&gt;which application opened the connection&lt;/span&gt;.
+      That is what EgressView records.">答えを分けるのは<span class="hl">どのアプリが接続したか</span>です。EgressView が記録するのは、そこです。</p>
+
+    <table class="cmp">
+      <tr><th data-ja="見えるもの" data-en="What you see">見えるもの</th><th data-ja="宛先だけの場合" data-en="Destination only">宛先だけの場合</th><th data-ja="アプリ名がある場合" data-en="With the application">アプリ名がある場合</th></tr>
+      <tr>
+        <td><code>cdn.example.net</code> — 5 min</td>
+        <td class="verdict-bad" data-ja="判断できない" data-en="Cannot tell">判断できない</td>
+        <td class="verdict-good" data-ja="更新エージェント。正常" data-en="&lt;code&gt;SoftwareUpdate&lt;/code&gt; — expected">更新エージェント。正常</td>
+      </tr>
+      <tr>
+        <td><code>cdn.example.net</code> — 5 min</td>
+        <td class="verdict-bad" data-ja="判断できない" data-en="Cannot tell">判断できない</td>
+        <td class="verdict-good" data-ja="心当たりのないプロセス。調べる価値がある" data-en="An unfamiliar process — worth looking at">心当たりのないプロセス。調べる価値がある</td>
+      </tr>
+    </table>
+  </div>
+  <figure class="inline-shot">
+    <img id="shot-agent" src="assets/shot-agent-ja.png" data-en="assets/shot-agent-en.png" data-ja="assets/shot-agent-ja.png"
+         loading="lazy" decoding="async" alt="EgressView Agent showing which application reached which destination">
+    <figcaption data-ja="Agentの「どのアプリがどこへ」。帯の太さが接続数で、左が通信元のアプリ、右が通信先。" data-en="The agent's own answer: applications on the left, destinations on the right, ribbon width the number of connections.">Agentの「どのアプリがどこへ」。帯の太さが接続数で、左が通信元のアプリ、右が通信先。</figcaption>
   </figure>
 </section>
 
@@ -562,7 +562,7 @@
     <a href="https://dl.egressview.com/" data-ja="ダウンロード" data-en="Download">ダウンロード</a>
     <a href="https://github.com/yo1t/egressview" data-ja="ソースコード" data-en="Source">ソースコード</a>
     <a href="https://github.com/yo1t/egressview/releases" data-ja="リリースノート" data-en="Releases">リリースノート</a>
-    <a href="products.html" data-ja="製品の比較" data-en="Compare products">製品の比較</a>
+    <a href="products.ja.html" data-ja="製品の比較" data-en="Compare products">製品の比較</a>
     <a href="docs/" data-ja="ドキュメント一覧" data-en="Documentation">ドキュメント一覧</a>
     <a href="docs/architecture.html" data-ja="アーキテクチャ" data-en="Architecture">アーキテクチャ</a>
     <a href="docs/api-reference.html" data-ja="APIリファレンス" data-en="API reference">APIリファレンス</a>
@@ -589,7 +589,7 @@
     document.documentElement.lang = lang;
     document.title = lang === 'ja'
       ? 'EgressView — アウトバウンド通信を、通信先とアプリごとに見える化'
-      : 'EgressView — see where your network goes';
+      : 'EgressView — open-source outbound network monitor';
     try { localStorage.setItem('egressview.lang', lang); } catch (e) {}
   }
   buttons.forEach(b => b.addEventListener('click', () => apply(b.dataset.lang)));

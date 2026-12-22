@@ -5,7 +5,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { buildJapaneseIndex, translateBody, JA_HEAD, JA_URL } = require('../../scripts/build-site-japanese');
+const {
+  buildJapaneseIndex, buildJapaneseProducts, translateBody, JA_HEAD, JA_URL, PRODUCTS_JA_HEAD, PRODUCTS_JA_URL,
+} = require('../../scripts/build-site-japanese');
 
 const root = path.join(__dirname, '..', '..');
 const english = fs.readFileSync(path.join(root, 'site', 'index.html'), 'utf8');
@@ -61,5 +63,34 @@ describe('製品サイトの日本語ページ', () => {
     // the page's own language as the default, the script turned it English.
     assert.match(english, /initial = pageLang === 'ja' \|\| \(navigator\.language/);
     assert.match(english, /if \(initial !== pageLang\) apply\(initial\);/);
+  });
+});
+
+describe('製品比較の日本語ページ', () => {
+  const products = fs.readFileSync(path.join(root, 'site', 'products.html'), 'utf8');
+  const productsJa = fs.readFileSync(path.join(root, 'site', 'products.ja.html'), 'utf8');
+
+  it('site/products.ja.html は、site/products.html から生成したものと一致する', () => {
+    assert.equal(productsJa, buildJapaneseProducts(products).html,
+      'site/products.html changed; run node scripts/build-site-japanese.js');
+  });
+
+  it('日本語の題名と見出しを持ち、互いを別の言語の同じ文書として指す', () => {
+    assert.match(productsJa, /^---\nlayout: null\n---\n<!DOCTYPE html>/);
+    assert.match(productsJa, /<html lang="ja">/);
+    assert.ok(productsJa.includes(`<title>${PRODUCTS_JA_HEAD.title}</title>`));
+    assert.ok(productsJa.includes(`<link rel="canonical" href="${PRODUCTS_JA_URL}">`));
+    assert.match(productsJa, />使う場所から選ぶ<\/h1>/);
+    for (const page of [products, productsJa]) {
+      assert.match(page, /hreflang="en" href="https:\/\/www\.egressview\.com\/products\.html"/);
+      assert.match(page, /hreflang="ja" href="https:\/\/www\.egressview\.com\/products\.ja\.html"/);
+    }
+  });
+
+  it('日本語のページどうしがつながっている', () => {
+    assert.match(japanese, /href="products\.ja\.html"/);
+    assert.doesNotMatch(japanese, /href="products\.html"/);
+    assert.match(productsJa, /href="index\.ja\.html"/);
+    assert.doesNotMatch(productsJa, /href="\.\/"/);
   });
 });

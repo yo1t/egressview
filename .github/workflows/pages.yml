@@ -53,6 +53,19 @@ jobs:
           if grep -q 'hreflang=' _site/docs/router-pollers.html; then
             echo 'a page with no Japanese version must not name one' >&2; exit 1
           fi
+      - name: Check each guide has its own language and search description
+        # Every guide once carried the repository's English one-liner and
+        # lang="en-US", the Japanese ones included.
+        run: |
+          set -euo pipefail
+          grep -q '<html lang="ja">' _site/docs/setup-yamaha.ja.html
+          grep -q '<html lang="en">' _site/docs/setup-yamaha.html
+          for page in setup-yamaha setup-yamaha.ja setup-cisco setup-cisco.ja; do
+            grep -o '<meta name="description" content="[^"]*"' "_site/docs/$page.html"
+          done | sort | uniq -d | { ! grep .; }
+          grep -q 'name="description" content="Yamaha RTX' _site/docs/setup-yamaha.ja.html
+          grep -q '<title>Yamaha RTX配下の機器の通信先を見る' _site/docs/setup-yamaha.ja.html
+          grep -q '<loc>[^<]*/products.ja.html</loc>' _site/sitemap.xml
       - name: Point every page at www.egressview.com
         # The Pages copy published every document a second time, each naming
         # itself as the original, so search engines saw two copies and
