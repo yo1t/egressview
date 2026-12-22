@@ -69,7 +69,7 @@ layout: null
       <span class="type" data-ja="このWindows PC">This Windows PC</span>
       <h2>EgressView Agent for Windows</h2>
       <p data-ja="このPCの外向き通信をアプリ別にローカルで記録し、今日、普段と違ったことを一覧にします。Hubへの送信は任意です。">Records this PC's outbound connections by application locally, and lists what was different today. Hub delivery is optional.</p>
-      <img src="docs/assets/egressview-agent-windows.png" alt="Windows Agent network status and per-app destinations; interface shown in Japanese" loading="lazy">
+      <img id="windows-shot" src="docs/assets/egressview-agent-windows-en.png" data-en="docs/assets/egressview-agent-windows-en.png" data-ja="docs/assets/egressview-agent-windows.png" alt="Windows Agent network status and per-app destinations" loading="lazy">
       <p class="needs" data-ja="必要: Windows 10以降。現在のMSIは未署名です。ダウンロードページの手順でチェックサムを照合してください。スマート アプリ コントロールがオンのPCでは画面が開けません（&lt;a href=&quot;https://github.com/yo1t/egressview/blob/main/apps/agent-windows/README.md#スマート-アプリ-コントロールがオンのpc&quot;&gt;対処&lt;/a&gt;）。">Needs Windows 10+. The current MSI is unsigned; verify its checksum with the download-page instructions. With Smart App Control on, the window will not open (<a href="https://github.com/yo1t/egressview/blob/main/apps/agent-windows/README.en.md#pcs-with-smart-app-control-on">what to do</a>).</p>
       <a class="action" href="https://dl.egressview.com/" data-ja="Windows版を入手">Get the Windows Agent</a>
     </article>
@@ -84,7 +84,7 @@ layout: null
   const buttons = Array.from(document.querySelectorAll('.lang button'));
   function apply(lang) {
     nodes.forEach(node => { node.innerHTML = lang === 'ja' ? node.dataset.ja : node.dataset.en; });
-    ['hub-shot', 'mac-shot'].forEach(id => {
+    ['hub-shot', 'mac-shot', 'windows-shot'].forEach(id => {
       const shot = document.getElementById(id);
       shot.src = lang === 'ja' ? shot.dataset.ja : shot.dataset.en;
     });
