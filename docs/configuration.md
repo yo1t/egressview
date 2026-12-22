@@ -17,7 +17,7 @@ Environment variables exist for the settings that have to be decided before the 
 | `EGRESSVIEW_DB` | `.egressview.db` | Where the history database lives. Point this at a larger or more durable disk before history grows |
 | `EGRESSVIEW_NOTES_PATH` | beside the database | Where device notes are kept. When `EGRESSVIEW_DB_PATH` or `EGRESSVIEW_DB` moves the database, notes follow it to the same directory (from 1.12.1); set this only to put them somewhere else |
 | `EGRESSVIEW_HISTORY_HOT_MAX` | `100000` | How many recent connections stay in memory. Lowering it reduces memory use; **history is not lost either way**, because everything retained is in SQLite |
-| `POLL_INTERVAL_MS` | `60000` | How often the ASUS access point is polled, in milliseconds |
+| `POLL_INTERVAL_MS` | `60000` | How often the routers and the ASUS access point are polled, in milliseconds. Values below 10000 are raised to 10000 |
 | `ROUTER_IP` | `192.168.1.1` | The ASUS address used before you set one in Settings |
 | `YAMAHA_IP` / `YAMAHA_USER` / `YAMAHA_PASS` | — | Lets a Yamaha router be configured without opening Settings — useful when deploying from a script |
 | `YAMAHA_NAT` | `100` | The NAT descriptor to read. Auto-detect fills this in for you, so you rarely set it here |
@@ -25,6 +25,22 @@ Environment variables exist for the settings that have to be decided before the 
 | `ABUSE_CH_AUTH_KEY` | — | Lets the Hub download abuse.ch's ThreatFox and URLhaus lists, which have needed a free Auth-Key since 2026-10-22 (create one at https://auth.abuse.ch/). **Without it those two feeds are skipped**, and threat matching uses Feodo Tracker, Spamhaus DROP, and whatever was cached from earlier downloads |
 
 Agent ingest and API rate limits have their own variables, described in the [authentication guide](authentication.md).
+
+## What the Hub sends out to look up destinations
+
+To show the name, organization, and country of a destination, the Hub **sends the destination's IP address to the services below. This is on from the start.** It covers destinations read from routers and those reported by Agents.
+
+| What it finds | Asked | What is sent | Encrypted |
+|---|---|---|---|
+| Name | The DNS server configured on the Hub's machine (reverse lookup) | Destination IP address | Depends on that machine's DNS setup |
+| Organization | `rdap.arin.net`, and the regional registry it redirects to (RDAP) | Destination IP address | Yes (HTTPS) |
+| Country and location | `ip-api.com` | Destination IP address | **No (HTTP)** |
+
+- **Not sent:** which device connected, when, on which port, or how much. Addresses on your LAN are never sent to `rdap.arin.net` or `ip-api.com`.
+- **What the services learn:** your connection's own IP address, and the addresses looked up from it. Requests to `ip-api.com` are not encrypted, so anyone who can see the traffic on the way can read them too.
+- **How often:** an organization or country that was found is kept for 30 days, and the same address is not asked about again in that time.
+
+**To stop it**, start the Hub with `EGRESSVIEW_OFFLINE_MODE=true`. All three stop, and names, organizations, and countries no longer appear except those already saved. Other features that use outside services, such as threat lists and cloud AI, stop too. There is no setting yet that stops only the country lookup. See [Offline mode](deployment-profiles.md#offline-mode).
 
 ## Checking memory use
 

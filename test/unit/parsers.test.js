@@ -54,10 +54,15 @@ describe('parseNatDetail', () => {
 
   it('skips non-private source addresses', () => {
     const sessions = parseNatDetail(fixture);
-    const nonPrivate = sessions.filter(s =>
-      !s.src.startsWith('192.168.') && !s.src.startsWith('10.')
-    );
-    assert.equal(nonPrivate.length, 0);
+    assert.equal(sessions.some(s => s.src === '203.0.113.50'), false);
+  });
+
+  it('172.16.0.0/12のLANの通信を残す', () => {
+    const line = src => `  TCP ${src}.50000 203.0.113.34.443 5 600`;
+    const text = ['172.16.0.100', '172.31.255.254', '172.15.0.1', '172.32.0.1'].map(line).join('\n');
+    assert.deepEqual(parseNatDetail(text).map(s => s.src), ['172.16.0.100', '172.31.255.254']);
+    const fromFixture = parseNatDetail(fixture).find(s => s.src === '172.16.0.100');
+    assert.deepEqual(fromFixture, { proto: 'TCP', src: '172.16.0.100', sport: 8080, dst: '203.0.113.34', dport: 80, ttl: 600 });
   });
 
   it('extracts correct fields for a known session', () => {
@@ -79,8 +84,8 @@ describe('parseNatDetail', () => {
     assert.deepEqual(parseNatDetail('some random text\nno valid lines'), []);
   });
 
-  it('skips 172.x.x.x source addresses (not supported private range)', () => {
-    const text = '  TCP  172.16.0.10.12345  1.2.3.4.80  1.2.3.4.80  600';
+  it('172.16.0.0/12の外にある172.x.x.xは読み飛ばす', () => {
+    const text = '  TCP  172.32.0.10.12345  1.2.3.4.80  1.2.3.4.80  600';
     assert.deepEqual(parseNatDetail(text), []);
   });
 

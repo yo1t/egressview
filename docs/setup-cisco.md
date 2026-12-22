@@ -126,6 +126,12 @@ You can enable up to 10 Yamaha RTX and Cisco IOS routers in any combination. Giv
 
 ---
 
+## Looking up destinations
+
+To find the name, organization, and country of a destination, the Hub **sends the destination's IP address to outside services**. [What the Hub sends out to look up destinations](configuration.md#what-the-hub-sends-out-to-look-up-destinations) lists them and says how to stop it.
+
+---
+
 ## Current limitations
 
 - Physical validation currently covers C841M-4X-JSEC/K9 / IOS 15.5(3)M9; other IOS platforms depend on CLI compatibility
