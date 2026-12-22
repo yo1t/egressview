@@ -12,6 +12,7 @@ const runtimeProfiler = require('../runtime-profiler');
 const crypto = require('crypto');
 const { Client: SshClient } = require('ssh2');
 const { abortError, attachAbortHandler } = require('./abort-signal');
+const { isPrivateIpv4 } = require('./conntrack');
 const { extractYamahaConsolePrompt } = require('./router-prompt');
 
 const YAMAHA_INITIAL_PROMPT_TIMEOUT_MS = 8_000;
@@ -28,7 +29,9 @@ function parseNatDetail(text) {
     const splitAddr = s => { const p = s.lastIndexOf('.'); return [s.slice(0, p), parseInt(s.slice(p + 1), 10)]; };
     const [src, sport] = splitAddr(srcRaw);
     const [dst, dport] = splitAddr(dstRaw);
-    if (!src.startsWith('192.168.') && !src.startsWith('10.')) continue;
+    // All three private ranges. Checking only 192.168/16 and 10/8 dropped every
+    // session of a 172.16/12 LAN, which looked like a router with no traffic.
+    if (!isPrivateIpv4(src)) continue;
     sessions.push({ proto, src, sport, dst, dport, ttl: parseInt(ttl, 10) });
   }
   return sessions;

@@ -275,7 +275,7 @@ SSH connected successfully, but EgressView could not read the NAT session table.
 If the connection succeeded but the traffic log is empty:
 - Re-confirm the NAT descriptor number matches `show nat descriptor`
 - Check sessions on the router: `show nat descriptor address 100 detail`
-- Wait for the polling interval to elapse (default: 30 seconds)
+- Wait for the polling interval to elapse (default: 60 seconds)
 
 ### IPv6 addresses missing from the device list
 
@@ -294,4 +294,5 @@ Missing IPv6 addresses do not affect the IPv4 traffic records or the device list
 
 - SSH access is limited to devices on the LAN by default — no internet exposure
 - EgressView only reads session data; it does **not** modify any router configuration
+- To find the name, organization, and country of a destination, the Hub **sends the destination's IP address to outside services**. [What the Hub sends out to look up destinations](configuration.md#what-the-hub-sends-out-to-look-up-destinations) lists them and says how to stop it
 - You can restrict the SSH user to read-only commands using `login user privilege` if your firmware supports it
