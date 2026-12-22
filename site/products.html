@@ -52,15 +52,15 @@ layout: null
     <article>
       <span class="type" data-ja="ネットワーク全体">Whole network</span>
       <h2>EgressView Hub</h2>
-      <p data-ja="Yamaha RTX・Cisco IOSルーター配下の機器を観測し、Agentから任意で送られた記録をまとめます。TVやIoT機器も対象です。Agentタブでは、コンピューターごとに報告が届いているか、どのアプリが多く送ったか、向けられたLAN内の探りが分かります。">Collects from devices behind Yamaha RTX or Cisco IOS routers and combines opt-in Agent observations. TVs and IoT devices are included. The Agent tab shows, for each computer, whether its reports arrive, which apps sent most, and LAN scans aimed at it.</p>
-      <img id="hub-shot" src="docs/assets/egressview-ai-insights-en.png" data-en="docs/assets/egressview-ai-insights-en.png" data-ja="docs/assets/egressview-ai-insights-ja.png" alt="Hub dashboard with network statistics and connected devices" loading="lazy">
+      <p data-ja="Yamaha RTX・Cisco IOSルーター配下の機器を観測し、Agentから任意で送られた記録をまとめます。TVやIoT機器も対象です。Agentタブでは、コンピューターごとに報告が届いているか、どのアプリが多く送ったか、向けられたLAN内の探りが分かります。検出ログでは、ルーターの版と公表済みの脆弱性の照合や、普段静かな機器の変化も確認できます。">Collects from devices behind Yamaha RTX or Cisco IOS routers and combines opt-in Agent observations. TVs and IoT devices are included. The Agent tab shows, for each computer, whether its reports arrive, which apps sent most, and LAN scans aimed at it. The Alerts tab also checks router releases against published vulnerabilities and flags changes in usually quiet devices.</p>
+      <img id="hub-shot" src="docs/assets/egressview-ai-insights-en.png" data-en="docs/assets/egressview-ai-insights-en.png" data-ja="docs/assets/egressview-ai-insights-ja.png" alt="Hub dashboard with network statistics" loading="lazy">
       <p class="needs" data-ja="必要: Node.js 22以降。ルーター収集には対応ルーターとSSH接続。Agent受信だけならルーター不要。">Needs Node.js 22+. Router collection needs a supported router and SSH; Agent-only intake needs no router.</p>
       <a class="action" href="https://github.com/yo1t/egressview#run-the-hub" data-ja="Hubの導入手順">Set up the Hub</a>
     </article>
     <article>
       <span class="type" data-ja="このMac">This Mac</span>
       <h2>EgressView Agent for Mac</h2>
-      <p data-ja="このMacの外向き通信をアプリ名・宛先・データ量とともにローカルに記録します。Hubへの送信は任意です。">Records this Mac's outbound connections locally with application, destination, and byte count. Hub delivery is optional.</p>
+      <p data-ja="このMacの外向き通信をアプリ名・宛先・データ量とともにローカルに記録し、今日、普段と違ったことを一覧にします。Hubへの送信は任意です。">Records this Mac's outbound connections locally with application, destination, and byte count, and lists what was different today. Hub delivery is optional.</p>
       <img id="mac-shot" src="assets/shot-agent-en.png" data-en="assets/shot-agent-en.png" data-ja="assets/shot-agent-ja.png" alt="Mac Agent network status and per-app destinations" loading="lazy">
       <p class="needs" data-ja="必要: Apple siliconのMac、macOS 13以降。インストール時にネットワーク監視の承認。">Needs an Apple silicon Mac with macOS 13+. Network monitoring approval is required during setup.</p>
       <a class="action" href="https://dl.egressview.com/" data-ja="Mac版を入手">Get the Mac Agent</a>
@@ -68,7 +68,7 @@ layout: null
     <article>
       <span class="type" data-ja="このWindows PC">This Windows PC</span>
       <h2>EgressView Agent for Windows</h2>
-      <p data-ja="このPCの外向き通信をアプリ別にローカルで記録します。Hubへの送信は任意です。">Records this PC's outbound connections by application locally. Hub delivery is optional.</p>
+      <p data-ja="このPCの外向き通信をアプリ別にローカルで記録し、今日、普段と違ったことを一覧にします。Hubへの送信は任意です。">Records this PC's outbound connections by application locally, and lists what was different today. Hub delivery is optional.</p>
       <img src="docs/assets/egressview-agent-windows.png" alt="Windows Agent network status and per-app destinations; interface shown in Japanese" loading="lazy">
       <p class="needs" data-ja="必要: Windows 10以降。現在のMSIは未署名です。ダウンロードページの手順でチェックサムを照合してください。スマート アプリ コントロールがオンのPCでは画面が開けません（&lt;a href=&quot;https://github.com/yo1t/egressview/blob/main/apps/agent-windows/README.md#スマート-アプリ-コントロールがオンのpc&quot;&gt;対処&lt;/a&gt;）。">Needs Windows 10+. The current MSI is unsigned; verify its checksum with the download-page instructions. With Smart App Control on, the window will not open (<a href="https://github.com/yo1t/egressview/blob/main/apps/agent-windows/README.en.md#pcs-with-smart-app-control-on">what to do</a>).</p>
       <a class="action" href="https://dl.egressview.com/" data-ja="Windows版を入手">Get the Windows Agent</a>

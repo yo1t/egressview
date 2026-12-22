@@ -22,21 +22,21 @@ The Hub can also receive observations from Agents without a router. Agents keep 
 
 ### Hub: the network-wide view
 
-<img src="docs/assets/egressview-ai-insights-en.png" alt="Hub AI Insights dashboard showing network statistics and connected devices" width="760">
+<img src="docs/assets/egressview-ai-insights-en.png" alt="Hub AI Insights dashboard showing network statistics" width="760">
 
-Collect from up to ten Yamaha RTX or Cisco IOS routers in any combination. The Hub combines observations of the same connection, retains history in SQLite, and provides a graph map, connection and device views, threat detections, and optional AI analysis. When Agents send to it, the Agent tab shows, for each computer, whether its reports are arriving, which applications sent the most, LAN scans aimed at it, and the outbound traffic its user chose to share, so you can see one PC's story without opening the Agent on it. [More Hub screenshots](docs/assets/egressview-graph-map.png) · [Architecture](docs/architecture.md)
+Collect from up to ten Yamaha RTX or Cisco IOS routers in any combination. The Hub combines observations of the same connection, retains history in SQLite, and provides a graph map, connection and device views, threat detections, and optional AI analysis. It also checks router releases against published vulnerabilities, lists the ways in a router leaves open, and tells you when a usually quiet device starts behaving differently. When Agents send to it, the Agent tab shows, for each computer, whether its reports are arriving, which applications sent the most, LAN scans aimed at it, and the outbound traffic its user chose to share, so you can see one PC's story without opening the Agent on it. [More Hub screenshots](docs/assets/egressview-graph-map.png) · [Architecture](docs/architecture.md)
 
 ### Agent for Mac: what happened on this Mac
 
 <img src="site/assets/shot-agent-en.png" alt="Mac Agent network status with globe, per-app destinations, and timeline" width="760">
 
-See destinations, application names, data volume, and local history without deploying a Hub. You can opt in to Hub delivery later. [Mac setup and monitoring permissions](apps/agent-macos/README.md) · [What the Agent sends](docs/agent-privacy.md)
+See destinations, application names, data volume, and local history without deploying a Hub. The Insights tab lists what was different today compared with this Mac's usual traffic, so you do not have to watch it all day. You can opt in to Hub delivery later. [Mac setup and monitoring permissions](apps/agent-macos/README.md) · [What the Agent sends](docs/agent-privacy.md)
 
 ### Agent for Windows: what happened on this PC
 
 <img src="docs/assets/egressview-agent-windows.png" alt="Windows Agent network status with globe, per-app destinations, and timeline; interface shown in Japanese" width="760">
 
-The Windows Agent runs a local monitoring service and shows its own connection history; Hub delivery is optional. The screenshot shows the Japanese interface. **Windows downloads are not yet Authenticode-signed:** SmartScreen may warn about an unknown publisher, and on a PC with Smart App Control on, the Agent's window will not open ([details](apps/agent-windows/README.en.md#pcs-with-smart-app-control-on)). Verify the MSI checksum using the [download-page instructions](https://dl.egressview.com/) before installing. [Windows setup](apps/agent-windows/README.en.md) · [What the Agent sends](docs/agent-privacy-windows.md)
+The Windows Agent runs a local monitoring service and shows its own connection history, including what was different today compared with this PC's usual traffic; Hub delivery is optional. The screenshot shows the Japanese interface. **Windows downloads are not yet Authenticode-signed:** SmartScreen may warn about an unknown publisher, and on a PC with Smart App Control on, the Agent's window will not open ([details](apps/agent-windows/README.en.md#pcs-with-smart-app-control-on)). Verify the MSI checksum using the [download-page instructions](https://dl.egressview.com/) before installing. [Windows setup](apps/agent-windows/README.en.md) · [What the Agent sends](docs/agent-privacy-windows.md)
 
 ## Try it
 
