@@ -204,7 +204,7 @@
   .inline-shot{margin:26px 0 0}
   .inline-shot img{display:block;width:100%;height:auto;border-radius:10px;border:1px solid var(--border);
     background:var(--surface);box-shadow:0 16px 40px rgba(0,0,0,.5)}
-  html:not([lang="ja"]) .ja-only{display:none}
+  html:not([lang="ja"]) .ja-only,html[lang="ja"] .en-only{display:none}
   .inline-shot figcaption{margin-top:10px;color:var(--muted);font-size:.87rem;max-width:66ch}
   ol.steps{margin:0;padding-left:1.25rem;color:var(--muted)}
   ol.steps li{margin-bottom:9px}
@@ -355,7 +355,12 @@
     </div>
   </div>
   <p data-ja="&lt;a href=&quot;docs/attack-mapping.ja.html&quot;&gt;兆候ごとの条件と、見逃すもの →&lt;/a&gt;" data-en="&lt;a href=&quot;docs/attack-mapping.html&quot;&gt;What triggers each sign, and what it misses →&lt;/a&gt;"><a href="docs/attack-mapping.ja.html">兆候ごとの条件と、見逃すもの →</a></p>
-  <!-- Japanese only for now: the English screen still shows Japanese times. -->
+  <!-- One per language: the Mac Agent's English screen still shows Japanese times. -->
+  <figure class="inline-shot wide en-only">
+    <img src="assets/shot-agent-windows-insights-en.webp" width="1506" height="486" loading="lazy" decoding="async"
+         alt="Windows Agent Insights tab: applications seen with a destination for the first time, each with the amount sent and the period counted">
+    <figcaption data-ja="Windows Agentの「今日、普段と違ったこと」。" data-en="What was different today, in the Windows Agent: each line links to the connections behind it.">Windows Agentの「今日、普段と違ったこと」。</figcaption>
+  </figure>
   <figure class="inline-shot wide ja-only">
     <img src="assets/shot-agent-insights-ja.webp" width="1600" height="449" loading="lazy" decoding="async"
          alt="Mac Agentのインサイトタブ。普段より多い送信と、普段ない時間帯の通信を、普段の値と並べて表示">
@@ -394,7 +399,7 @@
       <div class="role" data-ja="1台のWindows PC" data-en="One Windows PC">1台のWindows PC</div>
       <h3>EgressView Agent for Windows</h3>
       <p data-ja="そのPCの外向き通信をアプリ別に記録し、ローカルで表示します。Hubへの送信は任意です。" data-en="Records outbound connections by application on this PC, with a local view and optional Hub delivery.">そのPCの外向き通信をアプリ別に記録し、ローカルで表示します。Hubへの送信は任意です。</p>
-      <img class="product-shot" src="docs/assets/egressview-agent-windows.png" loading="lazy" decoding="async" alt="Windows Agent showing destinations by application and a traffic timeline">
+      <img class="product-shot" src="docs/assets/egressview-agent-windows.png" data-en="docs/assets/egressview-agent-windows-en.png" data-ja="docs/assets/egressview-agent-windows.png" loading="lazy" decoding="async" alt="Windows Agent showing destinations by application and a traffic timeline">
       <ul>
         <li data-ja="Windowsサービスが通信を観測する" data-en="A Windows service observes connections">Windowsサービスが通信を観測する</li>
         <li data-ja="アプリ・宛先・データ量を端末内に保存" data-en="Apps, destinations and byte counts stay on the PC">アプリ・宛先・データ量を端末内に保存</li>
