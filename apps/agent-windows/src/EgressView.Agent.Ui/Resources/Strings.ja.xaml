@@ -256,5 +256,5 @@
   <system:String x:Key="DailyChangesNewPairFormat">学習が終わってから初めての組で、1週間以内に{0}を送信しました。集計の期間: {1}。</system:String>
   <system:String x:Key="DailyChangesAboveUsualFormat">{0}を送信しました。普段は1日に{1}までです。集計の期間: {2}。</system:String>
   <system:String x:Key="DailyChangesMachineFormat">24時間で{0}を送信しました。普段は{1}までです。集計の期間: {2}。</system:String>
-  <system:String x:Key="DailyChangesUnusualHourFormat">監視できた直近{0}日のどの日も、この時間には出ていませんでした。{2}に{1}。</system:String>
+  <system:String x:Key="DailyChangesUnusualHourFormat">監視できた直近{0}日のどの日も、この時間には出ていませんでした。{2}に{1}を通信しました。</system:String>
 </ResourceDictionary>
