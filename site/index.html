@@ -202,6 +202,7 @@
   .inline-shot{margin:26px 0 0}
   .inline-shot img{display:block;width:100%;height:auto;border-radius:10px;border:1px solid var(--border);
     background:var(--surface);box-shadow:0 16px 40px rgba(0,0,0,.5)}
+  html:not([lang="ja"]) .ja-only{display:none}
   .inline-shot figcaption{margin-top:10px;color:var(--muted);font-size:.87rem;max-width:66ch}
   ol.steps{margin:0;padding-left:1.25rem;color:var(--muted)}
   ol.steps li{margin-bottom:9px}
@@ -352,6 +353,17 @@
     </div>
   </div>
   <p data-ja="&lt;a href=&quot;docs/attack-mapping.ja.html&quot;&gt;兆候ごとの条件と、見逃すもの →&lt;/a&gt;"><a href="docs/attack-mapping.html">What triggers each sign, and what it misses →</a></p>
+  <!-- Japanese only for now: the English screen still shows Japanese times. -->
+  <figure class="inline-shot wide ja-only">
+    <img src="assets/shot-agent-insights-ja.webp" width="1600" height="449" loading="lazy" decoding="async"
+         alt="Mac Agentのインサイトタブ。普段より多い送信と、普段ない時間帯の通信を、普段の値と並べて表示">
+    <figcaption data-ja="Mac Agentの「今日、普段と違ったこと」。普段の値と並ぶので、どれくらい違うのかが分かります。">What was different today, in the Mac Agent, beside the usual level.</figcaption>
+  </figure>
+  <figure class="inline-shot wide">
+    <img src="assets/shot-agent-apps-en.webp" data-en="assets/shot-agent-apps-en.webp" data-ja="assets/shot-agent-apps-ja.webp" width="1600" height="553" loading="lazy" decoding="async"
+         alt="Mac Agent connection log: the ten busiest apps of the last 30 minutes, each with a line chart, data volume and packet count">
+    <figcaption data-ja="Mac Agentの通信ログ。どのアプリが、いつ、どれだけ通信したかがひと目で分かります。">The Mac Agent's connection log: which app used the connection, when, and how much.</figcaption>
+  </figure>
   <figure class="inline-shot wide">
     <img src="assets/shot-hub-alerts-en.webp" data-en="assets/shot-hub-alerts-en.webp" data-ja="assets/shot-hub-alerts-ja.webp" width="1269" height="874" loading="lazy" decoding="async"
          alt="EgressView Hub alerts: router releases checked against known vulnerabilities, and a log of threats, new devices and unusual outbound traffic">
