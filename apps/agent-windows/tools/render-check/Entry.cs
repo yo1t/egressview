@@ -1593,10 +1593,23 @@ internal static class Entry
                 if (right > 300.5)
                     faults.Add($"{language} {legendName} runs to {right:F0}px in a 300px card");
             }
+            // The log's State column holds one of two words. At 110 wide
+            // "Recently communicated" was cut with no ellipsis in English.
+            var state = ((DataGrid)window.FindName("ConnectionGrid")!).Columns
+                .First(column => ((column as DataGridTextColumn)?.Binding as System.Windows.Data.Binding)?.Path.Path == "StateText");
+            foreach (var key in new[] { "StillActive", "ConnectFailed" })
+            {
+                var value = (string)application.Resources[key];
+                var whole = new TextBlock { Text = value, FontSize = 12.5, FontFamily = window.FontFamily };
+                whole.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                // The cell's own margin (2 + 6) and a little room for the grid line.
+                if (whole.DesiredSize.Width + 12 > state.MinWidth)
+                    faults.Add($"{language} log State \"{value}\" needs {whole.DesiredSize.Width + 12:F0}px, has {state.MinWidth:F0}px");
+            }
         }
         if (faults.Count > 0)
             throw new InvalidOperationException($"Labels are cut: {string.Join("; ", faults)}");
-        Console.WriteLine("labels: switches and timeline legends whole in en and ja");
+        Console.WriteLine("labels: switches, timeline legends and the log's State values whole in en and ja");
     }
 
     private static T? FindVisual<T>(DependencyObject root) where T : DependencyObject
