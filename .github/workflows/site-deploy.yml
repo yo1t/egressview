@@ -15,6 +15,7 @@ on:
       - 'site/**'
       - 'docs/**'
       - 'scripts/prepare-pages-source.js'
+      - 'scripts/site-doc-metadata.js'
       - 'scripts/site-repository-links.js'
       - 'scripts/check-site-repository-links.js'
       - '.github/workflows/site-deploy.yml'
@@ -65,7 +66,7 @@ jobs:
         # published as a site full of 404s.
         run: |
           set -euo pipefail
-          for page in index.html index.ja.html products.html 404.html robots.txt \
+          for page in index.html index.ja.html products.html products.ja.html 404.html robots.txt \
                       sitemap.xml docs/architecture.html \
                       docs/agent-privacy.html docs/agent-privacy.ja.html                       docs/agent-privacy-windows.html docs/agent-privacy-windows.ja.html; do
             test -s "_site/$page" || { echo "missing or empty: $page" >&2; exit 1; }
@@ -125,6 +126,7 @@ jobs:
           for required in 'https://www.egressview.com/' \
                           'https://www.egressview.com/index.ja.html' \
                           'https://www.egressview.com/products.html' \
+                          'https://www.egressview.com/products.ja.html' \
                           'https://www.egressview.com/docs/' \
                           'https://www.egressview.com/docs/agent-privacy.html' \
                           'https://www.egressview.com/docs/agent-privacy.ja.html'                           'https://www.egressview.com/docs/agent-privacy-windows.html'                           'https://www.egressview.com/docs/agent-privacy-windows.ja.html'; do

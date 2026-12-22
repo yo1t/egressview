@@ -63,7 +63,10 @@ it('replaces unpublished repository links in the build copy, preserving fragment
   try {
     preparePagesSource({ destination: path.join(temp, 'source') });
     const index = fs.readFileSync(path.join(temp, 'source/docs/README.md'), 'utf8');
-    assert.match(index, /^---\nlayout: default\ntitle: EgressView documentation\npermalink: \/docs\/\n---\n/);
+    const frontMatter = index.slice(0, index.indexOf('\n---\n'));
+    for (const line of ['layout: default', 'title: "EgressView documentation"', 'permalink: /docs/']) {
+      assert.ok(frontMatter.split('\n').includes(line), `docs/README.md does not declare ${line}`);
+    }
     const download = fs.readFileSync(path.join(temp, 'source/dl/index.html'), 'utf8');
     assert.match(download, /^---\nlayout: null\nsitemap: false\n/);
     assert.match(download, /rel="canonical" href="https:\/\/dl\.egressview\.com\/"/);

@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { rewriteRepositoryLinks } = require('./site-repository-links');
+const { addDocMetadata } = require('./site-doc-metadata');
 
 const repositoryRoot = path.join(__dirname, '..');
 
@@ -48,12 +49,13 @@ permalink: /dl/
     }
   }
   rewriteDocs(path.join(output, 'docs'));
-  // README index pages inferred by a plugin were absent from the sitemap.
-  // Declare the public index explicitly so Jekyll treats it as a real page.
-  const docsIndex = path.join(output, 'docs', 'README.md');
-  const indexBody = fs.readFileSync(docsIndex, 'utf8');
-  if (!indexBody.startsWith('---\n')) {
-    fs.writeFileSync(docsIndex, '---\nlayout: default\ntitle: EgressView documentation\npermalink: /docs/\n---\n' + indexBody);
+  // Each document's language, title and search description. This also declares
+  // the README as /docs/: index pages inferred by a plugin were absent from
+  // the sitemap, so Jekyll has to be told it is a real page.
+  const docsDirectory = path.join(output, 'docs');
+  for (const name of fs.readdirSync(docsDirectory).filter(file => file.endsWith('.md'))) {
+    const file = path.join(docsDirectory, name);
+    fs.writeFileSync(file, addDocMetadata(fs.readFileSync(file, 'utf8'), name));
   }
   return output;
 }

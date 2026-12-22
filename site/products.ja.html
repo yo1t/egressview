@@ -1,0 +1,115 @@
+---
+layout: null
+---
+<!DOCTYPE html>
+<!-- Generated from site/products.html by scripts/build-site-japanese.js.
+     Edit the English page and its data-ja text, then run the script. -->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EgressView Hub・Mac Agent・Windows Agentの違いと選び方</title>
+<meta name="description" content="ルーター配下の機器の通信先を見るHubと、Mac・Windowsのアプリごとの通信先を見るAgentを比較します。それぞれ何が見えるか、何が必要か、どこから始めるかが分かります。無料・オープンソース。">
+<link rel="canonical" href="https://www.egressview.com/products.ja.html">
+<link rel="alternate" hreflang="en" href="https://www.egressview.com/products.html">
+<link rel="alternate" hreflang="ja" href="https://www.egressview.com/products.ja.html">
+<link rel="alternate" hreflang="x-default" href="https://www.egressview.com/products.html">
+<link rel="icon" href="assets/egressview-mark.svg">
+<style>
+  :root{--bg:#0d1117;--surface:#161b22;--border:#30363d;--text:#e6edf3;--muted:#9aa6b2;--accent:#79c0ff;--green:#24d6a2}
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(circle at 85% 0%,#132b35 0%,var(--bg) 44%);color:var(--text);font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","Hiragino Sans",sans-serif}
+  a{color:var(--accent)}a:hover{color:#a5d4ff}
+  header,main,footer{max-width:1060px;margin:auto;padding:24px}
+  header{display:flex;align-items:center;gap:14px;border-bottom:1px solid var(--border)}
+  header img{width:42px;height:42px}header b{font-size:1.1rem}header .home{margin-left:auto}
+  .lang{display:flex;gap:6px}.lang button{background:var(--surface);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:6px 10px;cursor:pointer}
+  .lang button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+  h1{font-size:clamp(2rem,5vw,3.3rem);line-height:1.16;margin:38px 0 12px}h2{font-size:1.45rem;margin:0 0 10px}
+  .intro{color:var(--muted);max-width:70ch;margin:0 0 38px}
+  .products{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr))}
+  article{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:22px;display:flex;flex-direction:column}
+  article .type{color:var(--green);font-size:.82rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em}
+  article p{color:var(--muted);margin:0 0 16px}article img{display:block;width:100%;height:auto;border:1px solid var(--border);border-radius:9px;margin:8px 0 18px}
+  article .needs{border-top:1px solid var(--border);padding-top:14px;margin-top:auto}
+  .action{display:inline-block;background:#58a6ff;color:#071525;text-decoration:none;border-radius:9px;padding:10px 16px;font-weight:700;margin-top:14px}
+  .action:hover{background:#79c0ff;color:#071525}
+  .details{margin-top:42px;border-top:1px solid var(--border);padding-top:28px;color:var(--muted)}
+  .details strong{color:var(--text)}
+  footer{color:var(--muted);border-top:1px solid var(--border);font-size:.9rem}
+  @media(max-width:560px){header{flex-wrap:wrap}header .home{margin-left:0}.lang{margin-left:auto}}
+</style>
+</head>
+<body>
+<header>
+  <img src="assets/egressview-mark.svg" alt="">
+  <b>EgressView</b>
+  <a class="home" href="index.ja.html" data-ja="トップへ戻る" data-en="Back to home">トップへ戻る</a>
+  <div class="lang" role="group" aria-label="Language">
+    <button type="button" data-lang="en" aria-pressed="true">English</button>
+    <button type="button" data-lang="ja" aria-pressed="false">日本語</button>
+  </div>
+</header>
+<main>
+  <h1 data-ja="使う場所から選ぶ" data-en="Choose where to observe">使う場所から選ぶ</h1>
+  <p class="intro" data-ja="ネットワーク全体にはHub。自分の端末のアプリ別通信にはAgent。どれも単独で始められ、後から組み合わせられます。記録するのは接続メタデータのみで、パケットの中身は読みません。" data-en="Use the Hub for network-wide visibility, or an Agent to see which application made a connection on your own computer. Each works on its own; you can combine them later. Only connection metadata is collected, never packet contents.">ネットワーク全体にはHub。自分の端末のアプリ別通信にはAgent。どれも単独で始められ、後から組み合わせられます。記録するのは接続メタデータのみで、パケットの中身は読みません。</p>
+  <div class="products">
+    <article>
+      <span class="type" data-ja="ネットワーク全体" data-en="Whole network">ネットワーク全体</span>
+      <h2>EgressView Hub</h2>
+      <p data-ja="Yamaha RTX・Cisco IOSルーター配下の機器を観測し、Agentから任意で送られた記録をまとめます。TVやIoT機器も対象です。Agentタブでは、コンピューターごとに報告が届いているか、どのアプリが多く送ったか、向けられたLAN内の探りが分かります。検出ログでは、ルーターの版と公表済みの脆弱性の照合や、普段静かな機器の変化も確認できます。" data-en="Collects from devices behind Yamaha RTX or Cisco IOS routers and combines opt-in Agent observations. TVs and IoT devices are included. The Agent tab shows, for each computer, whether its reports arrive, which apps sent most, and LAN scans aimed at it. The Alerts tab also checks router releases against published vulnerabilities and flags changes in usually quiet devices.">Yamaha RTX・Cisco IOSルーター配下の機器を観測し、Agentから任意で送られた記録をまとめます。TVやIoT機器も対象です。Agentタブでは、コンピューターごとに報告が届いているか、どのアプリが多く送ったか、向けられたLAN内の探りが分かります。検出ログでは、ルーターの版と公表済みの脆弱性の照合や、普段静かな機器の変化も確認できます。</p>
+      <img id="hub-shot" src="docs/assets/egressview-ai-insights-ja.png" data-en="docs/assets/egressview-ai-insights-en.png" data-ja="docs/assets/egressview-ai-insights-ja.png" alt="Hub dashboard with network statistics" loading="lazy">
+      <p class="needs" data-ja="必要: Node.js 22以降。ルーター収集には対応ルーターとSSH接続。Agent受信だけならルーター不要。" data-en="Needs Node.js 22+. Router collection needs a supported router and SSH; Agent-only intake needs no router.">必要: Node.js 22以降。ルーター収集には対応ルーターとSSH接続。Agent受信だけならルーター不要。</p>
+      <a class="action" href="https://github.com/yo1t/egressview#run-the-hub" data-ja="Hubの導入手順" data-en="Set up the Hub">Hubの導入手順</a>
+    </article>
+    <article>
+      <span class="type" data-ja="このMac" data-en="This Mac">このMac</span>
+      <h2>EgressView Agent for Mac</h2>
+      <p data-ja="このMacの外向き通信をアプリ名・宛先・データ量とともにローカルに記録し、今日、普段と違ったことを一覧にします。Hubへの送信は任意です。" data-en="Records this Mac's outbound connections locally with application, destination, and byte count, and lists what was different today. Hub delivery is optional.">このMacの外向き通信をアプリ名・宛先・データ量とともにローカルに記録し、今日、普段と違ったことを一覧にします。Hubへの送信は任意です。</p>
+      <img id="mac-shot" src="assets/shot-agent-ja.png" data-en="assets/shot-agent-en.png" data-ja="assets/shot-agent-ja.png" alt="Mac Agent network status and per-app destinations" loading="lazy">
+      <p class="needs" data-ja="必要: Apple siliconのMac、macOS 13以降。インストール時にネットワーク監視の承認。" data-en="Needs an Apple silicon Mac with macOS 13+. Network monitoring approval is required during setup.">必要: Apple siliconのMac、macOS 13以降。インストール時にネットワーク監視の承認。</p>
+      <a class="action" href="https://dl.egressview.com/" data-ja="Mac版を入手" data-en="Get the Mac Agent">Mac版を入手</a>
+    </article>
+    <article>
+      <span class="type" data-ja="このWindows PC" data-en="This Windows PC">このWindows PC</span>
+      <h2>EgressView Agent for Windows</h2>
+      <p data-ja="このPCの外向き通信をアプリ別にローカルで記録し、今日、普段と違ったことを一覧にします。Hubへの送信は任意です。" data-en="Records this PC's outbound connections by application locally, and lists what was different today. Hub delivery is optional.">このPCの外向き通信をアプリ別にローカルで記録し、今日、普段と違ったことを一覧にします。Hubへの送信は任意です。</p>
+      <img id="windows-shot" src="docs/assets/egressview-agent-windows.png" data-en="docs/assets/egressview-agent-windows-en.png" data-ja="docs/assets/egressview-agent-windows.png" alt="Windows Agent network status and per-app destinations" loading="lazy">
+      <p class="needs" data-ja="必要: Windows 10以降。現在のMSIは未署名です。ダウンロードページの手順でチェックサムを照合してください。スマート アプリ コントロールがオンのPCでは画面が開けません（&lt;a href=&quot;https://github.com/yo1t/egressview/blob/main/apps/agent-windows/README.md#スマート-アプリ-コントロールがオンのpc&quot;&gt;対処&lt;/a&gt;）。" data-en="Needs Windows 10+. The current MSI is unsigned; verify its checksum with the download-page instructions. With Smart App Control on, the window will not open (&lt;a href=&quot;https://github.com/yo1t/egressview/blob/main/apps/agent-windows/README.en.md#pcs-with-smart-app-control-on&quot;&gt;what to do&lt;/a&gt;).">必要: Windows 10以降。現在のMSIは未署名です。ダウンロードページの手順でチェックサムを照合してください。スマート アプリ コントロールがオンのPCでは画面が開けません（<a href="https://github.com/yo1t/egressview/blob/main/apps/agent-windows/README.md#スマート-アプリ-コントロールがオンのpc">対処</a>）。</p>
+      <a class="action" href="https://dl.egressview.com/" data-ja="Windows版を入手" data-en="Get the Windows Agent">Windows版を入手</a>
+    </article>
+  </div>
+  <p class="details" data-ja="&lt;strong&gt;使い分け:&lt;/strong&gt; Agentはインストールした端末だけを見ます。ルーターはソフトウェアを入れられない機器を見られますが、PC上のプロセス名は分かりません。Hubへの送信を有効にすると、両方の観測を合わせて調べられます。" data-en="&lt;strong&gt;The difference:&lt;/strong&gt; An Agent sees only its own computer. A router sees devices without installed software, but not the process behind a PC's connection. Opt in to Hub delivery to investigate both together."><strong>使い分け:</strong> Agentはインストールした端末だけを見ます。ルーターはソフトウェアを入れられない機器を見られますが、PC上のプロセス名は分かりません。Hubへの送信を有効にすると、両方の観測を合わせて調べられます。</p>
+</main>
+<footer><a href="index.ja.html" data-ja="EgressViewトップ" data-en="EgressView home">EgressViewトップ</a> · <a href="https://github.com/yo1t/egressview" data-ja="ソースコード" data-en="Source code">ソースコード</a> · <a href="https://dl.egressview.com/" data-ja="Agentのダウンロード" data-en="Agent downloads">Agentのダウンロード</a></footer>
+<script>
+(function () {
+  const nodes = Array.from(document.querySelectorAll('[data-ja]:not(img)'));
+  // The Japanese page (products.ja.html) arrives with its English in data-en.
+  nodes.forEach(node => { if (node.dataset.en === undefined) node.dataset.en = node.innerHTML; });
+  const pageLang = document.documentElement.lang === 'ja' ? 'ja' : 'en';
+  const buttons = Array.from(document.querySelectorAll('.lang button'));
+  function apply(lang) {
+    nodes.forEach(node => { node.innerHTML = lang === 'ja' ? node.dataset.ja : node.dataset.en; });
+    ['hub-shot', 'mac-shot', 'windows-shot'].forEach(id => {
+      const shot = document.getElementById(id);
+      shot.src = lang === 'ja' ? shot.dataset.ja : shot.dataset.en;
+    });
+    buttons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.lang === lang)));
+    document.documentElement.lang = lang;
+    document.title = lang === 'ja' ? 'EgressView Hub・Mac Agent・Windows Agentの違いと選び方' : 'EgressView Hub, Mac Agent, and Windows Agent';
+    try { localStorage.setItem('egressview.lang', lang); } catch (_) {}
+  }
+  buttons.forEach(button => button.addEventListener('click', () => apply(button.dataset.lang)));
+  let initial;
+  try { initial = localStorage.getItem('egressview.lang'); } catch (_) {}
+  // A page in a language stays in it unless the reader chose the other one.
+  if (!initial) {
+    initial = pageLang === 'ja' || (navigator.language || '').toLowerCase().startsWith('ja') ? 'ja' : 'en';
+  }
+  if (initial !== pageLang) apply(initial);
+  else buttons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.lang === pageLang)));
+})();
+</script>
+</body>
+</html>

@@ -13,3 +13,5 @@ baseurl: ""
 
 plugins:
   - jekyll-sitemap
+
+title: EgressView
