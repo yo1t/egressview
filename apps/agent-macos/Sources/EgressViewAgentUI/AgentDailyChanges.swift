@@ -54,7 +54,6 @@ public struct AgentDailyChangesView: View {
             note(Self.explanation(section.topic))
             applications(section.applications, topic: section.topic)
             if !section.smaller.isEmpty {
-                if !section.applications.isEmpty { Divider() }
                 DisclosureGroup(isExpanded: $showsSmaller) {
                     applications(section.smaller, topic: section.topic).padding(.top, 6)
                 } label: {
@@ -69,22 +68,21 @@ public struct AgentDailyChangesView: View {
     private func applications(
         _ applications: [DailyChangeSection.Application], topic: DailyChangeSection.Topic
     ) -> some View {
-        LazyVStack(alignment: .leading, spacing: 8) {
+        AgentCardGrid {
             ForEach(applications) { application in
-                Divider()
-                if topic == .unusualHour {
-                    AgentUnusualHoursRow(application: application, openLog: openLog)
-                } else {
-                    candidate(application)
+                AgentDailyChangeCard(application: application, topic: topic) {
+                    if topic == .unusualHour {
+                        AgentUnusualHoursDetail(application: application, openLog: openLog)
+                    } else {
+                        candidate(application)
+                    }
                 }
             }
         }
     }
 
-    private func candidate(_ application: DailyChangeSection.Application) -> some View {
+    func candidate(_ application: DailyChangeSection.Application) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: application.name ?? L("This Mac as a whole"))
-                .font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
             ForEach(application.changes) { change in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(verbatim: change.destination ?? L("All destinations"))
@@ -93,16 +91,11 @@ public struct AgentDailyChangesView: View {
                     Text(verbatim: Self.size(change.bytes)).font(.callout.weight(.medium)).monospacedDigit()
                 }
                 .font(.callout)
-                Text(verbatim: [Self.detail(change), answer(change)].filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                ForEach(details(change), id: \.self) { note($0) }
             }
-            HStack(spacing: 12) {
-                if let name = application.name {
-                    Button(L("Show in the connection log")) { openLog(name) }
-                }
-                if application.changes.contains(where: { $0.candidateID != nil }) {
-                    Button(L("Open in Worth a look")) { showCandidates() }
-                }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { links(application) }
+                VStack(alignment: .leading, spacing: 4) { links(application) }
             }
             .buttonStyle(.link)
             .font(.caption)
@@ -110,8 +103,24 @@ public struct AgentDailyChangesView: View {
         .accessibilityElement(children: .contain)
     }
 
-    private func answer(_ change: DailyChange) -> String {
-        guard let id = change.candidateID else { return "" }
+    @ViewBuilder
+    private func links(_ application: DailyChangeSection.Application) -> some View {
+        if let name = application.name {
+            Button(L("Show in the connection log")) { openLog(name) }
+        }
+        if application.changes.contains(where: { $0.candidateID != nil }) {
+            Button(L("Open in Worth a look")) { showCandidates() }
+        }
+    }
+
+    /// One fact per line, so a narrow card does not break them midway.
+    private func details(_ change: DailyChange) -> [String] {
+        [Self.usual(change), L("Counted for %@", Self.period(change.periodStart, change.periodEnd)), answer(change)]
+            .compactMap { $0 }
+    }
+
+    private func answer(_ change: DailyChange) -> String? {
+        guard let id = change.candidateID else { return nil }
         switch judgments[id]?.verdict {
         case .expected: return L("Answered: expected")
         case .investigate: return L("Answered: look into it")
@@ -153,12 +162,11 @@ public struct AgentDailyChangesView: View {
         }
     }
 
-    static func detail(_ change: DailyChange) -> String {
-        let span = L("Counted for %@", period(change.periodStart, change.periodEnd))
+    static func usual(_ change: DailyChange) -> String? {
         switch change.kind {
-        case .aboveUsual: return L("Usually up to %@ a day", size(change.usualBytes ?? 0)) + " · " + span
-        case .machine: return L("Usually up to %@ in 24 hours", size(change.usualBytes ?? 0)) + " · " + span
-        case .newPair, .unusualHour: return span
+        case .aboveUsual: return L("Usually up to %@ a day", size(change.usualBytes ?? 0))
+        case .machine: return L("Usually up to %@ in 24 hours", size(change.usualBytes ?? 0))
+        case .newPair, .unusualHour: return nil
         }
     }
 
@@ -204,52 +212,97 @@ public struct AgentDailyChangesView: View {
     }
 }
 
-/// One application seen at unusual hours: the times and the total, and each
-/// hour when opened.
-private struct AgentUnusualHoursRow: View {
+/// One application as a small card: what it is, how much, and when or where.
+/// The rest opens beside it, so opening one never moves the others.
+struct AgentDailyChangeCard<Detail: View>: View {
     let application: DailyChangeSection.Application
-    let openLog: (String) -> Void
-    @State private var isExpanded = false
+    let topic: DailyChangeSection.Topic
+    @ViewBuilder let detail: () -> Detail
+    @State private var isOpen = false
+    @State private var isHovered = false
+
+    private var name: String { application.name ?? L("This Mac as a whole") }
 
     var body: some View {
-        DisclosureGroup(isExpanded: $isExpanded) {
+        Button { isOpen = true } label: {
             VStack(alignment: .leading, spacing: 4) {
-                ForEach(application.changes) { change in
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(verbatim: AgentDailyChangesView.hours(change.periodStart, change.periodEnd))
-                        Text(L("compared with %lld days", change.comparedDays ?? 0)).foregroundStyle(.secondary)
-                        Spacer(minLength: 8)
-                        Text(verbatim: AgentDailyChangesView.amount(change.bytes, unmeasured: change.unmeasuredConnections))
-                    }
-                    .monospacedDigit()
-                }
-                if application.unmeasuredConnections > 0, application.totalBytes > 0 {
-                    Text(L("Some connections had no byte count, so the real amount may be larger."))
-                        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
-                if let name = application.name {
-                    Button(L("Show in the connection log")) { openLog(name) }.buttonStyle(.link)
+                Text(verbatim: name).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
+                Text(verbatim: amount).font(.title3.weight(.semibold)).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                ForEach(facts, id: \.self) {
+                    Text(verbatim: $0).font(.caption).foregroundStyle(.secondary)
+                        .lineLimit(2).truncationMode(.middle)
                 }
             }
-            .font(.caption)
-            .padding(.top, 4)
-            .padding(.leading, 14)
-        } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: application.name ?? "")
-                        .font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
-                    Text(verbatim: AgentDailyChangesView.spans(application.changes)
-                        .map { AgentDailyChangesView.hours($0.start, $0.end) }
-                        .joined(separator: " · "))
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            .multilineTextAlignment(.leading)
+            .padding(12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Color.secondary.opacity(isHovered || isOpen ? 0.18 : 0.1), in: RoundedRectangle(cornerRadius: 12))
+            .contentShape(RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .help(name)
+        .accessibilityElement(children: .combine)
+        .popover(isPresented: $isOpen, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(verbatim: name).font(.headline).textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                detail()
+            }
+            .padding(16)
+            .frame(width: 340, alignment: .leading)
+        }
+    }
+
+    /// Candidates can count the same bytes, so the largest one stands for the
+    /// card and the others are counted, not added.
+    private var largest: DailyChange? { application.changes.max { $0.bytes < $1.bytes } }
+
+    private var amount: String {
+        guard topic == .unusualHour else { return AgentDailyChangesView.size(largest?.bytes ?? 0) }
+        return AgentDailyChangesView.amount(application.totalBytes, unmeasured: application.unmeasuredConnections)
+    }
+
+    private var facts: [String] {
+        guard topic != .unusualHour else {
+            return [AgentDailyChangesView.spans(application.changes)
+                .map { AgentDailyChangesView.hours($0.start, $0.end) }.joined(separator: " · ")]
+        }
+        guard let largest else { return [] }
+        let others = application.changes.count - 1
+        return [
+            largest.destination ?? L("All destinations"),
+            AgentDailyChangesView.usual(largest),
+            others > 0 ? L("Other destinations: %lld", others) : nil,
+        ].compactMap { $0 }
+    }
+}
+
+/// Each unusual hour of one application.
+struct AgentUnusualHoursDetail: View {
+    let application: DailyChangeSection.Application
+    let openLog: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(application.changes) { change in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(verbatim: AgentDailyChangesView.hours(change.periodStart, change.periodEnd))
+                    Text(L("compared with %lld days", change.comparedDays ?? 0)).foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    Text(verbatim: AgentDailyChangesView.amount(change.bytes, unmeasured: change.unmeasuredConnections))
                 }
-                Spacer(minLength: 8)
-                Text(verbatim: AgentDailyChangesView.amount(
-                    application.totalBytes, unmeasured: application.unmeasuredConnections
-                ))
-                .font(.callout.weight(.medium)).monospacedDigit()
+                .monospacedDigit()
+            }
+            if application.unmeasuredConnections > 0, application.totalBytes > 0 {
+                Text(L("Some connections had no byte count, so the real amount may be larger."))
+                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            if let name = application.name {
+                Button(L("Show in the connection log")) { openLog(name) }.buttonStyle(.link)
             }
         }
+        .font(.caption)
     }
 }
