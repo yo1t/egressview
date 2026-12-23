@@ -93,6 +93,83 @@ public struct DailyChangeReview: Equatable, Sendable {
     }
 }
 
+/// The changes of one kind, one entry per application, so the reason is said
+/// once and an application with several hours is one line.
+public struct DailyChangeSection: Equatable, Sendable, Identifiable {
+    public enum Topic: String, Sendable, CaseIterable {
+        /// `.aboveUsual` and `.machine`: both compare an amount with its usual.
+        case aboveUsual
+        case newPair
+        case unusualHour
+    }
+
+    public struct Application: Equatable, Sendable, Identifiable {
+        /// Nil for the Mac as a whole.
+        public var name: String?
+        /// Unusual hours in time order; the candidate kinds as the review has them.
+        public var changes: [DailyChange]
+
+        public var id: String { name ?? "" }
+        /// Only for unusual hours, which never overlap. Candidates can count
+        /// the same bytes (an application's day and the Mac's), so their
+        /// amounts are not added up.
+        public var totalBytes: UInt64 {
+            changes.reduce(0) { sum, change in
+                let (value, overflow) = sum.addingReportingOverflow(change.bytes)
+                return overflow ? .max : value
+            }
+        }
+        public var unmeasuredConnections: Int { changes.reduce(0) { $0 + $1.unmeasuredConnections } }
+    }
+
+    public var topic: Topic
+    public var applications: [Application]
+    /// Unusual hours only: the applications whose hours add up to less than
+    /// `DailyChangeRules.unusualHourMainBytes`. Shown on request, never dropped.
+    public var smaller: [Application]
+
+    public var id: String { topic.rawValue }
+}
+
+extension DailyChangeReview {
+    /// Every change exactly once. Kinds with nothing in them are left out.
+    public var sections: [DailyChangeSection] {
+        let all = changes + smallerUnusualHours
+        return DailyChangeSection.Topic.allCases.compactMap { topic in
+            var order: [String?] = []
+            var byName: [String?: [DailyChange]] = [:]
+            for change in all where change.kind.topic == topic {
+                if byName[change.application] == nil { order.append(change.application) }
+                byName[change.application, default: []].append(change)
+            }
+            guard !order.isEmpty else { return nil }
+            var applications = order.map { DailyChangeSection.Application(name: $0, changes: byName[$0] ?? []) }
+            guard topic == .unusualHour else {
+                return DailyChangeSection(topic: topic, applications: applications, smaller: [])
+            }
+            for index in applications.indices {
+                applications[index].changes.sort { $0.periodStart < $1.periodStart }
+            }
+            applications.sort { ($0.totalBytes, $1.id) > ($1.totalBytes, $0.id) }
+            return DailyChangeSection(
+                topic: topic,
+                applications: applications.filter { $0.totalBytes >= DailyChangeRules.unusualHourMainBytes },
+                smaller: applications.filter { $0.totalBytes < DailyChangeRules.unusualHourMainBytes }
+            )
+        }
+    }
+}
+
+extension DailyChange.Kind {
+    var topic: DailyChangeSection.Topic {
+        switch self {
+        case .aboveUsual, .machine: return .aboveUsual
+        case .newPair: return .newPair
+        case .unusualHour: return .unusualHour
+        }
+    }
+}
+
 public enum DailyChangeRules {
     /// One application in one hour, external destinations only.
     public struct AppHour: Equatable, Sendable {

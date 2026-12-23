@@ -1172,8 +1172,6 @@
 "Unusual hours need %lld monitored days of an hour first, so they are not judged yet." = "珍しい時間帯は、その時間を%lld日監視できてから判断します。まだ準備中です。";
 "Nothing stood out today against this Mac's own past." = "今日は、このMacのこれまでと比べて目立つものはありません。";
 "Only unusual hours under 1 MB, or without a byte count, stood out today." = "今日目立ったのは、珍しい時間帯の通信のうち、1 MB未満か量を測れなかったものだけです。";
-"Unusual hours under 1 MB or without a byte count: %lld" = "珍しい時間帯の通信（1 MB未満、または量が不明）: %lld件";
-"Not seen at this hour on any of the last %1$lld monitored days. The amount in %2$@ was not measured." = "監視できた直近%1$lld日のどの日も、この時間には出ていませんでした。%2$@の通信量は測れていません。";
 "Some connections had no byte count, so the real amount may be larger." = "量を測れなかった通信もあるので、実際はもっと多い可能性があります。";
 "A list of what changed, not a verdict: updates, new sites and late nights appear here too. Only this Mac's own history is used, and nothing is sent anywhere." = "危険かどうかの判定ではなく、変わったことの一覧です。アップデートや初めてのサイト、夜更かしもここに出ます。このMacの記録だけを使い、どこにも送りません。";
 "Show in the connection log" = "通信ログで見る";
@@ -1184,9 +1182,13 @@
 "Today: %lld%% of the complete hours were monitored." = "今日: 終わった時間のうち%lld%%を監視できました。";
 "New application and destination" = "新しいアプリと通信先の組";
 "More sent than usual" = "普段より多く送信";
-"This Mac sent more than usual" = "このMac全体で普段より多く送信";
 "At an unusual hour" = "珍しい時間帯";
-"First seen together since learning finished; %1$@ sent within a week. Counted for %2$@." = "学習が終わってから初めての組で、1週間以内に%1$@を送信しました。集計の期間: %2$@。";
-"%1$@ sent, usually up to %2$@ a day. Counted for %3$@." = "%1$@を送信しました。普段は1日に%2$@までです。集計の期間: %3$@。";
-"%1$@ sent in 24 hours, usually up to %2$@. Counted for %3$@." = "24時間で%1$@を送信しました。普段は%2$@までです。集計の期間: %3$@。";
-"Not seen at this hour on any of the last %1$lld monitored days. %2$@ in %3$@." = "監視できた直近%1$lld日のどの日も、この時間には出ていませんでした。%3$@に%2$@を通信しました。";
+"Apps under 1 MB or without a byte count: %lld" = "1 MB未満、または量が不明なアプリ: %lld個";
+"All destinations" = "すべての通信先";
+"Far more was sent than on this Mac's usual days." = "このMacの普段の日より、送信量が大きく増えたものです。";
+"First seen together since learning finished. The amount is what was sent within a week." = "学習が終わってから初めて見た組です。量は、1週間以内に送信した分です。";
+"Not seen at that hour on any monitored day of the last %lld. Open an app for each hour." = "直近%lld日のうち監視できた日には、その時間に出ていなかったアプリです。開くと、時間ごとの量が見られます。";
+"Counted for %@" = "集計の期間: %@";
+"Usually up to %@ a day" = "普段は1日に%@まで";
+"Usually up to %@ in 24 hours" = "普段は24時間で%@まで";
+"compared with %lld days" = "%lld日と比較";
