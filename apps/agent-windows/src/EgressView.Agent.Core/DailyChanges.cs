@@ -17,6 +17,7 @@ public enum DailyChangeKind
 /// <param name="PeriodStart">The time the value is for. A candidate's day is the UTC day its rule counts in, so it is shown as a span.</param>
 /// <param name="ComparedDays">For an unusual hour: how many monitored days the hour was compared over.</param>
 /// <param name="CandidateId">The candidate this came from, to find its answer.</param>
+/// <param name="UnmeasuredConnections">For an unusual hour: connections with no byte count, which <paramref name="Bytes"/> leaves out. 0 bytes with some of these is "not measured", not "nothing".</param>
 public sealed record DailyChange(
     DailyChangeKind Kind,
     string? Application,
@@ -26,14 +27,16 @@ public sealed record DailyChange(
     DateTimeOffset PeriodStart,
     DateTimeOffset PeriodEnd,
     int? ComparedDays,
-    string? CandidateId)
+    string? CandidateId,
+    long UnmeasuredConnections = 0)
 {
     public string Id => CandidateId ?? $"{Kind}|{PeriodStart.ToUnixTimeSeconds()}|{Application}";
 }
 
 /// <param name="HoursReady">False until enough days of an hour were monitored to call any hour unusual.</param>
 /// <param name="MonitoredShare">Share of today's complete hours that were monitored; null before the first complete hour, which is not 0%.</param>
-/// <param name="Changes">Candidates first, then unusual hours, newest first in each.</param>
+/// <param name="Changes">Candidates first, newest first, then the unusual hours of at least <see cref="DailyChangeRules.UnusualHourMainBytes"/>, largest first.</param>
+/// <param name="SmallerUnusualHours">Every other unusual hour, largest first. Kept in full: a program that checks in with a few bytes at an odd hour can matter too.</param>
 public sealed record DailyChangeReview(
     OutboundCandidateState CandidateState,
     double MonitoredHours,
@@ -42,7 +45,7 @@ public sealed record DailyChangeReview(
     DateTimeOffset DayStart,
     DateTimeOffset GeneratedAt,
     IReadOnlyList<DailyChange> Changes,
-    int UnusualHourTotal);
+    IReadOnlyList<DailyChange> SmallerUnusualHours);
 
 /// The same rules and numbers as `DailyChangeRules` on the Mac. Nothing here
 /// is a verdict: a new pair is often an update, an unusual hour often a late
@@ -50,7 +53,8 @@ public sealed record DailyChangeReview(
 public static class DailyChangeRules
 {
     /// One application in one hour, destinations outside this network only.
-    public sealed record AppHour(double Start, string Application, ulong Bytes);
+    /// <param name="Unmeasured">Connections with no byte count, which <paramref name="Bytes"/> leaves out.</param>
+    public sealed record AppHour(double Start, string Application, ulong Bytes, long Unmeasured = 0);
 
     /// Two weeks, so a weekly habit is in it at least twice.
     public const int ComparisonDays = 14;
@@ -60,7 +64,11 @@ public static class DailyChangeRules
     public const long MonitoredSecondsForHour = 1_800;
     /// An application seen on fewer days has no habit to differ from.
     public const int MinimumApplicationDays = 3;
-    public const int UnusualHourLimit = 30;
+    /// Unusual hours of at least this many bytes are listed at once; the rest
+    /// open on request. The list used to keep the newest 30 whatever their
+    /// size: on one PC that left out 421 MiB and 318 MiB on a day when most
+    /// of the 73 found were under 100 KiB (2026-12-20).
+    public const ulong UnusualHourMainBytes = 1UL << 20;
 
     public static DateTimeOffset DayStart(DateTimeOffset now, TimeZoneInfo zone, int daysBack = 0)
     {
@@ -103,14 +111,15 @@ public static class DailyChangeRules
 
         var seenAt = new HashSet<(int, string)>();
         var seenOn = new Dictionary<string, HashSet<DateTime>>(StringComparer.Ordinal);
-        var todayByHour = new Dictionary<double, Dictionary<string, ulong>>();
+        var todayByHour = new Dictionary<double, Dictionary<string, (ulong Bytes, long Unmeasured)>>();
         foreach (var row in appHours)
         {
             if (row.Start < from || row.Start >= current) continue;
             if (row.Start >= today)
             {
                 if (!todayByHour.TryGetValue(row.Start, out var applications)) todayByHour[row.Start] = applications = new(StringComparer.Ordinal);
-                applications[row.Application] = applications.GetValueOrDefault(row.Application) + row.Bytes;
+                var held = applications.GetValueOrDefault(row.Application);
+                applications[row.Application] = (held.Bytes + row.Bytes, held.Unmeasured + row.Unmeasured);
                 continue;
             }
             var local = Local(row.Start);
@@ -124,14 +133,15 @@ public static class DailyChangeRules
             var hourOfDay = Local(start).Hour;
             var days = watchedDays.GetValueOrDefault(hourOfDay)?.Count ?? 0;
             if (days < MinimumMonitoredDays) continue;
-            foreach (var (application, bytes) in applications)
+            foreach (var (application, amount) in applications)
             {
                 if ((seenOn.GetValueOrDefault(application)?.Count ?? 0) < MinimumApplicationDays || seenAt.Contains((hourOfDay, application))) continue;
-                unusual.Add(new DailyChange(DailyChangeKind.UnusualHour, application, null, bytes, null,
-                    At(start), At(Math.Min(start + 3_600, current)), days, null));
+                unusual.Add(new DailyChange(DailyChangeKind.UnusualHour, application, null, amount.Bytes, null,
+                    At(start), At(Math.Min(start + 3_600, current)), days, null, amount.Unmeasured));
             }
         }
-        unusual = [.. unusual.OrderByDescending(change => change.PeriodStart).ThenByDescending(change => change.Application, StringComparer.Ordinal)];
+        // Largest first; the newer one first when they are the same size.
+        unusual = [.. unusual.OrderByDescending(change => change.Bytes).ThenByDescending(change => change.PeriodStart).ThenByDescending(change => change.Application, StringComparer.Ordinal)];
 
         // Complete hours only: the current one has not been captured yet, and
         // counting it would show monitoring falling every time an hour began.
@@ -142,7 +152,8 @@ public static class DailyChangeRules
         double? share = completeHours == 0 ? null : (double)watched / (completeHours * 3_600L);
 
         return new DailyChangeReview(report.State, report.MonitoredHours, hoursReady, share, dayStart, now,
-            [.. candidates, .. unusual.Take(UnusualHourLimit)], unusual.Count);
+            [.. candidates, .. unusual.Where(change => change.Bytes >= UnusualHourMainBytes)],
+            [.. unusual.Where(change => change.Bytes < UnusualHourMainBytes)]);
     }
 
     private static DailyChangeKind Kind(OutboundCandidateKind kind) => kind switch

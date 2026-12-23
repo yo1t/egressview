@@ -12,7 +12,7 @@ namespace EgressView.Agent.Ui;
 internal static class DailyChangesView
 {
     internal static FrameworkElement Build(DailyChangeReview review, IReadOnlyList<OutboundCandidateJudgment> judgments,
-        Action<string> openLog, Action<DailyChange> openDetail)
+        Action<string> openLog, Action<DailyChange> openDetail, bool showsSmaller = false, Action<bool>? showSmaller = null)
     {
         var panel = new StackPanel();
         panel.Children.Add(new TextBlock
@@ -28,11 +28,36 @@ internal static class DailyChangesView
             panel.Children.Add(Note(LocalizationManager.Text("DailyChangesLowCoverage"), 9));
         if (!review.HoursReady)
             panel.Children.Add(Note(Format("DailyChangesHoursNotReadyFormat", DailyChangeRules.MinimumMonitoredDays), 9));
+        // Null from a service older than this window, for the moment an update
+        // has replaced one and not the other.
+        var smaller = review.SmallerUnusualHours ?? [];
         if (review.Changes.Count == 0)
-            panel.Children.Add(Note(LocalizationManager.Text("DailyChangesNothing"), 9));
+            panel.Children.Add(Note(LocalizationManager.Text(smaller.Count == 0 ? "DailyChangesNothing" : "DailyChangesOnlySmaller"), 9));
 
         var answers = judgments.ToDictionary(judgment => judgment.CandidateId, StringComparer.Ordinal);
-        foreach (var change in review.Changes)
+        AddRows(panel, review.Changes, answers, openLog, openDetail);
+        if (smaller.Count > 0)
+        {
+            var title = Format("DailyChangesSmallerFormat", smaller.Count);
+            var rows = new StackPanel();
+            var fold = new Expander { Header = new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap }, Content = rows, Margin = new Thickness(0, 14, 0, 0) };
+            fold.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "TextPrimaryBrush");
+            System.Windows.Automation.AutomationProperties.SetName(fold, title);
+            // Drawn when first opened: there can be dozens, mostly unread.
+            void Fill() { if (rows.Children.Count == 0) AddRows(rows, smaller, answers, openLog, openDetail); }
+            fold.Expanded += (_, _) => { Fill(); showSmaller?.Invoke(true); };
+            fold.Collapsed += (_, _) => showSmaller?.Invoke(false);
+            if (showsSmaller) { Fill(); fold.IsExpanded = true; }
+            panel.Children.Add(fold);
+        }
+        panel.Children.Add(Note(LocalizationManager.Text("DailyChangesDisclaimer"), 14));
+        return panel;
+    }
+
+    private static void AddRows(StackPanel panel, IReadOnlyList<DailyChange> changes, IReadOnlyDictionary<string, OutboundCandidateJudgment> answers,
+        Action<string> openLog, Action<DailyChange> openDetail)
+    {
+        foreach (var change in changes)
         {
             panel.Children.Add(new TextBlock
             {
@@ -53,11 +78,6 @@ internal static class DailyChangesView
                 links.Children.Add(Link(LocalizationManager.Text("DailyChangesShowInLog"), () => openLog(application)));
             panel.Children.Add(links);
         }
-        var shownHours = review.Changes.Count(change => change.Kind == DailyChangeKind.UnusualHour);
-        if (review.UnusualHourTotal > shownHours)
-            panel.Children.Add(Note(Format("DailyChangesShowingFormat", shownHours, review.UnusualHourTotal), 12));
-        panel.Children.Add(Note(LocalizationManager.Text("DailyChangesDisclaimer"), 14));
-        return panel;
     }
 
     internal static string Title(DailyChange change) => LocalizationManager.Text(change.Kind switch
@@ -87,6 +107,9 @@ internal static class DailyChangesView
             DailyChangeKind.NewPair => Format("DailyChangesNewPairFormat", bytes, span),
             DailyChangeKind.AboveUsual => Format("DailyChangesAboveUsualFormat", bytes, usual, span),
             DailyChangeKind.Machine => Format("DailyChangesMachineFormat", bytes, usual, span),
+            _ when change is { UnmeasuredConnections: > 0, Bytes: 0 } => Format("DailyChangesUnusualHourUnmeasuredFormat", change.ComparedDays ?? 0, span),
+            _ when change.UnmeasuredConnections > 0 => Format("DailyChangesUnusualHourFormat", change.ComparedDays ?? 0, bytes, span)
+                + " " + LocalizationManager.Text("DailyChangesPartlyUnmeasured"),
             _ => Format("DailyChangesUnusualHourFormat", change.ComparedDays ?? 0, bytes, span),
         };
     }

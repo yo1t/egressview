@@ -478,14 +478,17 @@ public sealed partial class ObservationStore
         finally { WinSqlite.Finalize(statement); }
         var exclude = local.Count == 0 ? "" : $" AND remote_address NOT IN ({string.Join(",", Enumerable.Repeat("?", local.Count))})";
         var appHours = new List<DailyChangeRules.AppHour>();
-        CheckOperation(WinSqlite.Prepare(db, "SELECT bucket_start,application,SUM(bytes_sent+bytes_received+bytes_unknown) FROM chart_hourly_destination " +
+        // bytes_unknown is how many connections had no byte count, not an
+        // amount, so it is read beside the bytes and never added to them.
+        CheckOperation(WinSqlite.Prepare(db, "SELECT bucket_start,application,SUM(bytes_sent+bytes_received),SUM(bytes_unknown) FROM chart_hourly_destination " +
             $"WHERE bucket_start >= ? AND application != '' AND layer='logical'{exclude} GROUP BY bucket_start,application", -1, out statement, 0));
         try
         {
             Bind(statement, 1, from);
             for (var index = 0; index < local.Count; index++) Bind(statement, index + 2, local[index]);
             while (WinSqlite.Step(statement) == WinSqlite.Row)
-                appHours.Add(new(Seconds(Text(statement, 0)), Text(statement, 1), (ulong)Math.Max(0, WinSqlite.ColumnInt64(statement, 2))));
+                appHours.Add(new(Seconds(Text(statement, 0)), Text(statement, 1), (ulong)Math.Max(0, WinSqlite.ColumnInt64(statement, 2)),
+                    Math.Max(0, WinSqlite.ColumnInt64(statement, 3))));
         }
         finally { WinSqlite.Finalize(statement); }
 

@@ -252,7 +252,10 @@
   <system:String x:Key="InvestigationHourNoAnswer">珍しい時間帯は「調べる候補」ではないため、回答は付けられません。</system:String>
   <system:String x:Key="InvestigationNotListed">「調べる候補」の一覧から外れたため、ここではもとになった通信を読めず、回答も付けられません。問題が無いと確認できたという意味ではありません。</system:String>
   <system:String x:Key="InvestigationCaveat">変わったことの説明で、危険かどうかの判定ではありません。このPCの履歴だけを使っています。</system:String>
-  <system:String x:Key="DailyChangesShowingFormat">珍しい時間帯は{1}件のうち{0}件を表示しています。</system:String>
+  <system:String x:Key="DailyChangesSmallerFormat">珍しい時間帯の通信（1 MiB未満、または量が不明）: {0:N0}件</system:String>
+  <system:String x:Key="DailyChangesOnlySmaller">今日目立ったのは、珍しい時間帯の通信のうち、1 MiB未満か量を測れなかったものだけです。</system:String>
+  <system:String x:Key="DailyChangesUnusualHourUnmeasuredFormat">監視できた直近{0}日のどの日も、この時間には出ていませんでした。{1}の通信量は測れていません。</system:String>
+  <system:String x:Key="DailyChangesPartlyUnmeasured">量を測れなかった通信もあるので、実際はもっと多い可能性があります。</system:String>
   <system:String x:Key="DailyChangesDisclaimer">危険かどうかの判定ではなく、変わったことの一覧です。アップデートや初めてのサイト、夜更かしもここに出ます。このPCの記録だけを使い、どこにも送りません。</system:String>
   <system:String x:Key="DailyChangesNewPair">新しいアプリと通信先の組</system:String>
   <system:String x:Key="DailyChangesAboveUsual">普段より多く送信</system:String>
