@@ -51,6 +51,27 @@ final class AgentLocalInsightsTests: XCTestCase {
         XCTAssertEqual(snapshot.context.topApplications.last?.name, "app-9")
     }
 
+    func testMovementsCompareWithThePreviousPeriodAndStayOutOfTheAIContext() throws {
+        let snapshot = try AgentLocalInsightBuilder.build(
+            current: [
+                row(app: "Browser", destination: "example.com", sessions: 7, bytes: 9),
+                row(app: "Browser", destination: "cdn.example.com", sessions: 3, bytes: 1),
+                row(app: "Sync", destination: "sync.example", sessions: 2, bytes: 4),
+            ],
+            previous: [row(app: "Browser", destination: "example.com", sessions: 4, bytes: 8)],
+            periodStart: start, periodEnd: start.addingTimeInterval(3_600)
+        )
+
+        XCTAssertEqual(snapshot.movements.map(\.id), [
+            "application|Browser", "application|Sync",
+            "destination|example.com", "destination|cdn.example.com", "destination|sync.example",
+        ])
+        XCTAssertEqual(snapshot.movements.map(\.percent), [150, nil, 75, nil, nil])
+        let sent = String(decoding: try snapshot.context.encodedPreview(), as: UTF8.self)
+        XCTAssertFalse(sent.contains("previousConnections"))
+        XCTAssertEqual(try snapshot.replacingCandidates(nil).movements, snapshot.movements)
+    }
+
     func testSameApplicationIsCombinedBeforeRanking() throws {
         let snapshot = try AgentLocalInsightBuilder.build(
             current: [

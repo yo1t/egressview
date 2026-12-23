@@ -61,7 +61,7 @@ struct AgentInsightPanel: View {
                 header
                 if let snapshot {
                     metrics(snapshot.context)
-                    changes(snapshot.context)
+                    changes(snapshot)
                     today
                     decoys
                     candidates
@@ -547,24 +547,11 @@ struct AgentInsightPanel: View {
         .background(cardBackground)
     }
 
-    private func changes(_ context: AgentLocalInsightContext) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label(L("What changed"), systemImage: "arrow.left.arrow.right")
-                .font(.headline)
-            Text(changeSummary(context))
-                .fixedSize(horizontal: false, vertical: true)
-            if let app = context.topApplications.first {
-                Text(L("Most active application: %@ (%lld connections).", displayName(app.name), app.connections))
-                    .foregroundStyle(.secondary)
-            }
-            if let destination = context.topDestinations.first {
-                Text(L("Most contacted destination: %@ (%lld connections).", displayName(destination.name), destination.connections))
-                    .foregroundStyle(.secondary)
-            }
-            Text(L("These are counts, not a security verdict or an explanation of cause."))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
+    private func changes(_ snapshot: AgentLocalInsightSnapshot) -> some View {
+        AgentChangeTicker(
+            summary: changeSummary(snapshot.context), movements: snapshot.movements,
+            comparesPrevious: snapshot.context.previous.connections > 0
+        )
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .background(cardBackground)

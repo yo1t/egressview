@@ -620,13 +620,14 @@
 "No change from previous period" = "前期間から変化なし";
 "%+lld%% vs previous period" = "前期間比 %+lld%%";
 "What changed" = "変化したこと";
+"Click to see all of it at once." = "押すと、すべてを一覧で見られます。";
+"none before" = "前の期間はなし";
+"The number is connections in this period; ▲ and ▼ compare it with the previous period." = "数はこの期間の接続数です。▲と▼は、前の期間と比べた増減です。";
 "There is no recorded activity in the previous period to compare with." = "比較対象となる前期間の通信記録がありません。";
 "No connections were recorded in either period." = "現在と前期間のどちらにも接続は記録されていません。";
 "Connection count was broadly stable compared with the previous period (%+lld%%)." = "接続数は前期間と概ね同じです（%+lld%%）。";
 "Connection count increased by %lld%% compared with the previous period." = "接続数は前期間より%lld%%増えました。";
 "Connection count decreased by %lld%% compared with the previous period." = "接続数は前期間より%lld%%減りました。";
-"Most active application: %@ (%lld connections)." = "接続が最も多いアプリ：%@（%lld件）。";
-"Most contacted destination: %@ (%lld connections)." = "接続が最も多い通信先：%@（%lld件）。";
 "These are counts, not a security verdict or an explanation of cause." = "これは集計値であり、安全性の判定や原因の推測ではありません。";
 "AI context preview" = "AIへ渡す情報のプレビュー";
 "Review exactly what could leave this Mac before any provider is enabled." = "providerを有効にする前に、このMacから出る可能性がある内容を確認できます。";

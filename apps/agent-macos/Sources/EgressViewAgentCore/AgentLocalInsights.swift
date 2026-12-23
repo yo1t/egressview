@@ -89,16 +89,46 @@ public struct AgentLocalInsightCandidateList: Codable, Equatable, Sendable {
     }
 }
 
+/// One of the busiest applications or destinations against the previous period.
+public struct AgentLocalInsightMovement: Equatable, Sendable, Identifiable {
+    public enum Kind: String, CaseIterable, Sendable {
+        case application, destination
+    }
+
+    public let kind: Kind
+    public let name: String
+    public let connections: Int
+    public let previousConnections: Int
+
+    public init(kind: Kind, name: String, connections: Int, previousConnections: Int) {
+        self.kind = kind
+        self.name = name
+        self.connections = connections
+        self.previousConnections = previousConnections
+    }
+
+    public var id: String { kind.rawValue + "|" + name }
+    /// Nil when there was nothing before to compare with.
+    public var percent: Int? {
+        guard previousConnections > 0 else { return nil }
+        return Int((Double(connections - previousConnections) / Double(previousConnections) * 100).rounded())
+    }
+}
+
 public struct AgentLocalInsightSnapshot: Equatable, Sendable {
     public let context: AgentLocalInsightContext
     public let previewSizeBytes: Int
+    /// For the screen only. Outside `context`, so an AI provider never gets it.
+    public let movements: [AgentLocalInsightMovement]
 
     /// The same snapshot after an answer changed, so the preview and the next
     /// question carry it without waiting for the next refresh.
     public func replacingCandidates(_ candidates: AgentLocalInsightCandidateList?) throws -> AgentLocalInsightSnapshot {
         var context = context
         context.outboundCandidates = candidates
-        return AgentLocalInsightSnapshot(context: context, previewSizeBytes: try context.encodedPreview().count)
+        return AgentLocalInsightSnapshot(
+            context: context, previewSizeBytes: try context.encodedPreview().count, movements: movements
+        )
     }
 }
 
@@ -127,8 +157,23 @@ public enum AgentLocalInsightBuilder {
         )
         return AgentLocalInsightSnapshot(
             context: context,
-            previewSizeBytes: try context.encodedPreview().count
+            previewSizeBytes: try context.encodedPreview().count,
+            movements: movements(.application, context.topApplications, previous, name: \.processName)
+                + movements(.destination, context.topDestinations, previous, name: \.destination)
         )
+    }
+
+    private static func movements(
+        _ kind: AgentLocalInsightMovement.Kind, _ items: [AgentLocalInsightItem],
+        _ previous: [AppDestinationTotal], name: KeyPath<AppDestinationTotal, String>
+    ) -> [AgentLocalInsightMovement] {
+        let before = totals(previous, name: name)
+        return items.map {
+            AgentLocalInsightMovement(
+                kind: kind, name: $0.name, connections: $0.connections,
+                previousConnections: before[$0.name]?.connections ?? 0
+            )
+        }
     }
 
     private static func counts(_ rows: [AppDestinationTotal]) -> AgentLocalInsightCounts {
@@ -145,15 +190,7 @@ public enum AgentLocalInsightBuilder {
         _ rows: [AppDestinationTotal],
         name: KeyPath<AppDestinationTotal, String>
     ) -> [AgentLocalInsightItem] {
-        var totals: [String: (connections: Int, bytes: UInt64)] = [:]
-        for row in rows {
-            let rawName = row[keyPath: name].trimmingCharacters(in: .whitespacesAndNewlines)
-            let nonemptyName = rawName.isEmpty ? "unknown" : rawName
-            let key = String(nonemptyName.prefix(nameCharacterLimit))
-            totals[key, default: (0, 0)].connections += row.sessionCount
-            totals[key, default: (0, 0)].bytes += row.bytes
-        }
-        return totals.map {
+        totals(rows, name: name).map {
             AgentLocalInsightItem(
                 name: $0.key,
                 connections: $0.value.connections,
@@ -166,5 +203,20 @@ public enum AgentLocalInsightBuilder {
         }
         .prefix(itemLimit)
         .map { $0 }
+    }
+
+    private static func totals(
+        _ rows: [AppDestinationTotal],
+        name: KeyPath<AppDestinationTotal, String>
+    ) -> [String: (connections: Int, bytes: UInt64)] {
+        var totals: [String: (connections: Int, bytes: UInt64)] = [:]
+        for row in rows {
+            let rawName = row[keyPath: name].trimmingCharacters(in: .whitespacesAndNewlines)
+            let nonemptyName = rawName.isEmpty ? "unknown" : rawName
+            let key = String(nonemptyName.prefix(nameCharacterLimit))
+            totals[key, default: (0, 0)].connections += row.sessionCount
+            totals[key, default: (0, 0)].bytes += row.bytes
+        }
+        return totals
     }
 }
