@@ -459,6 +459,7 @@ internal static class Entry
         {
             VerifyDashboardFollowsWindowHeight();
             VerifyLogKeepsItsRows();
+            VerifyInvestigationGoesBack();
             VerifyDecoyPulseCanBeSeen(output);
         }
         finally { (AgentSettings.WindowWidth, AgentSettings.WindowHeight) = (keptWidth, keptHeight); }
@@ -525,7 +526,7 @@ internal static class Entry
         {
             var insightsWindow = new MainWindow();
             var insightsTab = (TabItem)insightsWindow.MainTabs.Items[1];
-            var insights = (ScrollViewer)insightsTab.Content;
+            var insights = insightsWindow.InsightsList;
             if (insights.HorizontalScrollBarVisibility != ScrollBarVisibility.Disabled)
                 throw new InvalidOperationException("Insights must not scroll horizontally.");
             ((TextBlock)insightsWindow.FindName("InsightConnections")!).Text = "11,415";
@@ -544,7 +545,7 @@ internal static class Entry
             ((ItemsControl)insightsWindow.FindName("TopDestinationsList")!).ItemsSource =
                 new[] { new RankedRow("edge-mqtt.facebook.com", 2_311, false), new RankedRow("takizawa.egressview.com", 1_043, false) };
             insightsWindow.SetDecoyWatch(new(DecoyWatch.Watching, [new(new DateTimeOffset(2026, 12, 20, 12, 0, 0, TimeSpan.Zero), "192.0.2.93", [3389])], []));
-            insightsTab.Content = null;
+            ((Grid)insightsTab.Content).Children.Clear();
             insights.SetResourceReference(Control.ForegroundProperty, "TextPrimaryBrush");
             insights.SetResourceReference(Control.BackgroundProperty, "AppBackgroundBrush");
             Save(insights, width, height, Path.Combine(output, $"insights-{width}x{height}.png"));
@@ -861,6 +862,46 @@ internal static class Entry
                     Path.Combine(output, $"anomaly-card-usual-{suffix}.png"));
                 SaveDetail(AnomalyDetailView.List([], 0, false, new OutboundBaselineSummary(0, 0, 0, null, 0, 0, 0, null, null, 0)),
                     Path.Combine(output, $"anomaly-card-usual-empty-{suffix}.png"));
+
+                // One finding on its own (P3-218): each kind, with evidence
+                // that could not see everything, answered, and off the list.
+                foreach (var language in new[] { "ja", "en" })
+                {
+                    var strings = application.Resources.MergedDictionaries.First(dictionary => dictionary.Source?.OriginalString.Contains("Strings.", StringComparison.Ordinal) == true);
+                    application.Resources.MergedDictionaries.Remove(strings);
+                    application.Resources.MergedDictionaries.Add(new ResourceDictionary
+                    { Source = new Uri($"pack://application:,,,/EgressView.Agent.Ui;component/Resources/Strings.{language}.xaml") });
+                    var pair = new OutboundCandidate(OutboundCandidateKind.AboveUsual, new(at.Year, at.Month, at.Day, 0, 0, 0, TimeSpan.Zero),
+                        "OneDrive.Sync.Service", "a-rather-long-destination-name.sharepoint.example.com", 734_003_200, 41_943_040);
+                    var behind = new OutboundCandidateEvidence(pair.At, pair.At.AddHours(8),
+                        [new(pair.Application!, "a-rather-long-destination-name.sharepoint.example.com", "203.0.113.10", 700_000_000, 412, pair.At.AddHours(1), pair.At.AddHours(7)),
+                         new(pair.Application!, null, "203.0.113.11", 34_003_200, 12, pair.At.AddHours(2), pair.At.AddHours(3))],
+                        2, 734_003_200, 21_600, 0.9, false);
+                    Task<OutboundCandidateEvidence?> Read(OutboundCandidate _) => Task.FromResult<OutboundCandidateEvidence?>(behind);
+                    foreach (var width in new[] { 420d, 860d })
+                    {
+                        void Page(string name, InvestigationSubject subject, OutboundCandidateJudgment? judgment, bool listed)
+                        {
+                            var content = InvestigationDetailView.Build(subject, judgment, listed, at.AddHours(9), _ => { }, (_, _, _) => { }, Read);
+                            content.Width = width;
+                            SaveDetail(content, Path.Combine(output, $"investigation-{name}-{language}-{width:F0}-{suffix}.png"));
+                        }
+                        Page("open", new(pair), null, true);
+                        Page("answered", new(pair), new(pair.Id, pair.At, OutboundCandidateVerdict.Expected, "週次のバックアップ", at), true);
+                        Page("gone", new(pair), null, false);
+                        Page("hour", new(Hour: new(DailyChangeKind.UnusualHour, "ollama.exe", null, 4_567_890, null, at.AddHours(3), at.AddHours(4), 13, null)), null, true);
+                        Page("anomaly", new(Anomaly: explained), null, true);
+                    }
+                    if (language == "en") continue;
+                    if (new InvestigationSubject(pair).LogApplication(at.AddHours(9)) != pair.Application || new InvestigationSubject(pair).LogApplication(at.AddDays(5)) is not null)
+                        throw new InvalidOperationException("The detail page must offer the log only while the log's 24 hours still hold the traffic.");
+                }
+                {
+                    var english = application.Resources.MergedDictionaries.First(dictionary => dictionary.Source?.OriginalString.Contains("Strings.", StringComparison.Ordinal) == true);
+                    application.Resources.MergedDictionaries.Remove(english);
+                    application.Resources.MergedDictionaries.Add(new ResourceDictionary
+                    { Source = new Uri("pack://application:,,,/EgressView.Agent.Ui;component/Resources/Strings.ja.xaml") });
+                }
 
                 // The list, opening short, then in the states that say why it is empty.
                 var day = new DateTimeOffset(at.Year, at.Month, at.Day, 0, 0, 0, TimeSpan.Zero);
@@ -1688,6 +1729,48 @@ internal static class Entry
             if (chart.ActualHeight < (open ? 150 : 30)) throw new InvalidOperationException($"The app traffic chart was not laid out at {width}x{height}.");
             if (table.ActualHeight < 160) throw new InvalidOperationException($"The connection log is only {table.ActualHeight:F0} px high at {width}x{height}.");
         }
+    }
+
+    /// Opening a finding hides the list and going back finds it as it was: the
+    /// same place, and the same tab when it was opened from a notice.
+    private static void VerifyInvestigationGoesBack()
+    {
+        var window = new MainWindow();
+        var page = (FrameworkElement)window.Content;
+        window.Content = null;
+        var size = new Size(1000, 640);
+        void Settle()
+        {
+            page.Measure(size);
+            page.Arrange(new Rect(size));
+            page.UpdateLayout();
+            page.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Background);
+            page.UpdateLayout();
+        }
+        window.MainTabs.SelectedIndex = 1;
+        Settle();
+        window.InsightsList.ScrollToVerticalOffset(120);
+        Settle();
+        if (window.InsightsList.VerticalOffset != 120) throw new InvalidOperationException("Insights is too short here to check that its place is kept.");
+        var hour = new InvestigationSubject(Hour: new(DailyChangeKind.UnusualHour, "ollama.exe", null, 4_567_890, null,
+            DateTimeOffset.Now.AddHours(-2), DateTimeOffset.Now.AddHours(-1), 13, null));
+        foreach (var from in new[] { 1, 4 })
+        {
+            window.MainTabs.SelectedIndex = from;
+            Settle();
+            window.OpenInvestigation(hour);
+            Settle();
+            if (window.MainTabs.SelectedIndex != 1 || window.InsightsList.Visibility != Visibility.Collapsed
+                || window.InvestigationPage.Visibility != Visibility.Visible || window.InvestigationCard.Child is null)
+                throw new InvalidOperationException($"The detail did not open from tab {from}.");
+            window.InvestigationBack.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Settle();
+            if (window.MainTabs.SelectedIndex != from || window.InsightsList.Visibility != Visibility.Visible || window.InvestigationPage.Visibility != Visibility.Collapsed)
+                throw new InvalidOperationException($"Back did not return to tab {from}.");
+            if (from == 1 && window.InsightsList.VerticalOffset != 120)
+                throw new InvalidOperationException($"Back lost the place in Insights ({window.InsightsList.VerticalOffset:F0}, was 120).");
+        }
+        Console.WriteLine("investigation: opens from Insights and from a notice, and goes back to each");
     }
 
     private static List<string> DeadPointsAcrossWidth(System.Windows.Controls.ComboBox choice)

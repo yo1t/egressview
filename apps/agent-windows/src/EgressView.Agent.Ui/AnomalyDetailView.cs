@@ -204,13 +204,19 @@ internal static class AnomalyDetailView
     internal static bool HasExplanation(NotificationHistoryEntry entry) => entry.Kind is "OutboundAnomaly" or "Threat" or "DecoyPort";
 
     /// What a notice was about, without the text its row already shows.
-    internal static FrameworkElement? Explanation(NotificationHistoryEntry entry)
+    /// <param name="openDetail">Opens the anomaly on its own page; left out of a tooltip, where nothing can be pressed.</param>
+    internal static FrameworkElement? Explanation(NotificationHistoryEntry entry, Action<OutboundAnomalyRecord>? openDetail = null)
     {
         if (!HasExplanation(entry)) return null;
         var panel = new StackPanel { MaxWidth = 720, HorizontalAlignment = System.Windows.HorizontalAlignment.Left };
         if (entry.Kind == "OutboundAnomaly")
         {
-            if (entry.Anomaly is { } record) panel.Children.Add(Anomaly(record));
+            if (entry.Anomaly is { } record)
+            {
+                panel.Children.Add(Anomaly(record));
+                if (openDetail is not null)
+                    panel.Children.Add(DailyChangesView.Link(LocalizationManager.Text("InvestigationOpen"), () => openDetail(record), 8));
+            }
             else panel.Children.Add(Secondary(LocalizationManager.Text("NoticeDetailsNotRecorded"), 6));
             panel.Children.Add(Secondary(LocalizationManager.Text("AnomalyHowToCheck"), 10));
             panel.Children.Add(Secondary(LocalizationManager.Text("AnomalyNotMalware"), 4));

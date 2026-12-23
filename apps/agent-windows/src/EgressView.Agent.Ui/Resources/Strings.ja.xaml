@@ -246,7 +246,12 @@
   <system:String x:Key="DailyChangesAnsweredInvestigate">回答: 要調査</system:String>
   <system:String x:Key="DailyChangesNotAnswered">未回答</system:String>
   <system:String x:Key="DailyChangesShowInLog">通信ログで見る</system:String>
-  <system:String x:Key="DailyChangesOpenWorthALook">調べる候補で見る</system:String>
+  <system:String x:Key="InvestigationOpen">詳細を見る</system:String>
+  <system:String x:Key="InvestigationBack">← 戻る</system:String>
+  <system:String x:Key="InvestigationShowInLogFormat">{0} を通信ログで見る（24時間以内）</system:String>
+  <system:String x:Key="InvestigationHourNoAnswer">珍しい時間帯は「調べる候補」ではないため、回答は付けられません。</system:String>
+  <system:String x:Key="InvestigationNotListed">「調べる候補」の一覧から外れたため、ここではもとになった通信を読めず、回答も付けられません。問題が無いと確認できたという意味ではありません。</system:String>
+  <system:String x:Key="InvestigationCaveat">変わったことの説明で、危険かどうかの判定ではありません。このPCの履歴だけを使っています。</system:String>
   <system:String x:Key="DailyChangesShowingFormat">珍しい時間帯は{1}件のうち{0}件を表示しています。</system:String>
   <system:String x:Key="DailyChangesDisclaimer">危険かどうかの判定ではなく、変わったことの一覧です。アップデートや初めてのサイト、夜更かしもここに出ます。このPCの記録だけを使い、どこにも送りません。</system:String>
   <system:String x:Key="DailyChangesNewPair">新しいアプリと通信先の組</system:String>
