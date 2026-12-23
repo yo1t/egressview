@@ -7,6 +7,7 @@ public struct AgentDailyChangesView: View {
     let judgments: [String: OutboundCandidateJudgment]
     let openLog: (String) -> Void
     let showCandidates: () -> Void
+    @State private var showsSmaller = false
 
     public init(
         review: DailyChangeReview, judgments: [String: OutboundCandidateJudgment],
@@ -33,19 +34,30 @@ public struct AgentDailyChangesView: View {
                 note(L("Unusual hours need %lld monitored days of an hour first, so they are not judged yet.", DailyChangeRules.minimumMonitoredDays))
             }
             if review.changes.isEmpty {
-                note(L("Nothing stood out today against this Mac's own past."))
+                note(review.smallerUnusualHours.isEmpty
+                    ? L("Nothing stood out today against this Mac's own past.")
+                    : L("Only unusual hours under 1 MB, or without a byte count, stood out today."))
             } else {
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(review.changes) { change in
-                        row(change)
-                        if change.id != review.changes.last?.id { Divider() }
-                    }
-                }
-                if review.unusualHourTotal > DailyChangeRules.unusualHourLimit {
-                    note(L("Showing %1$lld of %2$lld unusual hours.", DailyChangeRules.unusualHourLimit, review.unusualHourTotal))
+                rows(review.changes)
+            }
+            if !review.smallerUnusualHours.isEmpty {
+                DisclosureGroup(isExpanded: $showsSmaller) {
+                    rows(review.smallerUnusualHours).padding(.top, 8)
+                } label: {
+                    Text(L("Unusual hours under 1 MB or without a byte count: %lld", review.smallerUnusualHours.count))
+                        .font(.callout)
                 }
             }
             note(L("A list of what changed, not a verdict: updates, new sites and late nights appear here too. Only this Mac's own history is used, and nothing is sent anywhere."))
+        }
+    }
+
+    private func rows(_ changes: [DailyChange]) -> some View {
+        LazyVStack(alignment: .leading, spacing: 8) {
+            ForEach(changes) { change in
+                row(change)
+                if change.id != changes.last?.id { Divider() }
+            }
         }
     }
 
@@ -124,7 +136,13 @@ public struct AgentDailyChangesView: View {
         case .machine:
             return L("%1$@ sent in 24 hours, usually up to %2$@. Counted for %3$@.", sent, usual, span)
         case .unusualHour:
-            return L("Not seen at this hour on any of the last %1$lld monitored days. %2$@ in %3$@.", change.comparedDays ?? 0, sent, span)
+            let days = change.comparedDays ?? 0
+            if change.unmeasuredConnections > 0, change.bytes == 0 {
+                return L("Not seen at this hour on any of the last %1$lld monitored days. The amount in %2$@ was not measured.", days, span)
+            }
+            let text = L("Not seen at this hour on any of the last %1$lld monitored days. %2$@ in %3$@.", days, sent, span)
+            guard change.unmeasuredConnections > 0 else { return text }
+            return text + " " + L("Some connections had no byte count, so the real amount may be larger.")
         }
     }
 }

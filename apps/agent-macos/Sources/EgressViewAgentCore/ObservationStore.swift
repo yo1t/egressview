@@ -2960,7 +2960,7 @@ public final class ObservationStore: @unchecked Sendable {
             }
             let placeholders = Array(repeating: "?", count: local.count).joined(separator: ",")
             let appRows = try prepare("""
-            SELECT hour_start, process_name, SUM(bytes)
+            SELECT hour_start, process_name, SUM(bytes), SUM(unknown_bytes)
             FROM chart_hourly
             WHERE hour_start >= ? AND process_name != ''\(local.isEmpty ? "" : " AND remote_address NOT IN (\(placeholders))")
             GROUP BY hour_start, process_name
@@ -2975,7 +2975,8 @@ public final class ObservationStore: @unchecked Sendable {
                 guard let application = text(appRows, 1) else { continue }
                 appHours.append(.init(
                     start: sqlite3_column_double(appRows, 0), application: application,
-                    bytes: UInt64(max(0, sqlite3_column_int64(appRows, 2)))
+                    bytes: UInt64(max(0, sqlite3_column_int64(appRows, 2))),
+                    unmeasured: Int(max(0, sqlite3_column_int64(appRows, 3)))
                 ))
             }
             return DailyChangeRules.review(

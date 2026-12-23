@@ -47,11 +47,12 @@ final class DailyChangesTests: XCTestCase {
             report: ready, appHours: rows, monitored: monitored(days: 14), now: now, calendar: calendar
         )
         XCTAssertTrue(review.hoursReady)
-        XCTAssertEqual(review.changes.map(\.application), ["Backup"])
-        XCTAssertEqual(review.changes.first?.kind, .unusualHour)
-        XCTAssertEqual(review.changes.first?.bytes, 5_000)
-        XCTAssertEqual(review.changes.first?.comparedDays, 14)
-        XCTAssertEqual(review.changes.first?.periodStart.timeIntervalSince1970, hour(daysAgo: 0, at: 2))
+        XCTAssertTrue(review.changes.isEmpty, "under 1 MiB")
+        XCTAssertEqual(review.smallerUnusualHours.map(\.application), ["Backup"])
+        XCTAssertEqual(review.smallerUnusualHours.first?.kind, .unusualHour)
+        XCTAssertEqual(review.smallerUnusualHours.first?.bytes, 5_000)
+        XCTAssertEqual(review.smallerUnusualHours.first?.comparedDays, 14)
+        XCTAssertEqual(review.smallerUnusualHours.first?.periodStart.timeIntervalSince1970, hour(daysAgo: 0, at: 2))
     }
 
     func test監視した日が足りない時間帯は比べず_準備中と分かる() {
@@ -63,6 +64,38 @@ final class DailyChangesTests: XCTestCase {
         )
         XCTAssertFalse(review.hoursReady)
         XCTAssertTrue(review.changes.isEmpty, "five monitored days do not make an hour unusual")
+        XCTAssertTrue(review.smallerUnusualHours.isEmpty)
+    }
+
+    func test朝の大きな通信は_あとから小さな通信がいくつ出ても一覧に残る() {
+        var rows: [DailyChangeRules.AppHour] = []
+        for day in 1...10 {
+            rows.append(.init(start: hour(daysAgo: day, at: 20), application: "Backup", bytes: 1))
+            for index in 0..<40 {
+                rows.append(.init(start: hour(daysAgo: day, at: 20), application: "Small\(index)", bytes: 1))
+            }
+        }
+        rows.append(.init(start: hour(daysAgo: 0, at: 1), application: "Backup", bytes: 900 << 20))
+        rows.append(.init(start: hour(daysAgo: 0, at: 2), application: "Backup", bytes: 1 << 20))
+        for index in 0..<40 {
+            rows.append(.init(start: hour(daysAgo: 0, at: 14), application: "Small\(index)", bytes: UInt64(index)))
+        }
+        let review = DailyChangeRules.review(
+            report: ready, appHours: rows, monitored: monitored(days: 14), now: now, calendar: calendar
+        )
+        XCTAssertEqual(review.changes.map(\.bytes), [900 << 20, 1 << 20], "largest first, 1 MiB included")
+        XCTAssertEqual(review.smallerUnusualHours.count, 40, "none is dropped")
+        XCTAssertEqual(review.smallerUnusualHours.first?.bytes, 39)
+    }
+
+    func test量を測れなかった通信を_0バイトと区別できる() {
+        var rows: [DailyChangeRules.AppHour] = []
+        for day in 1...10 { rows.append(.init(start: hour(daysAgo: day, at: 9), application: "Tool", bytes: 1)) }
+        rows.append(.init(start: hour(daysAgo: 0, at: 2), application: "Tool", bytes: 0, unmeasured: 3))
+        let review = DailyChangeRules.review(
+            report: ready, appHours: rows, monitored: monitored(days: 14), now: now, calendar: calendar
+        )
+        XCTAssertEqual(review.smallerUnusualHours.map(\.unmeasuredConnections), [3])
     }
 
     func test今日に重なる候補を同じ値で含め_昨日以前は含めない() {
@@ -116,14 +149,15 @@ final class DailyChangesTests: XCTestCase {
             sql += "INSERT INTO chart_hourly VALUES (\(hour(daysAgo: day, at: 9)), 'Printer', '192.168.1.20', '', 1, 100, 0);"
         }
         sql += "INSERT INTO chart_hourly VALUES (\(hour(daysAgo: 0, at: 2)), 'Backup', '203.0.113.5', 'backup.example', 1, 300, 0);"
-        sql += "INSERT INTO chart_hourly VALUES (\(hour(daysAgo: 0, at: 2)), 'Backup', '203.0.113.6', '', 1, 200, 0);"
+        sql += "INSERT INTO chart_hourly VALUES (\(hour(daysAgo: 0, at: 2)), 'Backup', '203.0.113.6', '', 1, 200, 1);"
         sql += "INSERT INTO chart_hourly VALUES (\(hour(daysAgo: 0, at: 2)), 'Printer', '192.168.1.20', '', 1, 100, 0);"
         XCTAssertEqual(sqlite3_exec(raw, sql, nil, nil, nil), SQLITE_OK)
         sqlite3_close(raw)
 
         let review = try ObservationStore(fileURL: url).dailyChangeReview(now: now, calendar: calendar)
-        XCTAssertEqual(review.changes.map(\.application), ["Backup"])
-        XCTAssertEqual(review.changes.first?.bytes, 500, "both addresses in that hour")
+        XCTAssertEqual(review.smallerUnusualHours.map(\.application), ["Backup"])
+        XCTAssertEqual(review.smallerUnusualHours.first?.bytes, 500, "both addresses in that hour")
+        XCTAssertEqual(review.smallerUnusualHours.first?.unmeasuredConnections, 1)
         XCTAssertEqual(review.monitoredShare, 1)
     }
 }

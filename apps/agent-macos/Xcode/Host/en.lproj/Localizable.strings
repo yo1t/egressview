@@ -1171,7 +1171,10 @@
 "Much of the traffic has no byte count, so unusual amounts can be missed." = "Much of the traffic has no byte count, so unusual amounts can be missed.";
 "Unusual hours need %lld monitored days of an hour first, so they are not judged yet." = "Unusual hours need %lld monitored days of an hour first, so they are not judged yet.";
 "Nothing stood out today against this Mac's own past." = "Nothing stood out today against this Mac's own past.";
-"Showing %1$lld of %2$lld unusual hours." = "Showing %1$lld of %2$lld unusual hours.";
+"Only unusual hours under 1 MB, or without a byte count, stood out today." = "Only unusual hours under 1 MB, or without a byte count, stood out today.";
+"Unusual hours under 1 MB or without a byte count: %lld" = "Unusual hours under 1 MB or without a byte count: %lld";
+"Not seen at this hour on any of the last %1$lld monitored days. The amount in %2$@ was not measured." = "Not seen at this hour on any of the last %1$lld monitored days. The amount in %2$@ was not measured.";
+"Some connections had no byte count, so the real amount may be larger." = "Some connections had no byte count, so the real amount may be larger.";
 "A list of what changed, not a verdict: updates, new sites and late nights appear here too. Only this Mac's own history is used, and nothing is sent anywhere." = "A list of what changed, not a verdict: updates, new sites and late nights appear here too. Only this Mac's own history is used, and nothing is sent anywhere.";
 "Show in the connection log" = "Show in the connection log";
 "Open in Worth a look" = "Open in Worth a look";
