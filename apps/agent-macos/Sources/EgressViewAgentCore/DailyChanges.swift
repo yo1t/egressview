@@ -25,6 +25,10 @@ public struct DailyChange: Equatable, Sendable, Identifiable {
     /// `.unusualHour`, where the chart history does not split directions.
     public var bytes: UInt64
     public var usualBytes: UInt64?
+    /// For `.unusualHour`: connections in that hour with no byte count. `bytes`
+    /// leaves them out, so 0 bytes with some of these is "not measured", not
+    /// "nothing".
+    public var unmeasuredConnections: Int
     /// The time the value is for. A candidate's day is the UTC day its rule
     /// counts in, so it is shown as a span, not as "today".
     public var periodStart: Date
@@ -40,6 +44,7 @@ public struct DailyChange: Equatable, Sendable, Identifiable {
 
     public init(
         kind: Kind, application: String?, destination: String?, bytes: UInt64, usualBytes: UInt64? = nil,
+        unmeasuredConnections: Int = 0,
         periodStart: Date, periodEnd: Date, comparedDays: Int? = nil, candidateID: String? = nil
     ) {
         self.kind = kind
@@ -47,6 +52,7 @@ public struct DailyChange: Equatable, Sendable, Identifiable {
         self.destination = destination
         self.bytes = bytes
         self.usualBytes = usualBytes
+        self.unmeasuredConnections = unmeasuredConnections
         self.periodStart = periodStart
         self.periodEnd = periodEnd
         self.comparedDays = comparedDays
@@ -66,14 +72,16 @@ public struct DailyChangeReview: Equatable, Sendable {
     public var monitoredShare: Double?
     public var dayStart: Date
     public var generatedAt: Date
-    /// Candidates first, then unusual hours, newest first in each.
+    /// Candidates first, newest first, then the unusual hours of at least
+    /// `DailyChangeRules.unusualHourMainBytes`, largest first.
     public var changes: [DailyChange]
-    /// Unusual hours found, before `DailyChangeRules.unusualHourLimit`.
-    public var unusualHourTotal: Int
+    /// Every other unusual hour, largest first. Kept in full: a program that
+    /// checks in with a few bytes at an odd hour can matter too.
+    public var smallerUnusualHours: [DailyChange]
 
     public init(
         candidateState: OutboundCandidateReport.State, hoursReady: Bool, monitoredShare: Double?,
-        dayStart: Date, generatedAt: Date, changes: [DailyChange], unusualHourTotal: Int
+        dayStart: Date, generatedAt: Date, changes: [DailyChange], smallerUnusualHours: [DailyChange] = []
     ) {
         self.candidateState = candidateState
         self.hoursReady = hoursReady
@@ -81,7 +89,7 @@ public struct DailyChangeReview: Equatable, Sendable {
         self.dayStart = dayStart
         self.generatedAt = generatedAt
         self.changes = changes
-        self.unusualHourTotal = unusualHourTotal
+        self.smallerUnusualHours = smallerUnusualHours
     }
 }
 
@@ -91,11 +99,14 @@ public enum DailyChangeRules {
         public var start: Double
         public var application: String
         public var bytes: UInt64
+        /// Connections with no byte count, which `bytes` leaves out.
+        public var unmeasured: Int
 
-        public init(start: Double, application: String, bytes: UInt64) {
+        public init(start: Double, application: String, bytes: UInt64, unmeasured: Int = 0) {
             self.start = start
             self.application = application
             self.bytes = bytes
+            self.unmeasured = unmeasured
         }
     }
 
@@ -108,7 +119,11 @@ public enum DailyChangeRules {
     /// An application seen on fewer days has no habit to differ from, and its
     /// first days would make every hour look unusual.
     public static let minimumApplicationDays = 3
-    public static let unusualHourLimit = 30
+    /// Unusual hours of at least this many bytes are listed at once; the rest
+    /// open on request. The list used to keep the newest 30 whatever their
+    /// size: over 14 days on one Mac that left out 11 hours of 1 MiB or more,
+    /// one of 904 MiB, while 322 of the 373 found were smaller (2026-12-23).
+    public static let unusualHourMainBytes: UInt64 = 1 << 20
 
     /// - Parameters:
     ///   - monitored: monitored seconds by UTC hour start, from the baseline.
@@ -147,10 +162,11 @@ public enum DailyChangeRules {
 
         var seenAt: Set<String> = []
         var seenOn: [String: Set<Double>] = [:]
-        var todayByHour: [Double: [String: UInt64]] = [:]
+        var todayByHour: [Double: [String: (bytes: UInt64, unmeasured: Int)]] = [:]
         for row in appHours where row.start >= from && row.start < current {
             if row.start >= today {
-                todayByHour[row.start, default: [:]][row.application, default: 0] &+= row.bytes
+                todayByHour[row.start, default: [:]][row.application, default: (0, 0)].bytes &+= row.bytes
+                todayByHour[row.start]?[row.application]?.unmeasured += row.unmeasured
                 continue
             }
             let date = Date(timeIntervalSince1970: row.start)
@@ -162,18 +178,22 @@ public enum DailyChangeRules {
             let hourOfDay = calendar.component(.hour, from: Date(timeIntervalSince1970: start))
             let days = watchedDays[hourOfDay]?.count ?? 0
             guard days >= minimumMonitoredDays else { continue }
-            for (application, bytes) in applications
+            for (application, amount) in applications
             where (seenOn[application]?.count ?? 0) >= minimumApplicationDays
                 && !seenAt.contains("\(hourOfDay)|\(application)") {
                 unusual.append(DailyChange(
-                    kind: .unusualHour, application: application, destination: nil, bytes: bytes,
+                    kind: .unusualHour, application: application, destination: nil, bytes: amount.bytes,
+                    unmeasuredConnections: amount.unmeasured,
                     periodStart: Date(timeIntervalSince1970: start),
                     periodEnd: Date(timeIntervalSince1970: min(start + 3_600, current)),
                     comparedDays: days
                 ))
             }
         }
-        unusual.sort { ($0.periodStart, $0.application ?? "") > ($1.periodStart, $1.application ?? "") }
+        // Largest first; the newer one first when they are the same size.
+        unusual.sort {
+            ($0.bytes, $0.periodStart, $0.application ?? "") > ($1.bytes, $1.periodStart, $1.application ?? "")
+        }
 
         // Complete hours only: the current one has not been folded yet, and
         // counting it would show monitoring falling every time an hour began.
@@ -188,8 +208,8 @@ public enum DailyChangeRules {
             candidateState: report.state, hoursReady: hoursReady, monitoredShare: share,
             dayStart: dayStart, generatedAt: now,
             changes: candidates.sorted { ($0.periodStart, $0.id) > ($1.periodStart, $1.id) }
-                + unusual.prefix(unusualHourLimit),
-            unusualHourTotal: unusual.count
+                + unusual.filter { $0.bytes >= unusualHourMainBytes },
+            smallerUnusualHours: unusual.filter { $0.bytes < unusualHourMainBytes }
         )
     }
 }

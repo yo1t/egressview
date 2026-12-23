@@ -1171,7 +1171,10 @@
 "Much of the traffic has no byte count, so unusual amounts can be missed." = "量が分からない通信が多いため、多すぎる量を見落とすことがあります。";
 "Unusual hours need %lld monitored days of an hour first, so they are not judged yet." = "珍しい時間帯は、その時間を%lld日監視できてから判断します。まだ準備中です。";
 "Nothing stood out today against this Mac's own past." = "今日は、このMacのこれまでと比べて目立つものはありません。";
-"Showing %1$lld of %2$lld unusual hours." = "珍しい時間帯は%2$lld件のうち%1$lld件を表示しています。";
+"Only unusual hours under 1 MB, or without a byte count, stood out today." = "今日目立ったのは、珍しい時間帯の通信のうち、1 MB未満か量を測れなかったものだけです。";
+"Unusual hours under 1 MB or without a byte count: %lld" = "珍しい時間帯の通信（1 MB未満、または量が不明）: %lld件";
+"Not seen at this hour on any of the last %1$lld monitored days. The amount in %2$@ was not measured." = "監視できた直近%1$lld日のどの日も、この時間には出ていませんでした。%2$@の通信量は測れていません。";
+"Some connections had no byte count, so the real amount may be larger." = "量を測れなかった通信もあるので、実際はもっと多い可能性があります。";
 "A list of what changed, not a verdict: updates, new sites and late nights appear here too. Only this Mac's own history is used, and nothing is sent anywhere." = "危険かどうかの判定ではなく、変わったことの一覧です。アップデートや初めてのサイト、夜更かしもここに出ます。このMacの記録だけを使い、どこにも送りません。";
 "Show in the connection log" = "通信ログで見る";
 "Open in Worth a look" = "調べる候補で見る";
