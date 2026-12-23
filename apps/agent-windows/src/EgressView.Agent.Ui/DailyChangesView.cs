@@ -12,7 +12,7 @@ namespace EgressView.Agent.Ui;
 internal static class DailyChangesView
 {
     internal static FrameworkElement Build(DailyChangeReview review, IReadOnlyList<OutboundCandidateJudgment> judgments,
-        Action<string> openLog, Action showCandidates)
+        Action<string> openLog, Action<DailyChange> openDetail)
     {
         var panel = new StackPanel();
         panel.Children.Add(new TextBlock
@@ -48,11 +48,10 @@ internal static class DailyChangesView
             panel.Children.Add(Selectable(Subject(change), 4));
             panel.Children.Add(Note(Reason(change), 2));
             var links = new WrapPanel();
+            links.Children.Add(Link(LocalizationManager.Text("InvestigationOpen"), () => openDetail(change)));
             if (change.Application is { } application)
                 links.Children.Add(Link(LocalizationManager.Text("DailyChangesShowInLog"), () => openLog(application)));
-            if (change.CandidateId is not null)
-                links.Children.Add(Link(LocalizationManager.Text("DailyChangesOpenWorthALook"), showCandidates));
-            if (links.Children.Count > 0) panel.Children.Add(links);
+            panel.Children.Add(links);
         }
         var shownHours = review.Changes.Count(change => change.Kind == DailyChangeKind.UnusualHour);
         if (review.UnusualHourTotal > shownHours)
@@ -61,7 +60,7 @@ internal static class DailyChangesView
         return panel;
     }
 
-    private static string Title(DailyChange change) => LocalizationManager.Text(change.Kind switch
+    internal static string Title(DailyChange change) => LocalizationManager.Text(change.Kind switch
     {
         DailyChangeKind.NewPair => "DailyChangesNewPair",
         DailyChangeKind.AboveUsual => "DailyChangesAboveUsual",
@@ -69,7 +68,7 @@ internal static class DailyChangesView
         _ => "DailyChangesUnusualHour",
     });
 
-    private static string Subject(DailyChange change) => change switch
+    internal static string Subject(DailyChange change) => change switch
     {
         { Application: { } application, Destination: { } destination } => $"{application} → {destination}",
         { Application: { } application } => application,
@@ -78,7 +77,7 @@ internal static class DailyChangesView
 
     /// The period is said with the value, so "today" never claims more than
     /// was counted: a candidate's day is a UTC day and can start yesterday.
-    private static string Reason(DailyChange change)
+    internal static string Reason(DailyChange change)
     {
         var span = Span(change.PeriodStart, change.PeriodEnd);
         var bytes = AnomalyDetailView.Bytes(change.Bytes);
@@ -103,15 +102,15 @@ internal static class DailyChangesView
     private static string Format(string key, params object[] values) =>
         string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text(key), values);
 
-    private static TextBlock Link(string text, Action click)
+    internal static TextBlock Link(string text, Action click, double top = 4)
     {
         var link = new Hyperlink(new Run(text));
         link.SetResourceReference(TextElement.ForegroundProperty, "AccentBrush");
         link.Click += (_, _) => click();
-        return new TextBlock(link) { FontSize = 12, Margin = new Thickness(0, 4, 16, 0), TextWrapping = TextWrapping.Wrap };
+        return new TextBlock(link) { FontSize = 12, Margin = new Thickness(0, top, 16, 0), TextWrapping = TextWrapping.Wrap };
     }
 
-    private static System.Windows.Controls.TextBox Selectable(string text, double top)
+    internal static System.Windows.Controls.TextBox Selectable(string text, double top)
     {
         var box = new System.Windows.Controls.TextBox
         {
@@ -123,7 +122,7 @@ internal static class DailyChangesView
         return box;
     }
 
-    private static TextBlock Note(string text, double top)
+    internal static TextBlock Note(string text, double top)
     {
         var block = new TextBlock { Text = text, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, top, 0, 0) };
         block.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");

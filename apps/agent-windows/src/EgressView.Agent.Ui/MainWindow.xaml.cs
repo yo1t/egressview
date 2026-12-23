@@ -158,6 +158,7 @@ public partial class MainWindow : Window
         AgentSettings.WindowHeight = ActualHeight;
     }
 
+    private const int InsightsTab = 1;
     private const int NotificationHistoryTab = 4;
 
     internal void SelectTab(int index)
@@ -277,7 +278,8 @@ public partial class MainWindow : Window
 
     private void OpenHoneypots()
     {
-        SelectTab(1);
+        CloseInvestigation();
+        SelectTab(InsightsTab);
         Dispatcher.BeginInvoke(() => DecoyInsight.BringIntoView(), System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
@@ -779,6 +781,7 @@ public partial class MainWindow : Window
             ShowOutboundAnomalies(current);
             ShowOutboundCandidates(current.OutboundCandidates);
             ShowDailyChanges(current.DailyChanges, current.OutboundCandidates?.Judgments ?? []);
+            RenderInvestigation();
             RefreshAiSurface();
         }
         catch (Exception exception) { InsightChangeSummary.Text = AgentFailure.Connection(exception); }
@@ -806,7 +809,7 @@ public partial class MainWindow : Window
         {
             showCheckedCandidates = true;
             ShowOutboundCandidates(report);
-        }, () => _ = ForgetOutboundAnswersAsync(), LoadOutboundEvidenceAsync);
+        }, () => _ = ForgetOutboundAnswersAsync(), LoadOutboundEvidenceAsync, candidate => OpenInvestigation(new(candidate)));
         OutboundCandidatesCard.Visibility = Visibility.Visible;
     }
 
@@ -825,9 +828,92 @@ public partial class MainWindow : Window
         var shown = $"{LocalizationManager.Text("DailyChanges")}|{JsonSerializer.Serialize(review)}|{JsonSerializer.Serialize(judgments)}";
         if (shown == shownDailyChanges) return;
         shownDailyChanges = shown;
-        DailyChangesCard.Child = DailyChangesView.Build(review, judgments, ShowApplicationInLog, () =>
-            Dispatcher.BeginInvoke(() => OutboundCandidatesCard.BringIntoView(), System.Windows.Threading.DispatcherPriority.Loaded));
+        DailyChangesCard.Child = DailyChangesView.Build(review, judgments, ShowApplicationInLog, change =>
+        {
+            if (InvestigationSubject.From(change, currentAnalysis?.OutboundCandidates?.Candidates ?? []) is { } subject) OpenInvestigation(subject);
+        });
         DailyChangesCard.Visibility = Visibility.Visible;
+    }
+
+    private InvestigationSubject? investigation;
+    private string? shownInvestigation;
+    private int investigationFrom;
+    private double insightsOffset;
+    private System.Windows.IInputElement? investigationOpener;
+
+    /// One finding on its own page, over the list (P3-218). The list is only
+    /// hidden, so going back finds its period, its folds and its place.
+    internal void OpenInvestigation(InvestigationSubject subject)
+    {
+        if (investigation is null) insightsOffset = InsightsList.VerticalOffset;
+        investigationOpener = System.Windows.Input.Keyboard.FocusedElement;
+        investigationFrom = MainTabs.SelectedIndex;
+        investigation = subject;
+        shownInvestigation = null;
+        InsightsList.Visibility = Visibility.Collapsed;
+        InvestigationPage.Visibility = Visibility.Visible;
+        InvestigationPage.ScrollToTop();
+        RenderInvestigation();
+        if (MainTabs.SelectedIndex != InsightsTab) SelectTab(InsightsTab);
+        Dispatcher.BeginInvoke(() => InvestigationBack.Focus(), System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    /// Drawn again only when its answer or its place in the list changed: a
+    /// redraw every few seconds would drop a note being typed.
+    private void RenderInvestigation()
+    {
+        if (investigation is not { } subject) return;
+        var report = currentAnalysis?.OutboundCandidates;
+        var id = subject.Candidate?.Id;
+        // Without a report nothing is known about the list, which is not the
+        // same as the candidate having left it.
+        var listed = id is null || report is null || report.Candidates.Any(candidate => candidate.Id == id);
+        var judgment = id is null ? null : report?.Judgments.FirstOrDefault(item => item.CandidateId == id);
+        var shown = $"{LocalizationManager.Text("InvestigationOpen")}|{listed}|{JsonSerializer.Serialize(judgment)}";
+        if (shown == shownInvestigation) return;
+        shownInvestigation = shown;
+        InvestigationCard.Child = InvestigationDetailView.Build(subject, judgment, listed, DateTimeOffset.Now, ShowApplicationInLog,
+            (candidate, verdict, note) => _ = AnswerOutboundCandidateAsync(candidate, verdict, note), LoadOutboundEvidenceAsync);
+    }
+
+    /// Shows the list again without moving, for whatever opens it at a place
+    /// of its own.
+    private void CloseInvestigation()
+    {
+        if (investigation is null) return;
+        investigation = null;
+        shownInvestigation = null;
+        InvestigationCard.Child = null;
+        InvestigationPage.Visibility = Visibility.Collapsed;
+        InsightsList.Visibility = Visibility.Visible;
+    }
+
+    /// Back to where the detail was opened: the same tab, the same place in
+    /// the list, and the keyboard on what opened it.
+    private void LeaveInvestigation()
+    {
+        if (investigation is null) return;
+        CloseInvestigation();
+        if (investigationFrom != InsightsTab) SelectTab(investigationFrom);
+        var opener = investigationOpener;
+        investigationOpener = null;
+        Dispatcher.BeginInvoke(() =>
+        {
+            // The row may have been drawn again since; then there is nothing
+            // to put the keyboard on, and the place still holds.
+            if (opener is FrameworkElement { IsLoaded: true } or FrameworkContentElement { IsLoaded: true }) opener.Focus();
+            InsightsList.ScrollToVerticalOffset(insightsOffset);
+        }, System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    private void InvestigationBack_Click(object sender, RoutedEventArgs e) => LeaveInvestigation();
+
+    private void InvestigationPage_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        // Not from a text box: Escape there must not throw away a note.
+        if (e.Key != System.Windows.Input.Key.Escape || e.OriginalSource is System.Windows.Controls.TextBox { IsReadOnly: false }) return;
+        e.Handled = true;
+        LeaveInvestigation();
     }
 
     /// The log opens on the last 24 hours, filtered to the application, as
@@ -983,7 +1069,8 @@ public partial class MainWindow : Window
 
     private void OpenCandidates()
     {
-        MainTabs.SelectedIndex = 1;
+        CloseInvestigation();
+        MainTabs.SelectedIndex = InsightsTab;
         // The card that was pressed counts the period's anomalies, so those
         // come first where there are any.
         if (currentAnalysis is { } analysis) ShowOutboundAnomalies(analysis);
@@ -2997,7 +3084,12 @@ public partial class MainWindow : Window
             ? LocalizationManager.Text("NotificationPermissionOn") : LocalizationManager.Text("NotificationPermissionOff");
         NotificationEmptyNote.Visibility = app.Notifications.History.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         var rows = app.Notifications.History
-            .Select(item => new NotificationRow(item) { OpensExpanded = openedNotice is not null && ReferenceEquals(item, openedNotice) }).ToArray();
+            .Select(item => new NotificationRow(item, record =>
+            {
+                // Its breakdown is open again on the way back.
+                openedNotice = item;
+                OpenInvestigation(new(Anomaly: record));
+            }) { OpensExpanded = openedNotice is not null && ReferenceEquals(item, openedNotice) }).ToArray();
         NotificationList.ItemsSource = rows;
         var opened = Array.FindIndex(rows, row => row.OpensExpanded);
         if (opened >= 0)
@@ -3862,7 +3954,7 @@ public sealed class ThreatRow(ThreatFinding value)
     public string LastSeen => value.LastSeen.LocalDateTime.ToString("g");
 }
 
-internal sealed class NotificationRow(NotificationHistoryEntry value)
+internal sealed class NotificationRow(NotificationHistoryEntry value, Action<OutboundAnomalyRecord>? openDetail = null)
 {
     public string DateText => value.Date.LocalDateTime.ToString("g");
     public string Kind => value.Kind switch
@@ -3882,7 +3974,7 @@ internal sealed class NotificationRow(NotificationHistoryEntry value)
     public System.Windows.Controls.ToolTip Detail => AnomalyDetailView.Wrap(AnomalyDetailView.Notice(value));
     /// The same, opened by a press, so a keyboard or a touch screen reaches it
     /// and the row says it is there.
-    public FrameworkElement? Explanation => AnomalyDetailView.Explanation(value);
+    public FrameworkElement? Explanation => AnomalyDetailView.Explanation(value, openDetail);
     public Visibility DetailVisibility => AnomalyDetailView.HasExplanation(value) ? Visibility.Visible : Visibility.Collapsed;
     public bool OpensExpanded { get; set; }
     public string Outcome => LocalizationManager.Text(value.Outcome switch

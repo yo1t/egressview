@@ -39,7 +39,7 @@ internal static class OutboundCandidatesView
 
     internal static FrameworkElement Build(OutboundCandidateReport report, bool showsAll, Action showAll,
         Answer? answer = null, bool showsChecked = false, Action? showChecked = null, Action? forgetAll = null,
-        Func<OutboundCandidate, Task<OutboundCandidateEvidence?>>? loadEvidence = null)
+        Func<OutboundCandidate, Task<OutboundCandidateEvidence?>>? loadEvidence = null, Action<OutboundCandidate>? openDetail = null)
     {
         var panel = new StackPanel();
         panel.Children.Add(new TextBlock
@@ -67,7 +67,7 @@ internal static class OutboundCandidatesView
             panel.Children.Add(Note(LocalizationManager.Text("WorthALookAllAnswered"), 9));
 
         var visible = showsAll ? open : open.Take(CollapsedCount).ToList();
-        foreach (var candidate in visible) panel.Children.Add(Row(candidate, null, answer, loadEvidence));
+        foreach (var candidate in visible) panel.Children.Add(Row(candidate, null, answer, loadEvidence, openDetail));
         if (visible.Count < open.Count)
             panel.Children.Add(Link(Format("WorthALookShowAllFormat", open.Count), showAll, 9));
         else if (report.Total > report.Candidates.Count)
@@ -82,7 +82,7 @@ internal static class OutboundCandidatesView
                     Text = Format("WorthALookCheckedFormat", answered.Count), FontSize = 14, FontWeight = FontWeights.SemiBold,
                     Margin = new Thickness(0, 16, 0, 0), TextWrapping = TextWrapping.Wrap,
                 });
-                foreach (var candidate in answered) panel.Children.Add(Row(candidate, judgments[candidate.Id], answer, loadEvidence));
+                foreach (var candidate in answered) panel.Children.Add(Row(candidate, judgments[candidate.Id], answer, loadEvidence, openDetail));
             }
             else panel.Children.Add(Link(Format("WorthALookCheckedFormat", answered.Count) + " ▸", showChecked, 16));
         }
@@ -93,8 +93,11 @@ internal static class OutboundCandidatesView
     }
 
     /// One candidate: what it is, the two answers, and the note.
-    private static FrameworkElement Row(OutboundCandidate candidate, OutboundCandidateJudgment? judgment, Answer? answer,
-        Func<OutboundCandidate, Task<OutboundCandidateEvidence?>>? loadEvidence = null)
+    /// <param name="opensEvidence">The connections are read at once, as on the
+    /// detail page, rather than when their button is pressed.</param>
+    internal static FrameworkElement Row(OutboundCandidate candidate, OutboundCandidateJudgment? judgment, Answer? answer,
+        Func<OutboundCandidate, Task<OutboundCandidateEvidence?>>? loadEvidence = null, Action<OutboundCandidate>? openDetail = null,
+        bool opensEvidence = false)
     {
         var row = new StackPanel();
         row.Children.Add(Selectable(Title(candidate)));
@@ -123,10 +126,10 @@ internal static class OutboundCandidatesView
             var evidence = new StackPanel { Visibility = Visibility.Collapsed };
             var evidenceButton = SmallButton(LocalizationManager.Text("WorthALookEvidence"));
             var loaded = false;
-            evidenceButton.Click += async (_, _) =>
+            async Task ToggleEvidence()
             {
-                evidence.Visibility = evidence.IsVisible ? Visibility.Collapsed : Visibility.Visible;
-                if (loaded || !evidence.IsVisible) return;
+                evidence.Visibility = evidence.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+                if (loaded || evidence.Visibility != Visibility.Visible) return;
                 loaded = true;
                 evidence.Children.Clear();
                 evidence.Children.Add(Note(LocalizationManager.Text("WorthALookEvidenceLoading"), 6));
@@ -140,7 +143,9 @@ internal static class OutboundCandidatesView
                     return;
                 }
                 foreach (var line in EvidenceLines(candidate, value)) evidence.Children.Add(line);
-            };
+            }
+            evidenceButton.Click += (_, _) => _ = ToggleEvidence();
+            if (opensEvidence) _ = ToggleEvidence();
             buttons.Children.Add(evidenceButton);
             row.Children.Add(buttons);
             row.Children.Add(evidence);
@@ -148,6 +153,12 @@ internal static class OutboundCandidatesView
         var noteButton = SmallButton(LocalizationManager.Text(judgment is null ? "WorthALookAddNote" : "WorthALookEditNote"));
         noteButton.Click += (_, _) => editor.Visibility = editor.IsVisible ? Visibility.Collapsed : Visibility.Visible;
         buttons.Children.Add(noteButton);
+        if (openDetail is not null)
+        {
+            var detailButton = SmallButton(LocalizationManager.Text("InvestigationOpen"));
+            detailButton.Click += (_, _) => openDetail(candidate);
+            buttons.Children.Add(detailButton);
+        }
         if (judgment is not null)
         {
             var takeBack = SmallButton(LocalizationManager.Text("WorthALookTakeBack"));

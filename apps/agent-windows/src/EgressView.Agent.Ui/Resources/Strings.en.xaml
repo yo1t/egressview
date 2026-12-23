@@ -246,7 +246,12 @@
   <system:String x:Key="DailyChangesAnsweredInvestigate">Answered: look into it</system:String>
   <system:String x:Key="DailyChangesNotAnswered">Not answered</system:String>
   <system:String x:Key="DailyChangesShowInLog">Show in the connection log</system:String>
-  <system:String x:Key="DailyChangesOpenWorthALook">Open in Worth a look</system:String>
+  <system:String x:Key="InvestigationOpen">Details</system:String>
+  <system:String x:Key="InvestigationBack">← Back</system:String>
+  <system:String x:Key="InvestigationShowInLogFormat">Show {0} in the connection log (last 24 hours)</system:String>
+  <system:String x:Key="InvestigationHourNoAnswer">An unusual hour is not a candidate, so there is no answer to record for it.</system:String>
+  <system:String x:Key="InvestigationNotListed">This is no longer in Worth a look, so its connections cannot be read here and it cannot be answered. That does not mean it was cleared.</system:String>
+  <system:String x:Key="InvestigationCaveat">What changed, not a verdict. Only this PC's own history is used.</system:String>
   <system:String x:Key="DailyChangesShowingFormat">Showing {0} of {1} unusual hours.</system:String>
   <system:String x:Key="DailyChangesDisclaimer">A list of what changed, not a verdict: updates, new sites and late nights appear here too. Only this PC's own history is used, and nothing is sent anywhere.</system:String>
   <system:String x:Key="DailyChangesNewPair">New application and destination</system:String>
