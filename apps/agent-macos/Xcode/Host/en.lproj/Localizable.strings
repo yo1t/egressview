@@ -1172,8 +1172,6 @@
 "Unusual hours need %lld monitored days of an hour first, so they are not judged yet." = "Unusual hours need %lld monitored days of an hour first, so they are not judged yet.";
 "Nothing stood out today against this Mac's own past." = "Nothing stood out today against this Mac's own past.";
 "Only unusual hours under 1 MB, or without a byte count, stood out today." = "Only unusual hours under 1 MB, or without a byte count, stood out today.";
-"Unusual hours under 1 MB or without a byte count: %lld" = "Unusual hours under 1 MB or without a byte count: %lld";
-"Not seen at this hour on any of the last %1$lld monitored days. The amount in %2$@ was not measured." = "Not seen at this hour on any of the last %1$lld monitored days. The amount in %2$@ was not measured.";
 "Some connections had no byte count, so the real amount may be larger." = "Some connections had no byte count, so the real amount may be larger.";
 "A list of what changed, not a verdict: updates, new sites and late nights appear here too. Only this Mac's own history is used, and nothing is sent anywhere." = "A list of what changed, not a verdict: updates, new sites and late nights appear here too. Only this Mac's own history is used, and nothing is sent anywhere.";
 "Show in the connection log" = "Show in the connection log";
@@ -1184,9 +1182,13 @@
 "Today: %lld%% of the complete hours were monitored." = "Today: %lld%% of the complete hours were monitored.";
 "New application and destination" = "New application and destination";
 "More sent than usual" = "More sent than usual";
-"This Mac sent more than usual" = "This Mac sent more than usual";
 "At an unusual hour" = "At an unusual hour";
-"First seen together since learning finished; %1$@ sent within a week. Counted for %2$@." = "First seen together since learning finished; %1$@ sent within a week. Counted for %2$@.";
-"%1$@ sent, usually up to %2$@ a day. Counted for %3$@." = "%1$@ sent, usually up to %2$@ a day. Counted for %3$@.";
-"%1$@ sent in 24 hours, usually up to %2$@. Counted for %3$@." = "%1$@ sent in 24 hours, usually up to %2$@. Counted for %3$@.";
-"Not seen at this hour on any of the last %1$lld monitored days. %2$@ in %3$@." = "Not seen at this hour on any of the last %1$lld monitored days. %2$@ in %3$@.";
+"Apps under 1 MB or without a byte count: %lld" = "Apps under 1 MB or without a byte count: %lld";
+"All destinations" = "All destinations";
+"Far more was sent than on this Mac's usual days." = "Far more was sent than on this Mac's usual days.";
+"First seen together since learning finished. The amount is what was sent within a week." = "First seen together since learning finished. The amount is what was sent within a week.";
+"Not seen at that hour on any monitored day of the last %lld. Open an app for each hour." = "Not seen at that hour on any monitored day of the last %lld. Open an app for each hour.";
+"Counted for %@" = "Counted for %@";
+"Usually up to %@ a day" = "Usually up to %@ a day";
+"Usually up to %@ in 24 hours" = "Usually up to %@ in 24 hours";
+"compared with %lld days" = "compared with %lld days";

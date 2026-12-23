@@ -63,6 +63,13 @@ public enum AgentStrings {
         selectedLanguage.locale
     }
 
+    /// For dates and times: the person's own settings (12 or 24 hours, order)
+    /// when the system speaks the chosen language, that language's otherwise.
+    static var dateLocale: Locale {
+        let current = Locale.current
+        return current.language.languageCode?.identifier == effectiveLanguageCode ? current : effectiveLocale
+    }
+
     /// Where a tool that is not the application should look for the strings.
     ///
     /// `Bundle.main` is the application when the application is running, and

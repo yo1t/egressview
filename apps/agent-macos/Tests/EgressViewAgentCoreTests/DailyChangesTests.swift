@@ -98,6 +98,64 @@ final class DailyChangesTests: XCTestCase {
         XCTAssertEqual(review.smallerUnusualHours.map(\.unmeasuredConnections), [3])
     }
 
+    private func change(
+        _ kind: DailyChange.Kind, _ application: String?, hour hourOfDay: Int, bytes: UInt64, unmeasured: Int = 0,
+        destination: String? = nil
+    ) -> DailyChange {
+        let start = Date(timeIntervalSince1970: hour(daysAgo: 0, at: hourOfDay))
+        return DailyChange(kind: kind, application: application, destination: destination, bytes: bytes,
+                           unmeasuredConnections: unmeasured, periodStart: start,
+                           periodEnd: start.addingTimeInterval(3_600),
+                           candidateID: kind == .unusualHour ? nil : "\(kind.rawValue)-\(application ?? "")-\(destination ?? "")")
+    }
+
+    private func review(_ changes: [DailyChange], smaller: [DailyChange] = []) -> DailyChangeReview {
+        DailyChangeReview(candidateState: .ready, hoursReady: true, monitoredShare: 1, dayStart: now,
+                          generatedAt: now, changes: changes, smallerUnusualHours: smaller)
+    }
+
+    func test種類ごとに分け_同じアプリの時間帯を1つにまとめて合計する() {
+        let sections = review([
+            change(.newPair, "Notes", hour: 9, bytes: 3 << 20, destination: "a.example"),
+            change(.machine, nil, hour: 9, bytes: 9 << 20),
+            change(.unusualHour, "Sync", hour: 4, bytes: 5 << 20),
+            change(.unusualHour, "Backup", hour: 3, bytes: 4 << 20),
+            change(.unusualHour, "Backup", hour: 2, bytes: 2 << 20),
+        ], smaller: [
+            change(.unusualHour, "Backup", hour: 5, bytes: 10, unmeasured: 2),
+            change(.unusualHour, "Tool", hour: 5, bytes: 20),
+        ]).sections
+        XCTAssertEqual(sections.map(\.topic), [.aboveUsual, .newPair, .unusualHour])
+        XCTAssertEqual(sections[0].applications.map(\.name), [nil], "the Mac as a whole")
+        let hours = sections[2]
+        XCTAssertEqual(hours.applications.map(\.name), ["Backup", "Sync"], "largest total first")
+        XCTAssertEqual(hours.applications[0].changes.map(\.bytes), [2 << 20, 4 << 20, 10], "in time order")
+        XCTAssertEqual(hours.applications[0].totalBytes, (6 << 20) + 10)
+        XCTAssertEqual(hours.applications[0].unmeasuredConnections, 2)
+        XCTAssertEqual(hours.smaller.map(\.name), ["Tool"], "an application is in one of the two only")
+    }
+
+    func test小さな時間帯も合計が1MiBに届けば折りたたまない() {
+        let sections = review([], smaller: [
+            change(.unusualHour, "Slow", hour: 1, bytes: 600 << 10), change(.unusualHour, "Slow", hour: 2, bytes: 600 << 10),
+            change(.unusualHour, "Tiny", hour: 1, bytes: 1),
+        ]).sections
+        XCTAssertEqual(sections.first?.applications.map(\.name), ["Slow"])
+        XCTAssertEqual(sections.first?.smaller.map(\.name), ["Tiny"])
+    }
+
+    func testまとめても1件も欠けず_重ならない() {
+        let main = (0..<12).map { change(.unusualHour, "App\($0 % 5)", hour: $0, bytes: 2 << 20) }
+            + [change(.aboveUsual, "Sync", hour: 1, bytes: 9, destination: "a.example"),
+               change(.aboveUsual, "Sync", hour: 1, bytes: 8, destination: "b.example")]
+        let small = (0..<14).map { change(.unusualHour, "App\($0 % 7)", hour: $0 + 1, bytes: UInt64($0)) }
+        let grouped = review(main, smaller: small).sections
+            .flatMap { ($0.applications + $0.smaller).flatMap(\.changes) }
+        XCTAssertEqual(grouped.count, main.count + small.count)
+        for item in main + small { XCTAssertTrue(grouped.contains(item)) }
+        XCTAssertTrue(review([]).sections.isEmpty)
+    }
+
     func test今日に重なる候補を同じ値で含め_昨日以前は含めない() {
         let todayUTC = (now.timeIntervalSince1970 / 86_400).rounded(.down) * 86_400
         let report = OutboundCandidateReport(state: .ready, candidates: [
