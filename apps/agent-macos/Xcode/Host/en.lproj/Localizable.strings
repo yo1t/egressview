@@ -1192,3 +1192,4 @@
 "Usually up to %@ a day" = "Usually up to %@ a day";
 "Usually up to %@ in 24 hours" = "Usually up to %@ in 24 hours";
 "compared with %lld days" = "compared with %lld days";
+"Other destinations: %lld" = "Other destinations: %lld";

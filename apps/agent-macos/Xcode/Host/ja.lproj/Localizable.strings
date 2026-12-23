@@ -1187,8 +1187,9 @@
 "All destinations" = "すべての通信先";
 "Far more was sent than on this Mac's usual days." = "このMacの普段の日より、送信量が大きく増えたものです。";
 "First seen together since learning finished. The amount is what was sent within a week." = "学習が終わってから初めて見た組です。量は、1週間以内に送信した分です。";
-"Not seen at that hour on any monitored day of the last %lld. Open an app for each hour." = "直近%lld日のうち監視できた日には、その時間に出ていなかったアプリです。開くと、時間ごとの量が見られます。";
+"Not seen at that hour on any monitored day of the last %lld. Open an app for each hour." = "直近%lld日のうち監視できた日には、その時間に出ていなかったアプリです。カードを押すと、時間ごとの量が見られます。";
 "Counted for %@" = "集計の期間: %@";
 "Usually up to %@ a day" = "普段は1日に%@まで";
 "Usually up to %@ in 24 hours" = "普段は24時間で%@まで";
 "compared with %lld days" = "%lld日と比較";
+"Other destinations: %lld" = "ほかの通信先: %lld件";
