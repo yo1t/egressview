@@ -814,6 +814,8 @@ public partial class MainWindow : Window
     }
 
     private string? shownDailyChanges;
+    /// Kept here, since the card is drawn again every few minutes.
+    private bool showSmallerHours;
 
     /// Drawn again only when something in it changed, for the same reason as
     /// the candidate list below it.
@@ -831,7 +833,7 @@ public partial class MainWindow : Window
         DailyChangesCard.Child = DailyChangesView.Build(review, judgments, ShowApplicationInLog, change =>
         {
             if (InvestigationSubject.From(change, currentAnalysis?.OutboundCandidates?.Candidates ?? []) is { } subject) OpenInvestigation(subject);
-        });
+        }, showSmallerHours, shows => showSmallerHours = shows);
         DailyChangesCard.Visibility = Visibility.Visible;
     }
 

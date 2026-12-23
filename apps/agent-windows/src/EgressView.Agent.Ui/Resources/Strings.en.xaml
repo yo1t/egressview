@@ -252,7 +252,10 @@
   <system:String x:Key="InvestigationHourNoAnswer">An unusual hour is not a candidate, so there is no answer to record for it.</system:String>
   <system:String x:Key="InvestigationNotListed">This is no longer in Worth a look, so its connections cannot be read here and it cannot be answered. That does not mean it was cleared.</system:String>
   <system:String x:Key="InvestigationCaveat">What changed, not a verdict. Only this PC's own history is used.</system:String>
-  <system:String x:Key="DailyChangesShowingFormat">Showing {0} of {1} unusual hours.</system:String>
+  <system:String x:Key="DailyChangesSmallerFormat">Unusual hours under 1 MiB or without a byte count: {0:N0}</system:String>
+  <system:String x:Key="DailyChangesOnlySmaller">Only unusual hours under 1 MiB, or without a byte count, stood out today.</system:String>
+  <system:String x:Key="DailyChangesUnusualHourUnmeasuredFormat">Not seen at this hour on any of the last {0} monitored days. The amount in {1} was not measured.</system:String>
+  <system:String x:Key="DailyChangesPartlyUnmeasured">Some connections had no byte count, so the real amount may be larger.</system:String>
   <system:String x:Key="DailyChangesDisclaimer">A list of what changed, not a verdict: updates, new sites and late nights appear here too. Only this PC's own history is used, and nothing is sent anywhere.</system:String>
   <system:String x:Key="DailyChangesNewPair">New application and destination</system:String>
   <system:String x:Key="DailyChangesAboveUsual">More sent than usual</system:String>

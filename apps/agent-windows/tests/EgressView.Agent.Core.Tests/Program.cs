@@ -4380,11 +4380,27 @@ try
                 rows.Add(new(Hour(2, 10), "new.exe", 1));
                 rows.Add(new(Hour(0, 4), "new.exe", 1));
                 var daily = DailyChangeRules.Review(ready, rows, Watched(14), dailyNow, tokyo);
-                Assert(daily.HoursReady && daily.Changes is [{ Kind: DailyChangeKind.UnusualHour, Application: "backup.exe", Bytes: 5_000, ComparedDays: 14 } unusual]
+                Assert(daily.HoursReady && daily.Changes.Count == 0 && daily.SmallerUnusualHours is [{ Kind: DailyChangeKind.UnusualHour, Application: "backup.exe", Bytes: 5_000, ComparedDays: 14 } unusual]
                        && unusual.PeriodStart.ToUnixTimeSeconds() == Hour(0, 2),
                     "only the application seen at an hour it never was is listed");
                 var fewDays = DailyChangeRules.Review(ready, rows, Watched(5), dailyNow, tokyo);
-                Assert(!fewDays.HoursReady && fewDays.Changes.Count == 0, "five monitored days do not make an hour unusual");
+                Assert(!fewDays.HoursReady && fewDays.Changes.Count == 0 && fewDays.SmallerUnusualHours.Count == 0, "five monitored days do not make an hour unusual");
+
+                // A large early hour stays listed however many small ones follow.
+                var busy = new List<DailyChangeRules.AppHour>();
+                for (var day = 1; day <= 10; day++)
+                {
+                    busy.Add(new(Hour(day, 20), "backup.exe", 1));
+                    for (var index = 0; index < 40; index++) busy.Add(new(Hour(day, 20), $"small{index}.exe", 1));
+                }
+                busy.Add(new(Hour(0, 1), "backup.exe", 900UL << 20));
+                busy.Add(new(Hour(0, 2), "backup.exe", 1UL << 20));
+                for (var index = 0; index < 40; index++) busy.Add(new(Hour(0, 14), $"small{index}.exe", (ulong)index, index == 0 ? 3 : 0));
+                var bySize = DailyChangeRules.Review(ready, busy, Watched(14), dailyNow, tokyo);
+                Assert(bySize.Changes.Select(change => change.Bytes).SequenceEqual([900UL << 20, 1UL << 20]), "large unusual hours are listed largest first, 1 MiB included");
+                Assert(bySize.SmallerUnusualHours.Count == 40 && bySize.SmallerUnusualHours[0].Bytes == 39
+                       && bySize.SmallerUnusualHours[^1] is { Bytes: 0, UnmeasuredConnections: 3 },
+                    "no smaller unusual hour is dropped, and one that was not measured says so");
 
                 var utcToday = new DateTimeOffset(dailyNow.UtcDateTime.Date, TimeSpan.Zero);
                 var withCandidates = ready with
@@ -4416,15 +4432,15 @@ try
                     dailySeed.Append($"INSERT INTO chart_hourly_destination VALUES('{Bucket(Hour(day, 9))}','printer.exe','192.168.1.20','logical',NULL,1,1,60,40,0);");
                 }
                 dailySeed.Append($"INSERT INTO chart_hourly_destination VALUES('{Bucket(Hour(0, 2))}','backup.exe','203.0.113.5','logical','backup.example',1,1,200,100,0);");
-                dailySeed.Append($"INSERT INTO chart_hourly_destination VALUES('{Bucket(Hour(0, 2))}','backup.exe','203.0.113.6','logical',NULL,1,1,150,50,0);");
+                dailySeed.Append($"INSERT INTO chart_hourly_destination VALUES('{Bucket(Hour(0, 2))}','backup.exe','203.0.113.6','logical',NULL,1,1,150,50,7);");
                 dailySeed.Append($"INSERT INTO chart_hourly_destination VALUES('{Bucket(Hour(0, 2))}','printer.exe','192.168.1.20','logical',NULL,1,1,60,40,0);");
                 dailySeed.Append("COMMIT;");
                 dailyStore.ExecuteForTesting(dailySeed.ToString());
                 var stored = dailyStore.ReadDailyChanges(dailyNow, tokyo);
-                Assert(stored.Changes is [{ Application: "backup.exe", Bytes: 500 }] && stored.MonitoredShare == 1,
-                    "read from the stored history, both addresses added up, and a device on this network left out");
+                Assert(stored.SmallerUnusualHours is [{ Application: "backup.exe", Bytes: 500, UnmeasuredConnections: 7 }] && stored.MonitoredShare == 1,
+                    "read from the stored history, both addresses added up, connections without a byte count kept apart, and a device on this network left out");
                 dailyStore.DeleteLocalHistory(null, dailyNow);
-                Assert(dailyStore.ReadDailyChanges(dailyNow, tokyo).Changes.Count == 0, "deleted history does not stay in a remembered list");
+                Assert(dailyStore.ReadDailyChanges(dailyNow, tokyo) is { Changes.Count: 0, SmallerUnusualHours.Count: 0 }, "deleted history does not stay in a remembered list");
             }
 
             // The store: an answer is kept apart, read back with the list, and

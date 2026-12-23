@@ -892,6 +892,20 @@ internal static class Entry
                         Page("hour", new(Hour: new(DailyChangeKind.UnusualHour, "ollama.exe", null, 4_567_890, null, at.AddHours(3), at.AddHours(4), 13, null)), null, true);
                         Page("anomaly", new(Anomaly: explained), null, true);
                     }
+                    // The day's card: large hours first, the rest folded; then
+                    // with only small ones, opened.
+                    DailyChange Hour(string name, ulong bytes, int hour, long unmeasured = 0) =>
+                        new(DailyChangeKind.UnusualHour, name, null, bytes, null, at.AddHours(hour), at.AddHours(hour + 1), 13, null, unmeasured);
+                    DailyChange[] few = [Hour("MicrosoftEdgeUpdate", 68_000, 3), Hour("copilotapp", 900, 4, 2), Hour("svchost", 0, 5, 12)];
+                    DailyChangeReview Day(params DailyChange[] large) => new(OutboundCandidateState.Ready, 400, true, 0.98, at, at.AddHours(9), large, few);
+                    foreach (var width in new[] { 420d, 860d })
+                        foreach (var (name, review, opened) in new[]
+                            { ("folded", Day(Hour("aws", 441_000_000, 0), Hour("curl", 333_000_000, 0, 1)), false), ("only-smaller", Day(), true) })
+                        {
+                            var card = DailyChangesView.Build(review, [], _ => { }, _ => { }, opened);
+                            card.Width = width;
+                            SaveDetail(card, Path.Combine(output, $"daily-{name}-{language}-{width:F0}-{suffix}.png"));
+                        }
                     if (language == "en") continue;
                     if (new InvestigationSubject(pair).LogApplication(at.AddHours(9)) != pair.Application || new InvestigationSubject(pair).LogApplication(at.AddDays(5)) is not null)
                         throw new InvalidOperationException("The detail page must offer the log only while the log's 24 hours still hold the traffic.");
