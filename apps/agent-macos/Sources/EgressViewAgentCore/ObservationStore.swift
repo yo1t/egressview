@@ -3383,6 +3383,16 @@ public final class ObservationStore: @unchecked Sendable {
         let unusual = candidate.unusualHours.map {
             (hours: Set($0.hours.map(\.timeIntervalSince1970)), began: Set($0.began.map(\.timeIntervalSince1970)))
         }
+        // Asked for here rather than sorted out below: grouping every
+        // application's rows took most of the time (0.7 s for a new pair's
+        // week, 0.1 s this way). No index by application for it, because
+        // that would be written to for every connection.
+        let application = candidate.application.flatMap {
+            $0 == OutboundBaselineKeys.unknownApplication ? nil : $0
+        }
+        // What Swift's `.whitespaces` takes off that SQLite's TRIM alone
+        // would not.
+        let blanks = "' ' || char(9, 160, 12288)"
         while hour < end {
             let next = min(end, hour + 3600)
             if let unusual, !unusual.hours.contains(hour) {
@@ -3397,11 +3407,13 @@ public final class ObservationStore: @unchecked Sendable {
                        CAST(first_observed_at / 3600 AS INTEGER) * 3600.0
                 FROM observations
                 WHERE last_observed_at >= ? AND last_observed_at < ?
+                \(application == nil ? "" : "AND (TRIM(bundle_id, \(blanks)) = ?3 OR TRIM(process_name, \(blanks)) = ?3)")
                 GROUP BY 1, 2, 3, 4, 9
                 """)
                 defer { sqlite3_finalize(statement) }
                 sqlite3_bind_double(statement, 1, hour)
                 sqlite3_bind_double(statement, 2, next)
+                if let application { bindText(statement, 3, application) }
                 while sqlite3_step(statement) == SQLITE_ROW {
                     let address = text(statement, 0) ?? ""
                     let isExternal = external[address] ?? {
@@ -3449,6 +3461,7 @@ public final class ObservationStore: @unchecked Sendable {
             SELECT COALESCE(SUM(monitored_seconds), 0), COALESCE(SUM(observations), 0),
                    COALESCE(SUM(observations_with_bytes), 0)
             FROM baseline_hours WHERE hour_start >= ? AND hour_start < ?
+            \(unusual.map { "AND hour_start IN (\($0.hours.map { String($0) }.joined(separator: ",")))" } ?? "")
             """)
             defer { sqlite3_finalize(statement) }
             sqlite3_bind_double(statement, 1, start)
@@ -3468,8 +3481,96 @@ public final class ObservationStore: @unchecked Sendable {
                 bytesOut: sorted.reduce(0) { $0 &+ $1.bytesOut },
                 monitoredSeconds: min(monitored, Int(window.duration)),
                 byteShare: observations == 0 ? nil : Double(withBytes) / Double(observations),
-                rawHistoryIsPartial: oldestRaw.map { $0 > start } ?? true
+                rawHistoryIsPartial: oldestRaw.map { $0 > start } ?? true,
+                rawHistoryFrom: oldestRaw.map(Date.init(timeIntervalSince1970:)),
+                countedSeconds: unusual.map { Double($0.hours.count) * 3_600 }
             )
+        }
+    }
+
+    /// Everything the page of one candidate shows (P3-218).
+    public func outboundCandidateDetail(
+        for candidate: OutboundCandidate, now: Date = Date(), calendar: Calendar = .current
+    ) throws -> OutboundCandidateDetail {
+        let evidence = try outboundCandidateEvidence(for: candidate)
+        return try lock.withLock {
+            let from = (now.timeIntervalSince1970 / 86_400).rounded(.down) * 86_400
+                - Double(OutboundCandidateDetail.dayCount - 1) * 86_400
+            var days: [OutboundCandidateDetail.Day] = []
+            var hours: [OutboundCandidateDetail.HourOfDay] = []
+            if candidate.kind == .unusualHour {
+                var seen: Set<Double> = []
+                let statement = try prepare(
+                    "SELECT hour_start, began_hour FROM baseline_app_hours WHERE application = ?1"
+                )
+                defer { sqlite3_finalize(statement) }
+                bindText(statement, 1, candidate.application ?? "")
+                while sqlite3_step(statement) == SQLITE_ROW {
+                    seen.insert(sqlite3_column_double(statement, 0))
+                    seen.insert(sqlite3_column_double(statement, 1))
+                }
+                hours = OutboundCandidateDetail.hours(seen: seen, candidate: candidate, calendar: calendar)
+            } else {
+                var monitored: Set<Double> = [], whole: [Double: UInt64] = [:], sent: [Double: UInt64] = [:]
+                let all = try prepare("""
+                SELECT CAST(hour_start / 86400 AS INTEGER) * 86400.0, SUM(monitored_seconds), SUM(bytes_out)
+                FROM baseline_hours WHERE hour_start >= ?1 GROUP BY 1
+                """)
+                defer { sqlite3_finalize(all) }
+                sqlite3_bind_double(all, 1, from)
+                while sqlite3_step(all) == SQLITE_ROW {
+                    let day = sqlite3_column_double(all, 0)
+                    guard sqlite3_column_int64(all, 1) > 0 else { continue }
+                    monitored.insert(day)
+                    whole[day] = UInt64(max(0, sqlite3_column_int64(all, 2)))
+                }
+                if candidate.kind == .machine {
+                    sent = whole
+                } else {
+                    let pair = try prepare("""
+                    SELECT day, bytes_out FROM baseline_pair_days
+                    WHERE day >= ?1 AND application = ?2 AND destination = ?3
+                    """)
+                    defer { sqlite3_finalize(pair) }
+                    sqlite3_bind_double(pair, 1, from)
+                    bindText(pair, 2, candidate.application ?? "")
+                    bindText(pair, 3, candidate.destination ?? "")
+                    while sqlite3_step(pair) == SQLITE_ROW {
+                        sent[sqlite3_column_double(pair, 0)] = UInt64(max(0, sqlite3_column_int64(pair, 1)))
+                    }
+                }
+                days = OutboundCandidateDetail.days(
+                    sent: sent, monitored: monitored, counted: OutboundCandidateRules.evidenceWindow(for: candidate), now: now
+                )
+            }
+
+            // A send at unusual hours names only its largest destination, so
+            // the application alone says it is the same question.
+            let kind = OutboundCandidate.Kind.unusualHour.rawValue + "|%"
+            let statement = try prepare(candidate.kind == .unusualHour ? """
+            SELECT candidate_id, candidate_at, verdict, note FROM outbound_candidate_judgments
+            WHERE application IS ?1 AND candidate_id LIKE ?2 AND candidate_id <> ?4
+            ORDER BY candidate_at DESC, candidate_id
+            """ : """
+            SELECT candidate_id, candidate_at, verdict, note FROM outbound_candidate_judgments
+            WHERE application IS ?1 AND destination IS ?3 AND candidate_id NOT LIKE ?2 AND candidate_id <> ?4
+            ORDER BY candidate_at DESC, candidate_id
+            """)
+            defer { sqlite3_finalize(statement) }
+            if let application = candidate.application { bindText(statement, 1, application) }
+            bindText(statement, 2, kind)
+            if candidate.kind != .unusualHour, let destination = candidate.destination { bindText(statement, 3, destination) }
+            bindText(statement, 4, candidate.id)
+            var answers: [OutboundCandidateDetail.Answer] = []
+            while sqlite3_step(statement) == SQLITE_ROW {
+                guard let id = text(statement, 0),
+                      let verdict = text(statement, 2).flatMap(OutboundCandidateVerdict.init(rawValue:)) else { continue }
+                answers.append(.init(
+                    candidateID: id, candidateAt: Date(timeIntervalSince1970: sqlite3_column_double(statement, 1)),
+                    verdict: verdict, note: text(statement, 3) ?? ""
+                ))
+            }
+            return OutboundCandidateDetail(evidence: evidence, days: days, hours: hours, previousAnswers: answers)
         }
     }
 

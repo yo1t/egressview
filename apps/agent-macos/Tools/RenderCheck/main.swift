@@ -210,27 +210,13 @@ enum RenderCheck {
             // One opened, with its connections and an answer, and one folded
             // into "Checked" (P3-194).
             let opened = candidates[2]
-            let evidence = OutboundCandidateEvidence(
-                window: OutboundCandidateRules.evidenceWindow(for: opened),
-                flows: [
-                    .init(application: opened.application!, hostname: "cdn-windows-client-a.example.com",
-                          address: "2001:db8:1234:5678::a1", bytesOut: 30_100_000, connections: 412,
-                          firstAt: day.addingTimeInterval(3_600), lastAt: day.addingTimeInterval(80_000)),
-                    .init(application: opened.application!, hostname: nil, address: "203.0.113.200",
-                          bytesOut: 4_900_000, connections: 3,
-                          firstAt: day.addingTimeInterval(40_000), lastAt: day.addingTimeInterval(40_100)),
-                ],
-                flowTotal: 23, bytesOut: 35_000_000, monitoredSeconds: 61_200, byteShare: 0.97,
-                rawHistoryIsPartial: false
-            )
-            let actions = AgentOutboundCandidateActions(loadEvidence: { _ in nil }, judge: { _, _, _ in })
+            let actions = AgentOutboundCandidateActions(loadDetail: { _ in nil }, judge: { _, _, _ in })
             let judged = [candidates[0].id: OutboundCandidateJudgment(
                 candidateID: candidates[0].id, candidateAt: day, verdict: .expected, judgedAt: day
             )]
             save(AgentOutboundCandidatesView(
                     report: OutboundCandidateReport(state: .ready, candidates: candidates, total: 3),
-                    judgments: judged, actions: actions, expandedID: opened.id, showsChecked: true,
-                    preloadedEvidence: [opened.id: evidence]
+                    judgments: judged, actions: actions, expandedID: opened.id, showsChecked: true, look: { _ in }
                  ).padding(16),
                  width: 560, height: 760,
                  to: "\(output)/outbound-candidates-judging-\(language).png")
@@ -257,6 +243,19 @@ enum RenderCheck {
                  ).padding(16),
                  width: 1000, height: 360,
                  to: "\(output)/outbound-candidates-row-buttons-wide-\(language).png")
+
+            // Each kind on a page of its own (P3-218).
+            for (name, item, detail) in sampleCandidateDetails() {
+                let review = AgentCandidateReview(item, unanswered: [item, candidates[0], candidates[1]])
+                for width in [1094.0, 1600] {
+                    save(AgentCandidateDetailPage(
+                            review: .constant(review), judgments: [:], actions: actions,
+                            notes: .constant([:]), preloaded: detail, openLog: { _ in }
+                         ).padding(16),
+                         width: width, height: 760,
+                         to: "\(output)/candidate-detail-\(name)-\(Int(width))-\(language).png")
+                }
+            }
 
             // The one card for today and what is still to answer (P3-217).
             for (name, today) in sampleDailyChanges(day) {
@@ -477,6 +476,66 @@ MainActor.assumeIsolated { RenderCheck.main() }
 
 /// A day with every kind, and one with nothing.
 @MainActor
+/// One of each kind: all well, short of monitoring and history, and by hour.
+private func sampleCandidateDetails() -> [(String, OutboundCandidate, OutboundCandidateDetail)] {
+    let mib: UInt64 = 1 << 20
+    let today = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 / 86_400).rounded(.down) * 86_400)
+    func at(_ day: Int, _ hour: Double = 0) -> Date { today.addingTimeInterval(Double(day) * 86_400 + hour * 3_600) }
+    func flow(_ host: String?, _ address: String, _ mb: UInt64, _ count: Int, _ day: Int) -> OutboundCandidateEvidence.Flow {
+        .init(application: "Example Photos", hostname: host, address: address, bytesOut: mb * mib, connections: count,
+              firstAt: at(day, 2), lastAt: at(day, 5))
+    }
+    func days(_ sent: (Int) -> UInt64?, counted: ClosedRange<Int>) -> [OutboundCandidateDetail.Day] {
+        (-29...0).map { .init(start: at($0), bytesOut: sent($0), isCounted: counted.contains($0)) }
+    }
+    let above = OutboundCandidate(kind: .aboveUsual, at: at(-1), application: "Example Photos",
+                                  destination: "storage.example.com", bytesOut: 1_434 * mib, usualBytesOut: 120 * mib)
+    let aboveDetail = OutboundCandidateDetail(
+        evidence: .init(
+            window: DateInterval(start: at(-1), end: at(0)),
+            flows: [flow("upload.storage.example.com", "203.0.113.24", 1_180, 212, -1),
+                    flow("api.storage.example.com", "203.0.113.31", 214, 1_034, -1),
+                    flow(nil, "2001:db8:1234:5678::a1", 40, 3, -1)],
+            flowTotal: 3, bytesOut: 1_434 * mib, monitoredSeconds: 86_100, byteShare: 0.99, rawHistoryIsPartial: false
+        ),
+        days: days({ $0 == -1 ? 1_434 * mib : $0 == -12 ? nil : UInt64(40 + abs($0 * 37) % 90) * mib }, counted: -1...(-1)),
+        hours: [],
+        previousAnswers: [
+            .init(candidateID: "a", candidateAt: at(-15), verdict: .expected, note: "Holiday photos"),
+            .init(candidateID: "b", candidateAt: at(-22), verdict: .investigate, note: ""),
+        ]
+    )
+    let pair = OutboundCandidate(kind: .newPair, at: at(-9), application: "Example Notes",
+                                 destination: "files.example.org", bytesOut: 64 * mib)
+    let pairDetail = OutboundCandidateDetail(
+        evidence: .init(
+            window: DateInterval(start: at(-15), end: at(-8)),
+            flows: [flow("files.example.org", "203.0.113.77", 41, 18, -9)],
+            flowTotal: 1, bytesOut: 41 * mib, monitoredSeconds: 400_000, byteShare: 0.8, rawHistoryIsPartial: true,
+            rawHistoryFrom: at(-14, 9)
+        ),
+        days: days({ $0 < -20 ? nil : $0 < -15 ? 0 : UInt64(abs($0 * 5) % 12) * mib }, counted: -15...(-9)),
+        hours: [], previousAnswers: []
+    )
+    let midnight = Calendar.current.startOfDay(for: at(0))
+    let night = [2.0, 3].map { midnight.addingTimeInterval($0 * 3_600) }
+    let late = OutboundCandidate(kind: .unusualHour, at: midnight, application: "com.example.sync",
+                                 destination: "relay.example.net", bytesOut: 12 * mib, usualBytesOut: mib / 10,
+                                 unusualHours: .init(hours: night, began: night, process: "Example Sync"))
+    let lateDetail = OutboundCandidateDetail(
+        evidence: .init(
+            window: DateInterval(start: night[0], end: night[1].addingTimeInterval(3_600)),
+            flows: [flow("a.relay.example.net", "203.0.113.9", 12, 6, 0)],
+            flowTotal: 1, bytesOut: 12 * mib, monitoredSeconds: 7_200, byteShare: 1, rawHistoryIsPartial: false,
+            countedSeconds: 7_200
+        ),
+        days: [],
+        hours: (0..<24).map { .init(hour: $0, daysSeen: (8...22).contains($0) ? 5 + $0 % 8 : 0, isCounted: $0 == 2 || $0 == 3) },
+        previousAnswers: []
+    )
+    return [("above", above, aboveDetail), ("new", pair, pairDetail), ("night", late, lateDetail)]
+}
+
 private func sampleDailyChanges(
     _ day: Date
 ) -> [(String, (review: DailyChangeReview, report: OutboundCandidateReport, judgments: [String: OutboundCandidateJudgment]))] {

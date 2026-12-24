@@ -14,13 +14,16 @@ public struct AgentDailyChangesView: View {
     let openLog: (String) -> Void
     @State private var showsSmaller = false
     @State private var showsPast: Bool
-    /// Notes being typed, by candidate, kept while a card is closed.
-    @State private var notes: [String: String] = [:]
+    /// Notes being typed, by candidate, kept while a card is closed and when
+    /// the page of one opens.
+    @Binding private var notes: [String: String]
+    let look: ((AgentCandidateReview) -> Void)?
 
     public init(
         review: DailyChangeReview?, report: OutboundCandidateReport,
         judgments: [String: OutboundCandidateJudgment] = [:],
         actions: AgentOutboundCandidateActions? = nil, showsPast: Bool = true,
+        notes: Binding<[String: String]> = .constant([:]), look: ((AgentCandidateReview) -> Void)? = nil,
         openLog: @escaping (String) -> Void
     ) {
         self.review = review
@@ -28,6 +31,8 @@ public struct AgentDailyChangesView: View {
         self.judgments = judgments
         self.actions = actions
         self.openLog = openLog
+        _notes = notes
+        self.look = look
         _showsPast = State(initialValue: showsPast)
     }
 
@@ -67,7 +72,8 @@ public struct AgentDailyChangesView: View {
             if case .learning = report.state {} else {
                 Divider().padding(.top, 8)
                 AgentOutboundCandidatesView(
-                    report: report, today: todayIDs, judgments: judgments, actions: actions, showsPast: showsPast
+                    report: report, today: todayIDs, judgments: judgments, actions: actions, showsPast: showsPast,
+                    notes: $notes, look: look == nil ? nil : { open($0) }
                 )
             }
             note(L("A list of what changed, not a verdict: your own uploads, updates, new sites and late nights appear here too. It is judged against this Mac's own history. Small amounts, new places a browser or a virtual machine goes to, and transfers within your network are not asked about."))
@@ -159,6 +165,19 @@ public struct AgentDailyChangesView: View {
         return answers.contains(.investigate) ? .investigate : .expected
     }
 
+    /// Today's cards first and then the earlier ones, as they are listed.
+    var unansweredInOrder: [OutboundCandidate] {
+        let today = sections.filter { $0.topic != .unusualHour }.flatMap(\.applications).flatMap(\.changes)
+            .compactMap(\.candidateID)
+        let listed = Dictionary(report.candidates.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let earlier = report.candidates.filter { !today.contains($0.id) }
+        return (today.compactMap { listed[$0] } + earlier).filter { judgments[$0.id] == nil }
+    }
+
+    private func open(_ candidate: OutboundCandidate) {
+        look?(AgentCandidateReview(candidate, unanswered: unansweredInOrder))
+    }
+
     /// What a card of the first grid opens to. Public for RenderCheck, which
     /// cannot open a popover.
     @ViewBuilder
@@ -199,7 +218,8 @@ public struct AgentDailyChangesView: View {
                         get: { notes[candidate.id] ?? judgments[candidate.id]?.note ?? "" },
                         set: { notes[candidate.id] = $0 }
                     ),
-                    takeBack: { notes[candidate.id] = nil }
+                    takeBack: { notes[candidate.id] = nil },
+                    look: look == nil ? nil : { open(candidate) }
                 )
             }
         }
