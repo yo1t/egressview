@@ -285,6 +285,7 @@ struct AgentMainView: View {
                 ollama: model.ollama,
                 dailyChanges: model.dailyChanges,
                 openLog: { [model] application in model.showInLog(application: application) },
+                openEvidence: { [model] quote in model.showInLog(quote) },
                 scrollTarget: $insightScrollTarget
             )
             .padding(.horizontal, 20)
@@ -295,11 +296,27 @@ struct AgentMainView: View {
 
     private var logView: some View {
         VStack(spacing: 0) {
-            analysisControls
-            errorBanner
-            AgentAppTrafficPanel(model: .shared, chosen: model.logFilter.chosenApplication) { model.logFilter.choose($0) }
+            if let quote = model.logEvidence {
+                errorBanner
+                // In place of the shared controls and the traffic of right
+                // now: neither is about the time this record is.
+                AgentAIEvidenceLogHeader(
+                    quote: quote, found: model.logEvidenceFound,
+                    back: {
+                        insightScrollTarget = AgentInsightPanel.exchangeID(quote.requestID)
+                        selection.tab = .insights
+                    },
+                    showAll: { model.showWholeLog() }
+                )
                 .padding(.horizontal, 20)
-                .padding(.bottom, 12)
+                .padding(.vertical, 12)
+            } else {
+                analysisControls
+                errorBanner
+                AgentAppTrafficPanel(model: .shared, chosen: model.logFilter.chosenApplication) { model.logFilter.choose($0) }
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 12)
+            }
             connectionTable
                 .padding(.horizontal, 20)
                 .padding(.bottom, 18)
@@ -622,7 +639,9 @@ struct AgentMainView: View {
                     // it opens and when it closes, and both are this one row, so
                     // there is no per-observation view to offer and no reason
                     // to borrow the word (P3-107 stage 3, decided 2026-09-27).
-                    Text(model.logView == .connections
+                    Text(model.logEvidence != nil
+                         ? L("The newest 500 at most of the connections behind this record.")
+                         : model.logView == .connections
                          ? L("Each row is one connection, from when it was first seen to when it ended. Showing the newest 500 in the shared period.")
                          : L("Each row is a connection opening or ending, newest first. Showing the newest 500 in the shared period."))
                         .font(.caption)
@@ -643,13 +662,15 @@ struct AgentMainView: View {
                 // Says what the table is doing. A table that has quietly
                 // stopped updating looks exactly like a quiet network, and the
                 // second reading is the dangerous one (P3-107).
-                Text(liveStateText)
-                    .font(.caption)
-                    .foregroundStyle(model.logIsPaused ? .orange : .secondary)
-                Button(model.logIsPaused ? L("Resume") : L("Pause")) {
-                    model.setLogPaused(!model.logIsPaused)
+                if model.logEvidence == nil {
+                    Text(liveStateText)
+                        .font(.caption)
+                        .foregroundStyle(model.logIsPaused ? .orange : .secondary)
+                    Button(model.logIsPaused ? L("Resume") : L("Pause")) {
+                        model.setLogPaused(!model.logIsPaused)
+                    }
+                    .help(L("Stops the table moving while you read it. Nothing is collected differently; only this screen stops updating."))
                 }
-                .help(L("Stops the table moving while you read it. Nothing is collected differently; only this screen stops updating."))
             }
             HStack {
                 // Named by what a line is, not A and B. The filter and the

@@ -10,8 +10,8 @@ import Foundation
 ///
 /// Worked out from the baseline tables each time rather than stored, so a
 /// restart or a deleted stretch of history gives the answer the tables give.
-public struct OutboundCandidate: Equatable, Sendable, Identifiable {
-    public enum Kind: String, Sendable {
+public struct OutboundCandidate: Codable, Equatable, Sendable, Identifiable {
+    public enum Kind: String, Codable, Sendable {
         /// An app and destination not seen before learning finished.
         case newPair
         /// A known pair, far above its own usual day.
@@ -24,7 +24,7 @@ public struct OutboundCandidate: Equatable, Sendable, Identifiable {
     }
 
     /// For `.unusualHour`.
-    public struct UnusualHours: Equatable, Sendable {
+    public struct UnusualHours: Codable, Equatable, Sendable {
         /// Starts of the hours the connections ended in, in order.
         public var hours: [Date]
         /// Starts of the hours they began in.

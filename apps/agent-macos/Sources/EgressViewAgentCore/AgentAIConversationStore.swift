@@ -25,6 +25,9 @@ public struct AgentAIConversationMessage: Codable, Equatable, Identifiable, Send
     public let outputTokens: Int?
     public let estimatedCostUSD: Double?
     public let pricingVersion: String?
+    /// For an answer that named what it is based on (P3-219). `body` is then
+    /// without the marks, so a later question does not carry old numbering.
+    public let evidence: AgentAIAnswerEvidence?
 
     public init(
         id: UUID = UUID(), conversationID: UUID, requestID: UUID,
@@ -32,7 +35,8 @@ public struct AgentAIConversationMessage: Codable, Equatable, Identifiable, Send
         provider: String = "ollama", model: String,
         status: AgentAIMessageStatus = .complete, errorCode: String? = nil,
         inputTokens: Int? = nil, outputTokens: Int? = nil,
-        estimatedCostUSD: Double? = nil, pricingVersion: String? = nil
+        estimatedCostUSD: Double? = nil, pricingVersion: String? = nil,
+        evidence: AgentAIAnswerEvidence? = nil
     ) {
         self.id = id
         self.conversationID = conversationID
@@ -48,6 +52,7 @@ public struct AgentAIConversationMessage: Codable, Equatable, Identifiable, Send
         self.outputTokens = outputTokens
         self.estimatedCostUSD = estimatedCostUSD
         self.pricingVersion = pricingVersion
+        self.evidence = evidence
     }
 }
 

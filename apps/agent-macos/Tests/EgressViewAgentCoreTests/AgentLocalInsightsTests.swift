@@ -122,7 +122,7 @@ final class AgentLocalInsightsTests: XCTestCase {
 
         XCTAssertEqual(
             snapshot.context.topApplications,
-            [AgentLocalInsightItem(name: "Browser", connections: 7, measuredBytes: 50)]
+            [AgentLocalInsightItem(name: "Browser", connections: 7, measuredBytes: 50, ref: "a1", connectionsWithoutBytes: 0)]
         )
     }
 

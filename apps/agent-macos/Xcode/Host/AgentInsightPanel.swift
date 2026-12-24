@@ -19,6 +19,8 @@ struct AgentInsightPanel: View {
     /// "What was different today" (P3-217), and where its rows lead.
     var dailyChanges: DailyChangeReview?
     var openLog: (String) -> Void = { _ in }
+    /// The connections behind one record of an AI answer (P3-219).
+    var openEvidence: (AgentAIQuote) -> Void = { _ in }
     /// A card to scroll to once the tab opens. Cleared when done, so coming
     /// back to the tab later does not jump.
     @Binding var scrollTarget: String?
@@ -28,6 +30,8 @@ struct AgentInsightPanel: View {
     @State private var showsHoneypots = false
     /// The candidate being looked into, over the list.
     @State private var candidateReview: AgentCandidateReview?
+    /// The sentence that led to it, when an AI answer did.
+    @State private var candidateQuote: AgentAIQuote?
     @State private var candidateNotes: [String: String] = [:]
     @State private var question = ""
     @State private var confirmsClearAll = false
@@ -54,7 +58,7 @@ struct AgentInsightPanel: View {
                     ScrollView {
                         AgentCandidateDetailPage(
                             review: $candidateReview, judgments: outboundCandidateJudgments,
-                            actions: outboundCandidateActions, notes: $candidateNotes, openLog: openLog
+                            actions: outboundCandidateActions, notes: $candidateNotes, quote: candidateQuote, openLog: openLog
                         )
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(16)
@@ -326,6 +330,7 @@ struct AgentInsightPanel: View {
                                 messageRow(message)
                             }
                         }
+                        .id(Self.exchangeID(exchange.id))
                     }
                 }
             }
@@ -482,6 +487,25 @@ struct AgentInsightPanel: View {
         return order.reversed().map { Exchange(id: $0, messages: grouped[$0] ?? []) }
     }
 
+    static func exchangeID(_ requestID: UUID) -> String { "ai-" + requestID.uuidString }
+
+    private func open(_ item: AgentAIEvidence, _ sentence: String, of message: AgentAIConversationMessage) {
+        let quote = AgentAIQuote(text: sentence, askedAt: message.createdAt, evidence: item, requestID: message.requestID)
+        switch item.kind {
+        case .candidate:
+            guard let candidate = item.candidate, outboundCandidateActions != nil else { return }
+            candidateQuote = quote
+            // As it is listed now, if it still is: today's can have grown.
+            candidateReview = AgentCandidateReview(
+                outboundCandidates?.candidates.first { $0.id == candidate.id } ?? candidate, unanswered: []
+            )
+        case .honeypot:
+            scrollTarget = Self.honeypotsID
+        case .total, .application, .destination, .unusualHour:
+            openEvidence(quote)
+        }
+    }
+
     private func messageRow(_ message: AgentAIConversationMessage) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
@@ -491,6 +515,16 @@ struct AgentInsightPanel: View {
                 Text(message.createdAt, style: .time)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
+                // Its sentences are selected one at a time.
+                if message.evidence != nil {
+                    Button(L("Copy")) {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(message.body, forType: .string)
+                    }
+                    .buttonStyle(.borderless)
+                    .font(.caption)
+                    .accessibilityLabel(L("Copy this answer"))
+                }
                 // Offered on questions too, not only answers: a question can
                 // be the part someone wants gone.
                 Button(L("Delete")) { ollama.deleteMessage(message.id) }
@@ -502,12 +536,16 @@ struct AgentInsightPanel: View {
                             : L("Delete this answer")
                     )
             }
-            // Answers show their **bold** runs; questions stay as typed.
-            Text(message.role == .assistant && message.status != .failed
-                 ? AgentInlineFormat.attributed(message.body)
-                 : AttributedString(message.body))
-                .textSelection(.enabled)
-                .foregroundStyle(message.status == .failed ? Color.orange : Color.primary)
+            if let evidence = message.evidence {
+                AgentAIAnswerView(evidence: evidence) { open($0, $1, of: message) }
+            } else {
+                // Answers show their **bold** runs; questions stay as typed.
+                Text(message.role == .assistant && message.status != .failed
+                     ? AgentInlineFormat.attributed(message.body)
+                     : AttributedString(message.body))
+                    .textSelection(.enabled)
+                    .foregroundStyle(message.status == .failed ? Color.orange : Color.primary)
+            }
             if let input = message.inputTokens, let output = message.outputTokens {
                 Text(L("Tokens: %lld input · %lld output", input, output))
                     .font(.caption2)
@@ -560,7 +598,7 @@ struct AgentInsightPanel: View {
             AgentDailyChangesView(
                 review: dailyChanges, report: outboundCandidates, judgments: outboundCandidateJudgments,
                 actions: outboundCandidateActions,
-                notes: $candidateNotes, look: { candidateReview = $0 }, openLog: openLog
+                notes: $candidateNotes, look: { candidateQuote = nil; candidateReview = $0 }, openLog: openLog
             )
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
