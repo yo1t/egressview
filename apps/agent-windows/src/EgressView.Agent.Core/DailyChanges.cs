@@ -47,6 +47,85 @@ public sealed record DailyChangeReview(
     IReadOnlyList<DailyChange> Changes,
     IReadOnlyList<DailyChange> SmallerUnusualHours);
 
+public enum DailyChangeTopic
+{
+    /// <see cref="DailyChangeKind.AboveUsual"/> and <see cref="DailyChangeKind.Machine"/>: both compare an amount with its usual.
+    AboveUsual,
+    NewPair,
+    UnusualHour,
+}
+
+/// One application's changes of one kind.
+/// <param name="Name">Null for this PC as a whole.</param>
+/// <param name="Changes">Unusual hours in time order; the candidate kinds as the review has them.</param>
+public sealed record DailyChangeApplication(string? Name, IReadOnlyList<DailyChange> Changes)
+{
+    /// Only for unusual hours, which never overlap. Candidates can count the
+    /// same bytes (an application's day and the PC's), so their amounts are
+    /// not added up.
+    public ulong TotalBytes => Changes.Aggregate(0UL, (sum, change) => sum > ulong.MaxValue - change.Bytes ? ulong.MaxValue : sum + change.Bytes);
+    public long UnmeasuredConnections => Changes.Sum(change => change.UnmeasuredConnections);
+
+    /// Hours that follow each other as one span: 2:00-5:00, not three entries.
+    public IReadOnlyList<(DateTimeOffset Start, DateTimeOffset End)> Spans
+    {
+        get
+        {
+            var spans = new List<(DateTimeOffset Start, DateTimeOffset End)>();
+            foreach (var change in Changes.OrderBy(change => change.PeriodStart))
+            {
+                if (spans.Count > 0 && change.PeriodStart <= spans[^1].End)
+                    spans[^1] = (spans[^1].Start, change.PeriodEnd > spans[^1].End ? change.PeriodEnd : spans[^1].End);
+                else spans.Add((change.PeriodStart, change.PeriodEnd));
+            }
+            return spans;
+        }
+    }
+}
+
+/// The changes of one kind, one entry per application, so the reason is said
+/// once and an application with several hours is one line. The same as
+/// `DailyChangeSection` on the Mac.
+/// <param name="Smaller">Unusual hours only: the applications whose hours add up to less than <see cref="DailyChangeRules.UnusualHourMainBytes"/>. Shown on request, never dropped.</param>
+public sealed record DailyChangeSection(
+    DailyChangeTopic Topic,
+    IReadOnlyList<DailyChangeApplication> Applications,
+    IReadOnlyList<DailyChangeApplication> Smaller)
+{
+    /// Every change exactly once. Kinds with nothing in them are left out.
+    /// Not a property of the review, which is sent between processes as it is.
+    public static IReadOnlyList<DailyChangeSection> From(DailyChangeReview review)
+    {
+        var sections = new List<DailyChangeSection>();
+        // The smaller ones are null from a service older than this window, for
+        // the moment an update has replaced one and not the other.
+        var byTopic = review.Changes.Concat(review.SmallerUnusualHours ?? []).ToLookup(change => change.Kind switch
+        {
+            DailyChangeKind.NewPair => DailyChangeTopic.NewPair,
+            DailyChangeKind.UnusualHour => DailyChangeTopic.UnusualHour,
+            _ => DailyChangeTopic.AboveUsual,
+        });
+        foreach (var topic in Enum.GetValues<DailyChangeTopic>())
+        {
+            var applications = byTopic[topic].GroupBy(change => change.Application, StringComparer.Ordinal)
+                .Select(group => new DailyChangeApplication(group.Key, [.. group])).ToList();
+            if (applications.Count == 0) continue;
+            if (topic != DailyChangeTopic.UnusualHour)
+            {
+                sections.Add(new(topic, applications, []));
+                continue;
+            }
+            applications = [.. applications
+                .Select(application => application with { Changes = [.. application.Changes.OrderBy(change => change.PeriodStart)] })
+                .OrderByDescending(application => application.TotalBytes).ThenBy(application => application.Name, StringComparer.Ordinal)];
+            sections.Add(new(topic,
+                [.. applications.Where(application => application.TotalBytes >= DailyChangeRules.UnusualHourMainBytes)],
+                [.. applications.Where(application => application.TotalBytes < DailyChangeRules.UnusualHourMainBytes)]));
+        }
+        return sections;
+    }
+}
+
 /// The same rules and numbers as `DailyChangeRules` on the Mac. Nothing here
 /// is a verdict: a new pair is often an update, an unusual hour often a late
 /// night. The list says what changed and what it was compared with.

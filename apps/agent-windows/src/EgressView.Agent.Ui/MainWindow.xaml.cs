@@ -814,8 +814,8 @@ public partial class MainWindow : Window
     }
 
     private string? shownDailyChanges;
-    /// Kept here, since the card is drawn again every few minutes.
-    private bool showSmallerHours;
+    /// Which of its folds are open, since the card is drawn again every few minutes.
+    private readonly HashSet<string> openDailyChanges = new(StringComparer.Ordinal);
 
     /// Drawn again only when something in it changed, for the same reason as
     /// the candidate list below it.
@@ -833,7 +833,7 @@ public partial class MainWindow : Window
         DailyChangesCard.Child = DailyChangesView.Build(review, judgments, ShowApplicationInLog, change =>
         {
             if (InvestigationSubject.From(change, currentAnalysis?.OutboundCandidates?.Candidates ?? []) is { } subject) OpenInvestigation(subject);
-        }, showSmallerHours, shows => showSmallerHours = shows);
+        }, openDailyChanges);
         DailyChangesCard.Visibility = Visibility.Visible;
     }
 
