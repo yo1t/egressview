@@ -77,6 +77,19 @@ public final class AgentDecoyWatchModel: ObservableObject {
         save()
     }
 
+    /// What a card says about a period, the same on both tabs.
+    public func glance(from start: Date?, to end: Date?) -> AgentDecoyGlance {
+        var counted: String?
+        if let start, let end {
+            let inPeriod = isEnabled ? log.attempts(from: start, to: end).count : 0
+            // A dash when nothing was watched and nothing came: zero would say
+            // the ports were watched and quiet.
+            counted = inPeriod == 0 && state != .watching ? "—"
+                : log.mayHaveDropped(from: start) ? "≥ \(inPeriod)" : inPeriod.formatted()
+        }
+        return AgentDecoyGlance(state: state, count: counted, attempts: log.attempts, unseen: unseen)
+    }
+
     public func markSeen(_ shown: [DecoyAttempt]) {
         if log.markSeen(shown) { save() }
     }
@@ -260,6 +273,9 @@ public struct AgentDecoyDetail: View {
     let state: DecoyWatchState
     let attempts: [DecoyAttempt]
     let unseen: [DecoyAttempt]
+    /// The card on the Insights tab lists more, says what it left out, and
+    /// that none of it goes to AI like the rest of that tab can.
+    var onInsights = false
 
     public init(state: DecoyWatchState, attempts: [DecoyAttempt], unseen: [DecoyAttempt] = []) {
         self.state = state
@@ -267,12 +283,17 @@ public struct AgentDecoyDetail: View {
         self.unseen = unseen
     }
 
+    init(onInsights glance: AgentDecoyGlance) {
+        self.init(state: glance.state, attempts: glance.attempts, unseen: glance.unseen)
+        onInsights = true
+    }
+
     /// Every unseen attempt is listed, however many: opening this is what
     /// marks them as seen.
     private var listed: [DecoyAttempt] {
         let waiting = Set(unseen.map(\.id))
         let last = attempts.lastIndex { waiting.contains($0.id) } ?? -1
-        return Array(attempts.prefix(max(Self.shownAttempts, last + 1)))
+        return Array(attempts.prefix(max(onInsights ? 20 : Self.shownAttempts, last + 1)))
     }
 
     public var body: some View {
@@ -301,9 +322,13 @@ public struct AgentDecoyDetail: View {
             Divider()
             Text(L("Recent attempts")).font(.callout.weight(.semibold))
             AgentDecoyAttemptList(attempts: listed)
+            if onInsights, attempts.count > listed.count {
+                note(L("%lld older attempt(s) are not listed.", attempts.count - listed.count))
+            }
             if !attempts.isEmpty {
                 note(L("An attempt does not mean anything was broken into. Apps that look for devices on the network can cause one too."))
             }
+            if onInsights { note(L("This card is not part of what is sent to AI.")) }
         }
     }
 
@@ -348,61 +373,143 @@ public struct AgentDecoyDetail: View {
     }
 }
 
-/// The same on the Insights tab, where it can be read without a pointer: the
-/// state, the ports and every attempt that is kept. Being shown here marks
-/// nothing as seen. A card can be on the screen with nobody reading it, so the
-/// yellow badge stays until somebody points at it, and the card says so.
-public struct AgentDecoyInsight: View {
-    /// The log keeps up to 500 now; a card listing them all would be pages long.
-    static let listed = 20
+/// What the honeypot card shows before it is opened.
+public struct AgentDecoyGlance {
     let state: DecoyWatchState
+    /// Attempts in the period. Nil when there is no period to count in.
+    public let count: String?
     let attempts: [DecoyAttempt]
     let unseen: [DecoyAttempt]
 
-    public init(state: DecoyWatchState, attempts: [DecoyAttempt], unseen: [DecoyAttempt]) {
+    public init(state: DecoyWatchState, count: String?, attempts: [DecoyAttempt], unseen: [DecoyAttempt]) {
         self.state = state
+        self.count = count
         self.attempts = attempts
         self.unseen = unseen
     }
+}
 
-    public var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label(L("EgressView Honeypots"), systemImage: "shield.lefthalf.filled").font(.headline)
-            Label {
-                Text(AgentDecoyDetail.title(state)).fontWeight(.semibold)
-            } icon: {
-                Image(systemName: state.symbol).foregroundStyle(state.tint)
-            }
-            note(AgentDecoyDetail.explanation(state))
-            note(DecoyService.allCases.map { service in
-                "\(AgentDecoyDetail.name(service)) (TCP \(service.ports.map(String.init).joined(separator: ", ")))"
-            }.joined(separator: " · "))
-            Text(L("Recent attempts")).font(.callout.weight(.semibold))
-            if !unseen.isEmpty {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L("%lld device(s) tried since you last looked.", unseen.deviceCount)).fontWeight(.semibold)
-                    Text(L("The yellow badge at the top of the window clears when you point at it."))
+/// The honeypot ports beside the counts on the Insights tab: how many attempts
+/// this period, whether the watch works, and the newest two. The ports, what
+/// the state means and the longer list open on a click. Being on the screen
+/// marks nothing as seen; opening it does.
+struct AgentDecoyCard: View {
+    static let newest = 2
+    let glance: AgentDecoyGlance
+    @Binding var isOpen: Bool
+    let onSeen: ([DecoyAttempt]) -> Void
+    @State private var isHovered = false
+    /// The unseen ones when it was opened. One that comes in while it is open
+    /// stays unseen.
+    @State private var reading: [DecoyAttempt] = []
+
+    var body: some View {
+        Button { isOpen = true } label: {
+            HStack(alignment: .top, spacing: 14) {
+                VStack(alignment: .leading, spacing: 7) {
+                    Label(L("Honeypots"), systemImage: "shield.lefthalf.filled")
+                        .font(.caption).foregroundStyle(.secondary)
+                    if let count = glance.count {
+                        Text(verbatim: count).font(.system(size: 24, weight: .semibold, design: .rounded))
+                    }
+                    status
                 }
-                .font(.callout)
-                .foregroundStyle(.black)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(Color(nsColor: AgentAttentionColor.strong), in: RoundedRectangle(cornerRadius: 8))
+                .fixedSize()
+                Divider()
+                VStack(alignment: .leading, spacing: 7) {
+                    Text(L("Recent attempts")).font(.caption).foregroundStyle(.secondary)
+                    newest
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            AgentDecoyAttemptList(attempts: Array(attempts.prefix(Self.listed)))
-            if attempts.count > Self.listed {
-                note(L("%lld older attempt(s) are not listed.", attempts.count - Self.listed))
+            .padding(14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(
+                Color.primary.opacity(isHovered || isOpen ? 0.1 : 0.055),
+                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .help(L("Click to see the ports and the recent attempts."))
+        .accessibilityElement(children: .combine)
+        .onAppear { if isOpen { reading = glance.unseen } }
+        .onChange(of: isOpen) { open in
+            if open {
+                reading = glance.unseen
+            } else {
+                onSeen(reading)
+                reading = []
             }
-            if !attempts.isEmpty {
-                note(L("An attempt does not mean anything was broken into. Apps that look for devices on the network can cause one too."))
+        }
+        .popover(isPresented: $isOpen, arrowEdge: .bottom) {
+            // As tall as what it says, and scrolling only past that.
+            ScrollView {
+                AgentDecoyDetail(onInsights: glance).padding(16)
             }
-            note(L("This card is not part of what is sent to AI."))
+            .frame(width: 420)
+            .frame(maxHeight: 560)
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    private func note(_ text: String) -> some View {
-        Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    @ViewBuilder
+    private var status: some View {
+        if glance.unseen.isEmpty {
+            Label {
+                Text(Self.shortTitle(glance.state)).foregroundStyle(.secondary)
+            } icon: {
+                Image(systemName: glance.state.symbol).foregroundStyle(glance.state.tint)
+            }
+            .font(.caption)
+        } else {
+            Text(L("New: %lld device(s)", glance.unseen.deviceCount))
+                .font(.caption.weight(.semibold)).foregroundStyle(.black)
+                .padding(.horizontal, 6)
+                .background(Color(nsColor: AgentAttentionColor.strong), in: Capsule())
+        }
+    }
+
+    @ViewBuilder
+    private var newest: some View {
+        if glance.attempts.isEmpty {
+            Text(L("None in the last 30 days.")).font(.caption).foregroundStyle(.secondary)
+        } else {
+            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 7) {
+                ForEach(glance.attempts.prefix(Self.newest)) { attempt in
+                    GridRow {
+                        Text(verbatim: Self.time(attempt.at)).foregroundStyle(.secondary).fixedSize()
+                        Text(verbatim: attempt.sourceAddress).monospaced().truncationMode(.middle)
+                            .layoutPriority(1)
+                        Text(verbatim: Self.services(attempt)).foregroundStyle(.secondary)
+                    }
+                    .lineLimit(1)
+                }
+            }
+            .font(.callout)
+        }
+    }
+
+    static func shortTitle(_ state: DecoyWatchState) -> String {
+        switch state {
+        case .watching: return L("Watching")
+        case .checking: return L("Checking")
+        case .switchedOff, .countingOff, .monitoringOff: return L("Not watching")
+        case .notRunning: return L("Cannot watch")
+        }
+    }
+
+    /// Without the year: nothing older than 30 days is kept.
+    private static func time(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.setLocalizedDateFormatFromTemplate("Mdjmm")
+        return formatter.string(from: date)
+    }
+
+    static func services(_ attempt: DecoyAttempt) -> String {
+        DecoyService.allCases.filter { !Set($0.ports).isDisjoint(with: attempt.ports) }
+            .map(AgentDecoyDetail.name).joined(separator: ", ")
     }
 }
 

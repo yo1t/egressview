@@ -1202,12 +1202,8 @@ struct AgentOverviewPanel: View {
         return decoyWatch.log.attempts(from: summary.periodStart, to: summary.periodEnd)
     }
 
-    /// A dash when nothing was watched and nothing came: zero would say the
-    /// ports were watched and quiet.
     private var honeypotValue: String {
-        let count = honeypotAttempts.count
-        if count == 0, decoyWatch.state != .watching { return "—" }
-        return decoyWatch.log.mayHaveDropped(from: summary.periodStart) ? "≥ \(count)" : count.formatted()
+        decoyWatch.glance(from: summary.periodStart, to: summary.periodEnd).count ?? "—"
     }
 
     private var honeypotSymbol: String {

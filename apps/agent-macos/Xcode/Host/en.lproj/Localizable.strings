@@ -976,6 +976,8 @@
 "In the browser, confirm that the code is %@ and allow access." = "In the browser, confirm that the code is %@ and allow access.";
 "Signed in to AWS. Choose the account and role to use for Bedrock." = "Signed in to AWS. Choose the account and role to use for Bedrock.";
 "AWS sign-in stopped." = "AWS sign-in stopped.";
+"The AWS sign-in has ended." = "The AWS sign-in has ended.";
+"Click to sign in in the browser" = "Click to sign in in the browser";
 "The AWS sign-in has ended. Sign in again." = "The AWS sign-in has ended. Sign in again.";
 "Save and test again after changing the account or role." = "Save and test again after changing the account or role.";
 "Save and test again after changing the Region or model." = "Save and test again after changing the Region or model.";
@@ -1152,7 +1154,12 @@
 "Not working now: it needs \"Count them from packet headers\" above." = "Not working now: it needs \"Count them from packet headers\" above.";
 
 /* EgressView Honeypots on the Insights tab */
-"The yellow badge at the top of the window clears when you point at it." = "The yellow badge at the top of the window clears when you point at it.";
+"Watching" = "Watching";
+"Checking" = "Checking";
+"Not watching" = "Not watching";
+"Cannot watch" = "Cannot watch";
+"New: %lld device(s)" = "New: %lld device(s)";
+"Click to see the ports and the recent attempts." = "Click to see the ports and every recent attempt.";
 "This card is not part of what is sent to AI." = "This card is not part of what is sent to AI.";
 "%lld older attempt(s) are not listed." = "%lld older attempt(s) are not listed.";
 "Show the unwatched times on the timeline" = "Show the unwatched times on the timeline";

@@ -95,6 +95,23 @@ describe('macOS Agent Amazon Bedrock provider safety boundary', () => {
     assert.match(controller, /var bedrockNeedsSignIn: Bool \{[^}]*defaults\.bool\(forKey: Keys\.bedrockConsent\)/);
   });
 
+  it('インサイト画面でも、保存したモデル以外を選べるように一覧を読む', () => {
+    const body = (name) => controller.match(new RegExp(`func ${name}\\([\\s\\S]*?\\n    \\}\\n`))[0];
+    assert.match(body('checkBedrockSignIn'), /bedrockSignedIn = true\s*await loadBedrockModelsIfMissing\(\)/);
+    assert.match(body('signInToBedrock'), /resumeBedrockAfterSignIn\(\)\s*await loadBedrockModelsIfMissing\(\)/);
+    // Listing changes neither the chosen model nor whether Bedrock is on.
+    assert.doesNotMatch(body('loadBedrockModelsIfMissing'), /setBedrockModel|chooseDefault|bedrockEnabled|bedrockStatus/);
+  });
+
+  it('右上の表示からサインインでき、確かめるコードと失敗の理由もそこに出る', () => {
+    const panel = read('apps/agent-macos/Xcode/Host/AgentInsightPanel.swift');
+    const badge = panel.match(/AgentAWSSignInBadge\([\s\S]*?\n {20}\)/)[0];
+    assert.match(badge, /userCode: ollama\.bedrockUserCode/);
+    assert.match(badge, /failure: ollama\.bedrockSignInFailure/);
+    assert.match(badge, /ollama\.signInToBedrock\(resume: true\)/);
+    assert.match(badge, /cancel: \{ ollama\.stop\(\) \}/);
+  });
+
   it('removes the Keychain sign-in when the person signs out', () => {
     assert.match(controller, /try await bedrockSession\.signOut\(\)/);
     assert.match(sso, /func signOut\(\) throws \{[\s\S]*?store\.delete/);

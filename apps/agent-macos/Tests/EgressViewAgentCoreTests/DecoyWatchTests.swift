@@ -145,6 +145,24 @@ final class DecoyWatchTests: XCTestCase {
         XCTAssertEqual(restarted.forHub([summary()]).count, 1)
     }
 
+    @MainActor
+    func testACountSaysWhetherAnythingWasWatched() throws {
+        let suite = "decoy-watch-tests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let watch = AgentDecoyWatchModel(defaults: defaults)
+        let hourAgo = now.addingTimeInterval(-3_600)
+        XCTAssertEqual(watch.glance(from: hourAgo, to: now).count, "—", "not watched, so not zero")
+        watch.update(monitoringActive: true, countingEnabled: true, now: now)
+        watch.extensionAnswered(packetFilterRunning: true, now: now)
+        XCTAssertEqual(watch.glance(from: hourAgo, to: now).count, "0")
+        watch.record([summary(ago: 600), summary("192.168.1.3", ago: 7_200)], now: now)
+        let glance = watch.glance(from: hourAgo, to: now)
+        XCTAssertEqual(glance.count, "1")
+        XCTAssertEqual(glance.attempts.count, 2, "the newest are listed whatever the period")
+        XCTAssertNil(watch.glance(from: nil, to: nil).count)
+    }
+
     func testSwitchedOffLeavesThePortProbesWithoutTheDecoys() {
         let probe = summary("192.168.1.78", ports: [22, 23, 80, 443, 3389, 8080])
         let udp = summary("192.168.1.79", ports: [23, 53, 67, 123, 161], networkProtocol: .udp)

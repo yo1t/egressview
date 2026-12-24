@@ -25,6 +25,7 @@ struct AgentInsightPanel: View {
     static let honeypotsID = "honeypots"
     @ObservedObject private var decoyWatch = AgentDecoyWatchModel.shared
 
+    @State private var showsHoneypots = false
     @State private var question = ""
     @State private var confirmsClearAll = false
     @State private var showsPreview = false
@@ -51,6 +52,8 @@ struct AgentInsightPanel: View {
         // placed yet and scrollTo would do nothing.
         DispatchQueue.main.async {
             withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo(target, anchor: .top) }
+            // Whoever came for the honeypots wants the attempts, not the card.
+            if target == Self.honeypotsID { showsHoneypots = true }
             scrollTarget = nil
         }
     }
@@ -63,11 +66,11 @@ struct AgentInsightPanel: View {
                     metrics(snapshot.context)
                     changes(snapshot)
                     today
-                    decoys
                     candidates
                     preview(snapshot)
                     conversation(snapshot)
                 } else {
+                    metrics(nil)
                     VStack(spacing: 10) {
                         Image(systemName: "chart.line.uptrend.xyaxis")
                             .font(.largeTitle)
@@ -82,10 +85,8 @@ struct AgentInsightPanel: View {
                     }
                     .frame(maxWidth: .infinity, minHeight: 280)
                     // Fourteen days, so an empty selected period says nothing
-                    // about them. Nor about the honeypot ports, which are
-                    // watched now.
+                    // about them.
                     today
-                    decoys
                     candidates
                 }
             }
@@ -123,7 +124,15 @@ struct AgentInsightPanel: View {
                 // One badge. It says the ordinary thing, and says the problem
                 // instead when there is one -- rather than a second line
                 // announcing every success beneath it.
-                if let problem = ollama.problem {
+                if ollama.bedrockNeedsSignIn {
+                    AgentAWSSignInBadge(
+                        userCode: ollama.bedrockUserCode, isRunning: ollama.isRunning,
+                        failure: ollama.bedrockSignInFailure, canSignIn: ollama.bedrockSignInBlocker == nil,
+                        signIn: { ollama.signInToBedrock(resume: true) { NSWorkspace.shared.open($0) } },
+                        openAgain: { if let url = ollama.bedrockVerificationURL { NSWorkspace.shared.open(url) } },
+                        cancel: { ollama.stop() }
+                    )
+                } else if let problem = ollama.problem {
                     Label(problem, systemImage: "exclamationmark.triangle.fill")
                         .font(.callout.weight(.semibold))
                         .foregroundStyle(.orange)
@@ -493,58 +502,13 @@ struct AgentInsightPanel: View {
         )
     }
 
-    private func metrics(_ context: AgentLocalInsightContext) -> some View {
-        HStack(spacing: 12) {
-            metricCard(
-                L("Connections"), current: context.current.connections,
-                previous: context.previous.connections, symbol: "point.3.connected.trianglepath.dotted"
-            )
-            metricCard(
-                L("Applications"), current: context.current.applications,
-                previous: context.previous.applications, symbol: "app.dashed"
-            )
-            metricCard(
-                L("Destinations"), current: context.current.destinations,
-                previous: context.previous.destinations, symbol: "network"
-            )
-            VStack(alignment: .leading, spacing: 7) {
-                Label(L("Measured data"), systemImage: "arrow.up.arrow.down")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Text(ByteCountFormatter.string(
-                    fromByteCount: Int64(clamping: context.current.measuredBytes),
-                    countStyle: .binary
-                ))
-                .font(.system(size: 24, weight: .semibold, design: .rounded))
-                Text(L("%lld connections not measured", context.current.connectionsWithoutBytes))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
-            .background(cardBackground)
-        }
-    }
-
-    private func metricCard(
-        _ title: String, current: Int, previous: Int, symbol: String
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Label(title, systemImage: symbol)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Text(current.formatted())
-                .font(.system(size: 24, weight: .semibold, design: .rounded))
-            Text(comparison(current: current, previous: previous))
-                .font(.caption)
-                .foregroundStyle(comparisonColor(current: current, previous: previous))
-                .lineLimit(1)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .background(cardBackground)
+    private func metrics(_ context: AgentLocalInsightContext?) -> some View {
+        AgentInsightMetrics(
+            context: context,
+            decoys: decoyWatch.glance(from: context?.periodStart, to: context?.periodEnd),
+            showsDecoys: $showsHoneypots, decoysSeen: { decoyWatch.markSeen($0) }
+        )
+        .id(Self.honeypotsID)
     }
 
     private func changes(_ snapshot: AgentLocalInsightSnapshot) -> some View {
@@ -555,14 +519,6 @@ struct AgentInsightPanel: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .background(cardBackground)
-    }
-
-    private var decoys: some View {
-        AgentDecoyInsight(state: decoyWatch.state, attempts: decoyWatch.log.attempts, unseen: decoyWatch.unseen)
-            .id(Self.honeypotsID)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(16)
-            .background(cardBackground)
     }
 
     @ViewBuilder
@@ -751,20 +707,6 @@ struct AgentInsightPanel: View {
     private var cardBackground: some View {
         RoundedRectangle(cornerRadius: 12, style: .continuous)
             .fill(Color.primary.opacity(0.055))
-    }
-
-    private func comparison(current: Int, previous: Int) -> String {
-        guard previous > 0 else {
-            return current > 0 ? L("No previous baseline") : L("No change")
-        }
-        let percent = Int((Double(current - previous) / Double(previous) * 100).rounded())
-        if percent == 0 { return L("No change from previous period") }
-        return L("%+lld%% vs previous period", percent)
-    }
-
-    private func comparisonColor(current: Int, previous: Int) -> Color {
-        guard previous > 0, current != previous else { return .secondary }
-        return .cyan
     }
 
     private func changeSummary(_ context: AgentLocalInsightContext) -> String {
