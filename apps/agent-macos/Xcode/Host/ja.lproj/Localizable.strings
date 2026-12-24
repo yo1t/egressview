@@ -976,6 +976,8 @@
 "In the browser, confirm that the code is %@ and allow access." = "ブラウザで、コードが %@ であることを確かめてからアクセスを許可してください。";
 "Signed in to AWS. Choose the account and role to use for Bedrock." = "AWSにサインインしました。Bedrockに使うアカウントとロールを選んでください。";
 "AWS sign-in stopped." = "AWSへのサインインを中止しました。";
+"The AWS sign-in has ended." = "AWSのサインインが切れました。";
+"Click to sign in in the browser" = "クリックすると、ブラウザーでサインインできます";
 "The AWS sign-in has ended. Sign in again." = "AWSのサインインが切れました。もう一度サインインしてください。";
 "Save and test again after changing the account or role." = "アカウントかロールを変えたので、もう一度「保存して接続確認」を押してください。";
 "Save and test again after changing the Region or model." = "リージョンかモデルを変えたので、もう一度「保存して接続確認」を押してください。";
@@ -1152,7 +1154,12 @@
 "Not working now: it needs \"Count them from packet headers\" above." = "今は動いていません。上の「パケットのヘッダーから数える」をオンにする必要があります。";
 
 /* EgressView Honeypots on the Insights tab */
-"The yellow badge at the top of the window clears when you point at it." = "画面上部の黄色い表示は、マウスを重ねると消えます。";
+"Watching" = "見張り中";
+"Checking" = "確認中";
+"Not watching" = "見張っていません";
+"Cannot watch" = "見張れません";
+"New: %lld device(s)" = "未確認 %lld台";
+"Click to see the ports and the recent attempts." = "クリックすると、対象のポートと最近の試みの一覧が見られます。";
 "This card is not part of what is sent to AI." = "このカードの内容は、AIには送りません。";
 "%lld older attempt(s) are not listed." = "古い%lld件は、ここには出していません。";
 "Show the unwatched times on the timeline" = "監視していなかった時間を時系列グラフで示す";

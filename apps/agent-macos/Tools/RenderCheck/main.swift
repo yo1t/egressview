@@ -277,10 +277,41 @@ enum RenderCheck {
                             .background(.background, in: RoundedRectangle(cornerRadius: 10))
                      }.padding(16),
                      width: 440, height: 500, to: "\(output)/decoy-\(name)-\(language).png")
-                // The card on the Insights tab, at the narrowest window.
-                save(AgentDecoyInsight(state: state, attempts: attempts, unseen: name == "unseen" ? attempts : [])
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(16),
-                     width: 720, height: 320, to: "\(output)/decoy-insight-\(name)-\(language).png")
+                // Beside the counts on the Insights tab, at the narrowest
+                // window and at a wide one.
+                let glance = AgentDecoyGlance(
+                    state: state, count: state == .watching || !attempts.isEmpty ? attempts.count.formatted() : "—",
+                    attempts: attempts, unseen: name == "unseen" ? attempts : []
+                )
+                for width in [1_094.0, 1_600] {
+                    save(AgentInsightMetrics(
+                            context: sampleInsightContext(day), decoys: glance,
+                            showsDecoys: .constant(false), decoysSeen: { _ in }
+                         ).fixedSize(horizontal: false, vertical: true).padding(16),
+                         width: width + 32, height: 130,
+                         to: "\(output)/insight-metrics-\(name)-\(Int(width))-\(language).png")
+                }
+                if name == "tried" {
+                    save(AgentInsightMetrics(
+                            context: nil,
+                            decoys: AgentDecoyGlance(state: state, count: nil, attempts: attempts, unseen: []),
+                            showsDecoys: .constant(false), decoysSeen: { _ in }
+                         ).fixedSize(horizontal: false, vertical: true).padding(16),
+                         width: 1_126, height: 130, to: "\(output)/insight-metrics-no-history-\(language).png")
+                }
+            }
+
+            // The badge once the AWS sign-in ended, from the click to the code.
+            for (name, code, running, failure) in [
+                ("ended", nil, false, nil), ("opening", nil, true, nil), ("code", "ABCD-EFGH", true, nil),
+                ("failed", nil, false, language == "ja"
+                    ? "ブラウザーでサインインが拒否されました。" : "The sign-in was denied in the browser."),
+            ] as [(String, String?, Bool, String?)] {
+                save(AgentAWSSignInBadge(
+                        userCode: code, isRunning: running, failure: failure, canSignIn: true,
+                        signIn: {}, openAgain: {}, cancel: {}
+                     ).padding(16),
+                     width: 430, height: 140, to: "\(output)/aws-sign-in-\(name)-\(language).png")
             }
 
             let switchDefaults = UserDefaults(suiteName: "egressview-render-check-\(UUID().uuidString)")!
@@ -373,6 +404,22 @@ enum RenderCheck {
             history.record(report, at: end.addingTimeInterval(-Double(second)))
         }
         return history
+    }
+
+    private static func sampleInsightContext(_ day: Date) -> AgentLocalInsightContext {
+        func counts(_ connections: Int, _ applications: Int, _ destinations: Int) -> String {
+            """
+            {"connections":\(connections),"applications":\(applications),"destinations":\(destinations),
+             "measuredBytes":3435973836,"connectionsWithoutBytes":334}
+            """
+        }
+        let start = day.addingTimeInterval(-86_400).timeIntervalSinceReferenceDate
+        let json = """
+        {"schemaVersion":2,"generatedAt":\(start),"periodStart":\(start),"periodEnd":\(start + 86_400),
+         "current":\(counts(122_794, 69, 377)),"previous":\(counts(4_392, 69, 230)),
+         "topApplications":[],"topDestinations":[]}
+        """
+        return try! JSONDecoder().decode(AgentLocalInsightContext.self, from: Data(json.utf8))
     }
 
     @MainActor

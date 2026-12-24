@@ -103,6 +103,8 @@ final class AgentOllamaController: ObservableObject {
     /// A question that could not be sent because the AWS sign-in had ended,
     /// so the insights screen can put it back in the box after signing in.
     @Published private(set) var bedrockQuestionAwaitingSignIn: String?
+    /// Why the last sign-in did not finish, for the badge it was started from.
+    @Published private(set) var bedrockSignInFailure: String?
     @Published private(set) var bedrockVerificationURL: URL?
     @Published private(set) var bedrockAccounts: [AgentAWSAccount] = []
     @Published private(set) var bedrockRoles: [String] = []
@@ -826,6 +828,7 @@ final class AgentOllamaController: ObservableObject {
             return
         }
         isRunning = true
+        bedrockSignInFailure = nil
         bedrockStatus = L("Opening the AWS sign-in page...")
         inferenceTask = Task { [weak self] in
             guard let self else { return }
@@ -853,6 +856,7 @@ final class AgentOllamaController: ObservableObject {
                 bedrockSignedIn = true
                 if resume, !bedrockAccountID.isEmpty, !bedrockRoleName.isEmpty {
                     try await resumeBedrockAfterSignIn()
+                    await loadBedrockModelsIfMissing()
                     return
                 }
                 bedrockStatus = L("Signed in to AWS. Choose the account and role to use for Bedrock.")
@@ -865,6 +869,7 @@ final class AgentOllamaController: ObservableObject {
                 }
             } catch {
                 bedrockStatus = isCancellation(error) ? L("AWS sign-in stopped.") : bedrockError(error)
+                if !isCancellation(error) { bedrockSignInFailure = bedrockStatus }
             }
             finishBedrockSignIn()
             // Listing models is a setup step; the insights screen is past it.
@@ -927,10 +932,28 @@ final class AgentOllamaController: ObservableObject {
                 }
                 _ = try await bedrockSession.accounts()
                 bedrockSignedIn = true
+                await loadBedrockModelsIfMissing()
             } catch AgentAWSSSOError.signInRequired {
                 bedrockSignedIn = false
             } catch {}
         }
+    }
+
+    /// The list is not kept between launches, and only Settings > AI used to
+    /// read it, so the insights screen offered the saved model and no other.
+    /// Quiet: without the list the saved model still works, and Settings says
+    /// why it could not be read.
+    private func loadBedrockModelsIfMissing() async {
+        let region = bedrockRegion, account = bedrockAccountID, role = bedrockRoleName
+        guard bedrockModels.isEmpty, !isRunning, !account.isEmpty, !role.isEmpty,
+              AgentAWSRegion.isValid(region) else { return }
+        guard let catalog = try? await withBedrockCredentials({ credentials in
+            try await self.bedrockClient.catalog(region: region, credentials: credentials)
+        }) else { return }
+        // The choice may have changed while AWS answered.
+        guard region == bedrockRegion, account == bedrockAccountID, role == bedrockRoleName else { return }
+        bedrockModels = catalog.models
+        bedrockProfiles = catalog.inferenceProfiles
     }
 
     func takeBedrockQuestionAwaitingSignIn() -> String? {
