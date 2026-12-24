@@ -69,7 +69,8 @@ internal static class AnomalyDetailView
     /// different question over a different time, so it could say nothing stood
     /// out right after a notice said something had. The newest is open; the
     /// rest open on a press.
-    internal static FrameworkElement? Card(IReadOnlyList<OutboundAnomalyRecord> records, int total)
+    /// <param name="open">Which rows are open, by window start. Kept by the caller, so a new anomaly does not close the one being read.</param>
+    internal static FrameworkElement? Card(IReadOnlyList<OutboundAnomalyRecord> records, int total, IDictionary<DateTimeOffset, bool>? open = null)
     {
         if (records.Count == 0) return null;
         var panel = new StackPanel { MaxWidth = 720, HorizontalAlignment = System.Windows.HorizontalAlignment.Left };
@@ -78,7 +79,12 @@ internal static class AnomalyDetailView
         for (var index = 0; index < records.Count; index++)
         {
             var title = $"{Window(records[index])} · {Bytes(records[index].BytesOut)}";
-            var row = new Expander { Header = title, Content = Anomaly(records[index]), IsExpanded = index == 0, Margin = new Thickness(0, 12, 0, 0) };
+            var start = records[index].WindowStart;
+            var expanded = open is not null && open.TryGetValue(start, out var kept) ? kept : index == 0;
+            if (open is not null) open[start] = expanded;
+            var row = new Expander { Header = title, Content = Anomaly(records[index]), IsExpanded = expanded, Margin = new Thickness(0, 12, 0, 0) };
+            row.Expanded += (_, e) => { if (open is not null && ReferenceEquals(e.OriginalSource, row)) open[start] = true; };
+            row.Collapsed += (_, e) => { if (open is not null && ReferenceEquals(e.OriginalSource, row)) open[start] = false; };
             row.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "TextPrimaryBrush");
             System.Windows.Automation.AutomationProperties.SetName(row, title);
             panel.Children.Add(row);

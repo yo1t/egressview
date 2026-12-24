@@ -460,6 +460,7 @@ internal static class Entry
             VerifyDashboardFollowsWindowHeight();
             VerifyLogKeepsItsRows();
             VerifyInvestigationGoesBack();
+            VerifyInsightsRedrawKeepsWhatIsOpen();
             VerifyDecoyPulseCanBeSeen(output);
         }
         finally { (AgentSettings.WindowWidth, AgentSettings.WindowHeight) = (keptWidth, keptHeight); }
@@ -1773,6 +1774,44 @@ internal static class Entry
 
     /// Opening a finding hides the list and going back finds it as it was: the
     /// same place, and the same tab when it was opened from a notice.
+    /// Insights reads again while it is open, so a redraw must not take away a
+    /// note being written or close the anomaly being read.
+    private static void VerifyInsightsRedrawKeepsWhatIsOpen()
+    {
+        static IEnumerable<T> All<T>(DependencyObject root) where T : DependencyObject => LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>()
+            .SelectMany(child => (child is T match ? new[] { match } : []).Concat(All<T>(child)));
+        var window = new MainWindow();
+        var day = new DateTimeOffset(DateTime.UtcNow.Date, TimeSpan.Zero);
+        OutboundCandidateReport Report(double hours, OutboundCandidateVerdict? verdict = null)
+        {
+            var candidate = new OutboundCandidate(OutboundCandidateKind.NewPair, day, "tool.exe", "example.com", 2_000_000, null);
+            return new(OutboundCandidateState.Ready, hours, 1, [candidate], 1)
+            { Judgments = verdict is { } given ? [new(candidate.Id, candidate.At, given, "", day)] : [] };
+        }
+        window.ShowOutboundCandidates(Report(400));
+        var first = window.OutboundCandidatesCard.Child;
+        window.ShowOutboundCandidates(Report(401));
+        var second = window.OutboundCandidatesCard.Child;
+        if (ReferenceEquals(first, second)) throw new InvalidOperationException("Worth a look must follow a new reading.");
+        var note = All<System.Windows.Controls.TextBox>(second).Single(box => !box.IsReadOnly);
+        ((FrameworkElement)note.Parent).Visibility = Visibility.Visible;
+        note.Text = "half a sentence";
+        window.ShowOutboundCandidates(Report(402));
+        if (!ReferenceEquals(second, window.OutboundCandidatesCard.Child)) throw new InvalidOperationException("A new reading must not take away a note being written.");
+        ((FrameworkElement)note.Parent).Visibility = Visibility.Collapsed;
+        window.ShowOutboundCandidates(Report(403));
+        if (ReferenceEquals(second, window.OutboundCandidatesCard.Child)) throw new InvalidOperationException("Worth a look must follow again once the note is closed.");
+
+        OutboundAnomalyRecord Anomaly(int minutes) => new(default, day.AddMinutes(minutes), 50_000_000, 1, 1, null);
+        var open = new Dictionary<DateTimeOffset, bool>();
+        var rows = All<Expander>(AnomalyDetailView.Card([Anomaly(15), Anomaly(0)], 2, open)!).ToList();
+        rows[1].IsExpanded = true;
+        rows[0].IsExpanded = false;
+        var again = All<Expander>(AnomalyDetailView.Card([Anomaly(30), Anomaly(15), Anomaly(0)], 3, open)!).Select(row => row.IsExpanded);
+        if (!again.SequenceEqual([true, false, true])) throw new InvalidOperationException("A new anomaly must not open or close the others.");
+        Console.WriteLine("insights: a new reading keeps an open note and the anomalies as they were");
+    }
+
     private static void VerifyInvestigationGoesBack()
     {
         var window = new MainWindow();

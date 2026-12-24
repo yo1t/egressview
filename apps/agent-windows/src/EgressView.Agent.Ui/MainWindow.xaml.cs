@@ -318,7 +318,12 @@ public partial class MainWindow : Window
         SetCoverage(null);
     }
 
-    private async void Refresh_Click(object sender, RoutedEventArgs e) => await RefreshAllAsync();
+    private async void Refresh_Click(object sender, RoutedEventArgs e)
+    {
+        // The rest reads the other tabs, and this one is what the reader sees.
+        if (MainTabs.SelectedIndex == InsightsTab) await RefreshVisibleAsync();
+        await RefreshAllAsync();
+    }
     private async void PeriodChoice_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!IsLoaded || PeriodChoice.SelectedItem is not ComboBoxItem item || !int.TryParse(item.Tag?.ToString(), out selectedMinutes)) return;
@@ -732,6 +737,8 @@ public partial class MainWindow : Window
     private bool showCheckedCandidates;
     private string? shownCandidates;
     private string? shownAnomalies;
+    /// Which anomalies the reader has open or closed, by window start.
+    private readonly Dictionary<DateTimeOffset, bool> openAnomalies = [];
 
     /// Drawn again only when something in it changed, for the same reason as
     /// the candidates: a redraw closes what the reader had opened.
@@ -740,22 +747,30 @@ public partial class MainWindow : Window
         var shown = $"{LocalizationManager.Text("AnomaliesInPeriod")}|{analysis.OutboundAnomalies}|{JsonSerializer.Serialize(analysis.OutboundAnomalyDetails)}";
         if (shown == shownAnomalies) return;
         shownAnomalies = shown;
-        var card = AnomalyDetailView.Card(analysis.OutboundAnomalyDetails, analysis.OutboundAnomalies);
+        var card = AnomalyDetailView.Card(analysis.OutboundAnomalyDetails, analysis.OutboundAnomalies, openAnomalies);
         OutboundAnomaliesInsight.Child = card;
         OutboundAnomaliesInsight.Visibility = card is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
+    /// The analysis Insights shows, to tell it from one another tab has read since.
+    private PeriodAnalysis? insightsAnalysis;
+    private int insightsRequest;
+
     private async Task RefreshInsightsAsync()
     {
         _ = CheckBedrockSignInAsync();
+        var request = ++insightsRequest;
         try
         {
-            var current = currentAnalysis is not null && (currentAnalysis.To - currentAnalysis.From).TotalMinutes == selectedMinutes
-                ? currentAnalysis : await ReadAnalysisAsync(selectedMinutes);
+            var current = currentAnalysis is { } held && (held.To - held.From).TotalMinutes == selectedMinutes
+                && RefreshPacing.MayShowHeld(held.To, DateTimeOffset.UtcNow, ReferenceEquals(held, insightsAnalysis))
+                ? held : await ReadAnalysisAsync(selectedMinutes);
             var previousResponse = await AgentIpcClient.RequestAsync(JsonSerializer.Serialize(new { v = 1, op = "analysis", minutes = selectedMinutes, offsetMinutes = selectedMinutes }), lifetime.Token);
             using var previousDocument = JsonDocument.Parse(previousResponse);
             var previous = previousDocument.RootElement.GetProperty("data").Deserialize<PeriodAnalysis>();
-            currentAnalysis = current;
+            // Another refresh started since, for an answer or another period.
+            if (request != insightsRequest) return;
+            currentAnalysis = insightsAnalysis = current;
             previousAnalysis = previous;
             InsightConnections.Text = current.Connections.ToString("N0");
             InsightApplications.Text = current.Applications.ToString("N0");
@@ -790,7 +805,7 @@ public partial class MainWindow : Window
     /// Drawn again only when something in it changed: this tab refreshes every
     /// few seconds, and redrawing would drop a selection in the middle of
     /// copying a name.
-    private void ShowOutboundCandidates(OutboundCandidateReport? report)
+    internal void ShowOutboundCandidates(OutboundCandidateReport? report)
     {
         if (report is null)
         {
@@ -798,8 +813,13 @@ public partial class MainWindow : Window
             shownCandidates = null;
             return;
         }
-        var shown = $"{LocalizationManager.Text("WorthALook")}|{showAllCandidates}|{showCheckedCandidates}|{JsonSerializer.Serialize(report)}";
+        var asked = $"{LocalizationManager.Text("WorthALook")}|{showAllCandidates}|{showCheckedCandidates}|";
+        var shown = asked + JsonSerializer.Serialize(report);
         if (shown == shownCandidates) return;
+        // A note being written would go with the row it is in. The list waits
+        // until the note is closed or its answer is given; what the reader
+        // asked for here is still drawn at once.
+        if (shownCandidates?.StartsWith(asked, StringComparison.Ordinal) == true && HasOpenNote(OutboundCandidatesCard)) return;
         shownCandidates = shown;
         OutboundCandidatesCard.Child = OutboundCandidatesView.Build(report, showAllCandidates, () =>
         {
@@ -812,6 +832,10 @@ public partial class MainWindow : Window
         }, () => _ = ForgetOutboundAnswersAsync(), LoadOutboundEvidenceAsync, candidate => OpenInvestigation(new(candidate)));
         OutboundCandidatesCard.Visibility = Visibility.Visible;
     }
+
+    private static bool HasOpenNote(DependencyObject root) => LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>().Any(child =>
+        child is UIElement { Visibility: not Visibility.Visible } ? false
+        : child is System.Windows.Controls.TextBox { IsReadOnly: false } || HasOpenNote(child));
 
     private string? shownDailyChanges;
     /// Which of its folds are open, since the card is drawn again every few minutes.
@@ -957,6 +981,7 @@ public partial class MainWindow : Window
             // is from before the answer: on 0.1.181 an answer was saved and
             // the row stayed as if unanswered.
             currentAnalysis = null;
+            shownCandidates = null;
             await RefreshInsightsAsync();
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
@@ -1050,6 +1075,7 @@ public partial class MainWindow : Window
             EnsureAccepted(document.RootElement);
             showCheckedCandidates = false;
             currentAnalysis = null;
+            shownCandidates = null;
             await RefreshInsightsAsync();
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
@@ -3470,8 +3496,12 @@ public partial class MainWindow : Window
     private IReadOnlyList<AiConversationMessage> CurrentConversation() =>
         aiHistory.Read().Where(item => item.ConversationId == activeConversationId).OrderBy(item => item.CreatedAt).ToArray();
 
+    private bool confirmingAiSend;
+
     private void RefreshAiPreview()
     {
+        // What is shown while the reader decides is what will be sent.
+        if (confirmingAiSend) return;
         if (AiPreview is null || AiQuestion is null || CurrentAiContext() is not { } context)
         { if (AiPreview is not null) AiPreview.Text = string.Empty; return; }
         try { AiPreview.Text = string.IsNullOrWhiteSpace(AiQuestion.Text)
@@ -3522,9 +3552,16 @@ public partial class MainWindow : Window
         var provider = SelectedAiProvider(); var model = SelectedAiModel(); var question = AiQuestion.Text.Trim();
         try { AiPreview.Text = aiClient.BuildPreview(provider, model, context, CurrentConversation(), question); }
         catch (Exception exception) { AiStatus.Text = DescribeAiFailure(exception, provider); return; }
-        if (provider != AiProviderKind.Ollama && System.Windows.MessageBox.Show(
-            LocalizationManager.Text("ConfirmCloudSend"), LocalizationManager.Text("ExactPreview"),
-            MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        if (provider != AiProviderKind.Ollama)
+        {
+            confirmingAiSend = true;
+            try
+            {
+                if (System.Windows.MessageBox.Show(LocalizationManager.Text("ConfirmCloudSend"), LocalizationManager.Text("ExactPreview"),
+                        MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            }
+            finally { confirmingAiSend = false; }
+        }
 
         aiRequest?.Cancel(); aiRequest?.Dispose(); aiRequest = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         AskAiButton.IsEnabled = false; StopAiButton.IsEnabled = true; AiStatus.Text = LocalizationManager.Text("Analyzing");
