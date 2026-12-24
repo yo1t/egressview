@@ -12,6 +12,8 @@ public struct AgentLocalInsightItem: Codable, Equatable, Sendable, Identifiable 
     public let name: String
     public let connections: Int
     public let measuredBytes: UInt64
+    /// In the period before; absent when nothing was recorded in it.
+    public var previousConnections: Int? = nil
 
     public var id: String { name }
 }
@@ -21,7 +23,7 @@ public struct AgentLocalInsightItem: Codable, Equatable, Sendable, Identifiable 
 /// impossible to accidentally serialize raw flows, credentials or device
 /// notes through the Phase 1 path.
 public struct AgentLocalInsightContext: Codable, Equatable, Sendable {
-    public static let schemaVersion = 2
+    public static let schemaVersion = 3
 
     public let schemaVersion: Int
     public let generatedAt: Date
@@ -34,6 +36,10 @@ public struct AgentLocalInsightContext: Codable, Equatable, Sendable {
     /// Traffic worth a look over the last 14 days, with the person's answers
     /// (P3-194). Absent when it could not be read.
     public var outboundCandidates: AgentLocalInsightCandidateList? = nil
+    /// The rest of what the Insights tab shows (P3-217), so a question can be
+    /// about anything on it.
+    public var today: AgentLocalInsightToday? = nil
+    public var honeypots: AgentLocalInsightHoneypots? = nil
 
     public func encodedPreview() throws -> Data {
         let encoder = JSONEncoder()
@@ -43,18 +49,88 @@ public struct AgentLocalInsightContext: Codable, Equatable, Sendable {
     }
 }
 
+/// Applications seen today at an hour they are not usually active.
+public struct AgentLocalInsightToday: Codable, Equatable, Sendable {
+    public struct Entry: Codable, Equatable, Sendable {
+        public let application: String
+        public let localHours: [String]
+        /// Sent and received.
+        public let bytes: UInt64
+        public let connectionsWithoutBytes: Int
+    }
+
+    public static let entryLimit = 20
+
+    public let dayStart: Date
+    /// Of the complete hours. Absent before the first one.
+    public let monitoredShare: Double?
+    /// False until enough days were monitored to call an hour unusual. The
+    /// list is then empty because nothing can be judged.
+    public let unusualHoursJudged: Bool
+    public let unusualHourApplications: Int
+    public let unusualHours: [Entry]
+
+    public init(review: DailyChangeReview) {
+        let hours = (review.changes + review.smallerUnusualHours).filter { $0.kind == .unusualHour }
+        let applications = Dictionary(grouping: hours) { $0.application ?? "unknown" }
+        dayStart = review.dayStart
+        monitoredShare = review.monitoredShare
+        unusualHoursJudged = review.hoursReady
+        unusualHourApplications = applications.count
+        unusualHours = applications.map { name, changes in
+            Entry(
+                application: String(name.prefix(AgentLocalInsightBuilder.nameCharacterLimit)),
+                localHours: AgentLocalInsightBuilder.localHours(changes.map(\.periodStart)),
+                bytes: changes.reduce(UInt64(0)) { $0 &+ $1.bytes },
+                connectionsWithoutBytes: changes.reduce(0) { $0 + $1.unmeasuredConnections }
+            )
+        }
+        .sorted { ($0.bytes, $1.application) > ($1.bytes, $0.application) }
+        .prefix(Self.entryLimit).map { $0 }
+    }
+}
+
+/// Attempts on this Mac's honeypot ports in the period, newest first.
+public struct AgentLocalInsightHoneypots: Codable, Equatable, Sendable {
+    public struct Entry: Codable, Equatable, Sendable {
+        public let at: Date
+        public let sourceAddress: String
+        public let ports: [UInt16]
+    }
+
+    public static let entryLimit = 10
+
+    /// False when an attempt would not be seen now, so none is not "quiet".
+    public let watching: Bool
+    public let attemptsInPeriod: Int
+    /// The oldest are no longer kept, so there were at least this many.
+    public let attemptsAreAtLeast: Bool
+    public let attempts: [Entry]
+
+    public init(watching: Bool, attempts: [DecoyAttempt], attemptsAreAtLeast: Bool) {
+        self.watching = watching
+        self.attemptsInPeriod = attempts.count
+        self.attemptsAreAtLeast = attemptsAreAtLeast
+        self.attempts = attempts.sorted { $0.at > $1.at }.prefix(Self.entryLimit).map {
+            Entry(at: $0.at, sourceAddress: $0.sourceAddress, ports: $0.ports)
+        }
+    }
+}
+
 /// The candidate list as an AI provider sees it: what stood out, against
 /// what, and what the person said about it. A note is the person's own words
 /// and goes as data, shown in the preview first.
 public struct AgentLocalInsightCandidateList: Codable, Equatable, Sendable {
     public struct Entry: Codable, Equatable, Sendable {
-        /// `newPair`, `aboveUsual` or `machine`.
+        /// `newPair`, `aboveUsual`, `machine` or `unusualHour`.
         public let kind: String
         public let day: Date
         public let application: String?
         public let destination: String?
         public let bytesOut: UInt64
         public let usualBytesOut: UInt64?
+        /// For `unusualHour`, when it was sent.
+        public let localHours: [String]?
         /// `expected`, `investigate`, or absent when not answered yet.
         public let answer: String?
         public let note: String?
@@ -83,6 +159,7 @@ public struct AgentLocalInsightCandidateList: Codable, Equatable, Sendable {
                 application: candidate.application.map { String($0.prefix(AgentLocalInsightBuilder.nameCharacterLimit)) },
                 destination: candidate.destination.map { String($0.prefix(AgentLocalInsightBuilder.nameCharacterLimit)) },
                 bytesOut: candidate.bytesOut, usualBytesOut: candidate.usualBytesOut,
+                localHours: candidate.unusualHours.map { AgentLocalInsightBuilder.localHours($0.hours) },
                 answer: judgment?.verdict.rawValue, note: note.isEmpty ? nil : note
             )
         }
@@ -118,14 +195,19 @@ public struct AgentLocalInsightMovement: Equatable, Sendable, Identifiable {
 public struct AgentLocalInsightSnapshot: Equatable, Sendable {
     public let context: AgentLocalInsightContext
     public let previewSizeBytes: Int
-    /// For the screen only. Outside `context`, so an AI provider never gets it.
+    /// For the screen. The context carries the same comparison as each item's
+    /// `previousConnections`.
     public let movements: [AgentLocalInsightMovement]
 
     /// The same snapshot after an answer changed, so the preview and the next
     /// question carry it without waiting for the next refresh.
     public func replacingCandidates(_ candidates: AgentLocalInsightCandidateList?) throws -> AgentLocalInsightSnapshot {
+        try replacing { $0.outboundCandidates = candidates }
+    }
+
+    public func replacing(_ change: (inout AgentLocalInsightContext) -> Void) throws -> AgentLocalInsightSnapshot {
         var context = context
-        context.outboundCandidates = candidates
+        change(&context)
         return AgentLocalInsightSnapshot(
             context: context, previewSizeBytes: try context.encodedPreview().count, movements: movements
         )
@@ -142,7 +224,8 @@ public enum AgentLocalInsightBuilder {
         periodStart: Date,
         periodEnd: Date,
         generatedAt: Date = Date(),
-        candidates: AgentLocalInsightCandidateList? = nil
+        candidates: AgentLocalInsightCandidateList? = nil,
+        today: DailyChangeReview? = nil
     ) throws -> AgentLocalInsightSnapshot {
         let context = AgentLocalInsightContext(
             schemaVersion: AgentLocalInsightContext.schemaVersion,
@@ -151,9 +234,10 @@ public enum AgentLocalInsightBuilder {
             periodEnd: periodEnd,
             current: counts(current),
             previous: counts(previous),
-            topApplications: ranked(current, name: \AppDestinationTotal.processName),
-            topDestinations: ranked(current, name: \AppDestinationTotal.destination),
-            outboundCandidates: candidates
+            topApplications: ranked(current, previous, name: \AppDestinationTotal.processName),
+            topDestinations: ranked(current, previous, name: \AppDestinationTotal.destination),
+            outboundCandidates: candidates,
+            today: today.map(AgentLocalInsightToday.init(review:))
         )
         return AgentLocalInsightSnapshot(
             context: context,
@@ -186,15 +270,31 @@ public enum AgentLocalInsightBuilder {
         )
     }
 
+    /// Hours that follow each other as one span, in this Mac's own time: an
+    /// ISO time in UTC would be read as the wrong hour of the day.
+    static func localHours(_ starts: [Date], calendar: Calendar = .current) -> [String] {
+        var spans: [(start: Date, end: Date)] = []
+        for start in starts.sorted() {
+            let end = start.addingTimeInterval(3_600)
+            if let last = spans.last, start <= last.end { spans[spans.count - 1].end = end } else { spans.append((start, end)) }
+        }
+        func time(_ date: Date) -> String {
+            String(format: "%02d:%02d", calendar.component(.hour, from: date), calendar.component(.minute, from: date))
+        }
+        return spans.map { "\(time($0.start))-\(time($0.end))" }
+    }
+
     private static func ranked(
-        _ rows: [AppDestinationTotal],
+        _ rows: [AppDestinationTotal], _ previous: [AppDestinationTotal],
         name: KeyPath<AppDestinationTotal, String>
     ) -> [AgentLocalInsightItem] {
-        totals(rows, name: name).map {
+        let before = totals(previous, name: name)
+        return totals(rows, name: name).map {
             AgentLocalInsightItem(
                 name: $0.key,
                 connections: $0.value.connections,
-                measuredBytes: $0.value.bytes
+                measuredBytes: $0.value.bytes,
+                previousConnections: previous.isEmpty ? nil : before[$0.key]?.connections ?? 0
             )
         }
         .sorted {

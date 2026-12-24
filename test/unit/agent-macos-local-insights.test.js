@@ -124,15 +124,25 @@ describe('macOS Agent local insights Phase 1', () => {
     assert.doesNotMatch(panel, /removed from the history file/);
   });
 
-  it('keeps the send preview on the insights tab', () => {
-    // The person can read exactly what a manual question would carry, on the
-    // same screen where they ask it.
-    assert.match(panel, /AI context preview/);
+  it('keeps what a question carries one click from the question', () => {
+    // The very text that is sent, on the same screen where they ask: what is
+    // shown and what goes out come from the same function.
+    const conversation = panel.slice(panel.indexOf('private func conversation'), panel.indexOf('private var canAsk'));
+    assert.match(conversation, /Button\(L\("See what is sent"\)\)/);
+    assert.match(conversation, /sentContext\(complete\(snapshot\)\)/);
+    assert.match(panel, /let snapshot = complete\(snapshot\)/);
+    assert.match(panel, /send\(clean, with: complete\(built\)\)/);
+    assert.match(panel, /snapshot\.context\.encodedPreview\(\)/);
     assert.match(panel, /Period: %@ – %@/);
-    assert.match(panel, /Fields: current and previous totals/);
     assert.match(panel, /snapshot\.previewSizeBytes/);
     assert.match(panel, /Fields never included: raw connection rows, credentials, device notes/);
     assert.match(panel, /copyPreview/);
-    assert.match(core, /public static let itemLimit = 10/);
+  });
+
+  it('names everything a question carries before a cloud send', () => {
+    const settings = read('apps/agent-macos/Xcode/Host/HubDeliveryController.swift');
+    for (const source of [panel, settings]) {
+      assert.match(source, /what was unusual with your answers and notes, and the addresses that tried the honeypot ports/);
+    }
   });
 });

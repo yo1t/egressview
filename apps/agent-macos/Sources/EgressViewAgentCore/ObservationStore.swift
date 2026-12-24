@@ -338,7 +338,7 @@ public final class ObservationStore: @unchecked Sendable {
     ///
     /// Named rather than counted from the code so the backup and the progress
     /// file can say where the migration is heading before it starts.
-    static let latestSchemaVersion = 22
+    static let latestSchemaVersion = 23
 
     private func migrate() throws {
         let version = try scalar("PRAGMA user_version") ?? 0
@@ -891,6 +891,30 @@ public final class ObservationStore: @unchecked Sendable {
             )
             try execute("PRAGMA user_version=22")
             reportMigrationStep(22)
+        }
+        if version < 23 {
+            // What each application sent in an hour, to tell a large send at
+            // an hour it is not usually active (P3-217). Derived like the
+            // other baseline tables and bounded to 30 days: about 1,500 rows
+            // a day on a busy Mac. Filled from the raw history by the next
+            // `captureBaselineHours`, not here, so opening is not held up.
+            try execute("""
+            CREATE TABLE IF NOT EXISTS baseline_app_hours (
+                hour_start REAL NOT NULL,
+                application TEXT NOT NULL,
+                began_hour REAL NOT NULL,
+                process_name TEXT NOT NULL,
+                bytes_out INTEGER NOT NULL,
+                destination TEXT NOT NULL,
+                destination_bytes_out INTEGER NOT NULL,
+                PRIMARY KEY (hour_start, application, began_hour)
+            ) WITHOUT ROWID
+            """)
+            if try !columnExists(table: "baseline_state", column: "app_hours_through") {
+                try execute("ALTER TABLE baseline_state ADD COLUMN app_hours_through REAL")
+            }
+            try execute("PRAGMA user_version=23")
+            reportMigrationStep(23)
         }
     }
 
@@ -2617,7 +2641,93 @@ public final class ObservationStore: @unchecked Sendable {
             read += 1
         }
         if read > 0 { try lock.withLock { try forgetBaselinePairsOverCapacityLocked() } }
+        try captureAppHours(now: now, maxHours: maxHours)
         return read
+    }
+
+    /// What each application sent in the hours the baseline has read, with the
+    /// hour the connections began in (P3-217). It keeps its own place, so a
+    /// Mac whose baseline is older reads back over the history it still has.
+    private func captureAppHours(now: Date, maxHours: Int) throws {
+        for _ in 0..<maxHours {
+            let wrote = try lock.withLock { () -> Bool in
+                guard let through = try scalarDouble("SELECT captured_through FROM baseline_state WHERE id = 1") else {
+                    return false
+                }
+                let earliest = Self.floorHour(now.timeIntervalSince1970 - Double(retention.rawDays) * 86_400)
+                let hour = max(
+                    earliest,
+                    try scalarDouble("SELECT app_hours_through FROM baseline_state WHERE id = 1") ?? earliest
+                )
+                guard hour + 3_600 <= through else { return false }
+                try captureAppHourLocked(hour)
+                return true
+            }
+            guard wrote else { return }
+        }
+    }
+
+    private func captureAppHourLocked(_ hour: Double) throws {
+        let statement = try prepare("""
+        SELECT remote_address, NULLIF(remote_hostname, ''), bundle_id, process_name,
+               CAST(first_observed_at / 3600 AS INTEGER) * 3600.0, COALESCE(SUM(bytes_out), 0)
+        FROM observations
+        WHERE last_observed_at >= ? AND last_observed_at < ?
+        GROUP BY 1, 2, 3, 4, 5
+        """)
+        defer { sqlite3_finalize(statement) }
+        sqlite3_bind_double(statement, 1, hour)
+        sqlite3_bind_double(statement, 2, hour + 3_600)
+        struct Key: Hashable { let application: String; let began: Double }
+        struct Sums { var destinations: [String: UInt64] = [:]; var processes: [String: UInt64] = [:] }
+        var sums: [Key: Sums] = [:]
+        var external: [String: Bool] = [:]
+        while sqlite3_step(statement) == SQLITE_ROW {
+            let address = text(statement, 0) ?? ""
+            let isExternal = external[address] ?? !NonPublicAddress.isExcludedFromOutboundAnomaly(address)
+            external[address] = isExternal
+            guard isExternal else { continue }
+            let process = text(statement, 3) ?? ""
+            let key = Key(
+                application: OutboundBaselineKeys.application(bundleID: text(statement, 2), processName: process),
+                began: min(hour, sqlite3_column_double(statement, 4))
+            )
+            let sent = UInt64(max(0, sqlite3_column_int64(statement, 5)))
+            let destination = OutboundBaselineKeys.destination(hostname: text(statement, 1), address: address)
+            sums[key, default: Sums()].destinations[destination, default: 0] &+= sent
+            sums[key, default: Sums()].processes[process, default: 0] &+= sent
+        }
+        func top(_ values: [String: UInt64]) -> (key: String, value: UInt64) {
+            values.max { ($0.value, $1.key) < ($1.value, $0.key) } ?? ("", 0)
+        }
+        try execute("BEGIN IMMEDIATE")
+        do {
+            let insert = try prepare("""
+            INSERT OR REPLACE INTO baseline_app_hours
+                (hour_start, application, began_hour, process_name, bytes_out, destination, destination_bytes_out)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """)
+            defer { sqlite3_finalize(insert) }
+            for (key, value) in sums {
+                let destination = top(value.destinations)
+                sqlite3_bind_double(insert, 1, hour)
+                bindText(insert, 2, key.application)
+                sqlite3_bind_double(insert, 3, key.began)
+                bindText(insert, 4, top(value.processes).key)
+                sqlite3_bind_int64(insert, 5, Int64(clamping: value.destinations.values.reduce(UInt64(0), &+)))
+                bindText(insert, 6, destination.key)
+                sqlite3_bind_int64(insert, 7, Int64(clamping: destination.value))
+                guard sqlite3_step(insert) == SQLITE_DONE else { throw ObservationStoreError.statement(lastMessage) }
+                sqlite3_reset(insert)
+                sqlite3_clear_bindings(insert)
+            }
+            try execute("UPDATE baseline_state SET app_hours_through = \(hour + 3_600) WHERE id = 1")
+            try execute("COMMIT")
+        } catch {
+            try? execute("ROLLBACK")
+            throw error
+        }
+        unusualHourCache = nil
     }
 
     private func captureBaselineHourLocked(_ hour: Double) throws {
@@ -2785,9 +2895,12 @@ public final class ObservationStore: @unchecked Sendable {
     /// within what may be kept; when it began is not.
     private func pruneBaselineLocked(cutoff: Double, now: Date) throws {
         dailyChangeCache = nil
+        unusualHourCache = nil
         let pairDayCutoff = max(cutoff, now.timeIntervalSince1970 - Self.baselinePairDays * 86_400)
         try execute("DELETE FROM baseline_hours WHERE hour_start < \(cutoff)")
         try execute("DELETE FROM baseline_pair_days WHERE day < \(pairDayCutoff)")
+        let appHourCutoff = max(cutoff, now.timeIntervalSince1970 - OutboundCandidateRules.appHourDays * 86_400)
+        try execute("DELETE FROM baseline_app_hours WHERE hour_start < \(appHourCutoff)")
         try execute("DELETE FROM baseline_pairs WHERE last_seen < \(cutoff)")
         try execute("UPDATE baseline_pairs SET first_seen = \(cutoff) WHERE first_seen < \(cutoff)")
         let judgmentCutoff = max(
@@ -2802,20 +2915,25 @@ public final class ObservationStore: @unchecked Sendable {
     /// memory is made of the deleted time too, and keeping it would keep part
     /// of what was asked to be deleted. `nil` deletes everything.
     private func deleteBaselineLocked(before cutoff: Double?) throws {
+        dailyChangeCache = nil
+        unusualHourCache = nil
         guard let cutoff else {
             try execute("DELETE FROM baseline_hours")
             try execute("DELETE FROM baseline_pair_days")
+            try execute("DELETE FROM baseline_app_hours")
             try execute("DELETE FROM baseline_pairs")
             try execute("DELETE FROM outbound_candidate_judgments")
             // Nothing left to read back to, so the next hour starts afresh.
             try execute("""
-            UPDATE baseline_state SET captured_through = \(Self.floorHour(Date().timeIntervalSince1970))
+            UPDATE baseline_state SET captured_through = \(Self.floorHour(Date().timeIntervalSince1970)),
+                app_hours_through = \(Self.floorHour(Date().timeIntervalSince1970))
             WHERE id = 1
             """)
             return
         }
         try execute("DELETE FROM baseline_hours WHERE hour_start < \(cutoff)")
         try execute("DELETE FROM baseline_pair_days WHERE day < \(cutoff)")
+        try execute("DELETE FROM baseline_app_hours WHERE hour_start < \(cutoff) OR began_hour < \(cutoff)")
         try execute("DELETE FROM baseline_pairs WHERE first_seen < \(cutoff)")
         // A judgment is about traffic in the deleted time, so it goes with it.
         try execute("DELETE FROM outbound_candidate_judgments WHERE candidate_at < \(cutoff)")
@@ -2864,7 +2982,7 @@ public final class ObservationStore: @unchecked Sendable {
 
     /// What is worth a look against this Mac's usual level (P3-192, P3-193
     /// phase 2). Read from the bounded baseline tables, never the raw history.
-    public func outboundCandidates(now: Date = Date()) throws -> OutboundCandidateReport {
+    public func outboundCandidates(now: Date = Date(), calendar: Calendar = .current) throws -> OutboundCandidateReport {
         try lock.withLock {
             var hours: [OutboundCandidateRules.Hour] = []
             let hourRows = try prepare("""
@@ -2915,8 +3033,42 @@ public final class ObservationStore: @unchecked Sendable {
             }
             return OutboundCandidateRules.evaluate(
                 hours: hours, pairDays: days, firstSeen: firstSeen, now: now, expected: expected
+            ).adding(
+                unusualHours: try unusualHourSendsLocked(hours: hours, now: now, calendar: calendar), now: now
             )
         }
+    }
+
+    /// Read again only after an hour was added or history was deleted: it is
+    /// up to 30 days of hours, and the list is asked for at every refresh.
+    private func unusualHourSendsLocked(
+        hours: [OutboundCandidateRules.Hour], now: Date, calendar: Calendar
+    ) throws -> [OutboundCandidate] {
+        let day = calendar.startOfDay(for: now)
+        if let cached = unusualHourCache, cached.timeZone == calendar.timeZone, cached.day == day {
+            return cached.found
+        }
+        let statement = try prepare("""
+        SELECT hour_start, began_hour, application, process_name, bytes_out, destination, destination_bytes_out
+        FROM baseline_app_hours
+        """)
+        defer { sqlite3_finalize(statement) }
+        var rows: [OutboundCandidateRules.AppHour] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            rows.append(.init(
+                start: sqlite3_column_double(statement, 0), began: sqlite3_column_double(statement, 1),
+                application: text(statement, 2) ?? "", process: text(statement, 3) ?? "",
+                bytesOut: UInt64(max(0, sqlite3_column_int64(statement, 4))),
+                destination: text(statement, 5) ?? "",
+                destinationBytesOut: UInt64(max(0, sqlite3_column_int64(statement, 6)))
+            ))
+        }
+        let found = OutboundCandidateRules.unusualHourSends(
+            appHours: rows, monitored: Dictionary(hours.map { ($0.start, $0.monitoredSeconds) }) { $1 },
+            now: now, calendar: calendar
+        )
+        unusualHourCache = (calendar.timeZone, day, found)
+        return found
     }
 
     /// Today's changes against this Mac's own past (P3-217). Reads the
@@ -2932,7 +3084,7 @@ public final class ObservationStore: @unchecked Sendable {
            calendar.isDate(now, inSameDayAs: cached.review.generatedAt) {
             return cached.review
         }
-        let report = try outboundCandidates(now: now)
+        let report = try outboundCandidates(now: now, calendar: calendar)
         let review = try lock.withLock {
             let dayStart = calendar.startOfDay(for: now)
             let from = (calendar.date(byAdding: .day, value: -DailyChangeRules.comparisonDays, to: dayStart) ?? dayStart)
@@ -2988,6 +3140,7 @@ public final class ObservationStore: @unchecked Sendable {
     }
 
     static let dailyChangeCacheSeconds: TimeInterval = 300
+    private var unusualHourCache: (timeZone: TimeZone, day: Date, found: [OutboundCandidate])?
     private var dailyChangeCache: (timeZone: TimeZone, review: DailyChangeReview)?
 
     // MARK: - Judging a candidate (P3-194 phase 1)
@@ -3225,16 +3378,26 @@ public final class ObservationStore: @unchecked Sendable {
         var flows: [Key: OutboundCandidateEvidence.Flow] = [:]
         var external: [String: Bool] = [:]
         var hour = start
+        // Only the hours a send at an unusual hour was counted in, and only
+        // the connections that also began in one.
+        let unusual = candidate.unusualHours.map {
+            (hours: Set($0.hours.map(\.timeIntervalSince1970)), began: Set($0.began.map(\.timeIntervalSince1970)))
+        }
         while hour < end {
             let next = min(end, hour + 3600)
+            if let unusual, !unusual.hours.contains(hour) {
+                hour = next
+                continue
+            }
             try lock.withLock {
                 let statement = try prepare("""
                 SELECT remote_address, NULLIF(remote_hostname, ''), bundle_id, process_name,
                        COUNT(*), COALESCE(SUM(bytes_out), 0),
-                       MIN(first_observed_at), MAX(last_observed_at)
+                       MIN(first_observed_at), MAX(last_observed_at),
+                       CAST(first_observed_at / 3600 AS INTEGER) * 3600.0
                 FROM observations
                 WHERE last_observed_at >= ? AND last_observed_at < ?
-                GROUP BY remote_address, NULLIF(remote_hostname, ''), bundle_id, process_name
+                GROUP BY 1, 2, 3, 4, 9
                 """)
                 defer { sqlite3_finalize(statement) }
                 sqlite3_bind_double(statement, 1, hour)
@@ -3251,7 +3414,11 @@ public final class ObservationStore: @unchecked Sendable {
                     let application = OutboundBaselineKeys.application(
                         bundleID: text(statement, 2), processName: text(statement, 3)
                     )
-                    if let wanted = candidate.application, let destination = candidate.destination {
+                    if let unusual {
+                        // Every destination: the one named is only the largest.
+                        guard application == candidate.application,
+                              unusual.began.contains(sqlite3_column_double(statement, 8)) else { continue }
+                    } else if let wanted = candidate.application, let destination = candidate.destination {
                         guard application == wanted,
                               OutboundBaselineKeys.destination(hostname: hostname, address: address) == destination
                         else { continue }

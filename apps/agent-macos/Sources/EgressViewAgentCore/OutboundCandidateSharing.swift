@@ -137,6 +137,7 @@ public struct OutboundCandidateSharePayload: Encodable, Equatable, Sendable {
         entryLimit: Int = Self.legacyEntryLimit,
         generatedAt: Date = Date()
     ) {
+        let report = report.withoutUnusualHours
         schemaVersion = 1
         sharing = true
         notesShared = hubTakesAnswers ? includesNotes : nil

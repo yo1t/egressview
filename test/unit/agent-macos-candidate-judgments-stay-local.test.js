@@ -9,7 +9,7 @@ const { agentRoot } = require('../helpers/agent-macos-sources.js');
 // A note on a candidate can name people, places and projects. Answers and
 // notes are read by the store, the Insights screen (the daily-change card
 // shows only whether a candidate was answered), and the AI context --
-// which a person sees in its preview and sends only with a question. A
+// which a person can read beside the question and sends only with a question. A
 // notification may mention an answer but never a note, because it can show
 // on a locked screen. The diagnostics report reads neither, and observation
 // delivery to the Hub reads neither: the list and answers reach the Hub only
@@ -63,7 +63,7 @@ describe('候補への答えとメモは、決めた場所にしか出ない', (
       const strings = fs.readFileSync(
         path.join(agentRoot, 'Xcode', 'Host', `${language}.lproj`, 'Localizable.strings'), 'utf8'
       );
-      assert.match(strings, /^"Your answer and note are kept on this Mac\. They go to an AI provider only with a question you send, and the AI context preview shows them first\." = /m);
+      assert.match(strings, /^"Your answer and note are kept on this Mac\. They go to an AI provider only with a question you send; \\"See what is sent\\" beside the question shows them first\." = /m);
     }
   });
 

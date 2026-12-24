@@ -584,7 +584,6 @@
 "No local AI messages yet. Start with a factual analysis or enter a question." = "ローカルAIの会話はまだありません。期間の分析を実行するか、質問を入力してください。";
 "You" = "あなた";
 "Tokens: %lld input · %lld output" = "トークン: 入力%lld・出力%lld";
-"Ask about the bounded preview" = "上限付きpreviewについて質問";
 "Analyze current period" = "現在の期間を分析";
 "Ask" = "質問する";
 "Stop" = "停止";
@@ -629,17 +628,10 @@
 "Connection count increased by %lld%% compared with the previous period." = "接続数は前期間より%lld%%増えました。";
 "Connection count decreased by %lld%% compared with the previous period." = "接続数は前期間より%lld%%減りました。";
 "These are counts, not a security verdict or an explanation of cause." = "これは集計値であり、安全性の判定や原因の推測ではありません。";
-"AI context preview" = "AIへ渡す情報のプレビュー";
-"Review exactly what could leave this Mac before any provider is enabled." = "providerを有効にする前に、このMacから出る可能性がある内容を確認できます。";
 "This is the complete bounded context a future manual AI analysis may send. Phase 1 does not include an AI provider or a send action." = "将来、手動のAI分析で送る可能性がある上限付きcontextの全内容です。Phase 1にはAI providerも送信操作もありません。";
-"This is the complete bounded context sent only when you manually ask the configured local Ollama model." = "設定済みのローカルOllamaモデルへ手動で質問したときだけ送信する、上限付きcontextの全内容です。";
 "Period: %@ – %@" = "期間：%@ – %@";
-"Fields: current and previous totals, %lld applications, %lld destinations" = "項目：現在と前期間の合計、アプリ%lld件、通信先%lld件";
 "Top applications" = "上位アプリ";
 "Top destinations" = "上位の通信先";
-"None recorded" = "記録なし";
-"%lld bytes · up to %lld applications and %lld destinations" = "%lld bytes · アプリ最大%lld件、通信先最大%lld件";
-"Copy preview" = "プレビューをコピー";
 "Copied" = "コピーしました";
 "Fields never included: raw connection rows, credentials, device notes, packet contents, account names, file paths, or browser URLs." = "含めない項目：個別の通信記録、認証情報、端末メモ、パケット内容、アカウント名、ファイルパス、ブラウザURL。";
 "Provider" = "プロバイダ";
@@ -692,7 +684,6 @@
 "Choose local AI or explicitly configure a cloud provider for Insights." = "ローカルAIを選ぶか、インサイトで使うクラウドプロバイダーを明示的に設定します。";
 "AI provider" = "AIプロバイダー";
 "OpenAI API" = "OpenAI API";
-"Off by default. Only the bounded preview shown in Insights is sent, and only after you confirm each request. OpenAI receives application names, destination names or addresses, time ranges, and aggregate counts. API charges may apply." = "初期状態では無効です。インサイトに表示される限定プレビューだけを、リクエストごとの確認後に送信します。OpenAIにはアプリ名、宛先名またはアドレス、期間、集計件数が渡り、API料金が発生する場合があります。";
 "API key (stored only in Keychain)" = "APIキー（Keychainのみに保存）";
 "Key stored in Keychain · enter only to replace" = "Keychainに保存済み・変更時のみ入力";
 "OpenAI API key" = "OpenAI APIキー";
@@ -704,10 +695,7 @@
 "Anthropic ready · Manual cloud send" = "Anthropic準備完了・手動クラウド送信";
 "Send bounded network metadata to %@?" = "限定されたネットワークメタデータを%@へ送信しますか？";
 "Send to %@" = "%@へ送信";
-"The preview contains totals, time range, up to %lld application names, and up to %lld destination names or addresses. It will be sent to %@ and may incur API charges. No API key or raw connection rows are included." = "プレビューには、合計、期間、最大%lld件のアプリ名、最大%lld件の宛先名またはアドレスが含まれます。%@へ送信され、API料金が発生する場合があります。APIキーと個別の通信行は含まれません。";
-"This is the complete bounded context sent to %@ only after you confirm each request." = "これは、リクエストごとに確認した後でのみ%@へ送信される限定コンテキストの全内容です。";
 "Anthropic API" = "Anthropic API";
-"Off by default. Only the bounded preview shown in Insights is sent, and only after you confirm each request. Anthropic receives application names, destination names or addresses, time ranges, and aggregate counts. API charges may apply." = "初期状態では無効です。インサイトに表示される限定プレビューだけを、リクエストごとの確認後に送信します。Anthropicにはアプリ名、宛先名またはアドレス、期間、集計件数が渡り、API料金が発生する場合があります。";
 "Anthropic API key" = "Anthropic APIキー";
 "I understand that the displayed bounded metadata is sent to Anthropic and may incur API charges." = "表示された限定メタデータがAnthropicへ送信され、API料金が発生する場合があることを理解しました。";
 "Remove Anthropic API key" = "Anthropic APIキーを削除";
@@ -904,7 +892,6 @@
 "App and destination pairs seen" = "見たことのあるアプリと宛先の組";
 
 /* Traffic worth a look (P3-192, P3-193 phase 2) */
-"Worth a look (last 14 days)" = "調べる候補（直近14日）";
 "Worth a look: still learning this Mac, so nothing can be judged yet." = "調べる候補: このMacを学習中のため、まだ判定できません。";
 "Worth a look: nothing stood out in the last 14 days." = "調べる候補: 直近14日に目立つ送信はありませんでした。";
 "Worth a look: %lld in the last 14 days. Click this card to open the list in Insights." = "調べる候補: 直近14日に%lld件あります。カードをクリックすると「インサイト」タブで一覧を開きます。";
@@ -913,15 +900,12 @@
 "Open the Insights tab" = "「インサイト」タブを開く";
 "Still learning this Mac: %1$@ of %2$lld monitored hours. Until then nothing can be judged, which is not the same as nothing unusual." = "このMacの普段を学習中です（監視した %2$lld 時間のうち %1$@ 時間）。それまでは判定できません。普段と違う通信が無いという意味ではありません。";
 "Only %lld%% of recent connections have a byte count, so unusual amounts can be missed here. Counting from packet headers in Settings raises it." = "最近の接続のうち通信量が分かるのは %lld%% だけなので、普段と違う量を見逃すことがあります。設定の「パケットのヘッダーから数える」をオンにすると増えます。";
-"Nothing stood out against this Mac's usual traffic." = "このMacの普段と比べて、目立つ送信はありませんでした。";
-"A place to start looking, not a verdict: your own uploads and updates appear here too. Small amounts, browsers, virtual machines and transfers within your network are not judged." = "調べ始める手がかりで、判定ではありません。ご自身のアップロードや更新もここに出ます。少ない量、ブラウザ、仮想マシン、ネットワーク内の転送は判定の対象外です。";
 "This Mac as a whole" = "このMac全体";
 "%1$@: first time together, %2$@ sent within a week" = "%1$@: 初めての組み合わせで、1週間以内に %2$@ 送信";
 "%1$@: %2$@ sent in a day, usually up to %3$@" = "%1$@: 1日に %2$@ 送信（普段は多くて %3$@）";
 "%1$@: %2$@ sent in 24 hours, usually up to %3$@" = "%1$@: 24時間に %2$@ 送信（普段は多くて %3$@）";
 
 /* P3-194: judging a candidate */
-"You have answered every one listed here." = "ここにあるものには、すべて答えました。";
 "Checked (%lld)" = "確認済み（%lld件）";
 "Expected" = "想定内";
 "Look into it" = "要調査";
@@ -946,12 +930,9 @@
 "Forget all answers?" = "答えをすべて消しますか？";
 "Forget all answers" = "すべて消す";
 "Every candidate goes back to the list, and the notes are deleted. The candidates themselves are not changed." = "候補はすべて一覧に戻り、メモは消えます。候補そのものは変わりません。";
-"Worth a look, with your answers" = "調べる候補とあなたの答え";
 "Not answered" = "未回答";
-"Note: %@" = "メモ: %@";
 "Most of it was %1$@ → %2$@, which you marked Expected on %3$@. Check that this is the same thing." = "大半は %1$@ → %2$@ で、%3$@ に「想定内」と答えた組です。同じものか確かめてください。";
 "Most of it was %1$@ → %2$@, which you marked Look into it on %3$@." = "大半は %1$@ → %2$@ で、%3$@ に「要調査」と答えた組です。";
-"Your answer and note are kept on this Mac. They go to an AI provider only with a question you send, and the AI context preview shows them first." = "答えとメモはこのMacに残ります。AIへは、あなたが質問を送ったときだけ渡り、渡す前に「AIに渡す内容のプレビュー」で見られます。";
 
 /* P3-194: sending the list to the Hub */
 "Worth a look" = "調べる候補";
@@ -1016,7 +997,6 @@
 "Amazon Bedrock" = "Amazon Bedrock";
 "For organizations that sign in to AWS with IAM Identity Center. You sign in on AWS's own page; EgressView stores no access keys or API keys. The sign-in stays in Keychain on this Mac, and the temporary role credentials are kept only in memory." = "IAM Identity CenterでAWSにサインインしている組織向けです。サインインはAWS自身のページで行い、EgressViewはアクセスキーもAPIキーも保存しません。サインインはこのMacのKeychainに置き、ロールの一時的な認証情報はメモリにだけ持ちます。";
 "Not for you if your AWS account uses only IAM users or access keys: ask your administrator to enable IAM Identity Center, or use Anthropic or OpenAI instead." = "AWSアカウントでIAMユーザーやアクセスキーしか使っていない場合は使えません。管理者にIAM Identity Centerを有効にしてもらうか、AnthropicかOpenAIを使ってください。";
-"Off by default. Only the bounded preview shown in Insights is sent, and only after you confirm each request. Amazon Bedrock receives application names, destination names or addresses, time ranges, and aggregate counts. AWS charges may apply." = "初期状態はオフです。送るのはインサイトに表示した範囲を限ったプレビューだけで、毎回確認してから送ります。Amazon Bedrockが受け取るのは、アプリ名、通信先の名前かアドレス、期間、集計した件数です。AWSの料金がかかる場合があります。";
 "AWS access portal URL" = "AWSアクセスポータルのURL";
 "Identity Center Region" = "Identity Centerのリージョン";
 "Code to confirm in the browser" = "ブラウザで確かめるコード";
@@ -1175,17 +1155,11 @@
 "The Mac was asleep for %@ of this period; nothing runs then." = "この期間のうち%@は、Macがスリープしていました。スリープ中は何も動きません。";
 "Click to show them on the timeline." = "クリックすると、時系列グラフの枠が光ります。監視していなかった時間は、そのグラフに示されています。";
 "What was different today" = "今日、普段と違ったこと";
-"Still learning this Mac (%lld of 168 monitored hours), so new pairs and unusual amounts cannot be judged yet." = "このMacの普段をまだ学習中です（監視できた時間は168時間のうち%lld時間）。新しい組や多すぎる量は、まだ判断できません。";
-"Much of the traffic has no byte count, so unusual amounts can be missed." = "量が分からない通信が多いため、多すぎる量を見落とすことがあります。";
 "Unusual hours need %lld monitored days of an hour first, so they are not judged yet." = "珍しい時間帯は、その時間を%lld日監視できてから判断します。まだ準備中です。";
 "Nothing stood out today against this Mac's own past." = "今日は、このMacのこれまでと比べて目立つものはありません。";
 "Only unusual hours under 1 MB, or without a byte count, stood out today." = "今日目立ったのは、珍しい時間帯の通信のうち、1 MB未満か量を測れなかったものだけです。";
 "Some connections had no byte count, so the real amount may be larger." = "量を測れなかった通信もあるので、実際はもっと多い可能性があります。";
-"A list of what changed, not a verdict: updates, new sites and late nights appear here too. Only this Mac's own history is used, and nothing is sent anywhere." = "危険かどうかの判定ではなく、変わったことの一覧です。アップデートや初めてのサイト、夜更かしもここに出ます。このMacの記録だけを使い、どこにも送りません。";
 "Show in the connection log" = "通信ログで見る";
-"Open in Worth a look" = "調べる候補で見る";
-"Answered: expected" = "回答: 想定内";
-"Answered: look into it" = "回答: 要調査";
 "Today: no complete hour yet to compare." = "今日: 比べられる時間がまだありません（最初の1時間が終わっていません）。";
 "Today: %lld%% of the complete hours were monitored." = "今日: 終わった時間のうち%lld%%を監視できました。";
 "New application and destination" = "新しいアプリと通信先の組";
@@ -1195,9 +1169,39 @@
 "All destinations" = "すべての通信先";
 "Far more was sent than on this Mac's usual days." = "このMacの普段の日より、送信量が大きく増えたものです。";
 "First seen together since learning finished. The amount is what was sent within a week." = "学習が終わってから初めて見た組です。量は、1週間以内に送信した分です。";
-"Not seen at that hour on any monitored day of the last %lld. Open an app for each hour." = "直近%lld日のうち監視できた日には、その時間に出ていなかったアプリです。カードを押すと、時間ごとの量が見られます。";
 "Counted for %@" = "集計の期間: %@";
 "Usually up to %@ a day" = "普段は1日に%@まで";
 "Usually up to %@ in 24 hours" = "普段は24時間で%@まで";
 "compared with %lld days" = "%lld日と比較";
 "Other destinations: %lld" = "ほかの通信先: %lld件";
+"Not answered: %lld" = "未回答 %lld件";
+"Today's changes could not be read." = "今日の変化を読み取れませんでした。";
+"To check with you" = "心当たりを確かめたいもの";
+"Open a card to see why it is here." = "カードを押すと、理由が見られます。";
+"Open a card to see why it is here and answer on the spot." = "カードを押すと、理由を見て、その場で回答できます。";
+"Traffic at an hour the app was not seen at on any monitored day of the last %lld. For looking over; no answer is needed." = "直近%lld日のうち監視できた日には、その時間に出ていなかったアプリです。眺めるための一覧で、回答は不要です。";
+"Much sent at an unusual hour" = "珍しい時間帯に多く送信";
+"Sent at %@. In a usual hour this app sends up to %@." = "%@に送信。このアプリの普段の1時間は%@までです。";
+"It was not seen at that time of day on any monitored day of the last %lld." = "直近%lld日のうち監視できた日には、この時間帯に一度も出ていません。";
+"The destination above got the most; the amount is for all of them." = "上の通信先は、いちばん多く送った先です。量は、すべての通信先の合計です。";
+"Also seen at %1$@, unusual too, with too little sent to ask about." = "ほかに%1$@にも出ました。これも珍しい時間帯ですが、送信は少量です。";
+"A list of what changed, not a verdict: your own uploads, updates, new sites and late nights appear here too. It is judged against this Mac's own history. Small amounts, new places a browser or a virtual machine goes to, and transfers within your network are not asked about." = "危険かどうかの判定ではなく、変わったことの一覧です。自分のアップロードやアップデート、初めてのサイト、夜更かしもここに出ます。比べる相手は、このMacのこれまでの記録です。少量の送信、ブラウザや仮想マシンの新しい通信先、家や会社のネットワーク内の通信については尋ねません。";
+"No earlier candidate of the last 14 days is waiting for an answer." = "直近14日の過去の候補に、未回答のものはありません。";
+"Earlier candidates not answered yet (last 14 days): %lld" = "まだ確認していない過去の候補（14日以内）: %lld件";
+"%1$@: %2$@ sent at an unusual hour, in a usual hour up to %3$@" = "%1$@: 珍しい時間帯に%2$@を送信、普段の1時間は%3$@まで";
+"On %1$@ at %2$@, %3$@ sent %4$@, most of it to %5$@. It was not seen at that time of day in the 14 days before; an hour is listed at 1 MB and five times its usual hour." = "%1$@の%2$@に、%3$@が%4$@を送信しました。いちばん多い送信先は%5$@です。その前の14日間、この時間帯には出ていませんでした。1時間に1 MB以上、かつ普段の1時間の5倍以上で候補になります。";
+"A note typed here goes with the answer." = "ここに書いたメモは、回答と一緒に保存します。";
+"Do you recognise it?" = "心当たりはありますか？";
+"Off by default. What the Insights tab shows is sent, and only after you confirm each request. Amazon Bedrock receives application names, destination names or addresses, times, counts and amounts, what was unusual with your answers and notes, and the addresses that tried the honeypot ports. AWS charges may apply." = "初期状態はオフです。インサイトタブに表示している内容を、毎回確認してから送ります。Amazon Bedrockが受け取るのは、アプリ名、通信先の名前かアドレス、時間、集計した件数と量、普段と違ったこととあなたの回答・メモ、おとりポートに接続しようとしたアドレスです。AWSの料金がかかる場合があります。";
+"Off by default. What the Insights tab shows is sent, and only after you confirm each request. Anthropic receives application names, destination names or addresses, times, counts and amounts, what was unusual with your answers and notes, and the addresses that tried the honeypot ports. API charges may apply." = "初期状態はオフです。インサイトタブに表示している内容を、毎回確認してから送ります。Anthropicが受け取るのは、アプリ名、通信先の名前かアドレス、時間、集計した件数と量、普段と違ったこととあなたの回答・メモ、おとりポートに接続しようとしたアドレスです。API料金がかかる場合があります。";
+"Off by default. What the Insights tab shows is sent, and only after you confirm each request. OpenAI receives application names, destination names or addresses, times, counts and amounts, what was unusual with your answers and notes, and the addresses that tried the honeypot ports. API charges may apply." = "初期状態はオフです。インサイトタブに表示している内容を、毎回確認してから送ります。OpenAIが受け取るのは、アプリ名、通信先の名前かアドレス、時間、集計した件数と量、普段と違ったこととあなたの回答・メモ、おとりポートに接続しようとしたアドレスです。API料金がかかる場合があります。";
+"Ask about anything on this tab" = "このタブに出ていることを、何でも質問できます";
+"See what is sent" = "渡す内容を見る";
+"What an AI question carries" = "質問と一緒にAIへ渡す内容";
+"Everything below goes to your local Ollama model with a question you ask, and nowhere else." = "質問したときに、下の内容をすべて、このMacで設定したOllamaへ渡します。ほかには送りません。";
+"Everything below goes to %@ with your question, only after you confirm each one." = "質問ごとに確認したあとで、下の内容をすべて%@へ送ります。";
+"%lld bytes" = "%lldバイト";
+"Copy" = "コピー";
+"Your answer and note are kept on this Mac. They go to an AI provider only with a question you send; \"See what is sent\" beside the question shows them first." = "答えとメモはこのMacに残ります。AIへは、あなたが質問を送ったときだけ渡ります。渡す前に、質問欄の下の「渡す内容を見る」で確かめられます。";
+"Sending to the Hub is on, but this kind of candidate and its answer are not part of it." = "Hubへの送信はオンですが、この種類の候補と回答は送りません。";
+"What this tab shows will be sent to %@: totals, up to %lld application names, up to %lld destination names or addresses, what was unusual with your answers and notes, and the addresses that tried the honeypot ports. API charges may apply. No API key or raw connection rows are included." = "このタブに出ている内容を%@へ送ります。合計、最大%lld件のアプリ名、最大%lld件の通信先の名前かアドレス、普段と違ったこととあなたの回答・メモ、おとりポートに接続しようとしたアドレスです。API料金がかかる場合があります。APIキーと個別の通信記録は含みません。";

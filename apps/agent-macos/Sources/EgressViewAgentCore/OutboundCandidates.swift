@@ -18,6 +18,25 @@ public struct OutboundCandidate: Equatable, Sendable, Identifiable {
         case aboveUsual
         /// This Mac as a whole, far above its usual 24 hours.
         case machine
+        /// Much sent at an hour this app is not usually active. Not for the
+        /// Hub: see `OutboundCandidateReport.withoutUnusualHours`.
+        case unusualHour
+    }
+
+    /// For `.unusualHour`.
+    public struct UnusualHours: Equatable, Sendable {
+        /// Starts of the hours the connections ended in, in order.
+        public var hours: [Date]
+        /// Starts of the hours they began in.
+        public var began: [Date]
+        /// The app as the connection log names it.
+        public var process: String
+
+        public init(hours: [Date], began: [Date], process: String) {
+            self.hours = hours
+            self.began = began
+            self.process = process
+        }
     }
 
     public var kind: Kind
@@ -27,13 +46,20 @@ public struct OutboundCandidate: Equatable, Sendable, Identifiable {
     public var destination: String?
     public var bytesOut: UInt64
     /// What it is being compared with. Nil for `.newPair`, which has no past.
+    /// For `.unusualHour`, the app's usual hour.
     public var usualBytesOut: UInt64?
+    public var unusualHours: UnusualHours?
 
-    public var id: String { "\(kind.rawValue)|\(at.timeIntervalSince1970)|\(application ?? "")|\(destination ?? "")" }
+    /// Without the destination for `.unusualHour`: it is the largest of the
+    /// day, and another hour can change it after the person answered.
+    public var id: String {
+        let place = kind == .unusualHour ? "" : destination ?? ""
+        return "\(kind.rawValue)|\(at.timeIntervalSince1970)|\(application ?? "")|\(place)"
+    }
 
     public init(
         kind: Kind, at: Date, application: String? = nil, destination: String? = nil,
-        bytesOut: UInt64, usualBytesOut: UInt64? = nil
+        bytesOut: UInt64, usualBytesOut: UInt64? = nil, unusualHours: UnusualHours? = nil
     ) {
         self.kind = kind
         self.at = at
@@ -41,6 +67,7 @@ public struct OutboundCandidate: Equatable, Sendable, Identifiable {
         self.destination = destination
         self.bytesOut = bytesOut
         self.usualBytesOut = usualBytesOut
+        self.unusualHours = unusualHours
     }
 }
 
@@ -55,9 +82,12 @@ public struct OutboundCandidateReport: Equatable, Sendable {
     }
 
     public var state: State
-    /// Newest first, at most `OutboundCandidateRules.listLimit`.
+    /// Newest first, at most `OutboundCandidateRules.listLimit` of
+    /// `.unusualHour` and as many of the others together.
     public var candidates: [OutboundCandidate]
     public var total: Int
+    /// How many of `total` are `.unusualHour`.
+    public var unusualHourTotal = 0
 
     public init(state: State, candidates: [OutboundCandidate] = [], total: Int = 0) {
         self.state = state

@@ -66,8 +66,6 @@ struct AgentInsightPanel: View {
                     metrics(snapshot.context)
                     changes(snapshot)
                     today
-                    candidates
-                    preview(snapshot)
                     conversation(snapshot)
                 } else {
                     metrics(nil)
@@ -87,7 +85,6 @@ struct AgentInsightPanel: View {
                     // Fourteen days, so an empty selected period says nothing
                     // about them.
                     today
-                    candidates
                 }
             }
             .padding(18)
@@ -238,7 +235,7 @@ struct AgentInsightPanel: View {
             // The box you type in sits above the answers: the thing you came
             // to do should not be below a conversation that grows every time
             // you do it.
-            TextField(L("Ask about the bounded preview"), text: $question, axis: .vertical)
+            TextField(L("Ask about anything on this tab"), text: $question, axis: .vertical)
                 .textFieldStyle(.roundedBorder)
                 .lineLimit(2...5)
                 .disabled(ollama.isRunning || !ollama.isCurrentProviderEnabled)
@@ -260,6 +257,12 @@ struct AgentInsightPanel: View {
                     ProgressView().controlSize(.small)
                     Button(L("Stop"), role: .destructive) { ollama.stop() }
                 }
+                Button(L("See what is sent")) {
+                    copied = false
+                    showsPreview = true
+                }
+                .buttonStyle(.link)
+                .popover(isPresented: $showsPreview, arrowEdge: .top) { sentContext(complete(snapshot)) }
                 Spacer()
                 Label(
                     ollama.provider == .bedrock
@@ -326,9 +329,9 @@ struct AgentInsightPanel: View {
             Text(L(
                 "Period: %@ – %@.", previewDate(sent.context.periodStart), previewDate(sent.context.periodEnd)
             ) + " " + L(
-                "The preview contains totals, time range, up to %lld application names, and up to %lld destination names or addresses. It will be sent to %@ and may incur API charges. No API key or raw connection rows are included.",
-                sent.context.topApplications.count, sent.context.topDestinations.count,
-                ollama.currentProviderTitle
+                "What this tab shows will be sent to %@: totals, up to %lld application names, up to %lld destination names or addresses, what was unusual with your answers and notes, and the addresses that tried the honeypot ports. API charges may apply. No API key or raw connection rows are included.",
+                ollama.currentProviderTitle,
+                sent.context.topApplications.count, sent.context.topDestinations.count
             ))
         }
     }
@@ -379,6 +382,7 @@ struct AgentInsightPanel: View {
     private func submit(_ value: String, snapshot: AgentLocalInsightSnapshot, readsPeriod: Bool = true) {
         let clean = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return }
+        let snapshot = complete(snapshot)
         // A question that names a period ("この1週間", "昨日") is answered
         // from that period, not only from what the window shows.
         guard readsPeriod, let asked = AgentQuestionRange.range(in: clean), let askedPeriodSnapshot else {
@@ -397,7 +401,7 @@ struct AgentInsightPanel: View {
             askedPeriodNote = asked.clamped
                 ? L("Analyzing %@ – %@, the latest 30 days this Mac keeps.", previewDate(asked.from), previewDate(asked.to))
                 : L("Analyzing %@ – %@, the period in the question.", previewDate(asked.from), previewDate(asked.to))
-            send(clean, with: built)
+            send(clean, with: complete(built))
         }
     }
 
@@ -521,104 +525,59 @@ struct AgentInsightPanel: View {
         .background(cardBackground)
     }
 
-    @ViewBuilder
-    private var today: some View {
-        if let dailyChanges {
-            AgentDailyChangesView(
-                review: dailyChanges, judgments: outboundCandidateJudgments,
-                openLog: openLog, showCandidates: { scrollTarget = Self.candidatesID }
-            )
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(16)
-                .background(cardBackground)
-        }
-    }
-
     static let candidatesID = "candidates"
 
     @ViewBuilder
-    private var candidates: some View {
+    private var today: some View {
         if let outboundCandidates {
-            AgentOutboundCandidatesView(
-                report: outboundCandidates, judgments: outboundCandidateJudgments,
-                actions: outboundCandidateActions
+            AgentDailyChangesView(
+                review: dailyChanges, report: outboundCandidates, judgments: outboundCandidateJudgments,
+                actions: outboundCandidateActions, openLog: openLog
             )
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(16)
-                .background(cardBackground)
-                .id(Self.candidatesID)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .background(cardBackground)
+            .id(Self.candidatesID)
         }
     }
 
-    private func preview(_ snapshot: AgentLocalInsightSnapshot) -> some View {
-        DisclosureGroup(isExpanded: $showsPreview) {
-            VStack(alignment: .leading, spacing: 14) {
-                Text(ollama.provider == .ollama
-                     ? L("This is the complete bounded context sent only when you manually ask the configured local Ollama model.")
-                     : L("This is the complete bounded context sent to %@ only after you confirm each request.", ollama.currentProviderTitle))
-                    .foregroundStyle(.secondary)
+    /// What the tab shows about the honeypots is kept by its own model, so it
+    /// joins the rest here, for the period the question is about.
+    private func complete(_ snapshot: AgentLocalInsightSnapshot) -> AgentLocalInsightSnapshot {
+        let context = snapshot.context
+        let honeypots = decoyWatch.insight(from: context.periodStart, to: context.periodEnd)
+        return (try? snapshot.replacing { $0.honeypots = honeypots }) ?? snapshot
+    }
 
-                VStack(alignment: .leading, spacing: 5) {
-                    Label(
-                        L("Period: %@ – %@",
-                          previewDate(snapshot.context.periodStart),
-                          previewDate(snapshot.context.periodEnd)),
-                        systemImage: "calendar"
-                    )
-                    Label(
-                        L("Fields: current and previous totals, %lld applications, %lld destinations",
-                          snapshot.context.topApplications.count,
-                          snapshot.context.topDestinations.count),
-                        systemImage: "list.bullet.rectangle"
-                    )
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-                HStack(alignment: .top, spacing: 24) {
-                    previewList(L("Top applications"), items: snapshot.context.topApplications)
-                    previewList(L("Top destinations"), items: snapshot.context.topDestinations)
-                }
-
-                if let list = snapshot.context.outboundCandidates {
-                    previewCandidates(list)
-                }
-
-                HStack {
-                    Label(
-                        L("%lld bytes · up to %lld applications and %lld destinations",
-                          snapshot.previewSizeBytes,
-                          AgentLocalInsightBuilder.itemLimit,
-                          AgentLocalInsightBuilder.itemLimit),
-                        systemImage: "doc.text"
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    Spacer()
-                    Button(copied ? L("Copied") : L("Copy preview")) {
-                        copyPreview(snapshot.context)
-                    }
-                }
-
-                Label(
-                    L("Fields never included: raw connection rows, credentials, device notes, packet contents, account names, file paths, or browser URLs."),
-                    systemImage: "hand.raised"
-                )
-                .font(.caption)
-                .foregroundStyle(.secondary)
+    /// The very text that is sent, on request. It took a card of its own on
+    /// this tab, although everything in it is on the tab already.
+    private func sentContext(_ snapshot: AgentLocalInsightSnapshot) -> some View {
+        let text = (try? snapshot.context.encodedPreview()).map { String(decoding: $0, as: UTF8.self) } ?? ""
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(L("What an AI question carries")).font(.headline)
+            Text(ollama.provider == .ollama
+                 ? L("Everything below goes to your local Ollama model with a question you ask, and nowhere else.")
+                 : L("Everything below goes to %@ with your question, only after you confirm each one.", ollama.currentProviderTitle))
+                .font(.callout).foregroundStyle(.secondary)
+            Text(L("Period: %@ – %@", previewDate(snapshot.context.periodStart), previewDate(snapshot.context.periodEnd))
+                 + " · " + L("%lld bytes", snapshot.previewSizeBytes))
+                .font(.caption).foregroundStyle(.secondary)
+            ScrollView {
+                Text(verbatim: text).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(8)
             }
-            .padding(.top, 12)
-        } label: {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(L("AI context preview"))
-                    .font(.headline)
-                Text(L("Review exactly what could leave this Mac before any provider is enabled."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            .frame(height: 300)
+            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+            Label(
+                L("Fields never included: raw connection rows, credentials, device notes, packet contents, account names, file paths, or browser URLs."),
+                systemImage: "hand.raised"
+            )
+            .font(.caption).foregroundStyle(.secondary)
+            Button(copied ? L("Copied") : L("Copy")) { copyPreview(snapshot.context) }
         }
+        .fixedSize(horizontal: false, vertical: true)
         .padding(16)
-        .background(cardBackground)
+        .frame(width: 520, alignment: .leading)
     }
 
     private func providerName(_ value: String) -> String {
@@ -642,68 +601,6 @@ struct AgentInsightPanel: View {
         L("Send to %@", ollama.currentProviderTitle)
     }
 
-    private func previewList(
-        _ title: String, items: [AgentLocalInsightItem]
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.callout.bold())
-            if items.isEmpty {
-                Text(L("None recorded")).foregroundStyle(.secondary)
-            } else {
-                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                    HStack {
-                        Text("\(index + 1). \(displayName(item.name))")
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        Spacer()
-                        Text(item.connections.formatted())
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// The candidates and answers as they would be sent, notes included, so
-    /// a note is seen here before it goes anywhere (P3-194).
-    private func previewCandidates(_ list: AgentLocalInsightCandidateList) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(L("Worth a look, with your answers")).font(.callout.bold())
-            if list.entries.isEmpty {
-                Text(L("None recorded")).foregroundStyle(.secondary)
-            }
-            ForEach(Array(list.entries.enumerated()), id: \.offset) { _, entry in
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack {
-                        Text(entry.application.map { "\($0) → \(entry.destination ?? "")" } ?? L("This Mac as a whole"))
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        Spacer()
-                        Text(entry.answer.flatMap(OutboundCandidateVerdict.init(rawValue:))
-                                .map(Self.answerLabel) ?? L("Not answered"))
-                            .foregroundStyle(.secondary)
-                    }
-                    if let note = entry.note {
-                        Text(L("Note: %@", note))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private static func answerLabel(_ verdict: OutboundCandidateVerdict) -> String {
-        switch verdict {
-        case .expected: return L("Expected")
-        case .investigate: return L("Look into it")
-        }
-    }
-
     private var cardBackground: some View {
         RoundedRectangle(cornerRadius: 12, style: .continuous)
             .fill(Color.primary.opacity(0.055))
@@ -724,10 +621,6 @@ struct AgentInsightPanel: View {
         return percent > 0
             ? L("Connection count increased by %lld%% compared with the previous period.", percent)
             : L("Connection count decreased by %lld%% compared with the previous period.", abs(percent))
-    }
-
-    private func displayName(_ value: String) -> String {
-        value == "unknown" ? L("Unknown") : value
     }
 
     private func copyPreview(_ context: AgentLocalInsightContext) {

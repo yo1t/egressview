@@ -605,6 +605,7 @@ final class AgentMainViewModel: ObservableObject {
         let candidates = outboundCandidates.map {
             AgentLocalInsightCandidateList(report: $0, judgments: outboundCandidateJudgments)
         }
+        let today = dailyChanges
         return await Task.detached(priority: .userInitiated) { () -> AgentLocalInsightSnapshot? in
             let duration = to.timeIntervalSince(from)
             guard
@@ -616,7 +617,7 @@ final class AgentMainViewModel: ObservableObject {
             return try? AgentLocalInsightBuilder.build(
                 current: current, previous: previous,
                 periodStart: from, periodEnd: to, generatedAt: to,
-                candidates: candidates
+                candidates: candidates, today: today
             )
         }.value
     }
@@ -912,7 +913,8 @@ final class AgentMainViewModel: ObservableObject {
                             AgentLocalInsightCandidateList(
                                 report: $0, judgments: data.outboundCandidateJudgments ?? [:]
                             )
-                        }
+                        },
+                        today: data.dailyChanges ?? nil
                     )
                 }
 

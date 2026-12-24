@@ -135,6 +135,12 @@ extension OutboundCandidateRules {
         case .newPair: start = day - (newPairWindow - 86_400)
         case .machine: start = day - 23 * 3600
         case .aboveUsual: start = day
+        case .unusualHour:
+            guard let hours = candidate.unusualHours?.hours, let first = hours.first, let last = hours.last else {
+                start = day
+                break
+            }
+            return DateInterval(start: first, end: last.addingTimeInterval(3_600))
         }
         return DateInterval(
             start: Date(timeIntervalSince1970: start),

@@ -10,9 +10,8 @@ enum AgentMainTab: String, CaseIterable, Identifiable {
     /// read without ever seeing that collection had stopped -- which is exactly
     /// how an outage went unnoticed for hours.
     case network
-    /// A deterministic local summary first. Phase 1 has no provider client;
-    /// the bounded preview below it is the exact shape a later manual AI
-    /// action may send after consent.
+    /// A deterministic local summary, and questions about it to an AI the
+    /// person chose. What the tab shows is what a question carries.
     case insights
     /// Its own tab. The log wants the whole window -- rows are long and there
     /// are hundreds of them -- and sharing the screen with the charts left both
