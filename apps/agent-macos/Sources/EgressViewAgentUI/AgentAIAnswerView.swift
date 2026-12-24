@@ -117,8 +117,11 @@ private struct AgentAIEvidenceCard: View {
                 Text(verbatim: title).font(.callout.weight(.semibold)).lineLimit(1).truncationMode(.middle).help(title)
                 Text(verbatim: AgentAIEvidenceText.figure(item)).font(.callout).monospacedDigit()
                     .fixedSize(horizontal: false, vertical: true)
-                Text(verbatim: AgentAIEvidenceText.note(item)).font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                // A line each: on one, the amount broke away from its label.
+                ForEach(AgentAIEvidenceText.notes(item), id: \.self) { note in
+                    Text(verbatim: note).font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .multilineTextAlignment(.leading)
             Spacer(minLength: 6)
@@ -176,7 +179,7 @@ enum AgentAIEvidenceText {
     static func symbol(_ item: AgentAIEvidence) -> String {
         switch item.kind {
         case .total: return "sum"
-        case .application: return "app"
+        case .application: return "macwindow"
         case .destination: return "network"
         case .candidate: return item.candidate.map { AgentCandidateDetailPage.symbol($0.kind) } ?? "magnifyingglass"
         case .unusualHour: return "clock"
@@ -214,15 +217,15 @@ enum AgentAIEvidenceText {
         }
     }
 
-    static func note(_ item: AgentAIEvidence) -> String {
+    static func notes(_ item: AgentAIEvidence) -> [String] {
         switch item.kind {
         case .total, .application, .destination:
-            return when(item) + " · " + L("Sent and received: %@", amount(item))
+            return [L("Sent and received: %@", amount(item)), when(item)]
         case .candidate, .unusualHour:
-            return when(item)
+            return [when(item)]
         case .honeypot:
             // One moment, not a stretch.
-            return item.periods.first?.start.agentText(date: .abbreviated, time: .shortened) ?? ""
+            return [item.periods.first?.start.agentText(date: .abbreviated, time: .shortened) ?? ""]
         }
     }
 

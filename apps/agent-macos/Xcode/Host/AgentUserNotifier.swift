@@ -644,12 +644,8 @@ final class AgentNotificationCoordinator {
     ) {
         guard case .success(let report?) = result else { return }
         let finding = report.finding
-        let bytes = ByteCountFormatter.string(
-            fromByteCount: Int64(clamping: finding.window.bytesOut), countStyle: .file
-        )
-        let baseline = ByteCountFormatter.string(
-            fromByteCount: Int64(clamping: finding.baselineMedianBytesOut), countStyle: .file
-        )
+        let bytes = AgentByteText.string(finding.window.bytesOut)
+        let baseline = AgentByteText.string(finding.baselineMedianBytesOut)
         let reason: String
         switch finding.kind {
         case .largeTransfer:
@@ -809,9 +805,7 @@ enum OutboundAnomalyWording {
     /// behind a click (P3-122).
     static func contributorLine(_ report: OutboundAnomalyReport) -> String {
         guard let application = report.applications.first else { return "" }
-        let sent = ByteCountFormatter.string(
-            fromByteCount: Int64(clamping: application.bytesOut), countStyle: .file
-        )
+        let sent = AgentByteText.string(application.bytesOut)
         guard let destination = report.destinations.first else {
             return L("Mostly %@ (%@).", application.name, sent)
         }

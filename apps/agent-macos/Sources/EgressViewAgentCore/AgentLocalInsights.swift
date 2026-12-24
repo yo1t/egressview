@@ -1,10 +1,47 @@
 import Foundation
 
+/// Traffic amounts in words, the same for every screen and for what the AI is
+/// given. 1 GB is 1,073,741,824 bytes throughout: the same amount written two
+/// ways reads as two amounts.
+public enum AgentByteText {
+    public static func string(_ bytes: UInt64) -> String {
+        ByteCountFormatter.string(fromByteCount: Int64(clamping: bytes), countStyle: .binary)
+    }
+}
+
+/// An amount that is sent the way the screens write it, with the exact number
+/// after it to calculate with. Given only the number, a model writes "7.94 GB"
+/// next to a card that says 7.39 GB.
+@propertyWrapper
+public struct AgentShownBytes: Codable, Equatable, Sendable {
+    public var wrappedValue: UInt64
+
+    public init(wrappedValue: UInt64) { self.wrappedValue = wrappedValue }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let number = try? container.decode(UInt64.self) {
+            wrappedValue = number
+            return
+        }
+        let text = try container.decode(String.self)
+        guard let number = text.split(separator: "(").last.flatMap({ UInt64($0.prefix { $0.isNumber }) }) else {
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "No byte count")
+        }
+        wrappedValue = number
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode("\(AgentByteText.string(wrappedValue)) (\(wrappedValue) bytes)")
+    }
+}
+
 public struct AgentLocalInsightCounts: Codable, Equatable, Sendable {
     public let connections: Int
     public let applications: Int
     public let destinations: Int
-    public let measuredBytes: UInt64
+    @AgentShownBytes public private(set) var measuredBytes: UInt64
     public let connectionsWithoutBytes: Int
     /// What an answer can name this entry by (P3-219). Only on the period
     /// asked about, which carries the one before beside it.
@@ -14,7 +51,7 @@ public struct AgentLocalInsightCounts: Codable, Equatable, Sendable {
 public struct AgentLocalInsightItem: Codable, Equatable, Sendable, Identifiable {
     public let name: String
     public let connections: Int
-    public let measuredBytes: UInt64
+    @AgentShownBytes public private(set) var measuredBytes: UInt64
     /// In the period before; absent when nothing was recorded in it.
     public var previousConnections: Int? = nil
     public var ref: String? = nil
@@ -31,7 +68,7 @@ public struct AgentLocalInsightItem: Codable, Equatable, Sendable, Identifiable 
 /// impossible to accidentally serialize raw flows, credentials or device
 /// notes through the Phase 1 path.
 public struct AgentLocalInsightContext: Codable, Equatable, Sendable {
-    public static let schemaVersion = 4
+    public static let schemaVersion = 5
 
     public let schemaVersion: Int
     public let generatedAt: Date
@@ -49,9 +86,16 @@ public struct AgentLocalInsightContext: Codable, Equatable, Sendable {
     public var today: AgentLocalInsightToday? = nil
     public var honeypots: AgentLocalInsightHoneypots? = nil
 
-    public func encodedPreview() throws -> Data {
+    public func encodedPreview(timeZone: TimeZone = .current) throws -> Data {
         let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
+        // In this Mac's own time, as on its screens. In UTC a model repeats
+        // the UTC hour, which is another hour of the day to the reader.
+        let formatter = ISO8601DateFormatter()
+        formatter.timeZone = timeZone
+        encoder.dateEncodingStrategy = .custom { date, encoder in
+            var container = encoder.singleValueContainer()
+            try container.encode(formatter.string(from: date))
+        }
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         return try encoder.encode(self)
     }
@@ -63,7 +107,7 @@ public struct AgentLocalInsightToday: Codable, Equatable, Sendable {
         public let application: String
         public let localHours: [String]
         /// Sent and received.
-        public let bytes: UInt64
+        @AgentShownBytes public private(set) var bytes: UInt64
         public let connectionsWithoutBytes: Int
         public var ref: String? = nil
         /// Not sent: the hours themselves, to read their connections.
@@ -146,8 +190,8 @@ public struct AgentLocalInsightCandidateList: Codable, Equatable, Sendable {
         public let day: Date
         public let application: String?
         public let destination: String?
-        public let bytesOut: UInt64
-        public let usualBytesOut: UInt64?
+        @AgentShownBytes public private(set) var bytesOut: UInt64
+        public let usualBytesOut: AgentShownBytes?
         /// For `unusualHour`, when it was sent.
         public let localHours: [String]?
         /// `expected`, `investigate`, or absent when not answered yet.
@@ -184,7 +228,7 @@ public struct AgentLocalInsightCandidateList: Codable, Equatable, Sendable {
                 kind: candidate.kind.rawValue, day: candidate.at,
                 application: candidate.application.map { String($0.prefix(AgentLocalInsightBuilder.nameCharacterLimit)) },
                 destination: candidate.destination.map { String($0.prefix(AgentLocalInsightBuilder.nameCharacterLimit)) },
-                bytesOut: candidate.bytesOut, usualBytesOut: candidate.usualBytesOut,
+                bytesOut: candidate.bytesOut, usualBytesOut: candidate.usualBytesOut.map(AgentShownBytes.init(wrappedValue:)),
                 localHours: candidate.unusualHours.map { AgentLocalInsightBuilder.localHours($0.hours) },
                 answer: judgment?.verdict.rawValue, note: note.isEmpty ? nil : note,
                 ref: "c\(index + 1)", source: candidate

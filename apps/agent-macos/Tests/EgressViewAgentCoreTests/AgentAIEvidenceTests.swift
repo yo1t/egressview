@@ -60,6 +60,26 @@ final class AgentAIEvidenceTests: XCTestCase {
         XCTAssertEqual(json.components(separatedBy: "connectionsWithoutBytes").count - 1, 3)
     }
 
+    func test量は画面と同じ書き方で_時刻はこのMacの時刻で渡す() throws {
+        let tokyo = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
+        let context = try context()
+        let json = String(decoding: try context.encodedPreview(timeZone: tokyo), as: UTF8.self)
+        let sent = 1_434 * mib
+        XCTAssertTrue(json.contains("\"bytesOut\" : \"\(AgentDailyChangesView.size(sent)) (\(sent) bytes)\""))
+        XCTAssertTrue(json.contains("\"usualBytesOut\" : \"\(AgentDailyChangesView.size(120 * mib)) (\(120 * mib) bytes)\""))
+        XCTAssertTrue(json.contains("\"periodStart\" : \"2025-12-23T09:00:00+09:00\""), json)
+        XCTAssertNil(json.range(of: #"\d\d:\d\d:\d\dZ"#, options: .regularExpression))
+        // No amount goes as a bare number.
+        XCTAssertNil(json.range(of: #""(measuredBytes|bytes|bytesOut|usualBytesOut)" : \d"#, options: .regularExpression))
+    }
+
+    func test量は渡した形からも数からも読み戻せる() throws {
+        for json in ["[7935000000]", "[\"7.39 GB (7935000000 bytes)\"]"] {
+            XCTAssertEqual(try JSONDecoder().decode([AgentShownBytes].self, from: Data(json.utf8)).first?.wrappedValue, 7_935_000_000)
+        }
+        XCTAssertThrowsError(try JSONDecoder().decode([AgentShownBytes].self, from: Data("[\"many\"]".utf8)))
+    }
+
     // MARK: Reading
 
     func test番号を外した文と_渡した項目の数字を組にする() throws {
@@ -75,7 +95,7 @@ final class AgentAIEvidenceTests: XCTestCase {
     func testモデルごとの書き方の揺れを読む() throws {
         for (answer, refs) in [
             ("- 最も多い[ref a1][ref c2]。", ["a1", "c2"]), ("[h1] おとりポートへの試行が1回あります。", ["h1"]),
-            ("- 増えました [current][previous]", ["s1"]), ("- 増えました [a2, d2]", ["a2", "d2"]),
+            ("- 増えました [current][previous]", ["s1"]), ("- 9時から [periodStart][periodEnd]", ["s1"]), ("- 増えました [a2, d2]", ["a2", "d2"]),
             ("- 増えました（a2、d2）", ["a2", "d2"]), ("- 増えました【d2】", ["d2"]), ("- 増えました `[d2]`", ["d2"]),
             ("- 増えました\n[d2]", ["d2"]), ("増えました [d2]\n[", ["d2"]), ("- 増えました [refs: d2]", ["d2"]),
         ] as [(String, [String])] {
@@ -84,6 +104,12 @@ final class AgentAIEvidenceTests: XCTestCase {
             XCTAssertEqual(evidence?.statements.count, 1, answer)
             XCTAssertFalse(evidence?.statements.first?.text.contains(where: "[]()【】`".contains) ?? true, answer)
         }
+    }
+
+    func test計算用のバイト数は回答に残さない() throws {
+        let (text, evidence) = try read("- 送信は1.4 GB (1503657984 bytes) です [c1]\n- 512 (512 bytes) と10 MB（10485760 bytes）")
+        XCTAssertEqual(text, "- 送信は1.4 GB です\n- 512 (512 bytes) と10 MB")
+        XCTAssertEqual(evidence?.statements.first?.text, "送信は1.4 GB です")
     }
 
     func test渡していない番号は開けないと分かるようにする() throws {

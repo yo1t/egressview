@@ -90,7 +90,7 @@ public struct AgentAIAnswerEvidence: Codable, Equatable, Sendable {
 
 public enum AgentAIEvidenceReader {
     /// Added to what every provider is told.
-    public static let instruction = "Entries in the context have a `ref`, such as c1, a2 or s1 (the totals). End each bullet with the refs of the entries it is based on, in square brackets, for example [c1] or [a1][d1]; they do not count toward the length. Use only refs that appear in the context of this request, never invent one, and give none when no entry supports the bullet."
+    public static let instruction = "Entries in the context have a `ref`, such as c1, a2 or s1 (the totals). End each bullet with the refs of the entries it is based on, in square brackets, for example [c1] or [a1][d1]; they do not count toward the length. Use only refs that appear in the context of this request, never invent one, and give none when no entry supports the bullet. Amounts read like `7.39 GB (7935000000 bytes)`: write the first form exactly as given, since the user sees the same on screen, and use the bytes only to calculate. Times are this Mac's local time: write them as given, without converting to UTC or naming a time zone."
 
     static let refLimit = 8
 
@@ -135,15 +135,21 @@ public enum AgentAIEvidenceReader {
     }
 
     /// An answer that ran into its length limit can stop inside a mark.
+    ///
+    /// The exact number that goes with an amount is for calculating. Some
+    /// models copy it into the answer all the same.
     private static func cut(_ answer: String) -> String {
-        answer.replacingOccurrences(of: #"\s*\[\s*(?:refs?\s*[:：]?\s*)?[a-z]?\d{0,3}\s*$"#, with: "", options: .regularExpression)
+        answer.replacingOccurrences(
+            of: #"(?<=[KMGTP]B)\s*[(（]\s*\d+\s*(?:bytes|バイト)\s*[)）]"#, with: "", options: .regularExpression
+        )
+        .replacingOccurrences(of: #"\s*\[\s*(?:refs?\s*[:：]?\s*)?[a-z]?\d{0,3}\s*$"#, with: "", options: .regularExpression)
     }
 
-    private static let ref = #"(?:refs?\s*[:：]?\s*)?`?(?:[acdhst]\d{1,3}|current|previous)`?"#
+    private static let ref = #"(?:refs?\s*[:：]?\s*)?`?(?:[acdhst]\d{1,3}|current|previous|periodStart|periodEnd)`?"#
     private static let mark = try! NSRegularExpression(
         pattern: #"[ \t]*`?([\[(（［【])\s*("# + ref + #"(?:(?:\s*[,、，;]\s*|\s+)"# + ref + #")*)\s*[\])）］】]`?"#
     )
-    private static let one = try! NSRegularExpression(pattern: #"[acdhst]\d{1,3}|current|previous"#)
+    private static let one = try! NSRegularExpression(pattern: #"[acdhst]\d{1,3}|current|previous|periodStart|periodEnd"#)
 
     private static func marks(
         in line: String, known: [String: AgentAIEvidence]
@@ -154,8 +160,8 @@ public enum AgentAIEvidenceReader {
             let inner = whole.substring(with: match.range(at: 2))
             let names = one.matches(in: inner, range: NSRange(location: 0, length: (inner as NSString).length))
                 .map { (inner as NSString).substring(with: $0.range) }
-                // Models name the totals by the field they are in.
-                .map { $0 == "current" || $0 == "previous" ? AgentLocalInsightContext.totalRef : $0 }
+                // Models name the totals, and the period they are of, by field.
+                .map { ["current", "previous", "periodStart", "periodEnd"].contains($0) ? AgentLocalInsightContext.totalRef : $0 }
             // In round brackets it may be the answer's own words, unless it
             // names something that was sent.
             let isSquare = ["[", "［", "【"].contains(whole.substring(with: match.range(at: 1)))
