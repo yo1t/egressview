@@ -136,8 +136,8 @@ public sealed partial class ObservationStore
         if (through is not null && DateTimeOffset.Parse(through, CultureInfo.InvariantCulture) is var captured && captured < end && captured > start)
             end = captured;
         // One application is found by its name and time in an index. Reading
-        // every application's rows and then choosing took 4.7 s for a week on
-        // one PC with 8 million rows, against 0.3 s (2026-12-24). A row without
+        // every application's rows and then choosing took 4.7 s for a week of
+        // 5.5 million rows on one PC, against 0.3 s (2026-12-24). A row without
         // a name has no single value to look up, so that one is still read whole.
         var named = candidate.Application is { } only && only != OutboundBaselineKeys.UnknownApplication ? only : null;
         var flows = new Dictionary<(string Application, string? Hostname, string Address), OutboundEvidenceFlow>();
