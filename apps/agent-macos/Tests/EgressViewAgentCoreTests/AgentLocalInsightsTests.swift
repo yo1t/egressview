@@ -51,7 +51,7 @@ final class AgentLocalInsightsTests: XCTestCase {
         XCTAssertEqual(snapshot.context.topApplications.last?.name, "app-9")
     }
 
-    func testMovementsCompareWithThePreviousPeriodAndStayOutOfTheAIContext() throws {
+    func testMovementsCompareWithThePreviousPeriodAndTheAIContextCarriesTheComparison() throws {
         let snapshot = try AgentLocalInsightBuilder.build(
             current: [
                 row(app: "Browser", destination: "example.com", sessions: 7, bytes: 9),
@@ -67,9 +67,46 @@ final class AgentLocalInsightsTests: XCTestCase {
             "destination|example.com", "destination|cdn.example.com", "destination|sync.example",
         ])
         XCTAssertEqual(snapshot.movements.map(\.percent), [150, nil, 75, nil, nil])
-        let sent = String(decoding: try snapshot.context.encodedPreview(), as: UTF8.self)
-        XCTAssertFalse(sent.contains("previousConnections"))
+        XCTAssertEqual(snapshot.context.topApplications.map(\.previousConnections), [4, 0])
+        XCTAssertEqual(snapshot.context.topDestinations.map(\.previousConnections), [4, 0, 0])
         XCTAssertEqual(try snapshot.replacingCandidates(nil).movements, snapshot.movements)
+    }
+
+    /// Whatever the Insights tab shows can be asked about.
+    func testTheAIContextCarriesTodayAndTheHoneypots() throws {
+        let calendar = Calendar.current
+        let day = calendar.startOfDay(for: start)
+        func unusual(_ name: String, _ hour: Int, _ bytes: UInt64) -> DailyChange {
+            DailyChange(kind: .unusualHour, application: name, destination: nil, bytes: bytes, unmeasuredConnections: 1,
+                        periodStart: day.addingTimeInterval(Double(hour) * 3_600),
+                        periodEnd: day.addingTimeInterval(Double(hour + 1) * 3_600))
+        }
+        let review = DailyChangeReview(
+            candidateState: .ready, hoursReady: true, monitoredShare: 0.5, dayStart: day, generatedAt: start,
+            changes: [unusual("Backup", 2, 5 << 20), unusual("Backup", 3, 1 << 20)],
+            smallerUnusualHours: (0..<30).map { unusual("Small\($0)", 5, UInt64($0)) }
+        )
+        let snapshot = try AgentLocalInsightBuilder.build(
+            current: [], previous: [], periodStart: start, periodEnd: start.addingTimeInterval(3_600), today: review
+        )
+        let today = try XCTUnwrap(snapshot.context.today)
+        XCTAssertEqual(today.unusualHourApplications, 31, "all are counted")
+        XCTAssertEqual(today.unusualHours.count, AgentLocalInsightToday.entryLimit)
+        XCTAssertEqual(today.unusualHours.first?.application, "Backup")
+        XCTAssertEqual(today.unusualHours.first?.localHours, ["02:00-04:00"])
+        XCTAssertEqual(today.unusualHours.first?.bytes, 6 << 20)
+        XCTAssertEqual(today.unusualHours.first?.connectionsWithoutBytes, 2)
+
+        let attempts = (0..<12).map {
+            DecoyAttempt(at: start.addingTimeInterval(Double($0)), sourceAddress: "192.0.2.\($0)", ports: [23])
+        }
+        let complete = try snapshot.replacing {
+            $0.honeypots = .init(watching: true, attempts: attempts, attemptsAreAtLeast: false)
+        }
+        XCTAssertEqual(complete.context.honeypots?.attemptsInPeriod, 12)
+        XCTAssertEqual(complete.context.honeypots?.attempts.map(\.sourceAddress).prefix(2), ["192.0.2.11", "192.0.2.10"])
+        XCTAssertEqual(complete.context.honeypots?.attempts.count, AgentLocalInsightHoneypots.entryLimit)
+        XCTAssertGreaterThan(complete.previewSizeBytes, snapshot.previewSizeBytes)
     }
 
     func testSameApplicationIsCombinedBeforeRanking() throws {

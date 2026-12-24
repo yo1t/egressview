@@ -383,7 +383,7 @@ public struct AgentDiagnosticsReport: Sendable {
                 // The rows below count the listed candidates, which stop at the
                 // list limit; this is how many there were.
                 lines.append(row("candidates total", "\(report.total)"))
-                for kind in [OutboundCandidate.Kind.newPair, .aboveUsual, .machine] {
+                for kind in [OutboundCandidate.Kind.newPair, .aboveUsual, .machine, .unusualHour] {
                     let count = report.candidates.filter { $0.kind == kind }.count
                     lines.append(row("candidates \(kind.rawValue)", "\(count)"))
                 }

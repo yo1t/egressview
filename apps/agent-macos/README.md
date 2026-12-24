@@ -152,8 +152,8 @@ fetch them itself. Both are off unless you switch them on, in Settings.
 You can also configure a local GeoLite2 country table, which downloads the
 database using your MaxMind credentials without sending observed destinations.
 If you choose OpenAI, Anthropic or Amazon Bedrock and submit an AI question,
-the provider receives the bounded context shown in the preview and your
-question. Neither
+the provider receives what the Insights tab shows, which you can read beside
+the question before sending, and your question. Neither
 cloud AI nor a third-party location lookup is required to monitor traffic.
 
 **With a Hub, the standalone feed setting is not offered.** A separate,

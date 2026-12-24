@@ -55,9 +55,9 @@ developer or an external service operated for the developer.
 | **`feodotracker.abuse.ch`, `threatfox-api.abuse.ch`, `urlhaus-api.abuse.ch`, `www.spamhaus.org`** | **Only if you turn on direct feed download**, which is off when a Hub supplies feeds. ThreatFox and URLhaus are requested only if you have saved an abuse.ch Auth-Key | An ordinary HTTPS GET for the whole public list. For ThreatFox and URLhaus, the abuse.ch Auth-Key you saved is part of the address. **Your observations are not sent** — matching happens on your Mac, against the downloaded list | The public indicator lists |
 | **`download.maxmind.com`** | Only if you configure a local GeoLite2 country table | Your MaxMind account ID and licence key; no observed destination address | The GeoLite2 database |
 | **`ipwho.is`** | Only if you enable fallback location lookups | Observed destination IP addresses, up to 500 a day | Location for each queried address |
-| **`api.openai.com`, `api.anthropic.com`** | Only if you configure that cloud AI provider and submit a question | The bounded context shown in the preview, your question, and conversation context | The model's answer |
+| **`api.openai.com`, `api.anthropic.com`** | Only if you configure that cloud AI provider and submit a question | The bounded context the app shows you beside the question ([what is in it](#what-an-ai-question-carries)), your question, and conversation context | The model's answer |
 | **`oidc.<region>.amazonaws.com`, `portal.sso.<region>.amazonaws.com`** | Only if you choose Amazon Bedrock and sign in with IAM Identity Center, and when the sign-in or the temporary role credentials are renewed | The access portal URL; the sign-in token; the account and role you chose. No observation data | Sign-in tokens, the accounts and roles you may use, and role credentials that expire within hours |
-| **`bedrock.<region>.amazonaws.com`, `bedrock-runtime.<region>.amazonaws.com`** | Only if you choose Amazon Bedrock: listing models, Save and test, and each question you submit | For a question: the bounded context shown in the preview, your question, and conversation context. Listing and testing send no observation data | The model list; the model's answer |
+| **`bedrock.<region>.amazonaws.com`, `bedrock-runtime.<region>.amazonaws.com`** | Only if you choose Amazon Bedrock: listing models, Save and test, and each question you submit | For a question: the bounded context the app shows you beside the question ([what is in it](#what-an-ai-question-carries)), your question, and conversation context. Listing and testing send no observation data | The model list; the model's answer |
 
 These are the configured service categories, not an allowlist of every network
 hostname: for example, a download host may redirect to a CDN. Report an
@@ -134,7 +134,23 @@ this Mac or on the Hub. Notes travel both ways only when **Include your notes**
 is on; otherwise the Hub has no note of yours to show or change, and your note
 here is kept. Nothing comes back while sending is off.
 
-Individual connections, addresses and ports are not part of it.
+Individual connections, addresses and ports are not part of it. From macOS
+agent 0.5.172 there is one more kind of candidate, "much sent at an unusual
+hour". It and its answer are **not** sent to the Hub.
+
+### What an AI question carries
+
+Only when you ask, and for a cloud provider only after you confirm that
+question. **See what is sent** beside the question shows the very text (up to
+0.5.171, **AI context preview** on the same tab).
+
+- Totals for the period and the one before: connections, applications, destinations, bytes.
+- The ten applications and ten destinations with the most connections, by name (a destination without a name is its address).
+- What stood out in the last 14 days, up to 20 items, with your answers and **your notes**.
+- From macOS agent 0.5.172, the rest of the Insights tab: how the names above compare with the period before, up to 20 applications seen today at an hour they are not usually active, and up to 10 attempts on the honeypot ports with **the address each came from**, which can be a device on your own network.
+
+Connection rows, packet contents, credentials, account names, file paths and
+the notes you put on devices are never in it.
 
 ## Counting bytes from packet headers
 

@@ -49,7 +49,7 @@ final class OutboundCandidateTriageTests: XCTestCase {
 
     func test版21で判断の表ができる() throws {
         XCTAssertEqual(store.schemaVersion(), ObservationStore.latestSchemaVersion)
-        XCTAssertEqual(ObservationStore.latestSchemaVersion, 22)
+        XCTAssertEqual(ObservationStore.latestSchemaVersion, 23)
         XCTAssertTrue(try store.outboundCandidateJudgments().isEmpty)
     }
 
@@ -244,7 +244,7 @@ final class OutboundCandidateTriageTests: XCTestCase {
         let json = String(decoding: try updated.context.encodedPreview(), as: UTF8.self)
         XCTAssertTrue(json.contains("\"outboundCandidates\""))
         XCTAssertTrue(json.contains("メモ"))
-        XCTAssertEqual(updated.context.schemaVersion, 2)
+        XCTAssertEqual(updated.context.schemaVersion, 3)
     }
 
     func test通知に添える答えは同じ組の一番新しいものでメモを含まない() throws {

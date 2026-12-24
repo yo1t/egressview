@@ -258,6 +258,30 @@ enum RenderCheck {
                  width: 1000, height: 360,
                  to: "\(output)/outbound-candidates-row-buttons-wide-\(language).png")
 
+            // The one card for today and what is still to answer (P3-217).
+            for (name, today) in sampleDailyChanges(day) {
+                for width in [1_094.0, 1_600] {
+                    save(AgentDailyChangesView(
+                            review: today.review, report: today.report, judgments: today.judgments, actions: actions,
+                            openLog: { _ in }
+                         ).padding(16).fixedSize(horizontal: false, vertical: true),
+                         width: width, height: name == "full" ? 820 : 330,
+                         to: "\(output)/daily-changes-\(name)-\(Int(width))-\(language).png")
+                }
+                if name == "full" {
+                    let view = AgentDailyChangesView(
+                        review: today.review, report: today.report, judgments: today.judgments, actions: actions,
+                        openLog: { _ in }
+                    )
+                    for section in today.review.sections where section.topic != .unusualHour {
+                        save(view.candidate(section.applications[0], topic: section.topic)
+                                .padding(16).frame(width: 340, alignment: .leading),
+                             width: 340, height: section.applications[0].changes.count > 1 ? 480 : 400,
+                             to: "\(output)/daily-changes-open-\(section.topic.rawValue)-\(language).png")
+                    }
+                }
+            }
+
             if language == "en" { saveMenuBarMarks(to: output) }
 
             // Every state of the decoy-port badge, and what is behind it.
@@ -450,3 +474,64 @@ enum RenderCheck {
 }
 
 MainActor.assumeIsolated { RenderCheck.main() }
+
+/// A day with every kind, and one with nothing.
+@MainActor
+private func sampleDailyChanges(
+    _ day: Date
+) -> [(String, (review: DailyChangeReview, report: OutboundCandidateReport, judgments: [String: OutboundCandidateJudgment]))] {
+    let start = Calendar.current.startOfDay(for: day)
+    func hour(_ value: Int) -> Date { start.addingTimeInterval(Double(value) * 3_600) }
+    let mib: UInt64 = 1 << 20
+    let today = [
+        OutboundCandidate(kind: .aboveUsual, at: start, application: "Example Photos", destination: "storage.example.com",
+                          bytesOut: 1_434 * mib, usualBytesOut: 120 * mib),
+        OutboundCandidate(kind: .machine, at: start, bytesOut: 2_150 * mib, usualBytesOut: 900 * mib),
+        OutboundCandidate(kind: .unusualHour, at: start, application: "com.example.sync", destination: "relay.example.net",
+                          bytesOut: 12 * mib, usualBytesOut: mib / 10,
+                          unusualHours: .init(hours: [hour(0), hour(1), hour(4)], began: [hour(0)], process: "Example Sync")),
+        OutboundCandidate(kind: .newPair, at: start, application: "Example Notes", destination: "api.example.net", bytesOut: 3 * mib),
+        OutboundCandidate(kind: .newPair, at: start, application: "Example Notes", destination: "a-very-long-name.files.example.org", bytesOut: 2 * mib),
+    ]
+    let edited = hour(-46)
+    let past: [OutboundCandidate] = [
+        OutboundCandidate(kind: .aboveUsual, at: hour(-24), application: "Example Editor",
+                          destination: "telemetry.example.com", bytesOut: 48 * mib, usualBytesOut: 6 * mib),
+        OutboundCandidate(kind: .unusualHour, at: hour(-48), application: "com.example.library",
+                          destination: "relay.example.net", bytesOut: 4 * mib, usualBytesOut: mib / 5,
+                          unusualHours: .init(hours: [edited], began: [edited], process: "Example Library")),
+        OutboundCandidate(kind: .newPair, at: hour(-72), application: "Example Notes",
+                          destination: "files.example.org", bytesOut: 12 * mib),
+    ]
+    let checked = OutboundCandidate(kind: .newPair, at: start.addingTimeInterval(-5 * 86_400), application: "curl",
+                                    destination: "one.example", bytesOut: 9 * mib)
+    let judgments = Dictionary(uniqueKeysWithValues: [today[1], checked].map {
+        ($0.id, OutboundCandidateJudgment(candidateID: $0.id, candidateAt: $0.at, verdict: .expected, judgedAt: day))
+    })
+    func unusual(_ name: String, _ hours: [Int], _ bytes: UInt64, unmeasured: Int = 0) -> [DailyChange] {
+        hours.map {
+            DailyChange(kind: .unusualHour, application: name, destination: nil, bytes: bytes, unmeasuredConnections: unmeasured,
+                        periodStart: hour($0), periodEnd: hour($0 + 1), comparedDays: 12)
+        }
+    }
+    let kinds: [OutboundCandidate.Kind: DailyChange.Kind] = [
+        .aboveUsual: .aboveUsual, .machine: .machine, .newPair: .newPair, .unusualHour: .unusualHourSend,
+    ]
+    let changes = today.map {
+        DailyChange(kind: kinds[$0.kind]!, application: $0.application, destination: $0.destination, bytes: $0.bytesOut,
+                    usualBytes: $0.usualBytesOut, periodStart: $0.at, periodEnd: hour(20), candidateID: $0.id,
+                    unusualHours: $0.unusualHours)
+    }
+    func review(_ changes: [DailyChange], _ smaller: [DailyChange]) -> DailyChangeReview {
+        DailyChangeReview(candidateState: .ready, hoursReady: true, monitoredShare: 0.96, dayStart: start, generatedAt: day,
+                          changes: changes, smallerUnusualHours: smaller)
+    }
+    return [
+        ("full", (
+            review(changes + unusual("Example Backup", [2, 3, 4], 27 * mib) + unusual("Example Tool", [7], 5 * mib),
+                   unusual("Example Sync", [6], 900) + unusual("Example Mail", [6], 0, unmeasured: 2)),
+            OutboundCandidateReport(state: .ready, candidates: today + past + [checked], total: 9), judgments
+        )),
+        ("quiet", (review([], []), OutboundCandidateReport(state: .ready), [:])),
+    ]
+}

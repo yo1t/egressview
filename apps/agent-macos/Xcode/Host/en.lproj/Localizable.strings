@@ -584,7 +584,6 @@
 "No local AI messages yet. Start with a factual analysis or enter a question." = "No local AI messages yet. Start with a factual analysis or enter a question.";
 "You" = "You";
 "Tokens: %lld input · %lld output" = "Tokens: %lld input · %lld output";
-"Ask about the bounded preview" = "Ask about the bounded preview";
 "Analyze current period" = "Analyze current period";
 "Ask" = "Ask";
 "Stop" = "Stop";
@@ -629,17 +628,10 @@
 "Connection count increased by %lld%% compared with the previous period." = "Connection count increased by %lld%% compared with the previous period.";
 "Connection count decreased by %lld%% compared with the previous period." = "Connection count decreased by %lld%% compared with the previous period.";
 "These are counts, not a security verdict or an explanation of cause." = "These are counts, not a security verdict or an explanation of cause.";
-"AI context preview" = "AI context preview";
-"Review exactly what could leave this Mac before any provider is enabled." = "Review exactly what could leave this Mac before any provider is enabled.";
 "This is the complete bounded context a future manual AI analysis may send. Phase 1 does not include an AI provider or a send action." = "This is the complete bounded context a future manual AI analysis may send. Phase 1 does not include an AI provider or a send action.";
-"This is the complete bounded context sent only when you manually ask the configured local Ollama model." = "This is the complete bounded context sent only when you manually ask the configured local Ollama model.";
 "Period: %@ – %@" = "Period: %@ – %@";
-"Fields: current and previous totals, %lld applications, %lld destinations" = "Fields: current and previous totals, %lld applications, %lld destinations";
 "Top applications" = "Top applications";
 "Top destinations" = "Top destinations";
-"None recorded" = "None recorded";
-"%lld bytes · up to %lld applications and %lld destinations" = "%lld bytes · up to %lld applications and %lld destinations";
-"Copy preview" = "Copy preview";
 "Copied" = "Copied";
 "Fields never included: raw connection rows, credentials, device notes, packet contents, account names, file paths, or browser URLs." = "Fields never included: raw connection rows, credentials, device notes, packet contents, account names, file paths, or browser URLs.";
 "Provider" = "Provider";
@@ -692,7 +684,6 @@
 "Choose local AI or explicitly configure a cloud provider for Insights." = "Choose local AI or explicitly configure a cloud provider for Insights.";
 "AI provider" = "AI provider";
 "OpenAI API" = "OpenAI API";
-"Off by default. Only the bounded preview shown in Insights is sent, and only after you confirm each request. OpenAI receives application names, destination names or addresses, time ranges, and aggregate counts. API charges may apply." = "Off by default. Only the bounded preview shown in Insights is sent, and only after you confirm each request. OpenAI receives application names, destination names or addresses, time ranges, and aggregate counts. API charges may apply.";
 "API key (stored only in Keychain)" = "API key (stored only in Keychain)";
 "Key stored in Keychain · enter only to replace" = "Key stored in Keychain · enter only to replace";
 "OpenAI API key" = "OpenAI API key";
@@ -704,10 +695,7 @@
 "Anthropic ready · Manual cloud send" = "Anthropic ready · Manual cloud send";
 "Send bounded network metadata to %@?" = "Send bounded network metadata to %@?";
 "Send to %@" = "Send to %@";
-"The preview contains totals, time range, up to %lld application names, and up to %lld destination names or addresses. It will be sent to %@ and may incur API charges. No API key or raw connection rows are included." = "The preview contains totals, time range, up to %lld application names, and up to %lld destination names or addresses. It will be sent to %@ and may incur API charges. No API key or raw connection rows are included.";
-"This is the complete bounded context sent to %@ only after you confirm each request." = "This is the complete bounded context sent to %@ only after you confirm each request.";
 "Anthropic API" = "Anthropic API";
-"Off by default. Only the bounded preview shown in Insights is sent, and only after you confirm each request. Anthropic receives application names, destination names or addresses, time ranges, and aggregate counts. API charges may apply." = "Off by default. Only the bounded preview shown in Insights is sent, and only after you confirm each request. Anthropic receives application names, destination names or addresses, time ranges, and aggregate counts. API charges may apply.";
 "Anthropic API key" = "Anthropic API key";
 "I understand that the displayed bounded metadata is sent to Anthropic and may incur API charges." = "I understand that the displayed bounded metadata is sent to Anthropic and may incur API charges.";
 "Remove Anthropic API key" = "Remove Anthropic API key";
@@ -904,7 +892,6 @@
 "App and destination pairs seen" = "App and destination pairs seen";
 
 /* Traffic worth a look (P3-192, P3-193 phase 2) */
-"Worth a look (last 14 days)" = "Worth a look (last 14 days)";
 "Worth a look: still learning this Mac, so nothing can be judged yet." = "Worth a look: still learning this Mac, so nothing can be judged yet.";
 "Worth a look: nothing stood out in the last 14 days." = "Worth a look: nothing stood out in the last 14 days.";
 "Worth a look: %lld in the last 14 days. Click this card to open the list in Insights." = "Worth a look: %lld in the last 14 days. Click this card to open the list in Insights.";
@@ -913,15 +900,12 @@
 "Open the Insights tab" = "Open the Insights tab";
 "Still learning this Mac: %1$@ of %2$lld monitored hours. Until then nothing can be judged, which is not the same as nothing unusual." = "Still learning this Mac: %1$@ of %2$lld monitored hours. Until then nothing can be judged, which is not the same as nothing unusual.";
 "Only %lld%% of recent connections have a byte count, so unusual amounts can be missed here. Counting from packet headers in Settings raises it." = "Only %lld%% of recent connections have a byte count, so unusual amounts can be missed here. Counting from packet headers in Settings raises it.";
-"Nothing stood out against this Mac's usual traffic." = "Nothing stood out against this Mac's usual traffic.";
-"A place to start looking, not a verdict: your own uploads and updates appear here too. Small amounts, browsers, virtual machines and transfers within your network are not judged." = "A place to start looking, not a verdict: your own uploads and updates appear here too. Small amounts, browsers, virtual machines and transfers within your network are not judged.";
 "This Mac as a whole" = "This Mac as a whole";
 "%1$@: first time together, %2$@ sent within a week" = "%1$@: first time together, %2$@ sent within a week";
 "%1$@: %2$@ sent in a day, usually up to %3$@" = "%1$@: %2$@ sent in a day, usually up to %3$@";
 "%1$@: %2$@ sent in 24 hours, usually up to %3$@" = "%1$@: %2$@ sent in 24 hours, usually up to %3$@";
 
 /* P3-194: judging a candidate */
-"You have answered every one listed here." = "You have answered every one listed here.";
 "Checked (%lld)" = "Checked (%lld)";
 "Expected" = "Expected";
 "Look into it" = "Look into it";
@@ -946,12 +930,9 @@
 "Forget all answers?" = "Forget all answers?";
 "Forget all answers" = "Forget all answers";
 "Every candidate goes back to the list, and the notes are deleted. The candidates themselves are not changed." = "Every candidate goes back to the list, and the notes are deleted. The candidates themselves are not changed.";
-"Worth a look, with your answers" = "Worth a look, with your answers";
 "Not answered" = "Not answered";
-"Note: %@" = "Note: %@";
 "Most of it was %1$@ → %2$@, which you marked Expected on %3$@. Check that this is the same thing." = "Most of it was %1$@ → %2$@, which you marked Expected on %3$@. Check that this is the same thing.";
 "Most of it was %1$@ → %2$@, which you marked Look into it on %3$@." = "Most of it was %1$@ → %2$@, which you marked Look into it on %3$@.";
-"Your answer and note are kept on this Mac. They go to an AI provider only with a question you send, and the AI context preview shows them first." = "Your answer and note are kept on this Mac. They go to an AI provider only with a question you send, and the AI context preview shows them first.";
 
 /* P3-194: sending the list to the Hub */
 "Worth a look" = "Worth a look";
@@ -1016,7 +997,6 @@
 "Amazon Bedrock" = "Amazon Bedrock";
 "For organizations that sign in to AWS with IAM Identity Center. You sign in on AWS's own page; EgressView stores no access keys or API keys. The sign-in stays in Keychain on this Mac, and the temporary role credentials are kept only in memory." = "For organizations that sign in to AWS with IAM Identity Center. You sign in on AWS's own page; EgressView stores no access keys or API keys. The sign-in stays in Keychain on this Mac, and the temporary role credentials are kept only in memory.";
 "Not for you if your AWS account uses only IAM users or access keys: ask your administrator to enable IAM Identity Center, or use Anthropic or OpenAI instead." = "Not for you if your AWS account uses only IAM users or access keys: ask your administrator to enable IAM Identity Center, or use Anthropic or OpenAI instead.";
-"Off by default. Only the bounded preview shown in Insights is sent, and only after you confirm each request. Amazon Bedrock receives application names, destination names or addresses, time ranges, and aggregate counts. AWS charges may apply." = "Off by default. Only the bounded preview shown in Insights is sent, and only after you confirm each request. Amazon Bedrock receives application names, destination names or addresses, time ranges, and aggregate counts. AWS charges may apply.";
 "AWS access portal URL" = "AWS access portal URL";
 "Identity Center Region" = "Identity Center Region";
 "Code to confirm in the browser" = "Code to confirm in the browser";
@@ -1175,17 +1155,11 @@
 "The Mac was asleep for %@ of this period; nothing runs then." = "The Mac was asleep for %@ of this period; nothing runs then.";
 "Click to show them on the timeline." = "Click to show them on the timeline.";
 "What was different today" = "What was different today";
-"Still learning this Mac (%lld of 168 monitored hours), so new pairs and unusual amounts cannot be judged yet." = "Still learning this Mac (%lld of 168 monitored hours), so new pairs and unusual amounts cannot be judged yet.";
-"Much of the traffic has no byte count, so unusual amounts can be missed." = "Much of the traffic has no byte count, so unusual amounts can be missed.";
 "Unusual hours need %lld monitored days of an hour first, so they are not judged yet." = "Unusual hours need %lld monitored days of an hour first, so they are not judged yet.";
 "Nothing stood out today against this Mac's own past." = "Nothing stood out today against this Mac's own past.";
 "Only unusual hours under 1 MB, or without a byte count, stood out today." = "Only unusual hours under 1 MB, or without a byte count, stood out today.";
 "Some connections had no byte count, so the real amount may be larger." = "Some connections had no byte count, so the real amount may be larger.";
-"A list of what changed, not a verdict: updates, new sites and late nights appear here too. Only this Mac's own history is used, and nothing is sent anywhere." = "A list of what changed, not a verdict: updates, new sites and late nights appear here too. Only this Mac's own history is used, and nothing is sent anywhere.";
 "Show in the connection log" = "Show in the connection log";
-"Open in Worth a look" = "Open in Worth a look";
-"Answered: expected" = "Answered: expected";
-"Answered: look into it" = "Answered: look into it";
 "Today: no complete hour yet to compare." = "Today: no complete hour yet to compare.";
 "Today: %lld%% of the complete hours were monitored." = "Today: %lld%% of the complete hours were monitored.";
 "New application and destination" = "New application and destination";
@@ -1195,9 +1169,39 @@
 "All destinations" = "All destinations";
 "Far more was sent than on this Mac's usual days." = "Far more was sent than on this Mac's usual days.";
 "First seen together since learning finished. The amount is what was sent within a week." = "First seen together since learning finished. The amount is what was sent within a week.";
-"Not seen at that hour on any monitored day of the last %lld. Open an app for each hour." = "Not seen at that hour on any monitored day of the last %lld. Open an app for each hour.";
 "Counted for %@" = "Counted for %@";
 "Usually up to %@ a day" = "Usually up to %@ a day";
 "Usually up to %@ in 24 hours" = "Usually up to %@ in 24 hours";
 "compared with %lld days" = "compared with %lld days";
 "Other destinations: %lld" = "Other destinations: %lld";
+"Not answered: %lld" = "Not answered: %lld";
+"Today's changes could not be read." = "Today's changes could not be read.";
+"To check with you" = "To check with you";
+"Open a card to see why it is here." = "Open a card to see why it is here.";
+"Open a card to see why it is here and answer on the spot." = "Open a card to see why it is here and answer on the spot.";
+"Traffic at an hour the app was not seen at on any monitored day of the last %lld. For looking over; no answer is needed." = "Traffic at an hour the app was not seen at on any monitored day of the last %lld. For looking over; no answer is needed.";
+"Much sent at an unusual hour" = "Much sent at an unusual hour";
+"Sent at %@. In a usual hour this app sends up to %@." = "Sent at %@. In a usual hour this app sends up to %@.";
+"It was not seen at that time of day on any monitored day of the last %lld." = "It was not seen at that time of day on any monitored day of the last %lld.";
+"The destination above got the most; the amount is for all of them." = "The destination above got the most; the amount is for all of them.";
+"Also seen at %1$@, unusual too, with too little sent to ask about." = "Also seen at %1$@, unusual too, with too little sent to ask about.";
+"A list of what changed, not a verdict: your own uploads, updates, new sites and late nights appear here too. It is judged against this Mac's own history. Small amounts, new places a browser or a virtual machine goes to, and transfers within your network are not asked about." = "A list of what changed, not a verdict: your own uploads, updates, new sites and late nights appear here too. It is judged against this Mac's own history. Small amounts, new places a browser or a virtual machine goes to, and transfers within your network are not asked about.";
+"No earlier candidate of the last 14 days is waiting for an answer." = "No earlier candidate of the last 14 days is waiting for an answer.";
+"Earlier candidates not answered yet (last 14 days): %lld" = "Earlier candidates not answered yet (last 14 days): %lld";
+"%1$@: %2$@ sent at an unusual hour, in a usual hour up to %3$@" = "%1$@: %2$@ sent at an unusual hour, in a usual hour up to %3$@";
+"On %1$@ at %2$@, %3$@ sent %4$@, most of it to %5$@. It was not seen at that time of day in the 14 days before; an hour is listed at 1 MB and five times its usual hour." = "On %1$@ at %2$@, %3$@ sent %4$@, most of it to %5$@. It was not seen at that time of day in the 14 days before; an hour is listed at 1 MB and five times its usual hour.";
+"A note typed here goes with the answer." = "A note typed here goes with the answer.";
+"Do you recognise it?" = "Do you recognise it?";
+"Off by default. What the Insights tab shows is sent, and only after you confirm each request. Amazon Bedrock receives application names, destination names or addresses, times, counts and amounts, what was unusual with your answers and notes, and the addresses that tried the honeypot ports. AWS charges may apply." = "Off by default. What the Insights tab shows is sent, and only after you confirm each request. Amazon Bedrock receives application names, destination names or addresses, times, counts and amounts, what was unusual with your answers and notes, and the addresses that tried the honeypot ports. AWS charges may apply.";
+"Off by default. What the Insights tab shows is sent, and only after you confirm each request. Anthropic receives application names, destination names or addresses, times, counts and amounts, what was unusual with your answers and notes, and the addresses that tried the honeypot ports. API charges may apply." = "Off by default. What the Insights tab shows is sent, and only after you confirm each request. Anthropic receives application names, destination names or addresses, times, counts and amounts, what was unusual with your answers and notes, and the addresses that tried the honeypot ports. API charges may apply.";
+"Off by default. What the Insights tab shows is sent, and only after you confirm each request. OpenAI receives application names, destination names or addresses, times, counts and amounts, what was unusual with your answers and notes, and the addresses that tried the honeypot ports. API charges may apply." = "Off by default. What the Insights tab shows is sent, and only after you confirm each request. OpenAI receives application names, destination names or addresses, times, counts and amounts, what was unusual with your answers and notes, and the addresses that tried the honeypot ports. API charges may apply.";
+"Ask about anything on this tab" = "Ask about anything on this tab";
+"See what is sent" = "See what is sent";
+"What an AI question carries" = "What an AI question carries";
+"Everything below goes to your local Ollama model with a question you ask, and nowhere else." = "Everything below goes to your local Ollama model with a question you ask, and nowhere else.";
+"Everything below goes to %@ with your question, only after you confirm each one." = "Everything below goes to %@ with your question, only after you confirm each one.";
+"%lld bytes" = "%lld bytes";
+"Copy" = "Copy";
+"Your answer and note are kept on this Mac. They go to an AI provider only with a question you send; \"See what is sent\" beside the question shows them first." = "Your answer and note are kept on this Mac. They go to an AI provider only with a question you send; \"See what is sent\" beside the question shows them first.";
+"Sending to the Hub is on, but this kind of candidate and its answer are not part of it." = "Sending to the Hub is on, but this kind of candidate and its answer are not part of it.";
+"What this tab shows will be sent to %@: totals, up to %lld application names, up to %lld destination names or addresses, what was unusual with your answers and notes, and the addresses that tried the honeypot ports. API charges may apply. No API key or raw connection rows are included." = "What this tab shows will be sent to %@: totals, up to %lld application names, up to %lld destination names or addresses, what was unusual with your answers and notes, and the addresses that tried the honeypot ports. API charges may apply. No API key or raw connection rows are included.";

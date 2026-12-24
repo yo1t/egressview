@@ -302,31 +302,36 @@ public struct AgentOutboundCandidatesView: View {
     public static let collapsedCount = 10
 
     let report: OutboundCandidateReport
+    /// Shown as cards above, so not repeated here.
+    let today: Set<String>
     let judgments: [String: OutboundCandidateJudgment]
     let actions: AgentOutboundCandidateActions?
     let preloadedEvidence: [String: OutboundCandidateEvidence]
     @State private var showsAll: Bool
     @State private var expandedID: String?
     @State private var showsChecked: Bool
+    @State private var showsPast: Bool
     @State private var confirmsForget = false
     /// Notes being typed, by candidate. Kept here rather than in the opened
     /// row so the buttons on the row save what was typed below it.
     @State private var notes: [String: String] = [:]
 
     public init(
-        report: OutboundCandidateReport, showsAll: Bool = false,
+        report: OutboundCandidateReport, today: Set<String> = [], showsAll: Bool = false,
         judgments: [String: OutboundCandidateJudgment] = [:],
         actions: AgentOutboundCandidateActions? = nil,
-        expandedID: String? = nil, showsChecked: Bool = false,
+        expandedID: String? = nil, showsChecked: Bool = false, showsPast: Bool = true,
         preloadedEvidence: [String: OutboundCandidateEvidence] = [:]
     ) {
         self.report = report
+        self.today = today
         self.judgments = judgments
         self.actions = actions
         self.preloadedEvidence = preloadedEvidence
         _showsAll = State(initialValue: showsAll)
         _expandedID = State(initialValue: expandedID)
         _showsChecked = State(initialValue: showsChecked)
+        _showsPast = State(initialValue: showsPast)
     }
 
     /// One line for the overview tile. A low share keeps its warning here,
@@ -345,7 +350,7 @@ public struct AgentOutboundCandidatesView: View {
     }
 
     private var unchecked: [OutboundCandidate] {
-        report.candidates.filter { judgments[$0.id] == nil }
+        report.candidates.filter { judgments[$0.id] == nil && !today.contains($0.id) }
     }
 
     private var checked: [OutboundCandidate] {
@@ -358,55 +363,45 @@ public struct AgentOutboundCandidatesView: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label(L("Worth a look (last 14 days)"), systemImage: "magnifyingglass").font(.headline)
-            switch report.state {
-            case .learning(let hours):
-                note(L(
-                    "Still learning this Mac: %1$@ of %2$lld monitored hours. Until then nothing can be judged, which is not the same as nothing unusual.",
-                    hours.formatted(.number.precision(.fractionLength(1))),
-                    OutboundCandidateRules.learningSeconds / 3600
-                ))
-            case .lowByteCoverage(let share):
-                note(L(
-                    "Only %lld%% of recent connections have a byte count, so unusual amounts can be missed here. Counting from packet headers in Settings raises it.",
-                    Int((share * 100).rounded())
-                ))
-            case .ready:
-                EmptyView()
-            }
-            if case .learning = report.state {} else {
-                if report.candidates.isEmpty {
-                    note(L("Nothing stood out against this Mac's usual traffic."))
-                } else if unchecked.isEmpty {
-                    note(L("You have answered every one listed here."))
-                }
-                ForEach(visible) { candidate in row(candidate) }
-                if visible.count < unchecked.count {
-                    Button(L("Show all %lld", unchecked.count)) { showsAll = true }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(.tint)
-                        .font(.caption)
-                } else if report.total > report.candidates.count {
-                    Text(L("Showing the newest %1$lld of %2$lld.", report.candidates.count, report.total))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                if !checked.isEmpty {
-                    DisclosureGroup(isExpanded: $showsChecked) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            ForEach(checked) { candidate in row(candidate) }
-                            if actions != nil {
-                                Button(L("Forget all answers…")) { confirmsForget = true }
-                                    .buttonStyle(.plain)
-                                    .foregroundStyle(.tint)
-                                    .font(.caption)
-                            }
+            if unchecked.isEmpty {
+                note(L("No earlier candidate of the last 14 days is waiting for an answer."))
+            } else {
+                DisclosureGroup(isExpanded: $showsPast) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(visible) { candidate in row(candidate) }
+                        if visible.count < unchecked.count {
+                            Button(L("Show all %lld", unchecked.count)) { showsAll = true }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(.tint)
+                                .font(.caption)
+                        } else if report.total > report.candidates.count {
+                            Text(L("Showing the newest %1$lld of %2$lld.", report.candidates.count, report.total))
+                                .font(.caption).foregroundStyle(.secondary)
                         }
-                        .padding(.top, 4)
-                    } label: {
-                        Text(L("Checked (%lld)", checked.count)).font(.callout)
                     }
+                    .padding(.top, 6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                } label: {
+                    Text(L("Earlier candidates not answered yet (last 14 days): %lld", unchecked.count))
+                        .font(.callout.weight(.semibold))
                 }
-                note(L("A place to start looking, not a verdict: your own uploads and updates appear here too. Small amounts, browsers, virtual machines and transfers within your network are not judged."))
+            }
+            if !checked.isEmpty {
+                DisclosureGroup(isExpanded: $showsChecked) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(checked) { candidate in row(candidate) }
+                        if actions != nil {
+                            Button(L("Forget all answers…")) { confirmsForget = true }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(.tint)
+                                .font(.caption)
+                        }
+                    }
+                    .padding(.top, 6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                } label: {
+                    Text(L("Checked (%lld)", checked.count)).font(.callout)
+                }
             }
         }
         // A name here is what gets searched for or passed on next.
@@ -428,8 +423,8 @@ public struct AgentOutboundCandidatesView: View {
             HStack(alignment: .center, spacing: 8) {
                 if let actions {
                     HStack(spacing: 4) {
-                        verdictButton(.expected, candidate: candidate, judgment: judgment, actions: actions)
-                        verdictButton(.investigate, candidate: candidate, judgment: judgment, actions: actions)
+                        AgentVerdictButton(verdict: .expected, candidate: candidate, judgment: judgment, note: noteBinding(candidate).wrappedValue, actions: actions)
+                        AgentVerdictButton(verdict: .investigate, candidate: candidate, judgment: judgment, note: noteBinding(candidate).wrappedValue, actions: actions)
                     }
                     .fixedSize()
                 }
@@ -441,14 +436,11 @@ public struct AgentOutboundCandidatesView: View {
                             .font(.caption2).foregroundStyle(.secondary)
                             .frame(width: 10)
                     }
-                    // Why it is listed sits under the name, so it is read
-                    // without opening the row.
+                    // Why it is listed sits under the name in one line; the
+                    // rule behind it is told when the row opens.
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(title(candidate)).font(.callout)
+                        Text(Self.title(candidate)).font(.callout)
                         Text(detail(candidate)).font(.caption).foregroundStyle(.secondary)
-                        Text(AgentOutboundCandidateDetail.reason(candidate))
-                            .font(.caption)
-                            .fixedSize(horizontal: false, vertical: true)
                         if judgment?.answeredOnHub == true {
                             Label(L("Answered on the Hub"), systemImage: "server.rack")
                                 .font(.caption).foregroundStyle(.secondary)
@@ -488,27 +480,6 @@ public struct AgentOutboundCandidatesView: View {
         )
     }
 
-    /// The chosen answer is filled in, so a row in "Checked" shows which it
-    /// was; pressing it again saves an edited note.
-    @ViewBuilder
-    private func verdictButton(
-        _ verdict: OutboundCandidateVerdict, candidate: OutboundCandidate,
-        judgment: OutboundCandidateJudgment?, actions: AgentOutboundCandidateActions
-    ) -> some View {
-        let label = Self.verdictLabel(verdict)
-        let save = { actions.judge(candidate, verdict, noteBinding(candidate).wrappedValue) }
-        Group {
-            if judgment?.verdict == verdict {
-                Button(label, action: save).buttonStyle(.borderedProminent)
-                    .tint(verdict == .investigate ? .orange : .accentColor)
-            } else {
-                Button(label, action: save).buttonStyle(.bordered)
-            }
-        }
-        .controlSize(.small)
-        .accessibilityLabel("\(label): \(title(candidate))")
-    }
-
     static func verdictLabel(_ verdict: OutboundCandidateVerdict) -> String {
         switch verdict {
         case .expected: return L("Expected")
@@ -521,21 +492,76 @@ public struct AgentOutboundCandidatesView: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func title(_ candidate: OutboundCandidate) -> String {
+    static func title(_ candidate: OutboundCandidate) -> String {
         guard let application = candidate.application, let destination = candidate.destination else {
             return L("This Mac as a whole")
         }
-        return "\(application) → \(destination)"
+        return "\(candidate.unusualHours?.process ?? application) → \(destination)"
     }
 
     private func detail(_ candidate: OutboundCandidate) -> String {
         let day = candidate.at.formatted(date: .abbreviated, time: .omitted)
-        let sent = AgentOutboundBaselineView.bytes(candidate.bytesOut)
-        let usual = AgentOutboundBaselineView.bytes(candidate.usualBytesOut ?? 0)
+        let sent = AgentDailyChangesView.size(candidate.bytesOut)
+        let usual = AgentDailyChangesView.size(candidate.usualBytesOut ?? 0)
         switch candidate.kind {
         case .newPair: return L("%1$@: first time together, %2$@ sent within a week", day, sent)
         case .aboveUsual: return L("%1$@: %2$@ sent in a day, usually up to %3$@", day, sent, usual)
         case .machine: return L("%1$@: %2$@ sent in 24 hours, usually up to %3$@", day, sent, usual)
+        case .unusualHour: return L("%1$@: %2$@ sent at an unusual hour, in a usual hour up to %3$@", day, sent, usual)
+        }
+    }
+}
+
+/// The chosen answer is filled in, so "Checked" shows which it was; pressing
+/// it again saves an edited note.
+struct AgentVerdictButton: View {
+    let verdict: OutboundCandidateVerdict
+    let candidate: OutboundCandidate
+    let judgment: OutboundCandidateJudgment?
+    let note: String
+    let actions: AgentOutboundCandidateActions
+
+    var body: some View {
+        let label = AgentOutboundCandidatesView.verdictLabel(verdict)
+        Group {
+            if judgment?.verdict == verdict {
+                Button(label, action: save).buttonStyle(.borderedProminent)
+                    .tint(verdict == .investigate ? .orange : .accentColor)
+            } else {
+                Button(label, action: save).buttonStyle(.bordered)
+            }
+        }
+        .controlSize(.small)
+        .accessibilityLabel("\(label): \(AgentOutboundCandidatesView.title(candidate))")
+    }
+
+    private func save() { actions.judge(candidate, verdict, note) }
+}
+
+/// The question on an opened card: the two answers, a note, and the
+/// connections on request.
+struct AgentCandidateAnswer: View {
+    let candidate: OutboundCandidate
+    let judgment: OutboundCandidateJudgment?
+    let actions: AgentOutboundCandidateActions
+    @Binding var note: String
+    let takeBack: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(L("Do you recognise it?")).font(.callout.weight(.medium)).padding(.top, 4)
+            HStack(spacing: 8) {
+                AgentVerdictButton(
+                    verdict: .expected, candidate: candidate, judgment: judgment, note: note, actions: actions
+                )
+                AgentVerdictButton(
+                    verdict: .investigate, candidate: candidate, judgment: judgment, note: note, actions: actions
+                )
+            }
+            AgentOutboundCandidateDetail(
+                candidate: candidate, judgment: judgment, actions: actions, preloaded: nil,
+                note: $note, isInCard: true, takeBack: takeBack
+            )
         }
     }
 }
@@ -568,8 +594,11 @@ struct AgentOutboundCandidateDetail: View {
 
     private enum Loaded { case loading, failed, done(OutboundCandidateEvidence) }
     @State private var loaded: Loaded
+    @State private var showsEvidence = false
     @Binding private var noteText: String
     private let takeBack: () -> Void
+    /// In a card the buttons are above; on a row, at its left.
+    private let isInCard: Bool
     /// The person's choice in Settings > Hub (P3-194), read here so this
     /// screen says where an answer goes whenever it is typed.
     @AppStorage(OutboundCandidateSharingPreferences.enabledKey) private var sharesWithHub = false
@@ -578,8 +607,9 @@ struct AgentOutboundCandidateDetail: View {
     init(
         candidate: OutboundCandidate, judgment: OutboundCandidateJudgment?,
         actions: AgentOutboundCandidateActions, preloaded: OutboundCandidateEvidence?,
-        note: Binding<String>, takeBack: @escaping () -> Void
+        note: Binding<String>, isInCard: Bool = false, takeBack: @escaping () -> Void
     ) {
+        self.isInCard = isInCard
         self.candidate = candidate
         self.judgment = judgment
         self.actions = actions
@@ -591,13 +621,24 @@ struct AgentOutboundCandidateDetail: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            // Why it is listed is on the row itself, open or not.
-            evidence
-            Divider()
-            answer
+            if isInCard {
+                answer
+                DisclosureGroup(isExpanded: $showsEvidence) {
+                    // A fixed height: twenty connections would make the
+                    // popover taller than the screen.
+                    ScrollView { evidence.padding(.trailing, 12) }.frame(height: 170).padding(.top, 4)
+                } label: {
+                    Text(L("Connections behind it")).font(.caption)
+                }
+            } else {
+                Text(Self.reason(candidate)).font(.caption).fixedSize(horizontal: false, vertical: true)
+                evidence
+                Divider()
+                answer
+            }
         }
-        .task(id: candidate.id) {
-            if preloaded != nil { return }
+        .task(id: "\(candidate.id)|\(showsEvidence)") {
+            if preloaded != nil || (isInCard && !showsEvidence) { return }
             loaded = .loading
             if let value = await actions.loadEvidence(candidate) {
                 loaded = .done(value)
@@ -619,7 +660,7 @@ struct AgentOutboundCandidateDetail: View {
             caption(L("The connections could not be read."))
         case .done(let evidence):
             VStack(alignment: .leading, spacing: 4) {
-                Text(L("Connections behind it")).font(.caption.weight(.semibold))
+                if !isInCard { Text(L("Connections behind it")).font(.caption.weight(.semibold)) }
                 if evidence.flows.isEmpty {
                     caption(L("No connection is left in the history for this time."))
                 }
@@ -632,7 +673,7 @@ struct AgentOutboundCandidateDetail: View {
                 caption(L(
                     "Monitored %1$lld%% of %2$@.",
                     Int((Double(evidence.monitoredSeconds) / max(1, evidence.window.duration) * 100).rounded()),
-                    Self.windowText(evidence.window)
+                    candidate.unusualHours.map { AgentDailyChangesView.hours($0) } ?? Self.windowText(evidence.window)
                 ))
                 if evidence.mayUndercount {
                     caption(L("Part of this time was not monitored, had no byte count, or is no longer kept connection by connection, so more may have been sent than shown."))
@@ -649,7 +690,7 @@ struct AgentOutboundCandidateDetail: View {
             Text("\(app)\(name)\(place)").font(.caption)
             Text(L(
                 "%1$@ sent over %2$lld connections, %3$@",
-                AgentOutboundBaselineView.bytes(flow.bytesOut), flow.connections,
+                AgentDailyChangesView.size(flow.bytesOut), flow.connections,
                 Self.spanText(flow.firstAt, flow.lastAt)
             ))
             .font(.caption2).foregroundStyle(.secondary)
@@ -677,16 +718,21 @@ struct AgentOutboundCandidateDetail: View {
                     .font(.caption)
                 }
             } else {
-                caption(L("Answer with the buttons at the left of the row; a note typed here goes with it."))
+                caption(isInCard ? L("A note typed here goes with the answer.")
+                    : L("Answer with the buttons at the left of the row; a note typed here goes with it."))
             }
             if judgment?.answeredOnHub == true {
                 caption(L("The Hub's administrator gave this answer on the Hub. Answering here replaces it, and the Hub follows."))
             }
-            caption(L("Your answer and note are kept on this Mac. They go to an AI provider only with a question you send, and the AI context preview shows them first."))
+            caption(L("Your answer and note are kept on this Mac. They go to an AI provider only with a question you send; \"See what is sent\" beside the question shows them first."))
             if sharesWithHub {
-                caption(sharesNotesWithHub
-                    ? L("Sending to the Hub is on: this list, your answers and your notes also go to the Hub. Change it in Settings > Hub.")
-                    : L("Sending to the Hub is on: this list and your answers also go to the Hub, without your notes. Change it in Settings > Hub."))
+                if candidate.kind == .unusualHour {
+                    caption(L("Sending to the Hub is on, but this kind of candidate and its answer are not part of it."))
+                } else {
+                    caption(sharesNotesWithHub
+                        ? L("Sending to the Hub is on: this list, your answers and your notes also go to the Hub. Change it in Settings > Hub.")
+                        : L("Sending to the Hub is on: this list and your answers also go to the Hub, without your notes. Change it in Settings > Hub."))
+                }
             }
         }
     }
@@ -700,9 +746,9 @@ struct AgentOutboundCandidateDetail: View {
     /// held against.
     static func reason(_ candidate: OutboundCandidate) -> String {
         let day = candidate.at.formatted(date: .abbreviated, time: .omitted)
-        let sent = AgentOutboundBaselineView.bytes(candidate.bytesOut)
-        let usual = AgentOutboundBaselineView.bytes(candidate.usualBytesOut ?? 0)
-        let app = candidate.application ?? ""
+        let sent = AgentDailyChangesView.size(candidate.bytesOut)
+        let usual = AgentDailyChangesView.size(candidate.usualBytesOut ?? 0)
+        let app = candidate.unusualHours?.process ?? candidate.application ?? ""
         let destination = candidate.destination ?? ""
         switch candidate.kind {
         case .newPair:
@@ -711,6 +757,9 @@ struct AgentOutboundCandidateDetail: View {
             return L("On %1$@, %2$@ sent %3$@ to %4$@. On most days it sends up to %5$@; a day is listed at 10 MB and five times that.", day, app, sent, destination, usual)
         case .machine:
             return L("In 24 hours on %1$@ this Mac sent %2$@. Its usual 24 hours reach up to %3$@; it is listed above one and a half times that.", day, sent, usual)
+        case .unusualHour:
+            let hours = candidate.unusualHours.map { AgentDailyChangesView.hours($0) } ?? ""
+            return L("On %1$@ at %2$@, %3$@ sent %4$@, most of it to %5$@. It was not seen at that time of day in the 14 days before; an hour is listed at 1 MB and five times its usual hour.", day, hours, app, sent, destination)
         }
     }
 

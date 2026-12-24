@@ -90,6 +90,14 @@ public final class AgentDecoyWatchModel: ObservableObject {
         return AgentDecoyGlance(state: state, count: counted, attempts: log.attempts, unseen: unseen)
     }
 
+    /// The same period for an AI question, with who tried and where.
+    public func insight(from start: Date, to end: Date) -> AgentLocalInsightHoneypots {
+        AgentLocalInsightHoneypots(
+            watching: state == .watching, attempts: isEnabled ? log.attempts(from: start, to: end) : [],
+            attemptsAreAtLeast: isEnabled && log.mayHaveDropped(from: start)
+        )
+    }
+
     public func markSeen(_ shown: [DecoyAttempt]) {
         if log.markSeen(shown) { save() }
     }

@@ -13,6 +13,8 @@ public struct DailyChange: Equatable, Sendable, Identifiable {
         case newPair
         case aboveUsual
         case machine
+        /// From the candidates too: much sent at such an hour.
+        case unusualHourSend
         /// An application seen at an hour of the day it was not seen at on
         /// any monitored day of the comparison period.
         case unusualHour
@@ -37,6 +39,9 @@ public struct DailyChange: Equatable, Sendable, Identifiable {
     public var comparedDays: Int?
     /// The candidate this came from, to find its answer and its detail.
     public var candidateID: String?
+    /// For `.unusualHourSend`: the hours it was sent in, and the application
+    /// as the chart history names it.
+    public var unusualHours: OutboundCandidate.UnusualHours?
 
     public var id: String {
         candidateID ?? "\(kind.rawValue)|\(periodStart.timeIntervalSince1970)|\(application ?? "")"
@@ -45,7 +50,8 @@ public struct DailyChange: Equatable, Sendable, Identifiable {
     public init(
         kind: Kind, application: String?, destination: String?, bytes: UInt64, usualBytes: UInt64? = nil,
         unmeasuredConnections: Int = 0,
-        periodStart: Date, periodEnd: Date, comparedDays: Int? = nil, candidateID: String? = nil
+        periodStart: Date, periodEnd: Date, comparedDays: Int? = nil, candidateID: String? = nil,
+        unusualHours: OutboundCandidate.UnusualHours? = nil
     ) {
         self.kind = kind
         self.application = application
@@ -57,6 +63,7 @@ public struct DailyChange: Equatable, Sendable, Identifiable {
         self.periodEnd = periodEnd
         self.comparedDays = comparedDays
         self.candidateID = candidateID
+        self.unusualHours = unusualHours
     }
 }
 
@@ -99,6 +106,7 @@ public struct DailyChangeSection: Equatable, Sendable, Identifiable {
     public enum Topic: String, Sendable, CaseIterable {
         /// `.aboveUsual` and `.machine`: both compare an amount with its usual.
         case aboveUsual
+        case unusualHourSend
         case newPair
         case unusualHour
     }
@@ -132,9 +140,14 @@ public struct DailyChangeSection: Equatable, Sendable, Identifiable {
 }
 
 extension DailyChangeReview {
-    /// Every change exactly once. Kinds with nothing in them are left out.
+    /// Every change once, except the unusual hours of an application that is
+    /// already asked about for one: those are `otherUnusualHours(of:)`. Kinds
+    /// with nothing in them are left out.
     public var sections: [DailyChangeSection] {
-        let all = changes + smallerUnusualHours
+        let asked = Set(changes.compactMap(\.unusualHours?.process))
+        let all = (changes + smallerUnusualHours).filter {
+            $0.kind != .unusualHour || !asked.contains($0.application ?? "")
+        }
         return DailyChangeSection.Topic.allCases.compactMap { topic in
             var order: [String?] = []
             var byName: [String?: [DailyChange]] = [:]
@@ -160,11 +173,25 @@ extension DailyChangeReview {
     }
 }
 
+extension DailyChangeReview {
+    /// The application's other unusual hours today, in time order: too little
+    /// sent in them to ask about, but not dropped.
+    public func otherUnusualHours(of change: DailyChange) -> [DailyChange] {
+        guard let sent = change.unusualHours else { return [] }
+        return (changes + smallerUnusualHours)
+            .filter {
+                $0.kind == .unusualHour && $0.application == sent.process && !sent.hours.contains($0.periodStart)
+            }
+            .sorted { $0.periodStart < $1.periodStart }
+    }
+}
+
 extension DailyChange.Kind {
     var topic: DailyChangeSection.Topic {
         switch self {
         case .aboveUsual, .machine: return .aboveUsual
         case .newPair: return .newPair
+        case .unusualHourSend: return .unusualHourSend
         case .unusualHour: return .unusualHour
         }
     }
@@ -218,13 +245,15 @@ public enum DailyChangeRules {
         // Candidates whose day overlaps today, as the candidate list shows them.
         let candidates: [DailyChange] = report.candidates.compactMap { candidate in
             let start = candidate.at.timeIntervalSince1970
-            guard start + 86_400 > today, start < current else { return nil }
+            // This kind's day is the local one; the others' is the UTC one.
+            guard candidate.kind == .unusualHour ? start >= today : start + 86_400 > today,
+                  start < current else { return nil }
             return DailyChange(
                 kind: DailyChange.Kind(candidate.kind), application: candidate.application,
                 destination: candidate.destination, bytes: candidate.bytesOut,
                 usualBytes: candidate.usualBytesOut, periodStart: candidate.at,
                 periodEnd: Date(timeIntervalSince1970: min(start + 86_400, current)),
-                candidateID: candidate.id
+                candidateID: candidate.id, unusualHours: candidate.unusualHours
             )
         }
 
@@ -297,6 +326,7 @@ private extension DailyChange.Kind {
         case .newPair: self = .newPair
         case .aboveUsual: self = .aboveUsual
         case .machine: self = .machine
+        case .unusualHour: self = .unusualHourSend
         }
     }
 }
