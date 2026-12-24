@@ -37,6 +37,17 @@ public static class RefreshPacing
         return inFront || wait >= Background ? wait : Background;
     }
 
+    /// How old an analysis another tab read may be and still be shown.
+    public static readonly TimeSpan HeldAnalysisAge = TimeSpan.FromSeconds(30);
+
+    /// Whether a tab may show the analysis already held instead of reading
+    /// one. Only once, on arriving from the tab that read it. Insights used to
+    /// ask only whether the period was the same length, so while it stayed
+    /// open it showed the first analysis for as long as the window was up
+    /// (found 2026-12-24, after 13 minutes).
+    public static bool MayShowHeld(DateTimeOffset readTo, DateTimeOffset now, bool alreadyShown) =>
+        !alreadyShown && now - readTo is var age && age >= TimeSpan.Zero && age <= HeldAnalysisAge;
+
     public static TimeSpan After(TimeSpan lastRefreshTook)
     {
         var wait = lastRefreshTook * WaitPerRefreshTime;

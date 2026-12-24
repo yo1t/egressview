@@ -690,6 +690,11 @@ try
             "behind another window the tab refreshes every thirty seconds at most, in front as before (P3-107)");
         Assert(RefreshPacing.After(TimeSpan.FromSeconds(8.7), inFront: false) == TimeSpan.FromSeconds(174),
             "and a slow refresh keeps its own longer wait");
+        var readAt = new DateTimeOffset(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
+        Assert(RefreshPacing.MayShowHeld(readAt, readAt.AddSeconds(30), alreadyShown: false), "a tab just opened shows what the last one read");
+        Assert(!RefreshPacing.MayShowHeld(readAt, readAt.AddSeconds(5), alreadyShown: true), "a tab that stays open reads again every time");
+        Assert(!RefreshPacing.MayShowHeld(readAt, readAt.AddSeconds(31), alreadyShown: false)
+               && !RefreshPacing.MayShowHeld(readAt, readAt.AddSeconds(-1), alreadyShown: false), "and an old reading, or one from a clock since set back, is not shown");
     }
 
     // A status request does not wait behind a long one, and does not lie for
