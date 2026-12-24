@@ -37,6 +37,8 @@ public struct AgentCandidateDetailPage: View {
     @Binding var notes: [String: String]
     let openLog: (String) -> Void
     private let preloaded: OutboundCandidateDetail?
+    /// Set when a sentence of an AI answer led here, and back is to it.
+    private let quote: AgentAIQuote?
     /// Esc belongs to the note while one is typed: it also cancels a Japanese
     /// conversion.
     @State private var isTyping = false
@@ -44,8 +46,9 @@ public struct AgentCandidateDetailPage: View {
     public init(
         review: Binding<AgentCandidateReview?>, judgments: [String: OutboundCandidateJudgment],
         actions: AgentOutboundCandidateActions, notes: Binding<[String: String]>,
-        preloaded: OutboundCandidateDetail? = nil, openLog: @escaping (String) -> Void
+        preloaded: OutboundCandidateDetail? = nil, quote: AgentAIQuote? = nil, openLog: @escaping (String) -> Void
     ) {
+        self.quote = quote
         _review = review
         self.judgments = judgments
         self.actions = actions
@@ -62,7 +65,7 @@ public struct AgentCandidateDetailPage: View {
                 // connections of the one before.
                 AgentCandidateDetailContent(
                     candidate: current.current, judgment: judgments[current.current.id], actions: actions,
-                    notes: $notes, openLog: openLog, preloaded: preloaded, onTyping: { isTyping = $0 }
+                    notes: $notes, openLog: openLog, preloaded: preloaded, quote: quote, onTyping: { isTyping = $0 }
                 )
                 .id(current.current.id)
                 Text(L("For checking what changed, not a verdict on whether it is dangerous."))
@@ -79,7 +82,7 @@ public struct AgentCandidateDetailPage: View {
 
     private func navigation(_ current: AgentCandidateReview) -> some View {
         HStack(spacing: 8) {
-            Button { leave { review = nil } } label: { Label(L("Back to the list"), systemImage: "chevron.left") }
+            Button { leave { review = nil } } label: { Label(quote == nil ? L("Back to the list") : L("Back to the AI answer"), systemImage: "chevron.left") }
                 .keyboardShortcut(isTyping ? nil : .cancelAction)
             Spacer(minLength: 12)
             if current.queue.count > 1 {
@@ -92,12 +95,17 @@ public struct AgentCandidateDetailPage: View {
     }
 }
 
+extension AgentCandidateDetailPage {
+    static func symbol(_ kind: OutboundCandidate.Kind) -> String { AgentCandidateDetailContent.symbol(kind) }
+}
+
 private struct AgentCandidateDetailContent: View {
     let candidate: OutboundCandidate
     let judgment: OutboundCandidateJudgment?
     let actions: AgentOutboundCandidateActions
     @Binding var notes: [String: String]
     let openLog: (String) -> Void
+    let quote: AgentAIQuote?
     let onTyping: (Bool) -> Void
 
     private enum Loaded { case loading, failed, done(OutboundCandidateDetail) }
@@ -106,13 +114,14 @@ private struct AgentCandidateDetailContent: View {
     init(
         candidate: OutboundCandidate, judgment: OutboundCandidateJudgment?, actions: AgentOutboundCandidateActions,
         notes: Binding<[String: String]>, openLog: @escaping (String) -> Void, preloaded: OutboundCandidateDetail?,
-        onTyping: @escaping (Bool) -> Void
+        quote: AgentAIQuote?, onTyping: @escaping (Bool) -> Void
     ) {
         self.candidate = candidate
         self.judgment = judgment
         self.actions = actions
         _notes = notes
         self.openLog = openLog
+        self.quote = quote
         self.onTyping = onTyping
         _loaded = State(initialValue: preloaded.map { .done($0) } ?? .loading)
     }
@@ -124,6 +133,13 @@ private struct AgentCandidateDetailContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if let quote {
+                // What is missing, and why, is said with the connections below.
+                AgentAIQuoteBar(
+                    quote: quote, now: readableNow,
+                    warns: detail.map { $0.evidence.rawHistoryIsPartial && $0.evidence.bytesOut < candidate.bytesOut } ?? false
+                )
+            }
             title
             HStack(alignment: .top, spacing: 10) { stats }.fixedSize(horizontal: false, vertical: true)
             HStack(alignment: .top, spacing: 10) {
@@ -136,6 +152,14 @@ private struct AgentCandidateDetailContent: View {
         .task {
             if case .done = loaded { return }
             if let value = await actions.loadDetail(candidate) { loaded = .done(value) } else { loaded = .failed }
+        }
+    }
+
+    private var readableNow: String? {
+        switch loaded {
+        case .loading: return nil
+        case .failed: return "—"
+        case .done(let detail): return AgentDailyChangesView.size(detail.evidence.bytesOut)
         }
     }
 

@@ -1623,6 +1623,62 @@ public final class ObservationStore: @unchecked Sendable {
         }
     }
 
+    /// The connections behind one record an AI answer named (P3-219): the
+    /// newest `limit`, and how many and how much there are in all.
+    ///
+    /// Unlike the log's own reads, the period can end in the past and may be
+    /// several separate hours. A day is read at a time, so that writing new
+    /// connections never waits for the whole of it: fourteen days of the
+    /// busiest application take half a second.
+    public func evidenceConnections(for evidence: AgentAIEvidence, limit: Int = 500) throws -> AgentAIEvidenceConnections {
+        var result = AgentAIEvidenceConnections()
+        guard evidence.opensLog else { return result }
+        let blanks = "' ' || char(9, 160, 12288)"
+        var condition = "last_observed_at >= ?1 AND last_observed_at < ?2"
+        if evidence.application != nil { condition += " AND TRIM(process_name, \(blanks)) = ?3" }
+        if evidence.destination != nil {
+            condition += " AND TRIM(COALESCE(NULLIF(remote_hostname, ''), remote_address), \(blanks)) = ?4"
+        }
+        func bind(_ statement: OpaquePointer?, _ from: Double, _ to: Double) {
+            sqlite3_bind_double(statement, 1, from)
+            sqlite3_bind_double(statement, 2, to)
+            if let application = evidence.application { bindText(statement, 3, application) }
+            if let destination = evidence.destination { bindText(statement, 4, destination) }
+        }
+        for period in evidence.periods.sorted(by: { $0.start > $1.start }) {
+            let start = period.start.timeIntervalSince1970
+            var to = period.end.timeIntervalSince1970
+            while to > start {
+                let from = max(start, to - 86_400)
+                try lock.withLock {
+                    let totals = try prepare("""
+                    SELECT COUNT(*), COALESCE(SUM(COALESCE(bytes_in, 0) + COALESCE(bytes_out, 0)), 0)
+                    FROM observations WHERE \(condition)
+                    """)
+                    defer { sqlite3_finalize(totals) }
+                    bind(totals, from, to)
+                    guard sqlite3_step(totals) == SQLITE_ROW else { throw ObservationStoreError.statement(lastMessage) }
+                    let count = Int(sqlite3_column_int64(totals, 0))
+                    result.connections += count
+                    result.bytes &+= UInt64(max(0, sqlite3_column_int64(totals, 1)))
+                    guard count > 0, result.rows.count < limit else { return }
+                    let rows = try prepare("""
+                    SELECT * FROM observations WHERE \(condition)
+                    ORDER BY last_observed_at DESC LIMIT \(limit - result.rows.count)
+                    """)
+                    defer { sqlite3_finalize(rows) }
+                    bind(rows, from, to)
+                    while sqlite3_step(rows) == SQLITE_ROW { result.rows.append(decodeObservation(rows)) }
+                }
+                to = from
+            }
+        }
+        result.keptFrom = try lock.withLock {
+            try scalarDouble("SELECT MIN(last_observed_at) FROM observations").map(Date.init(timeIntervalSince1970:))
+        }
+        return result
+    }
+
     /// The newest rows of one application, without reading every row of the
     /// period.
     ///

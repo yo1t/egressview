@@ -6,6 +6,9 @@ public struct AgentLocalInsightCounts: Codable, Equatable, Sendable {
     public let destinations: Int
     public let measuredBytes: UInt64
     public let connectionsWithoutBytes: Int
+    /// What an answer can name this entry by (P3-219). Only on the period
+    /// asked about, which carries the one before beside it.
+    public var ref: String? = nil
 }
 
 public struct AgentLocalInsightItem: Codable, Equatable, Sendable, Identifiable {
@@ -14,6 +17,11 @@ public struct AgentLocalInsightItem: Codable, Equatable, Sendable, Identifiable 
     public let measuredBytes: UInt64
     /// In the period before; absent when nothing was recorded in it.
     public var previousConnections: Int? = nil
+    public var ref: String? = nil
+    /// Not sent: `measuredBytes` leaves these out.
+    var connectionsWithoutBytes: Int? = nil
+
+    private enum CodingKeys: String, CodingKey { case name, connections, measuredBytes, previousConnections, ref }
 
     public var id: String { name }
 }
@@ -23,7 +31,7 @@ public struct AgentLocalInsightItem: Codable, Equatable, Sendable, Identifiable 
 /// impossible to accidentally serialize raw flows, credentials or device
 /// notes through the Phase 1 path.
 public struct AgentLocalInsightContext: Codable, Equatable, Sendable {
-    public static let schemaVersion = 3
+    public static let schemaVersion = 4
 
     public let schemaVersion: Int
     public let generatedAt: Date
@@ -57,6 +65,11 @@ public struct AgentLocalInsightToday: Codable, Equatable, Sendable {
         /// Sent and received.
         public let bytes: UInt64
         public let connectionsWithoutBytes: Int
+        public var ref: String? = nil
+        /// Not sent: the hours themselves, to read their connections.
+        var hours: [Date] = []
+
+        private enum CodingKeys: String, CodingKey { case application, localHours, bytes, connectionsWithoutBytes, ref }
     }
 
     public static let entryLimit = 20
@@ -82,11 +95,16 @@ public struct AgentLocalInsightToday: Codable, Equatable, Sendable {
                 application: String(name.prefix(AgentLocalInsightBuilder.nameCharacterLimit)),
                 localHours: AgentLocalInsightBuilder.localHours(changes.map(\.periodStart)),
                 bytes: changes.reduce(UInt64(0)) { $0 &+ $1.bytes },
-                connectionsWithoutBytes: changes.reduce(0) { $0 + $1.unmeasuredConnections }
+                connectionsWithoutBytes: changes.reduce(0) { $0 + $1.unmeasuredConnections },
+                hours: changes.map(\.periodStart).sorted()
             )
         }
         .sorted { ($0.bytes, $1.application) > ($1.bytes, $0.application) }
-        .prefix(Self.entryLimit).map { $0 }
+        .prefix(Self.entryLimit).enumerated().map { index, entry in
+            var entry = entry
+            entry.ref = "t\(index + 1)"
+            return entry
+        }
     }
 }
 
@@ -96,6 +114,7 @@ public struct AgentLocalInsightHoneypots: Codable, Equatable, Sendable {
         public let at: Date
         public let sourceAddress: String
         public let ports: [UInt16]
+        public var ref: String? = nil
     }
 
     public static let entryLimit = 10
@@ -111,8 +130,8 @@ public struct AgentLocalInsightHoneypots: Codable, Equatable, Sendable {
         self.watching = watching
         self.attemptsInPeriod = attempts.count
         self.attemptsAreAtLeast = attemptsAreAtLeast
-        self.attempts = attempts.sorted { $0.at > $1.at }.prefix(Self.entryLimit).map {
-            Entry(at: $0.at, sourceAddress: $0.sourceAddress, ports: $0.ports)
+        self.attempts = attempts.sorted { $0.at > $1.at }.prefix(Self.entryLimit).enumerated().map {
+            Entry(at: $1.at, sourceAddress: $1.sourceAddress, ports: $1.ports, ref: "h\($0 + 1)")
         }
     }
 }
@@ -134,6 +153,13 @@ public struct AgentLocalInsightCandidateList: Codable, Equatable, Sendable {
         /// `expected`, `investigate`, or absent when not answered yet.
         public let answer: String?
         public let note: String?
+        public var ref: String? = nil
+        /// Not sent: the candidate itself, to open the page about it.
+        var source: OutboundCandidate? = nil
+
+        private enum CodingKeys: String, CodingKey {
+            case kind, day, application, destination, bytesOut, usualBytesOut, localHours, answer, note, ref
+        }
     }
 
     /// `learning`, `lowByteCoverage` or `ready`. While learning the list is
@@ -151,7 +177,7 @@ public struct AgentLocalInsightCandidateList: Codable, Equatable, Sendable {
         case .ready: state = "ready"
         }
         total = report.total
-        entries = report.candidates.prefix(Self.entryLimit).map { candidate in
+        entries = report.candidates.prefix(Self.entryLimit).enumerated().map { index, candidate in
             let judgment = judgments[candidate.id]
             let note = judgment?.note.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             return Entry(
@@ -160,7 +186,8 @@ public struct AgentLocalInsightCandidateList: Codable, Equatable, Sendable {
                 destination: candidate.destination.map { String($0.prefix(AgentLocalInsightBuilder.nameCharacterLimit)) },
                 bytesOut: candidate.bytesOut, usualBytesOut: candidate.usualBytesOut,
                 localHours: candidate.unusualHours.map { AgentLocalInsightBuilder.localHours($0.hours) },
-                answer: judgment?.verdict.rawValue, note: note.isEmpty ? nil : note
+                answer: judgment?.verdict.rawValue, note: note.isEmpty ? nil : note,
+                ref: "c\(index + 1)", source: candidate
             )
         }
     }
@@ -217,6 +244,8 @@ public struct AgentLocalInsightSnapshot: Equatable, Sendable {
 public enum AgentLocalInsightBuilder {
     public static let itemLimit = 10
     public static let nameCharacterLimit = 255
+    /// What traffic without a name is listed under.
+    static let unknownName = "unknown"
 
     public static func build(
         current: [AppDestinationTotal],
@@ -227,15 +256,17 @@ public enum AgentLocalInsightBuilder {
         candidates: AgentLocalInsightCandidateList? = nil,
         today: DailyChangeReview? = nil
     ) throws -> AgentLocalInsightSnapshot {
+        var now = counts(current)
+        now.ref = AgentLocalInsightContext.totalRef
         let context = AgentLocalInsightContext(
             schemaVersion: AgentLocalInsightContext.schemaVersion,
             generatedAt: generatedAt,
             periodStart: periodStart,
             periodEnd: periodEnd,
-            current: counts(current),
+            current: now,
             previous: counts(previous),
-            topApplications: ranked(current, previous, name: \AppDestinationTotal.processName),
-            topDestinations: ranked(current, previous, name: \AppDestinationTotal.destination),
+            topApplications: ranked(current, previous, ref: "a", name: \AppDestinationTotal.processName),
+            topDestinations: ranked(current, previous, ref: "d", name: \AppDestinationTotal.destination),
             outboundCandidates: candidates,
             today: today.map(AgentLocalInsightToday.init(review:))
         )
@@ -270,22 +301,29 @@ public enum AgentLocalInsightBuilder {
         )
     }
 
-    /// Hours that follow each other as one span, in this Mac's own time: an
-    /// ISO time in UTC would be read as the wrong hour of the day.
-    static func localHours(_ starts: [Date], calendar: Calendar = .current) -> [String] {
-        var spans: [(start: Date, end: Date)] = []
+    /// Hours that follow each other as one span.
+    static func spans(_ starts: [Date]) -> [DateInterval] {
+        var spans: [DateInterval] = []
         for start in starts.sorted() {
             let end = start.addingTimeInterval(3_600)
-            if let last = spans.last, start <= last.end { spans[spans.count - 1].end = end } else { spans.append((start, end)) }
+            if let last = spans.last, start <= last.end { spans[spans.count - 1].end = end } else {
+                spans.append(DateInterval(start: start, end: end))
+            }
         }
+        return spans
+    }
+
+    /// Those spans in words, in this Mac's own time: an
+    /// ISO time in UTC would be read as the wrong hour of the day.
+    static func localHours(_ starts: [Date], calendar: Calendar = .current) -> [String] {
         func time(_ date: Date) -> String {
             String(format: "%02d:%02d", calendar.component(.hour, from: date), calendar.component(.minute, from: date))
         }
-        return spans.map { "\(time($0.start))-\(time($0.end))" }
+        return spans(starts).map { "\(time($0.start))-\(time($0.end))" }
     }
 
     private static func ranked(
-        _ rows: [AppDestinationTotal], _ previous: [AppDestinationTotal],
+        _ rows: [AppDestinationTotal], _ previous: [AppDestinationTotal], ref: String,
         name: KeyPath<AppDestinationTotal, String>
     ) -> [AgentLocalInsightItem] {
         let before = totals(previous, name: name)
@@ -294,7 +332,8 @@ public enum AgentLocalInsightBuilder {
                 name: $0.key,
                 connections: $0.value.connections,
                 measuredBytes: $0.value.bytes,
-                previousConnections: previous.isEmpty ? nil : before[$0.key]?.connections ?? 0
+                previousConnections: previous.isEmpty ? nil : before[$0.key]?.connections ?? 0,
+                connectionsWithoutBytes: $0.value.withoutBytes
             )
         }
         .sorted {
@@ -302,20 +341,25 @@ public enum AgentLocalInsightBuilder {
             return $0.name.localizedStandardCompare($1.name) == .orderedAscending
         }
         .prefix(itemLimit)
-        .map { $0 }
+        .enumerated().map { index, item in
+            var item = item
+            item.ref = "\(ref)\(index + 1)"
+            return item
+        }
     }
 
     private static func totals(
         _ rows: [AppDestinationTotal],
         name: KeyPath<AppDestinationTotal, String>
-    ) -> [String: (connections: Int, bytes: UInt64)] {
-        var totals: [String: (connections: Int, bytes: UInt64)] = [:]
+    ) -> [String: (connections: Int, bytes: UInt64, withoutBytes: Int)] {
+        var totals: [String: (connections: Int, bytes: UInt64, withoutBytes: Int)] = [:]
         for row in rows {
             let rawName = row[keyPath: name].trimmingCharacters(in: .whitespacesAndNewlines)
-            let nonemptyName = rawName.isEmpty ? "unknown" : rawName
+            let nonemptyName = rawName.isEmpty ? unknownName : rawName
             let key = String(nonemptyName.prefix(nameCharacterLimit))
-            totals[key, default: (0, 0)].connections += row.sessionCount
-            totals[key, default: (0, 0)].bytes += row.bytes
+            totals[key, default: (0, 0, 0)].connections += row.sessionCount
+            totals[key, default: (0, 0, 0)].bytes += row.bytes
+            totals[key, default: (0, 0, 0)].withoutBytes += row.observationsWithoutBytes
         }
         return totals
     }

@@ -585,10 +585,12 @@ final class AgentOllamaController: ObservableObject {
                     question: cleanQuestion
                 )
                 try Task.checkCancellation()
+                let answer = AgentAIEvidenceReader.read(reply.text, context: snapshot.context)
                 try append(AgentAIConversationMessage(
                     conversationID: conversationID, requestID: requestID,
-                    role: .assistant, body: reply.text, model: configuration.model,
-                    inputTokens: reply.inputTokens, outputTokens: reply.outputTokens
+                    role: .assistant, body: answer.text, model: configuration.model,
+                    inputTokens: reply.inputTokens, outputTokens: reply.outputTokens,
+                    evidence: answer.evidence
                 ))
                 statusState = .completed(configuration.model)
             } catch {
@@ -677,17 +679,19 @@ final class AgentOllamaController: ObservableObject {
                     question: cleanQuestion
                 )
                 try Task.checkCancellation()
+                let answer = AgentAIEvidenceReader.read(reply.text, context: snapshot.context)
                 try append(AgentAIConversationMessage(
                     conversationID: conversationID,
                     requestID: requestID,
                     role: .assistant,
-                    body: reply.text,
+                    body: answer.text,
                     provider: AgentAIProvider.anthropic.rawValue,
                     model: configuration.model,
                     inputTokens: reply.inputTokens,
                     outputTokens: reply.outputTokens,
                     estimatedCostUSD: reply.estimatedCostUSD,
-                    pricingVersion: AgentAIPriceCatalog.version
+                    pricingVersion: AgentAIPriceCatalog.version,
+                    evidence: answer.evidence
                 ))
                 anthropicStatus = L("Analysis completed with %@.", configuration.model)
             } catch {
@@ -777,11 +781,13 @@ final class AgentOllamaController: ObservableObject {
                     context: snapshot.context, history: prior, question: cleanQuestion
                 )
                 try Task.checkCancellation()
+                let answer = AgentAIEvidenceReader.read(reply.text, context: snapshot.context)
                 try append(AgentAIConversationMessage(
                     conversationID: conversationID, requestID: requestID, role: .assistant,
-                    body: reply.text, provider: AgentAIProvider.openAI.rawValue, model: configuration.model,
+                    body: answer.text, provider: AgentAIProvider.openAI.rawValue, model: configuration.model,
                     inputTokens: reply.inputTokens, outputTokens: reply.outputTokens,
-                    estimatedCostUSD: reply.estimatedCostUSD, pricingVersion: AgentAIPriceCatalog.version
+                    estimatedCostUSD: reply.estimatedCostUSD, pricingVersion: AgentAIPriceCatalog.version,
+                    evidence: answer.evidence
                 ))
                 openAIStatus = L("Analysis completed with %@.", configuration.model)
             } catch {
@@ -1247,11 +1253,13 @@ final class AgentOllamaController: ObservableObject {
                     )
                 }
                 try Task.checkCancellation()
+                let answer = AgentAIEvidenceReader.read(reply.text, context: snapshot.context)
                 try append(AgentAIConversationMessage(
                     conversationID: conversationID, requestID: requestID, role: .assistant,
-                    body: reply.text, provider: AgentAIProvider.bedrock.rawValue, model: configuration.model,
+                    body: answer.text, provider: AgentAIProvider.bedrock.rawValue, model: configuration.model,
                     inputTokens: reply.inputTokens, outputTokens: reply.outputTokens,
-                    estimatedCostUSD: reply.estimatedCostUSD, pricingVersion: AgentAIPriceCatalog.version
+                    estimatedCostUSD: reply.estimatedCostUSD, pricingVersion: AgentAIPriceCatalog.version,
+                    evidence: answer.evidence
                 ))
                 bedrockStatus = L("Analysis completed with %@.", configuration.model)
             } catch {

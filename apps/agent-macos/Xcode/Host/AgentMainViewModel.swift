@@ -244,6 +244,10 @@ final class AgentMainViewModel: ObservableObject {
             requestRefresh(selectionChanged: true)
         }
     }
+    /// One record of an AI answer, which the log shows instead of the shared
+    /// period until the reader goes back or on (P3-219).
+    @Published private(set) var logEvidence: AgentAIQuote?
+    @Published private(set) var logEvidenceFound: AgentAIEvidenceConnections?
     /// Newest activity first. The question the log is opened with is "what is
     /// happening now", so the rows that are still moving are the ones at the
     /// top; first-seen ordering would bury them under whatever started
@@ -519,13 +523,47 @@ final class AgentMainViewModel: ObservableObject {
     func showInLog(application: String) {
         // Picked, not typed: this application only, not every name that
         // contains it.
+        endLogEvidence()
         var filter = ConnectionLogFilter()
         filter.choose(application)
         logFilter = filter
         adopt(AgentMainSelection(tab: .log, scale: .day, metric: metric, grouping: destinationGrouping))
     }
 
+    /// The log for exactly the time, application and destination of one
+    /// record, however long ago.
+    func showInLog(_ quote: AgentAIQuote) {
+        guard quote.evidence.opensLog else { return }
+        logFilter = ConnectionLogFilter()
+        logEvidence = quote
+        clearLogRows()
+        adopt(AgentMainSelection(tab: .log, scale: scale, metric: metric, grouping: destinationGrouping))
+    }
+
+    /// Back to the shared period, on the log itself.
+    func showWholeLog() {
+        endLogEvidence()
+        requestRefresh(selectionChanged: true)
+    }
+
+    /// Rows of another question must not stand under this one while it is read.
+    private func clearLogRows() {
+        logEvidenceFound = nil
+        observationRows = []
+        eventRows = []
+        rowsRevision += 1
+    }
+
+    private func endLogEvidence() {
+        guard logEvidence != nil else { return }
+        logEvidence = nil
+        clearLogRows()
+    }
+
     func adopt(_ new: AgentMainSelection) {
+        // Another tab or another period was asked for, so the record is done
+        // with: the log must not come back narrowed to it later.
+        if new.tab != .log || new.scale != scale { endLogEvidence() }
         var changes: [AgentMainSelectionChange] = []
         if new.tab != selectedTab {
             selectedTab = new.tab
@@ -764,6 +802,8 @@ final class AgentMainViewModel: ObservableObject {
     }
 
     private func scheduleLiveLogRefresh() {
+        // Its period is over; arrivals are not part of it.
+        guard logEvidence == nil else { return }
         // The newest rows of all are read in a millisecond. Those of an app
         // that is hardly there take the whole period: 250 ms for 800,000 rows.
         let interval = logFilter.application.isEmpty ? LiveLogPacer.defaultInterval : scale.liveFollowInterval
@@ -788,6 +828,8 @@ final class AgentMainViewModel: ObservableObject {
     }
 
     func refresh() {
+        // Read once. Its period does not move, so the timer has nothing to add.
+        if selectedTab == .log, logEvidence != nil, logEvidenceFound != nil { return }
         requestRefresh(selectionChanged: false)
     }
 
@@ -823,6 +865,7 @@ final class AgentMainViewModel: ObservableObject {
         let availability = threatAvailability
         let threatCandidateCache = threatCandidateCache
         let logFilter = logFilter
+        let logEvidence = logEvidence
         // Only what the visible tab shows. Every query here scans a range of a
         // 55 MB table and sorts it -- profiling put the app's CPU in SQLite,
         // not in drawing -- and running the log's and the threat tab's queries
@@ -932,7 +975,10 @@ final class AgentMainViewModel: ObservableObject {
                 }
 
                 if tab == .log {
-                    let observations = try store.observations(since: from, limit: 500, filter: logFilter)
+                    let found = try logEvidence.map { try store.evidenceConnections(for: $0.evidence, limit: 500) }
+                    data.logEvidenceFound = found
+                    let observations = try found?.rows
+                        ?? store.observations(since: from, limit: 500, filter: logFilter)
                     let countries = try store.countryCodes(
                         forAddresses: observations.map(\.remoteAddress)
                     )
@@ -963,7 +1009,7 @@ final class AgentMainViewModel: ObservableObject {
                     // Built from the same rows, so both views describe the same
                     // connections.
                     data.eventRows = ConnectionLogEvent.events(
-                        from: observations, since: from, limit: 500
+                        from: observations, since: logEvidence?.evidence.periods.map(\.start).min() ?? from, limit: 500
                     ).map { rows[$0.index].asEvent($0.kind) }
                 }
                 return data
@@ -1011,6 +1057,7 @@ final class AgentMainViewModel: ObservableObject {
         var threats: ThreatReport?
         var rows: [AgentObservationRow]?
         var eventRows: [AgentObservationRow]?
+        var logEvidenceFound: AgentAIEvidenceConnections?
         var storage: ObservationStoreStatistics?
         var measuredBytes: Bool?
         var usesRolledUpHistory: Bool?
@@ -1031,6 +1078,7 @@ final class AgentMainViewModel: ObservableObject {
         if let value = data.eventRows { eventRows = value }
         if let value = data.rows {
             observationRows = value
+            logEvidenceFound = data.logEvidenceFound
             rowsRevision += 1
             logUpdatedAt = Date()
         }
