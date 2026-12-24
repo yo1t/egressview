@@ -40,7 +40,7 @@ internal static class InvestigationDetailView
     internal static FrameworkElement Build(InvestigationSubject subject, OutboundCandidateJudgment? judgment, bool listed, DateTimeOffset now,
         Action<string> openLog, OutboundCandidatesView.Answer answer, Func<OutboundCandidate, Task<OutboundCandidateEvidence?>> loadEvidence)
     {
-        var panel = new StackPanel { MaxWidth = 860, HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch };
+        var panel = new StackPanel();
         if (subject.Candidate is { } candidate)
         {
             panel.Children.Add(Heading(LocalizationManager.Text(candidate.Kind switch
@@ -69,7 +69,12 @@ internal static class InvestigationDetailView
             panel.Children.Add(DailyChangesView.Link(string.Format(CultureInfo.CurrentCulture,
                 LocalizationManager.Text("InvestigationShowInLogFormat"), application), () => openLog(application), 12));
         panel.Children.Add(DailyChangesView.Note(LocalizationManager.Text("InvestigationCaveat"), 14));
-        return panel;
+        // A width limit on the panel itself puts it in the middle of a wide
+        // window; on a column it stays at the left, under the Back button.
+        var page = new Grid();
+        page.ColumnDefinitions.Add(new ColumnDefinition { MaxWidth = 860 });
+        page.Children.Add(panel);
+        return page;
     }
 
     private static TextBlock Heading(string text) =>
