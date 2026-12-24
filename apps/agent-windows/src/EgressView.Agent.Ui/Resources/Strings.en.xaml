@@ -252,7 +252,17 @@
   <system:String x:Key="InvestigationHourNoAnswer">An unusual hour is not a candidate, so there is no answer to record for it.</system:String>
   <system:String x:Key="InvestigationNotListed">This is no longer in Worth a look, so its connections cannot be read here and it cannot be answered. That does not mean it was cleared.</system:String>
   <system:String x:Key="InvestigationCaveat">What changed, not a verdict. Only this PC's own history is used.</system:String>
-  <system:String x:Key="DailyChangesSmallerFormat">Unusual hours under 1 MiB or without a byte count: {0:N0}</system:String>
+  <system:String x:Key="DailyChangesSmallerFormat">Apps under 1 MiB or without a byte count: {0:N0}</system:String>
+  <system:String x:Key="DailyChangesAboveUsualReason">Far more was sent than on this PC's usual days.</system:String>
+  <system:String x:Key="DailyChangesNewPairReason">First seen together since learning finished. The amount is what was sent within a week.</system:String>
+  <system:String x:Key="DailyChangesUnusualHourReasonFormat">Not seen at that hour on any monitored day of the last {0}. Open an app for each hour.</system:String>
+  <system:String x:Key="DailyChangesUsualADayFormat">Usually up to {0} a day</system:String>
+  <system:String x:Key="DailyChangesUsualIn24HoursFormat">Usually up to {0} in 24 hours</system:String>
+  <system:String x:Key="DailyChangesCountedFormat">Counted for {0}</system:String>
+  <system:String x:Key="DailyChangesComparedFormat">compared with {0} days</system:String>
+  <system:String x:Key="DailyChangesNotMeasured">Not measured</system:String>
+  <system:String x:Key="DailyChangesOrMoreFormat">{0} or more</system:String>
+  <system:String x:Key="DailyChangesAllDestinations">All destinations</system:String>
   <system:String x:Key="DailyChangesOnlySmaller">Only unusual hours under 1 MiB, or without a byte count, stood out today.</system:String>
   <system:String x:Key="DailyChangesUnusualHourUnmeasuredFormat">Not seen at this hour on any of the last {0} monitored days. The amount in {1} was not measured.</system:String>
   <system:String x:Key="DailyChangesPartlyUnmeasured">Some connections had no byte count, so the real amount may be larger.</system:String>
@@ -261,8 +271,5 @@
   <system:String x:Key="DailyChangesAboveUsual">More sent than usual</system:String>
   <system:String x:Key="DailyChangesMachine">This PC sent more than usual</system:String>
   <system:String x:Key="DailyChangesUnusualHour">At an unusual hour</system:String>
-  <system:String x:Key="DailyChangesNewPairFormat">First seen together since learning finished; {0} sent within a week. Counted for {1}.</system:String>
-  <system:String x:Key="DailyChangesAboveUsualFormat">{0} sent, usually up to {1} a day. Counted for {2}.</system:String>
-  <system:String x:Key="DailyChangesMachineFormat">{0} sent in 24 hours, usually up to {1}. Counted for {2}.</system:String>
   <system:String x:Key="DailyChangesUnusualHourFormat">Not seen at this hour on any of the last {0} monitored days. {1} in {2}.</system:String>
 </ResourceDictionary>

@@ -252,7 +252,17 @@
   <system:String x:Key="InvestigationHourNoAnswer">珍しい時間帯は「調べる候補」ではないため、回答は付けられません。</system:String>
   <system:String x:Key="InvestigationNotListed">「調べる候補」の一覧から外れたため、ここではもとになった通信を読めず、回答も付けられません。問題が無いと確認できたという意味ではありません。</system:String>
   <system:String x:Key="InvestigationCaveat">変わったことの説明で、危険かどうかの判定ではありません。このPCの履歴だけを使っています。</system:String>
-  <system:String x:Key="DailyChangesSmallerFormat">珍しい時間帯の通信（1 MiB未満、または量が不明）: {0:N0}件</system:String>
+  <system:String x:Key="DailyChangesSmallerFormat">1 MiB未満、または量が不明なアプリ: {0:N0}個</system:String>
+  <system:String x:Key="DailyChangesAboveUsualReason">このPCの普段の日より、送信量が大きく増えたものです。</system:String>
+  <system:String x:Key="DailyChangesNewPairReason">学習が終わってから初めて見た組です。量は、1週間以内に送信した分です。</system:String>
+  <system:String x:Key="DailyChangesUnusualHourReasonFormat">直近{0}日のうち監視できた日には、その時間に出ていなかったアプリです。開くと、時間ごとの量が見られます。</system:String>
+  <system:String x:Key="DailyChangesUsualADayFormat">普段は1日に{0}まで</system:String>
+  <system:String x:Key="DailyChangesUsualIn24HoursFormat">普段は24時間で{0}まで</system:String>
+  <system:String x:Key="DailyChangesCountedFormat">集計の期間: {0}</system:String>
+  <system:String x:Key="DailyChangesComparedFormat">{0}日分と比較</system:String>
+  <system:String x:Key="DailyChangesNotMeasured">未計測</system:String>
+  <system:String x:Key="DailyChangesOrMoreFormat">{0} 以上</system:String>
+  <system:String x:Key="DailyChangesAllDestinations">すべての通信先</system:String>
   <system:String x:Key="DailyChangesOnlySmaller">今日目立ったのは、珍しい時間帯の通信のうち、1 MiB未満か量を測れなかったものだけです。</system:String>
   <system:String x:Key="DailyChangesUnusualHourUnmeasuredFormat">監視できた直近{0}日のどの日も、この時間には出ていませんでした。{1}の通信量は測れていません。</system:String>
   <system:String x:Key="DailyChangesPartlyUnmeasured">量を測れなかった通信もあるので、実際はもっと多い可能性があります。</system:String>
@@ -261,8 +271,5 @@
   <system:String x:Key="DailyChangesAboveUsual">普段より多く送信</system:String>
   <system:String x:Key="DailyChangesMachine">このPC全体で普段より多く送信</system:String>
   <system:String x:Key="DailyChangesUnusualHour">珍しい時間帯</system:String>
-  <system:String x:Key="DailyChangesNewPairFormat">学習が終わってから初めての組で、1週間以内に{0}を送信しました。集計の期間: {1}。</system:String>
-  <system:String x:Key="DailyChangesAboveUsualFormat">{0}を送信しました。普段は1日に{1}までです。集計の期間: {2}。</system:String>
-  <system:String x:Key="DailyChangesMachineFormat">24時間で{0}を送信しました。普段は{1}までです。集計の期間: {2}。</system:String>
   <system:String x:Key="DailyChangesUnusualHourFormat">監視できた直近{0}日のどの日も、この時間には出ていませんでした。{2}に{1}を通信しました。</system:String>
 </ResourceDictionary>

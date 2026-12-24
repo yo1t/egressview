@@ -4402,6 +4402,40 @@ try
                        && bySize.SmallerUnusualHours[^1] is { Bytes: 0, UnmeasuredConnections: 3 },
                     "no smaller unusual hour is dropped, and one that was not measured says so");
 
+                // Grouped by kind and application, as on the Mac.
+                DailyChange Changed(DailyChangeKind kind, string? application, int hourOfDay, ulong bytes, string? destination = null, long unmeasured = 0)
+                {
+                    var start = DateTimeOffset.FromUnixTimeSeconds((long)Hour(0, hourOfDay));
+                    return new(kind, application, destination, bytes, null, start, start.AddHours(1), null,
+                        kind == DailyChangeKind.UnusualHour ? null : $"{kind}-{application}-{destination}", unmeasured);
+                }
+                IReadOnlyList<DailyChangeSection> Sections(DailyChange[] changes, params DailyChange[] smaller) =>
+                    DailyChangeSection.From(new(OutboundCandidateState.Ready, 400, true, 1, dailyNow, dailyNow, changes, smaller));
+                const DailyChangeKind AtHour = DailyChangeKind.UnusualHour;
+                var grouped = Sections([Changed(DailyChangeKind.NewPair, "notes.exe", 9, 3UL << 20, "a.example"), Changed(DailyChangeKind.Machine, null, 9, 9UL << 20),
+                    Changed(AtHour, "sync.exe", 4, 5UL << 20), Changed(AtHour, "backup.exe", 3, 4UL << 20), Changed(AtHour, "backup.exe", 2, 2UL << 20)],
+                    Changed(AtHour, "backup.exe", 5, 10, unmeasured: 2), Changed(AtHour, "backup.exe", 8, 1), Changed(AtHour, "tool.exe", 5, 20));
+                Assert(grouped.Select(section => section.Topic).SequenceEqual([DailyChangeTopic.AboveUsual, DailyChangeTopic.NewPair, DailyChangeTopic.UnusualHour])
+                       && grouped[0].Applications is [{ Name: null }], "each kind is one section, with this PC as a whole beside the amounts above usual");
+                var backup = grouped[2].Applications[0];
+                Assert(grouped[2].Applications.Select(item => item.Name).SequenceEqual(["backup.exe", "sync.exe"])
+                       && backup.Changes.Select(change => change.Bytes).SequenceEqual([2UL << 20, 4UL << 20, 10UL, 1UL])
+                       && backup.TotalBytes == (6UL << 20) + 11 && backup.UnmeasuredConnections == 2
+                       && grouped[2].Smaller is [{ Name: "tool.exe" }],
+                    "an application is one entry with all its hours in time order, in one of the two lists only");
+                Assert(backup.Spans.Select(span => (span.Start.ToUnixTimeSeconds(), span.End.ToUnixTimeSeconds()))
+                        .SequenceEqual([((long)Hour(0, 2), (long)Hour(0, 4)), ((long)Hour(0, 5), (long)Hour(0, 6)), ((long)Hour(0, 8), (long)Hour(0, 9))]), "hours that follow each other are one span");
+                var slow = Sections([], Changed(AtHour, "slow.exe", 1, 600UL << 10), Changed(AtHour, "slow.exe", 2, 600UL << 10), Changed(AtHour, "tiny.exe", 1, 1));
+                Assert(slow is [{ Applications: [{ Name: "slow.exe" }], Smaller: [{ Name: "tiny.exe" }] }], "small hours that add up to 1 MiB are not folded away");
+                DailyChange[] mainHours = [.. Enumerable.Range(0, 12).Select(index => Changed(AtHour, $"app{index % 5}", index, 2UL << 20)),
+                    Changed(DailyChangeKind.AboveUsual, "sync.exe", 1, 9, "a.example"), Changed(DailyChangeKind.AboveUsual, "sync.exe", 1, 8, "b.example")];
+                DailyChange[] smallHours = [.. Enumerable.Range(0, 14).Select(index => Changed(AtHour, $"app{index % 7}", index + 1, (ulong)index))];
+                var regrouped = Sections(mainHours, smallHours).SelectMany(section => section.Applications.Concat(section.Smaller)).SelectMany(item => item.Changes).ToList();
+                Assert(regrouped.Count == mainHours.Length + smallHours.Length && mainHours.Concat(smallHours).All(regrouped.Contains) && Sections([]).Count == 0,
+                    "grouping neither drops nor repeats a change");
+                Assert(DailyChangeSection.From(new(OutboundCandidateState.Ready, 400, true, 1, dailyNow, dailyNow, mainHours, null!)).Count == 2,
+                    "a review from an older service, without the smaller hours, is still grouped");
+
                 var utcToday = new DateTimeOffset(dailyNow.UtcDateTime.Date, TimeSpan.Zero);
                 var withCandidates = ready with
                 {

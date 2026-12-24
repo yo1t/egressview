@@ -55,9 +55,9 @@ internal static class InvestigationDetailView
         }
         else if (subject.Hour is { } hour)
         {
-            panel.Children.Add(Heading(DailyChangesView.Title(hour)));
-            panel.Children.Add(DailyChangesView.Selectable(DailyChangesView.Subject(hour), 9));
-            panel.Children.Add(DailyChangesView.Note(DailyChangesView.Reason(hour), 2));
+            panel.Children.Add(Heading(LocalizationManager.Text("DailyChangesUnusualHour")));
+            panel.Children.Add(DailyChangesView.Selectable(hour.Application ?? LocalizationManager.Text("WorthALookThisPc"), 9));
+            panel.Children.Add(DailyChangesView.Note(DailyChangesView.HourReason(hour), 2));
             panel.Children.Add(DailyChangesView.Note(LocalizationManager.Text("InvestigationHourNoAnswer"), 9));
         }
         else if (subject.Anomaly is { } anomaly)
