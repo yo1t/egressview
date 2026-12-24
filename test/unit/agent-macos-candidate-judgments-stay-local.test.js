@@ -17,9 +17,11 @@ const { agentRoot } = require('../helpers/agent-macos-sources.js');
 // through a second one (P3-194).
 const allowed = [
   'Sources/EgressViewAgentCore/AgentLocalInsights.swift',
+  'Sources/EgressViewAgentCore/OutboundCandidateDetail.swift',
   'Sources/EgressViewAgentCore/OutboundCandidateSharing.swift',
   'Sources/EgressViewAgentCore/ObservationStore.swift',
   'Sources/EgressViewAgentCore/OutboundCandidateTriage.swift',
+  'Sources/EgressViewAgentUI/AgentCandidateDetailPage.swift',
   'Sources/EgressViewAgentUI/AgentDailyChanges.swift',
   'Sources/EgressViewAgentUI/AgentDetailPopovers.swift',
   'Xcode/Host/AgentInsightPanel.swift',

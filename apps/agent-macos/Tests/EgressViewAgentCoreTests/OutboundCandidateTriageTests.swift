@@ -105,6 +105,63 @@ final class OutboundCandidateTriageTests: XCTestCase {
         XCTAssertEqual(evidence.window, DateInterval(start: day, end: day.addingTimeInterval(86_400)))
     }
 
+    func test名前の前後に空白があっても名前が無くても根拠に入れる() throws {
+        for (index, name) in ["curl", " curl ", "\u{00A0}curl\t"].enumerated() {
+            try observe(at: day.addingTimeInterval(Double(index)), process: name, bytesOut: 1_000)
+        }
+        try observe(at: day.addingTimeInterval(9), process: " ", bytesOut: 500)
+        XCTAssertEqual(try store.outboundCandidateEvidence(for: candidate()).bytesOut, 3_000)
+        let unnamed = candidate(application: OutboundBaselineKeys.unknownApplication)
+        XCTAssertEqual(try store.outboundCandidateEvidence(for: unnamed).bytesOut, 500)
+    }
+
+    func test詳しい画面は日ごとの量を出し_記録がない日を0と区別する() throws {
+        try store.beginCoverageSession(at: day.addingTimeInterval(-86_400))
+        try observe(at: day.addingTimeInterval(-86_400 + 60), hostname: "two.example", bytesOut: 7_000)
+        try observe(at: day.addingTimeInterval(60), bytesOut: 4_000)
+        try observe(at: day.addingTimeInterval(90), process: "other", bytesOut: 9_000)
+        let now = day.addingTimeInterval(12 * 3600)
+        try store.captureBaselineHours(now: now, maxHours: 10_000)
+
+        let detail = try store.outboundCandidateDetail(for: candidate(), now: now)
+        XCTAssertEqual(detail.days.count, 30)
+        XCTAssertEqual(detail.days.suffix(3).map(\.bytesOut), [nil, 0, 4_000])
+        XCTAssertEqual(detail.days.last?.start, day)
+        XCTAssertEqual(detail.days.filter(\.isCounted).map(\.start), [day])
+        XCTAssertTrue(detail.hours.isEmpty)
+        XCTAssertEqual(detail.evidence.bytesOut, 4_000)
+
+        let whole = try store.outboundCandidateDetail(
+            for: candidate(.machine, application: nil, destination: nil), now: now
+        )
+        XCTAssertEqual(whole.days.suffix(3).map(\.bytesOut), [nil, 7_000, 13_000])
+        XCTAssertEqual(whole.days.filter(\.isCounted).count, 2)
+    }
+
+    func test詳しい画面の以前の回答は同じ組のほかの候補だけを新しい順に出す() throws {
+        func answer(_ item: OutboundCandidate, _ verdict: OutboundCandidateVerdict, _ note: String = "") throws {
+            try store.setOutboundCandidateJudgment(item, verdict: verdict, note: note)
+        }
+        func ago(_ days: Double) -> Date { day.addingTimeInterval(-days * 86_400) }
+        try answer(candidate(), .expected, "this one")
+        try answer(candidate(at: ago(5)), .investigate, "older")
+        try answer(candidate(.newPair, at: ago(2)), .expected, "newer")
+        try answer(candidate(destination: "two.example", at: ago(1)), .expected)
+        try answer(candidate(.unusualHour, at: ago(1)), .expected, "night")
+        try answer(candidate(.machine, application: nil, destination: nil, at: ago(3)), .expected, "whole")
+
+        let detail = try store.outboundCandidateDetail(for: candidate(), now: day)
+        XCTAssertEqual(detail.previousAnswers.map(\.note), ["newer", "older"])
+        XCTAssertEqual(detail.previousAnswers.map(\.verdict), [.expected, .investigate])
+        // The destination of a send at unusual hours is only its largest.
+        let night = try store.outboundCandidateDetail(for: candidate(.unusualHour, destination: "x.example"), now: day)
+        XCTAssertEqual(night.previousAnswers.map(\.note), ["night"])
+        let whole = try store.outboundCandidateDetail(
+            for: candidate(.machine, application: nil, destination: nil), now: day
+        )
+        XCTAssertEqual(whole.previousAnswers.map(\.note), ["whole"])
+    }
+
     func test根拠の通信は件数の上限で切り全体の数は残す() throws {
         for index in 0..<5 {
             try observe(at: day.addingTimeInterval(Double(index) * 60), address: "203.0.113.\(10 + index)",

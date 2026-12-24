@@ -306,28 +306,29 @@ public struct AgentOutboundCandidatesView: View {
     let today: Set<String>
     let judgments: [String: OutboundCandidateJudgment]
     let actions: AgentOutboundCandidateActions?
-    let preloadedEvidence: [String: OutboundCandidateEvidence]
+    let look: ((OutboundCandidate) -> Void)?
     @State private var showsAll: Bool
     @State private var expandedID: String?
     @State private var showsChecked: Bool
     @State private var showsPast: Bool
     @State private var confirmsForget = false
-    /// Notes being typed, by candidate. Kept here rather than in the opened
-    /// row so the buttons on the row save what was typed below it.
-    @State private var notes: [String: String] = [:]
+    /// Notes being typed, by candidate. Not kept in the opened row, so the
+    /// buttons on the row save what was typed below it.
+    @Binding private var notes: [String: String]
 
     public init(
         report: OutboundCandidateReport, today: Set<String> = [], showsAll: Bool = false,
         judgments: [String: OutboundCandidateJudgment] = [:],
         actions: AgentOutboundCandidateActions? = nil,
         expandedID: String? = nil, showsChecked: Bool = false, showsPast: Bool = true,
-        preloadedEvidence: [String: OutboundCandidateEvidence] = [:]
+        notes: Binding<[String: String]> = .constant([:]), look: ((OutboundCandidate) -> Void)? = nil
     ) {
         self.report = report
         self.today = today
         self.judgments = judgments
         self.actions = actions
-        self.preloadedEvidence = preloadedEvidence
+        _notes = notes
+        self.look = look
         _showsAll = State(initialValue: showsAll)
         _expandedID = State(initialValue: expandedID)
         _showsChecked = State(initialValue: showsChecked)
@@ -463,9 +464,8 @@ public struct AgentOutboundCandidatesView: View {
             if isExpanded, let actions {
                 AgentOutboundCandidateDetail(
                     candidate: candidate, judgment: judgment, actions: actions,
-                    preloaded: preloadedEvidence[candidate.id],
                     note: noteBinding(candidate),
-                    takeBack: { notes[candidate.id] = nil }
+                    takeBack: { notes[candidate.id] = nil }, look: look.map { look in { look(candidate) } }
                 )
                 .padding(.leading, 16)
                 .padding(.vertical, 4)
@@ -500,7 +500,7 @@ public struct AgentOutboundCandidatesView: View {
     }
 
     private func detail(_ candidate: OutboundCandidate) -> String {
-        let day = candidate.at.formatted(date: .abbreviated, time: .omitted)
+        let day = candidate.at.agentText(date: .abbreviated, time: .omitted)
         let sent = AgentDailyChangesView.size(candidate.bytesOut)
         let usual = AgentDailyChangesView.size(candidate.usualBytesOut ?? 0)
         switch candidate.kind {
@@ -538,14 +538,15 @@ struct AgentVerdictButton: View {
     private func save() { actions.judge(candidate, verdict, note) }
 }
 
-/// The question on an opened card: the two answers, a note, and the
-/// connections on request.
+/// The question on an opened card: the two answers, a note, and the way to
+/// the page with everything behind it.
 struct AgentCandidateAnswer: View {
     let candidate: OutboundCandidate
     let judgment: OutboundCandidateJudgment?
     let actions: AgentOutboundCandidateActions
     @Binding var note: String
     let takeBack: () -> Void
+    var look: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -559,8 +560,8 @@ struct AgentCandidateAnswer: View {
                 )
             }
             AgentOutboundCandidateDetail(
-                candidate: candidate, judgment: judgment, actions: actions, preloaded: nil,
-                note: $note, isInCard: true, takeBack: takeBack
+                candidate: candidate, judgment: judgment, actions: actions,
+                note: $note, isInCard: true, takeBack: takeBack, look: look
             )
         }
     }
@@ -569,144 +570,62 @@ struct AgentCandidateAnswer: View {
 /// What the candidate list can ask of the app. Absent, rows do not open --
 /// as in the overview tile and the render check of the plain list.
 public struct AgentOutboundCandidateActions {
-    public var loadEvidence: @Sendable (OutboundCandidate) async -> OutboundCandidateEvidence?
+    public var loadDetail: @Sendable (OutboundCandidate) async -> OutboundCandidateDetail?
     public var judge: @MainActor (OutboundCandidate, OutboundCandidateVerdict?, String) -> Void
     public var forgetAll: @MainActor () -> Void
 
     public init(
-        loadEvidence: @escaping @Sendable (OutboundCandidate) async -> OutboundCandidateEvidence?,
+        loadDetail: @escaping @Sendable (OutboundCandidate) async -> OutboundCandidateDetail?,
         judge: @escaping @MainActor (OutboundCandidate, OutboundCandidateVerdict?, String) -> Void,
         forgetAll: @escaping @MainActor () -> Void = {}
     ) {
-        self.loadEvidence = loadEvidence
+        self.loadDetail = loadDetail
         self.judge = judge
         self.forgetAll = forgetAll
     }
 }
 
-/// One candidate opened: the connections behind it, how much of that time
-/// could be seen, and a note for the answer (P3-194 phase 1).
+/// The note for one candidate, where the answer goes, and the way to the page
+/// with the connections behind it (P3-194, P3-218).
 struct AgentOutboundCandidateDetail: View {
     let candidate: OutboundCandidate
     let judgment: OutboundCandidateJudgment?
     let actions: AgentOutboundCandidateActions
-    let preloaded: OutboundCandidateEvidence?
-
-    private enum Loaded { case loading, failed, done(OutboundCandidateEvidence) }
-    @State private var loaded: Loaded
-    @State private var showsEvidence = false
-    @Binding private var noteText: String
-    private let takeBack: () -> Void
+    @Binding var note: String
     /// In a card the buttons are above; on a row, at its left.
-    private let isInCard: Bool
+    var isInCard = false
+    let takeBack: () -> Void
+    /// Nil on the page itself.
+    var look: (() -> Void)?
+    var onTyping: (Bool) -> Void = { _ in }
+    @FocusState private var isTyping: Bool
     /// The person's choice in Settings > Hub (P3-194), read here so this
     /// screen says where an answer goes whenever it is typed.
     @AppStorage(OutboundCandidateSharingPreferences.enabledKey) private var sharesWithHub = false
     @AppStorage(OutboundCandidateSharingPreferences.includesNotesKey) private var sharesNotesWithHub = false
 
-    init(
-        candidate: OutboundCandidate, judgment: OutboundCandidateJudgment?,
-        actions: AgentOutboundCandidateActions, preloaded: OutboundCandidateEvidence?,
-        note: Binding<String>, isInCard: Bool = false, takeBack: @escaping () -> Void
-    ) {
-        self.isInCard = isInCard
-        self.candidate = candidate
-        self.judgment = judgment
-        self.actions = actions
-        self.preloaded = preloaded
-        self.takeBack = takeBack
-        _loaded = State(initialValue: preloaded.map { .done($0) } ?? .loading)
-        _noteText = note
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if isInCard {
-                answer
-                DisclosureGroup(isExpanded: $showsEvidence) {
-                    // A fixed height: twenty connections would make the
-                    // popover taller than the screen.
-                    ScrollView { evidence.padding(.trailing, 12) }.frame(height: 170).padding(.top, 4)
-                } label: {
-                    Text(L("Connections behind it")).font(.caption)
-                }
-            } else {
+            if !isInCard {
                 Text(Self.reason(candidate)).font(.caption).fixedSize(horizontal: false, vertical: true)
-                evidence
-                Divider()
-                answer
             }
-        }
-        .task(id: "\(candidate.id)|\(showsEvidence)") {
-            if preloaded != nil || (isInCard && !showsEvidence) { return }
-            loaded = .loading
-            if let value = await actions.loadEvidence(candidate) {
-                loaded = .done(value)
-            } else {
-                loaded = .failed
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var evidence: some View {
-        switch loaded {
-        case .loading:
-            HStack(spacing: 6) {
-                ProgressView().controlSize(.small)
-                caption(L("Reading the connections…"))
-            }
-        case .failed:
-            caption(L("The connections could not be read."))
-        case .done(let evidence):
-            VStack(alignment: .leading, spacing: 4) {
-                if !isInCard { Text(L("Connections behind it")).font(.caption.weight(.semibold)) }
-                if evidence.flows.isEmpty {
-                    caption(L("No connection is left in the history for this time."))
-                }
-                ForEach(evidence.flows) { flow in
-                    flowRow(flow)
-                }
-                if evidence.flowTotal > evidence.flows.count {
-                    caption(L("Showing the largest %1$lld of %2$lld.", evidence.flows.count, evidence.flowTotal))
-                }
-                caption(L(
-                    "Monitored %1$lld%% of %2$@.",
-                    Int((Double(evidence.monitoredSeconds) / max(1, evidence.window.duration) * 100).rounded()),
-                    candidate.unusualHours.map { AgentDailyChangesView.hours($0) } ?? Self.windowText(evidence.window)
-                ))
-                if evidence.mayUndercount {
-                    caption(L("Part of this time was not monitored, had no byte count, or is no longer kept connection by connection, so more may have been sent than shown."))
-                }
-            }
-        }
-    }
-
-    private func flowRow(_ flow: OutboundCandidateEvidence.Flow) -> some View {
-        let name = flow.hostname ?? flow.address
-        let place = flow.hostname == nil ? "" : " (\(flow.address))"
-        let app = candidate.application == nil ? "\(flow.application) → " : ""
-        return VStack(alignment: .leading, spacing: 1) {
-            Text("\(app)\(name)\(place)").font(.caption)
-            Text(L(
-                "%1$@ sent over %2$lld connections, %3$@",
-                AgentDailyChangesView.size(flow.bytesOut), flow.connections,
-                Self.spanText(flow.firstAt, flow.lastAt)
-            ))
-            .font(.caption2).foregroundStyle(.secondary)
+            if let look { AgentLookCloserButton(closesPopover: isInCard, open: look) }
+            answer
         }
     }
 
     private var answer: some View {
         VStack(alignment: .leading, spacing: 6) {
-            TextField(L("Note (optional)"), text: $noteText, axis: .vertical)
+            TextField(L("Note (optional)"), text: $note, axis: .vertical)
                 .textFieldStyle(.roundedBorder)
                 .font(.caption)
                 .lineLimit(1...3)
+                .focused($isTyping)
+                .onChange(of: isTyping) { onTyping($0) }
             if let judgment {
                 HStack(spacing: 12) {
-                    if noteText != judgment.note {
-                        Button(L("Save note")) { actions.judge(candidate, judgment.verdict, noteText) }
+                    if note != judgment.note {
+                        Button(L("Save note")) { actions.judge(candidate, judgment.verdict, note) }
                             .buttonStyle(.bordered).controlSize(.small)
                     }
                     Button(L("Take back")) {
@@ -745,7 +664,7 @@ struct AgentOutboundCandidateDetail: View {
     /// Why it is on the list, in one sentence, with the yardstick it was
     /// held against.
     static func reason(_ candidate: OutboundCandidate) -> String {
-        let day = candidate.at.formatted(date: .abbreviated, time: .omitted)
+        let day = candidate.at.agentText(date: .abbreviated, time: .omitted)
         let sent = AgentDailyChangesView.size(candidate.bytesOut)
         let usual = AgentDailyChangesView.size(candidate.usualBytesOut ?? 0)
         let app = candidate.unusualHours?.process ?? candidate.application ?? ""
@@ -763,20 +682,11 @@ struct AgentOutboundCandidateDetail: View {
         }
     }
 
-    /// Named by the days it covers, as the list names the candidate's day:
-    /// the window ends a day after that day starts.
-    static func windowText(_ window: DateInterval) -> String {
-        let end = window.end.addingTimeInterval(-86_400)
-        let first = window.start.formatted(date: .abbreviated, time: .omitted)
-        let last = end.formatted(date: .abbreviated, time: .omitted)
-        return first == last ? first : "\(first)–\(last)"
-    }
-
     static func spanText(_ first: Date, _ last: Date) -> String {
-        let start = first.formatted(date: .abbreviated, time: .shortened)
+        let start = first.agentText(date: .abbreviated, time: .shortened)
         let end = Calendar.current.isDate(first, inSameDayAs: last)
-            ? last.formatted(date: .omitted, time: .shortened)
-            : last.formatted(date: .abbreviated, time: .shortened)
+            ? last.agentText(date: .omitted, time: .shortened)
+            : last.agentText(date: .abbreviated, time: .shortened)
         return start == end ? start : "\(start)–\(end)"
     }
 }

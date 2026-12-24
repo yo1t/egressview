@@ -90,12 +90,18 @@ public struct OutboundCandidateEvidence: Equatable, Sendable {
     /// The raw history begins after `window` starts, so some of the
     /// connections have already been folded away and cannot be shown.
     public var rawHistoryIsPartial: Bool
+    /// When the raw history begins.
+    public var rawHistoryFrom: Date?
+    /// The seconds `monitoredSeconds` is out of: those of `window`, but for a
+    /// send at unusual hours only those hours.
+    public var countedSeconds: Double
 
     public static let flowLimit = 20
 
     public init(
         window: DateInterval, flows: [Flow], flowTotal: Int, bytesOut: UInt64,
-        monitoredSeconds: Int, byteShare: Double?, rawHistoryIsPartial: Bool
+        monitoredSeconds: Int, byteShare: Double?, rawHistoryIsPartial: Bool,
+        rawHistoryFrom: Date? = nil, countedSeconds: Double? = nil
     ) {
         self.window = window
         self.flows = flows
@@ -104,18 +110,21 @@ public struct OutboundCandidateEvidence: Equatable, Sendable {
         self.monitoredSeconds = monitoredSeconds
         self.byteShare = byteShare
         self.rawHistoryIsPartial = rawHistoryIsPartial
+        self.rawHistoryFrom = rawHistoryFrom
+        self.countedSeconds = countedSeconds ?? window.duration
     }
+
+    public var monitoredShare: Double { min(1, Double(monitoredSeconds) / max(1, countedSeconds)) }
 
     /// Less than this and the amount shown may be well short of what left.
     public static let fullCoverageShare = 0.95
 
-    /// Monitoring stopped for part of the window, or connections went
-    /// without a byte count: what was sent may be more than shown.
-    public var mayUndercount: Bool {
-        Double(monitoredSeconds) < window.duration * Self.fullCoverageShare
-            || (byteShare ?? 1) < Self.fullCoverageShare
-            || rawHistoryIsPartial
-    }
+    /// Monitoring stopped for part of the window.
+    public var hasGaps: Bool { monitoredShare < Self.fullCoverageShare }
+    /// Connections went without a byte count.
+    public var lacksByteCounts: Bool { (byteShare ?? 1) < Self.fullCoverageShare }
+    /// What was sent may be more than shown.
+    public var mayUndercount: Bool { hasGaps || lacksByteCounts || rawHistoryIsPartial }
 }
 
 extension OutboundCandidateRules {

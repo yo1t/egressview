@@ -26,6 +26,9 @@ struct AgentInsightPanel: View {
     @ObservedObject private var decoyWatch = AgentDecoyWatchModel.shared
 
     @State private var showsHoneypots = false
+    /// The candidate being looked into, over the list.
+    @State private var candidateReview: AgentCandidateReview?
+    @State private var candidateNotes: [String: String] = [:]
     @State private var question = ""
     @State private var confirmsClearAll = false
     @State private var showsPreview = false
@@ -40,7 +43,29 @@ struct AgentInsightPanel: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            content
+            ZStack(alignment: .topLeading) {
+                // Kept underneath rather than replaced, so going back finds
+                // the same place in the list and a question half typed.
+                content
+                    .opacity(candidateReview == nil ? 1 : 0)
+                    .disabled(candidateReview != nil)
+                    .accessibilityHidden(candidateReview != nil)
+                if candidateReview != nil, let outboundCandidateActions {
+                    ScrollView {
+                        AgentCandidateDetailPage(
+                            review: $candidateReview, judgments: outboundCandidateJudgments,
+                            actions: outboundCandidateActions, notes: $candidateNotes, openLog: openLog
+                        )
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(16)
+                        .background(cardBackground)
+                        .padding(18)
+                    }
+                    // From the top for the next one.
+                    .id(candidateReview?.current.id)
+                    .agentSection()
+                }
+            }
                 .onAppear { scroll(proxy) }
                 .onChange(of: scrollTarget) { _ in scroll(proxy) }
         }
@@ -48,6 +73,8 @@ struct AgentInsightPanel: View {
 
     private func scroll(_ proxy: ScrollViewProxy) {
         guard let target = scrollTarget else { return }
+        // Sent here for a card of the list, not for what was open last.
+        candidateReview = nil
         // After this layout pass: on the first appearance the card is not
         // placed yet and scrollTo would do nothing.
         DispatchQueue.main.async {
@@ -532,7 +559,8 @@ struct AgentInsightPanel: View {
         if let outboundCandidates {
             AgentDailyChangesView(
                 review: dailyChanges, report: outboundCandidates, judgments: outboundCandidateJudgments,
-                actions: outboundCandidateActions, openLog: openLog
+                actions: outboundCandidateActions,
+                notes: $candidateNotes, look: { candidateReview = $0 }, openLog: openLog
             )
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)

@@ -579,9 +579,9 @@ final class AgentMainViewModel: ObservableObject {
     var outboundCandidateActions: AgentOutboundCandidateActions? {
         guard let store else { return nil }
         return AgentOutboundCandidateActions(
-            loadEvidence: { candidate in
+            loadDetail: { candidate in
                 await Task.detached(priority: .userInitiated) {
-                    try? store.outboundCandidateEvidence(for: candidate)
+                    try? store.outboundCandidateDetail(for: candidate)
                 }.value
             },
             judge: { [weak self] candidate, verdict, note in

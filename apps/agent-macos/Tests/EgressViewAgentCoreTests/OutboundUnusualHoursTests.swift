@@ -235,6 +235,13 @@ final class OutboundUnusualHoursTests: XCTestCase {
         XCTAssertEqual(evidence.window, DateInterval(start: Date(timeIntervalSince1970: hour(daysAgo: 0, at: 2)), duration: 3_600))
         XCTAssertEqual(evidence.monitoredSeconds, 3_600)
 
+        let detail = try store.outboundCandidateDetail(for: item, now: now, calendar: calendar)
+        XCTAssertEqual(detail.hours.count, 24)
+        XCTAssertEqual(detail.hours.filter(\.isCounted).map(\.hour), [2])
+        XCTAssertEqual(detail.hours[2].daysSeen, 0)
+        XCTAssertEqual(detail.hours[9].daysSeen, 12)
+        XCTAssertTrue(detail.days.isEmpty)
+
         let review = try store.dailyChangeReview(now: now, calendar: calendar)
         XCTAssertTrue(review.changes.contains { $0.kind == .unusualHourSend && $0.candidateID == item.id })
 
