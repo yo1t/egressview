@@ -4176,6 +4176,8 @@ try
             Assert(pair.Flows[0] is { Hostname: "a.cdn.example.com", Address: "203.0.113.5", BytesOut: 5_242_880UL, Connections: 2 }
                    && pair.Flows[0].FirstAt == start.AddMinutes(5) && pair.Flows[0].LastAt == start.AddMinutes(65),
                 "largest first, summed over the hours, with when it was first and last seen");
+            var nameless = store.ReadOutboundCandidateEvidence(new OutboundCandidate(OutboundCandidateKind.NewPair, day, OutboundBaselineKeys.UnknownApplication, "198.51.100.7", 0, null));
+            Assert(nameless.Flows is [{ Application: OutboundBaselineKeys.UnknownApplication, BytesOut: 500UL, Connections: 1 }], "connections without an application name are found too");
             Assert(pair.MonitoredSeconds == 7200 && pair.MayUndercount, "two monitored hours of a week: what is shown may be short of what left");
 
             var machine = store.ReadOutboundCandidateEvidence(new OutboundCandidate(OutboundCandidateKind.Machine, day, null, null, 0, null), limit: 2);

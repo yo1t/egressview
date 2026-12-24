@@ -917,6 +917,21 @@ internal static class Entry
                     var folds = ((System.Windows.Controls.Panel)DailyChangesView.Build(Day(), [], _ => { }, _ => { }, kept)).Children.OfType<Expander>().Single();
                     ((StackPanel)folds.Content).Children.OfType<Expander>().Single(item => item.IsExpanded).IsExpanded = false;
                     if (!kept.SetEquals([DailyChangesView.SmallerFold])) throw new InvalidOperationException("Closing one application must close only that one.");
+                    // In a wide window the page starts at the left, under Back.
+                    var wide = InvestigationDetailView.Build(new(pair), null, true, at.AddHours(9), _ => { }, (_, _, _) => { }, Read);
+                    wide.Width = 1600;
+                    SaveDetail(wide, Path.Combine(output, $"investigation-open-{language}-1600-{suffix}.png"));
+                    static TextBlock? FirstText(DependencyObject root)
+                    {
+                        for (var index = 0; index < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); index++)
+                        {
+                            var child = System.Windows.Media.VisualTreeHelper.GetChild(root, index);
+                            if ((child as TextBlock ?? FirstText(child)) is { } text) return text;
+                        }
+                        return null;
+                    }
+                    if (FirstText(wide)?.TranslatePoint(new System.Windows.Point(0, 0), wide).X is not (>= 0 and < 1))
+                        throw new InvalidOperationException("The detail page must start at the left of a wide window.");
                     if (language == "en") continue;
                     if (new InvestigationSubject(pair).LogApplication(at.AddHours(9)) != pair.Application || new InvestigationSubject(pair).LogApplication(at.AddDays(5)) is not null)
                         throw new InvalidOperationException("The detail page must offer the log only while the log's 24 hours still hold the traffic.");
