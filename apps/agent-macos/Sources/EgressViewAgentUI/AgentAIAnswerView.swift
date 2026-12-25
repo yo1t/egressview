@@ -226,7 +226,7 @@ enum AgentAIEvidenceText {
     static func notes(_ item: AgentAIEvidence) -> [String] {
         switch item.kind {
         case .threat:
-            return [L("On a threat list"), L("Sent and received: %@", amount(item)), when(item)]
+            return [threat(item), L("Sent and received: %@", amount(item)), when(item)]
         case .total, .application, .destination:
             return [L("Sent and received: %@", amount(item)), when(item)]
         case .candidate, .unusualHour:
@@ -234,6 +234,16 @@ enum AgentAIEvidenceText {
         case .honeypot:
             // One moment, not a stretch.
             return [item.periods.first?.start.agentText(date: .abbreviated, time: .shortened) ?? ""]
+        }
+    }
+
+    /// An everyday service that once hosted something harmful is listed with
+    /// low confidence; without saying so it reads as a danger.
+    private static func threat(_ item: AgentAIEvidence) -> String {
+        switch item.threatConfidence.flatMap(ThreatIndicator.Confidence.init(rawValue:)) {
+        case .low: return L("On a threat list (low confidence)")
+        case .high: return L("On a threat list (high confidence)")
+        case nil: return L("On a threat list")
         }
     }
 

@@ -1225,6 +1225,8 @@
 "Threat lists were not checked, so this view does not cover them." = "脅威リストとは照合していないため、この見立てには含まれていません。";
 "Judged from the figures that were sent. It does not mean this Mac is safe." = "渡した集計だけからの見立てです。安全を保証するものではありません。";
 "On a threat list" = "脅威リストに掲載";
+"On a threat list (low confidence)" = "脅威リストに掲載（低い確度）";
+"On a threat list (high confidence)" = "脅威リストに掲載（高い確度）";
 "What this tab shows will be sent to %@: totals, up to %lld application names, up to %lld destination names or addresses, what was unusual with your answers and notes, the addresses that tried the honeypot ports, and destinations found on a threat list. API charges may apply. No API key or raw connection rows are included." = "このタブに出ている内容を%@へ送ります。合計、最大%lld件のアプリ名、最大%lld件の通信先の名前かアドレス、普段と違ったこととあなたの回答・メモ、おとりポートに接続しようとしたアドレス、脅威リストに載っている通信先です。API料金がかかる場合があります。APIキーと個別の通信記録は含みません。";
 "A day here begins at %@." = "ここでの1日は%@に始まります。";
 "A usual hour" = "普段の1時間";
