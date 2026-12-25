@@ -32,16 +32,18 @@ internal static class CandidateDetailView
         var span = DailyChangesView.Note("", 0);
         page.Children.Add(Title(candidate, span));
 
+        var unusual = candidate.Kind == OutboundCandidateKind.UnusualHour;
         var figures = new System.Windows.Controls.Primitives.UniformGrid { Margin = new Thickness(-5, 10, -5, 0) };
         var monitored = new Figure(Text("InvestigationMonitored"));
         var earlier = new Figure(Text("InvestigationEarlier"));
-        figures.Children.Add(new Figure(Text("InvestigationSent"), AnomalyDetailView.Bytes(candidate.BytesOut), Text(candidate.Kind switch
+        figures.Children.Add(new Figure(Text("InvestigationSent"), AnomalyDetailView.Bytes(candidate.BytesOut), candidate.Kind switch
         {
-            OutboundCandidateKind.AboveUsual => "InvestigationInOneDay",
-            OutboundCandidateKind.NewPair => "InvestigationInFirstWeek",
-            _ => "InvestigationIn24Hours",
-        })));
-        figures.Children.Add(new Figure(Text("InvestigationUsual"),
+            OutboundCandidateKind.AboveUsual => Text("InvestigationInOneDay"),
+            OutboundCandidateKind.NewPair => Text("InvestigationInFirstWeek"),
+            OutboundCandidateKind.UnusualHour => Format("InvestigationInUnusualHoursFormat", candidate.UnusualHours?.Count ?? 0),
+            _ => Text("InvestigationIn24Hours"),
+        }));
+        figures.Children.Add(new Figure(Text(unusual ? "InvestigationUsualHour" : "InvestigationUsual"),
             candidate.UsualBytesOut is { } usual ? Format("InvestigationUpToFormat", AnomalyDetailView.Bytes(usual)) : Text("InvestigationNothingToCompare"),
             UsualNote(candidate)));
         figures.Children.Add(monitored);
@@ -51,8 +53,8 @@ internal static class CandidateDetailView
         var chart = new StackPanel();
         var answers = new StackPanel();
         var connections = new StackPanel();
-        var chartBox = Box(Format(candidate.Kind == OutboundCandidateKind.Machine ? "InvestigationChartPcFormat" : "InvestigationChartFormat",
-            OutboundCandidateDetail.DayCount), chart);
+        var chartBox = Box(unusual ? Format("InvestigationChartHoursFormat", DailyChangeRules.ComparisonDays)
+            : Format(candidate.Kind == OutboundCandidateKind.Machine ? "InvestigationChartPcFormat" : "InvestigationChartFormat", OutboundCandidateDetail.DayCount), chart);
         var answerBox = Box(Text("InvestigationRecognise"), AnswerForm(candidate, judgment, listed ? answer : null, notes, answers));
         var middle = new Grid { Margin = new Thickness(0, 10, 0, 0) };
         middle.Children.Add(chartBox);
@@ -92,8 +94,7 @@ internal static class CandidateDetailView
             chart.Children.Clear();
             answers.Children.Clear();
             connections.Children.Clear();
-            var (from, to) = detail is null ? OutboundCandidateEvidence.Window(candidate) : (detail.Evidence.Start, detail.Evidence.End);
-            span.Text = OutboundCandidatesView.Span(from, to);
+            span.Text = OutboundCandidatesView.When(candidate, detail?.Evidence);
             if (detail is null)
             {
                 monitored.Set("—", "");
@@ -116,15 +117,23 @@ internal static class CandidateDetailView
             earlier.Set(detail.EarlierAnswers is [var latest, ..] ? Verdict(latest.Verdict) : Text("InvestigationNone"),
                 detail.EarlierAnswers is [var newest, ..]
                     ? Format("InvestigationLatestFormat", detail.EarlierAnswers.Count, Date(newest.CandidateAt))
-                    : Text(candidate.Application is null ? "InvestigationForThisPc" : "InvestigationForPair"));
-            chart.Children.Add(Days(detail.Days, candidate.Kind == OutboundCandidateKind.AboveUsual ? candidate.UsualBytesOut : null));
-            chart.Children.Add(DailyChangesView.Note(string.Join(" ", new[]
+                    : Text(unusual ? "InvestigationForUnusualHours" : candidate.Application is null ? "InvestigationForThisPc" : "InvestigationForPair"));
+            if (unusual)
             {
-                Text("InvestigationSolid"),
-                detail.Days.Any(day => day.BytesOut is null) ? Text("InvestigationNoRecordMark") : null,
-                detail.Days[0].Start.ToLocalTime().TimeOfDay == TimeSpan.Zero ? null
-                    : Format("InvestigationDayBeginsFormat", detail.Days[0].Start.ToLocalTime().ToString("t", CultureInfo.CurrentCulture)),
-            }.OfType<string>()), 8));
+                chart.Children.Add(Hours(detail.Hours));
+                chart.Children.Add(DailyChangesView.Note(Text("InvestigationHoursNote"), 8));
+            }
+            else
+            {
+                chart.Children.Add(Days(detail.Days, candidate.Kind == OutboundCandidateKind.AboveUsual ? candidate.UsualBytesOut : null));
+                chart.Children.Add(DailyChangesView.Note(string.Join(" ", new[]
+                {
+                    Text("InvestigationSolid"),
+                    detail.Days.Any(day => day.BytesOut is null) ? Text("InvestigationNoRecordMark") : null,
+                    detail.Days[0].Start.ToLocalTime().TimeOfDay == TimeSpan.Zero ? null
+                        : Format("InvestigationDayBeginsFormat", detail.Days[0].Start.ToLocalTime().ToString("t", CultureInfo.CurrentCulture)),
+                }.OfType<string>()), 8));
+            }
 
             if (detail.EarlierAnswers.Count == 0) answers.Children.Add(DailyChangesView.Note(Format("InvestigationNoneKeptFormat", OutboundCandidateDetail.AnswerDays), 3));
             foreach (var item in detail.EarlierAnswers.Take(3))
@@ -139,6 +148,7 @@ internal static class CandidateDetailView
                 connections.Children.Add(line);
             }
             if (evidence.Flows.Count > 0) connections.Children.Add(DailyChangesView.Note(Total(evidence, candidate), 8));
+            if (unusual) connections.Children.Add(DailyChangesView.Note(Text("DailyChangesLargestDestination"), 3));
             if (new InvestigationSubject(candidate).LogApplication(now) is { } application)
                 connections.Children.Add(DailyChangesView.Link(Format("InvestigationShowInLogFormat", application), () => openLog(application), 8));
         }
@@ -150,7 +160,7 @@ internal static class CandidateDetailView
             {
                 monitored.Set("…", "");
                 earlier.Set("…", "");
-                span.Text = OutboundCandidatesView.Span(OutboundCandidateEvidence.Window(candidate).Start, OutboundCandidateEvidence.Window(candidate).End);
+                span.Text = OutboundCandidatesView.When(candidate);
                 chart.Children.Add(new Border { Height = ChartHeight, Child = DailyChangesView.Note(Text("WorthALookEvidenceLoading"), 0) });
                 connections.Children.Add(DailyChangesView.Note(Text("WorthALookEvidenceLoading"), 0));
             }
@@ -172,6 +182,7 @@ internal static class CandidateDetailView
             {
                 OutboundCandidateKind.NewPair => "DailyChangesNewPair",
                 OutboundCandidateKind.AboveUsual => "DailyChangesAboveUsual",
+                OutboundCandidateKind.UnusualHour => "DailyChangesUnusualHourSend",
                 _ => "DailyChangesMachine",
             }), TextAlignment = TextAlignment.Right, TextWrapping = TextWrapping.Wrap,
         });
@@ -199,7 +210,12 @@ internal static class CandidateDetailView
     private static string UsualNote(OutboundCandidate candidate)
     {
         if (candidate.UsualBytesOut is not { } usual) return Text("InvestigationFirstTogether");
-        var text = Text(candidate.Kind == OutboundCandidateKind.Machine ? "InvestigationMost24Hours" : "InvestigationNineOfTenDays");
+        var text = Text(candidate.Kind switch
+        {
+            OutboundCandidateKind.Machine => "InvestigationMost24Hours",
+            OutboundCandidateKind.UnusualHour => "InvestigationNineOfTenHours",
+            _ => "InvestigationNineOfTenDays",
+        });
         if (usual == 0) return text;
         var times = (double)candidate.BytesOut / usual;
         return $"{text} {Format("InvestigationTimesFormat", times.ToString(times < 10 ? "N1" : "N0", CultureInfo.CurrentCulture))}";
@@ -237,90 +253,34 @@ internal static class CandidateDetailView
                 form.Children.Add(DailyChangesView.Note(Verdict(judgment.Verdict) + (judgment.Note.Length > 0 ? $"  {judgment.Note}" : ""), 0));
             form.Children.Add(DailyChangesView.Note(Text("InvestigationNotListed"), 0));
         }
-        else
-        {
-            var note = new System.Windows.Controls.TextBox
-            {
-                Text = notes.TryGetValue(candidate.Id, out var typed) ? typed : judgment?.Note ?? "", MaxLength = OutboundCandidateJudgment.NoteLimit,
-                TextWrapping = TextWrapping.Wrap, AcceptsReturn = true, MinHeight = 48, Margin = new Thickness(0, 4, 0, 0),
-            };
-            AutomationProperties.SetName(note, Text("WorthALookNoteLabel"));
-            note.TextChanged += (_, _) => notes[candidate.Id] = note.Text;
-            void Give(OutboundCandidateVerdict? verdict)
-            {
-                var text = note.Text;
-                notes.Remove(candidate.Id);
-                answer(candidate, verdict, verdict is null ? null : text);
-            }
-            var buttons = new WrapPanel();
-            buttons.Children.Add(OutboundCandidatesView.VerdictButton(OutboundCandidateVerdict.Expected, judgment?.Verdict, () => Give(OutboundCandidateVerdict.Expected)));
-            buttons.Children.Add(OutboundCandidatesView.VerdictButton(OutboundCandidateVerdict.Investigate, judgment?.Verdict, () => Give(OutboundCandidateVerdict.Investigate)));
-            form.Children.Add(buttons);
-            if (judgment is { AnsweredOnHub: true }) form.Children.Add(DailyChangesView.Note(Text("WorthALookAnsweredOnHub"), 6));
-            form.Children.Add(DailyChangesView.Note(Text("WorthALookNoteLabel"), 8));
-            form.Children.Add(note);
-            if (judgment is null) form.Children.Add(DailyChangesView.Note(Text("WorthALookNoteHint"), 3));
-            else
-            {
-                var more = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
-                var save = OutboundCandidatesView.SmallButton(Text("WorthALookSaveNote"));
-                save.Click += (_, _) => Give(judgment.Verdict);
-                more.Children.Add(save);
-                var takeBack = OutboundCandidatesView.SmallButton(Text("WorthALookTakeBack"));
-                takeBack.Click += (_, _) => Give(null);
-                more.Children.Add(takeBack);
-                form.Children.Add(more);
-            }
-        }
+        else form.Children.Add(OutboundCandidatesView.AnswerControls(candidate, judgment, answer, notes));
         if (answer is not null) form.Children.Add(new TextBlock { Text = Text("InvestigationEarlier"), FontSize = 12, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 0) });
         form.Children.Add(answers);
         form.Children.Add(DailyChangesView.Note(OutboundCandidatesView.Detail(candidate), 12));
-        if (answer is not null) form.Children.Add(DailyChangesView.Note(Text("WorthALookAnswersStayHere"), 8));
+        if (answer is not null) form.Children.Add(DailyChangesView.Note(OutboundCandidatesView.AnswersStay(candidate), 8));
         return form;
     }
 
     /// Sent each day, the candidate's own days solid, its usual as a line.
-    /// Made of elements, so each day can be pointed at and read out.
     private static Grid Days(IReadOnlyList<OutboundCandidateDay> days, ulong? usual)
     {
         var (half, top) = OutboundCandidateDetail.Axis(Math.Max(days.Max(day => (double)(day.BytesOut ?? 0)), usual ?? 0));
-        var plot = new Grid { Height = ChartHeight };
-        foreach (var share in new[] { 0.0, 0.5, 1.0 })
+        var columns = days.Select(day =>
         {
-            var line = new Border { Height = 1, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, Math.Min((1 - share) * ChartHeight, ChartHeight - 1), 0, 0) };
-            line.SetResourceReference(Border.BackgroundProperty, "StrokeBrush");
-            plot.Children.Add(line);
-        }
-        var bars = new Grid();
-        foreach (var (day, index) in days.Select((day, index) => (day, index)))
-        {
-            bars.ColumnDefinitions.Add(new ColumnDefinition());
-            var says = $"{Date(day.Start)}: {(day.BytesOut is { } sent ? AnomalyDetailView.Bytes(sent) : Text("InvestigationNoRecord"))}";
             FrameworkElement mark;
-            if (day.BytesOut is { } bytes)
-            {
-                var bar = new Border
-                {
-                    // A day with anything sent is never drawn as an empty one.
-                    Height = bytes == 0 ? 0 : Math.Max(1.5, bytes / top * ChartHeight), VerticalAlignment = VerticalAlignment.Bottom,
-                    CornerRadius = new CornerRadius(2, 2, 0, 0), Margin = new Thickness(1.5, 0, 1.5, 0), Opacity = day.IsCounted ? 1 : 0.4,
-                };
-                bar.SetResourceReference(Border.BackgroundProperty, "AccentBrush");
-                mark = bar;
-            }
+            // A day with anything sent is never drawn as an empty one.
+            if (day.BytesOut is { } bytes) mark = Bar(bytes == 0 ? 0 : Math.Max(1.5, bytes / top * ChartHeight), day.IsCounted ? 1 : 0.4);
             else
             {
                 var cross = new TextBlock { Text = "×", FontSize = 11, VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = System.Windows.HorizontalAlignment.Center };
                 cross.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
                 mark = cross;
             }
-            // The whole column answers the pointer, not only a short bar.
-            var column = new DayMark { Background = System.Windows.Media.Brushes.Transparent, Child = mark, ToolTip = says };
-            AutomationProperties.SetName(column, says);
-            Grid.SetColumn(column, index);
-            bars.Children.Add(column);
-        }
-        plot.Children.Add(bars);
+            return (mark, $"{Date(day.Start)}: {(day.BytesOut is { } sent ? AnomalyDetailView.Bytes(sent) : Text("InvestigationNoRecord"))}", false);
+        }).ToList();
+        var (chart, plot) = Chart(columns, [AxisBytes(top), AxisBytes(half), "0"],
+            // Not the last days: a label there would be cut off at the edge.
+            index => index % 7 == 4 && index < days.Count - 2 ? Date(days[index].Start) : null);
         if (usual is { } level && level <= top)
         {
             var y = (1 - level / top) * ChartHeight;
@@ -334,6 +294,66 @@ internal static class CandidateDetailView
             label.IsHitTestVisible = false;
             plot.Children.Add(label);
         }
+        return chart;
+    }
+
+    /// On how many days the application was active at each hour of the day,
+    /// and the hours it is asked about.
+    private static Grid Hours(IReadOnlyList<OutboundCandidateHour> hours)
+    {
+        static string Name(int hour) => DateTime.Today.AddHours(hour).ToString("t", CultureInfo.CurrentCulture);
+        const int most = DailyChangeRules.ComparisonDays;
+        return Chart([.. hours.Select(hour => ((FrameworkElement)Bar(Math.Min(hour.DaysSeen, most) / (double)most * ChartHeight, 0.7),
+                $"{Name(hour.Hour)}: {(hour.IsCounted ? Text("InvestigationThisHour") + ", " : "")}{Format("InvestigationDaysFormat", hour.DaysSeen)}", hour.IsCounted))],
+            [Format("InvestigationDaysFormat", most), Format("InvestigationDaysFormat", most / 2), "0"], index => index % 6 == 3 ? Name(index) : null).Whole;
+    }
+
+    private static Border Bar(double height, double opacity)
+    {
+        var bar = new Border { Height = height, VerticalAlignment = VerticalAlignment.Bottom, CornerRadius = new CornerRadius(2, 2, 0, 0), Margin = new Thickness(1.5, 0, 1.5, 0), Opacity = opacity };
+        bar.SetResourceReference(Border.BackgroundProperty, "AccentBrush");
+        return bar;
+    }
+
+    /// Marks side by side over three lines. Made of elements, so each can be
+    /// pointed at and read out.
+    /// <param name="columns">The mark, what it says, and whether to colour its ground.</param>
+    /// <param name="ticks">The top, the middle and the bottom line.</param>
+    private static (Grid Whole, Grid Plot) Chart(IReadOnlyList<(FrameworkElement Mark, string Says, bool IsMarked)> columns, string[] ticks, Func<int, string?> label)
+    {
+        var plot = new Grid { Height = ChartHeight };
+        foreach (var share in new[] { 0.0, 0.5, 1.0 })
+        {
+            var line = new Border { Height = 1, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, Math.Min((1 - share) * ChartHeight, ChartHeight - 1), 0, 0) };
+            line.SetResourceReference(Border.BackgroundProperty, "StrokeBrush");
+            plot.Children.Add(line);
+        }
+        var marks = new Grid();
+        var below = new Grid { Margin = new Thickness(0, 3, 0, 0) };
+        foreach (var ((mark, says, isMarked), index) in columns.Select((column, index) => (column, index)))
+        {
+            marks.ColumnDefinitions.Add(new ColumnDefinition());
+            below.ColumnDefinitions.Add(new ColumnDefinition());
+            // The whole column answers the pointer, not only a short bar.
+            var column = new DayMark { Background = System.Windows.Media.Brushes.Transparent, Child = mark, ToolTip = says };
+            if (isMarked)
+            {
+                column.SetResourceReference(Border.BackgroundProperty, "WarningSoftBrush");
+                column.SetResourceReference(Border.BorderBrushProperty, "WarningBrush");
+                column.BorderThickness = new Thickness(0, 0, 0, 4);
+            }
+            AutomationProperties.SetName(column, says);
+            Grid.SetColumn(column, index);
+            marks.Children.Add(column);
+            if (label(index) is not { } text) continue;
+            var name = DailyChangesView.Note(text, 0);
+            name.TextWrapping = TextWrapping.NoWrap;
+            name.HorizontalAlignment = System.Windows.HorizontalAlignment.Center;
+            Grid.SetColumn(name, index - 2);
+            Grid.SetColumnSpan(name, 5);
+            below.Children.Add(name);
+        }
+        plot.Children.Add(marks);
 
         var chart = new Grid();
         chart.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -341,9 +361,9 @@ internal static class CandidateDetailView
         chart.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         chart.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var axis = new Grid { Margin = new Thickness(0, 0, 8, 0) };
-        foreach (var (value, place) in new[] { (top, VerticalAlignment.Top), (half, VerticalAlignment.Center), (0d, VerticalAlignment.Bottom) })
+        foreach (var (text, place) in ticks.Zip(new[] { VerticalAlignment.Top, VerticalAlignment.Center, VerticalAlignment.Bottom }))
         {
-            var tick = DailyChangesView.Note(value > 0 ? AxisBytes(value) : "0", 0);
+            var tick = DailyChangesView.Note(text, 0);
             tick.VerticalAlignment = place;
             tick.HorizontalAlignment = System.Windows.HorizontalAlignment.Right;
             axis.Children.Add(tick);
@@ -351,22 +371,10 @@ internal static class CandidateDetailView
         chart.Children.Add(axis);
         Grid.SetColumn(plot, 1);
         chart.Children.Add(plot);
-        var dates = new Grid { Margin = new Thickness(0, 3, 0, 0) };
-        for (var index = 0; index < days.Count; index++) dates.ColumnDefinitions.Add(new ColumnDefinition());
-        // Not the last days: a label there would be cut off at the edge.
-        for (var index = 4; index < days.Count - 2; index += 7)
-        {
-            var label = DailyChangesView.Note(Date(days[index].Start), 0);
-            label.TextWrapping = TextWrapping.NoWrap;
-            label.HorizontalAlignment = System.Windows.HorizontalAlignment.Center;
-            Grid.SetColumn(label, index - 2);
-            Grid.SetColumnSpan(label, 5);
-            dates.Children.Add(label);
-        }
-        Grid.SetColumn(dates, 1);
-        Grid.SetRow(dates, 1);
-        chart.Children.Add(dates);
-        return chart;
+        Grid.SetColumn(below, 1);
+        Grid.SetRow(below, 1);
+        chart.Children.Add(below);
+        return (chart, plot);
     }
 
     /// The axis ends on a whole amount, so it needs no decimals.

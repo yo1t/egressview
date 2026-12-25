@@ -7,23 +7,15 @@ namespace EgressView.Agent.Ui;
 
 /// What one detail page is about (P3-218): fixed when it is opened, so the
 /// period picker and the refresh every few seconds do not change it under the
-/// reader. Exactly one of the three is set.
-internal sealed record InvestigationSubject(OutboundCandidate? Candidate = null, DailyChange? Hour = null, OutboundAnomalyRecord? Anomaly = null)
+/// reader. Exactly one of the two is set.
+internal sealed record InvestigationSubject(OutboundCandidate? Candidate = null, OutboundAnomalyRecord? Anomaly = null)
 {
-    /// A row of "What was different today": its candidate where it has one,
-    /// since the evidence and the answer belong to that. Null when the
-    /// candidate is not in the list it came from.
-    internal static InvestigationSubject? From(DailyChange change, IReadOnlyList<OutboundCandidate> candidates) =>
-        change.CandidateId is not { } id ? new(Hour: change)
-        : candidates.FirstOrDefault(candidate => candidate.Id == id) is { } candidate ? new(candidate) : null;
-
     /// The application to open the log on, or null where the log would not
     /// show it: the log opens on the last 24 hours.
     internal string? LogApplication(DateTimeOffset now)
     {
         var from = now.AddHours(-24);
         if (Candidate is { } candidate) return candidate.At.AddDays(1) > from ? candidate.Application : null;
-        if (Hour is { } hour) return hour.PeriodEnd > from ? hour.Application : null;
         return Anomaly is { } anomaly && anomaly.WindowEnd > from
             && anomaly.Breakdown?.Applications.FirstOrDefault()?.Name is { Length: > 0 } name ? name : null;
     }
@@ -45,14 +37,7 @@ internal static class InvestigationDetailView
             panel.Children.Add(DailyChangesView.Note(LocalizationManager.Text("InvestigationCaveat"), 14));
             return panel;
         }
-        if (subject.Hour is { } hour)
-        {
-            panel.Children.Add(Heading(LocalizationManager.Text("DailyChangesUnusualHour")));
-            panel.Children.Add(DailyChangesView.Selectable(hour.Application ?? LocalizationManager.Text("WorthALookThisPc"), 9));
-            panel.Children.Add(DailyChangesView.Note(DailyChangesView.HourReason(hour), 2));
-            panel.Children.Add(DailyChangesView.Note(LocalizationManager.Text("InvestigationHourNoAnswer"), 9));
-        }
-        else if (subject.Anomaly is { } anomaly)
+        if (subject.Anomaly is { } anomaly)
         {
             panel.Children.Add(AnomalyDetailView.Anomaly(anomaly));
             panel.Children.Add(DailyChangesView.Note(LocalizationManager.Text("AnomalyHowToCheck"), 10));
@@ -68,7 +53,4 @@ internal static class InvestigationDetailView
         page.Children.Add(panel);
         return page;
     }
-
-    private static TextBlock Heading(string text) =>
-        new() { Text = text, FontSize = 17, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
 }

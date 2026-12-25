@@ -7,20 +7,27 @@ namespace EgressView.Agent.Core;
 /// <param name="IsCounted">The candidate counts this day.</param>
 public sealed record OutboundCandidateDay(DateTimeOffset Start, ulong? BytesOut, bool IsCounted);
 
+/// An hour of the day, over the days an unusual hour is compared with.
+/// <param name="DaysSeen">Days the application was seen at this hour.</param>
+public sealed record OutboundCandidateHour(int Hour, int DaysSeen, bool IsCounted);
+
 /// What was answered to another candidate of the same application and
-/// destination.
+/// destination, or for an unusual hour of the same application.
 public sealed record OutboundCandidateEarlierAnswer(
     string CandidateId, DateTimeOffset CandidateAt, OutboundCandidateVerdict Verdict, string Note);
 
 /// One candidate looked into (P3-218): the connections behind it, what is
 /// usual, and what was answered before, read together when it is opened. As
 /// on the Mac (`OutboundCandidateDetail.swift`).
-/// <param name="Days">Oldest first.</param>
+/// <param name="Days">Oldest first. Empty for an unusual hour, which has <see cref="Hours"/>.</param>
 /// <param name="EarlierAnswers">Newest first.</param>
 public sealed record OutboundCandidateDetail(
     OutboundCandidateEvidence Evidence, IReadOnlyList<OutboundCandidateDay> Days,
     IReadOnlyList<OutboundCandidateEarlierAnswer> EarlierAnswers)
 {
+    /// All 24, only for an unusual hour.
+    public IReadOnlyList<OutboundCandidateHour> Hours { get; init; } = [];
+
     public const int DayCount = 30;
     /// An answer is kept while its candidate can be listed and for a while
     /// after, so "none" only speaks for this long.
@@ -38,6 +45,17 @@ public sealed record OutboundCandidateDetail(
             return new OutboundCandidateDay(start, sent.TryGetValue(start, out var bytes) ? bytes : monitored.Contains(start) ? 0UL : null,
                 start < to && start.AddDays(1) > from);
         })];
+    }
+
+    /// <param name="seen">Hours the application was active in.</param>
+    public static IReadOnlyList<OutboundCandidateHour> HoursOf(IEnumerable<DateTimeOffset> seen, OutboundCandidate candidate, TimeZoneInfo zone)
+    {
+        var day = TimeZoneInfo.ConvertTime(candidate.At, zone).Date;
+        var days = seen.Select(hour => TimeZoneInfo.ConvertTime(hour, zone))
+            .Where(hour => hour.Date >= day.AddDays(-DailyChangeRules.ComparisonDays) && hour.Date < day)
+            .ToLookup(hour => hour.Hour, hour => hour.Date);
+        var counted = (candidate.UnusualHours ?? []).Select(hour => TimeZoneInfo.ConvertTime(hour, zone).Hour).ToHashSet();
+        return [.. Enumerable.Range(0, 24).Select(hour => new OutboundCandidateHour(hour, days[hour].Distinct().Count(), counted.Contains(hour)))];
     }
 
     public static DateTimeOffset FirstDay(DateTimeOffset now) => new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero).AddDays(1 - DayCount);

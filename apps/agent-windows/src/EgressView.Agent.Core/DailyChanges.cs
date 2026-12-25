@@ -9,6 +9,9 @@ public enum DailyChangeKind
     /// An application seen at an hour of the day it was not seen at on any
     /// monitored day of the comparison period.
     UnusualHour,
+    /// From the candidates too: much sent at such an hour. Last, because the
+    /// number goes between the service and the window.
+    UnusualHourSend,
 }
 
 /// One row of "What was different today" (P3-217). The same as
@@ -31,6 +34,9 @@ public sealed record DailyChange(
     long UnmeasuredConnections = 0)
 {
     public string Id => CandidateId ?? $"{Kind}|{PeriodStart.ToUnixTimeSeconds()}|{Application}";
+
+    /// For <see cref="DailyChangeKind.UnusualHourSend"/>: the hours it was sent in.
+    public IReadOnlyList<DateTimeOffset>? UnusualHours { get; init; }
 }
 
 /// <param name="HoursReady">False until enough days of an hour were monitored to call any hour unusual.</param>
@@ -51,6 +57,7 @@ public enum DailyChangeTopic
 {
     /// <see cref="DailyChangeKind.AboveUsual"/> and <see cref="DailyChangeKind.Machine"/>: both compare an amount with its usual.
     AboveUsual,
+    UnusualHourSend,
     NewPair,
     UnusualHour,
 }
@@ -67,19 +74,20 @@ public sealed record DailyChangeApplication(string? Name, IReadOnlyList<DailyCha
     public long UnmeasuredConnections => Changes.Sum(change => change.UnmeasuredConnections);
 
     /// Hours that follow each other as one span: 2:00-5:00, not three entries.
-    public IReadOnlyList<(DateTimeOffset Start, DateTimeOffset End)> Spans
+    public IReadOnlyList<(DateTimeOffset Start, DateTimeOffset End)> Spans => Join(Changes.Select(change => (change.PeriodStart, change.PeriodEnd)));
+
+    /// Whole hours by their starts.
+    public static IReadOnlyList<(DateTimeOffset Start, DateTimeOffset End)> SpansOf(IEnumerable<DateTimeOffset> hours) => Join(hours.Select(hour => (hour, hour.AddHours(1))));
+
+    private static List<(DateTimeOffset Start, DateTimeOffset End)> Join(IEnumerable<(DateTimeOffset Start, DateTimeOffset End)> periods)
     {
-        get
+        var spans = new List<(DateTimeOffset Start, DateTimeOffset End)>();
+        foreach (var (start, end) in periods.OrderBy(period => period.Start))
         {
-            var spans = new List<(DateTimeOffset Start, DateTimeOffset End)>();
-            foreach (var change in Changes.OrderBy(change => change.PeriodStart))
-            {
-                if (spans.Count > 0 && change.PeriodStart <= spans[^1].End)
-                    spans[^1] = (spans[^1].Start, change.PeriodEnd > spans[^1].End ? change.PeriodEnd : spans[^1].End);
-                else spans.Add((change.PeriodStart, change.PeriodEnd));
-            }
-            return spans;
+            if (spans.Count > 0 && start <= spans[^1].End) spans[^1] = (spans[^1].Start, end > spans[^1].End ? end : spans[^1].End);
+            else spans.Add((start, end));
         }
+        return spans;
     }
 }
 
@@ -92,16 +100,21 @@ public sealed record DailyChangeSection(
     IReadOnlyList<DailyChangeApplication> Applications,
     IReadOnlyList<DailyChangeApplication> Smaller)
 {
-    /// Every change exactly once. Kinds with nothing in them are left out.
+    /// Every change once, except the unusual hours of an application that is
+    /// already asked about for one: those are <see cref="OtherUnusualHours"/>.
+    /// Kinds with nothing in them are left out.
     /// Not a property of the review, which is sent between processes as it is.
     public static IReadOnlyList<DailyChangeSection> From(DailyChangeReview review)
     {
         var sections = new List<DailyChangeSection>();
         // The smaller ones are null from a service older than this window, for
         // the moment an update has replaced one and not the other.
-        var byTopic = review.Changes.Concat(review.SmallerUnusualHours ?? []).ToLookup(change => change.Kind switch
+        var asked = review.Changes.Where(change => change.Kind == DailyChangeKind.UnusualHourSend).Select(change => change.Application).ToHashSet();
+        var byTopic = review.Changes.Concat(review.SmallerUnusualHours ?? [])
+            .Where(change => change.Kind != DailyChangeKind.UnusualHour || !asked.Contains(change.Application)).ToLookup(change => change.Kind switch
         {
             DailyChangeKind.NewPair => DailyChangeTopic.NewPair,
+            DailyChangeKind.UnusualHourSend => DailyChangeTopic.UnusualHourSend,
             DailyChangeKind.UnusualHour => DailyChangeTopic.UnusualHour,
             _ => DailyChangeTopic.AboveUsual,
         });
@@ -124,6 +137,13 @@ public sealed record DailyChangeSection(
         }
         return sections;
     }
+
+    /// The application's other unusual hours today, in time order: too little
+    /// sent in them to ask about, but not dropped.
+    public static IReadOnlyList<DailyChange> OtherUnusualHours(DailyChangeReview review, DailyChange change) =>
+        change.UnusualHours is not { } sent ? [] : [.. review.Changes.Concat(review.SmallerUnusualHours ?? [])
+            .Where(other => other.Kind == DailyChangeKind.UnusualHour && other.Application == change.Application && !sent.Contains(other.PeriodStart))
+            .OrderBy(other => other.PeriodStart)];
 }
 
 /// The same rules and numbers as `DailyChangeRules` on the Mac. Nothing here
@@ -170,10 +190,12 @@ public static class DailyChangeRules
 
         // Candidates whose day overlaps today, as the candidate list shows them.
         var candidates = report.Candidates
-            .Where(candidate => candidate.At.ToUnixTimeSeconds() + 86_400 > today && candidate.At.ToUnixTimeSeconds() < current)
+            // The day of an unusual hour is the local one; the others' is the UTC one.
+            .Where(candidate => candidate.At.ToUnixTimeSeconds() < current && (candidate.Kind == OutboundCandidateKind.UnusualHour
+                ? candidate.At.ToUnixTimeSeconds() >= today : candidate.At.ToUnixTimeSeconds() + 86_400 > today))
             .Select(candidate => new DailyChange(Kind(candidate.Kind), candidate.Application, candidate.Destination,
                 candidate.BytesOut, candidate.UsualBytesOut, candidate.At,
-                At(Math.Min(candidate.At.ToUnixTimeSeconds() + 86_400, current)), null, candidate.Id))
+                At(Math.Min(candidate.At.ToUnixTimeSeconds() + 86_400, current)), null, candidate.Id) { UnusualHours = candidate.UnusualHours })
             .OrderByDescending(change => change.PeriodStart).ThenByDescending(change => change.Id, StringComparer.Ordinal)
             .ToList();
 
@@ -239,6 +261,7 @@ public static class DailyChangeRules
     {
         OutboundCandidateKind.NewPair => DailyChangeKind.NewPair,
         OutboundCandidateKind.AboveUsual => DailyChangeKind.AboveUsual,
+        OutboundCandidateKind.UnusualHour => DailyChangeKind.UnusualHourSend,
         _ => DailyChangeKind.Machine,
     };
 }

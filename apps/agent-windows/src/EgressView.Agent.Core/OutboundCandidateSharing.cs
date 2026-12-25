@@ -31,6 +31,7 @@ public static class OutboundCandidateSharePayload
     public static JsonObject Build(OutboundCandidateReport report, IReadOnlyDictionary<string, OutboundCandidateJudgment> judgments,
         bool includesNotes, bool hubTakesAnswers, int entryLimit, DateTimeOffset generatedAt)
     {
+        report = report.WithoutUnusualHours();
         var entries = new JsonArray();
         foreach (var candidate in report.Candidates.Take(Math.Max(0, entryLimit)))
         {

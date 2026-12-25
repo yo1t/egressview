@@ -734,7 +734,6 @@ public partial class MainWindow : Window
     }
 
     private bool showAllCandidates;
-    private bool showCheckedCandidates;
     private string? shownCandidates;
     private string? shownAnomalies;
     /// Which anomalies the reader has open or closed, by window start.
@@ -794,8 +793,7 @@ public partial class MainWindow : Window
             InsightTopDestination.Text = destinations.FirstOrDefault() is { } topDestination
                 ? string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("InsightTopDestinationFormat"), topDestination.Name, topDestination.RawValue) : string.Empty;
             ShowOutboundAnomalies(current);
-            ShowOutboundCandidates(current.OutboundCandidates);
-            ShowDailyChanges(current.DailyChanges, current.OutboundCandidates?.Judgments ?? []);
+            ShowFindings(current.OutboundCandidates, current.DailyChanges);
             RenderInvestigation();
             RefreshAiSurface();
         }
@@ -805,61 +803,63 @@ public partial class MainWindow : Window
     /// Drawn again only when something in it changed: this tab refreshes every
     /// few seconds, and redrawing would drop a selection in the middle of
     /// copying a name.
-    internal void ShowOutboundCandidates(OutboundCandidateReport? report)
+    internal void ShowFindings(OutboundCandidateReport? report, DailyChangeReview? review)
     {
+        DailyChangesCard.Visibility = report is null ? Visibility.Collapsed : Visibility.Visible;
         if (report is null)
         {
-            OutboundCandidatesCard.Visibility = Visibility.Collapsed;
-            shownCandidates = null;
+            shownCandidates = shownDailyChanges = null;
             return;
         }
-        var asked = $"{LocalizationManager.Text("WorthALook")}|{showAllCandidates}|{showCheckedCandidates}|";
-        var shown = asked + JsonSerializer.Serialize(report);
+        ShowDailyChanges(report, review);
+        OutboundCandidatesCard.Visibility = report.State == OutboundCandidateState.Learning ? Visibility.Collapsed : Visibility.Visible;
+        ShowOutboundCandidates(report, (review?.Changes ?? []).Select(change => change.CandidateId).OfType<string>().ToHashSet(StringComparer.Ordinal));
+    }
+
+    private void ShowOutboundCandidates(OutboundCandidateReport report, IReadOnlySet<string> today)
+    {
+        var asked = $"{LocalizationManager.Text("WorthALook")}|{showAllCandidates}|";
+        var shown = $"{asked}{string.Join(",", today.Order(StringComparer.Ordinal))}|{JsonSerializer.Serialize(report)}";
         if (shown == shownCandidates) return;
         // A note being written would go with the row it is in. The list waits
         // until the note is closed or its answer is given; what the reader
         // asked for here is still drawn at once.
         if (shownCandidates?.StartsWith(asked, StringComparison.Ordinal) == true && HasOpenNote(OutboundCandidatesCard)) return;
         shownCandidates = shown;
-        OutboundCandidatesCard.Child = OutboundCandidatesView.Build(report, showAllCandidates, () =>
+        OutboundCandidatesCard.Child = OutboundCandidatesView.Build(report, today, showAllCandidates, () =>
         {
             showAllCandidates = true;
-            ShowOutboundCandidates(report);
-        }, (candidate, verdict, note) => _ = AnswerOutboundCandidateAsync(candidate, verdict, note), showCheckedCandidates, () =>
-        {
-            showCheckedCandidates = true;
-            ShowOutboundCandidates(report);
-        }, () => _ = ForgetOutboundAnswersAsync(), LoadOutboundEvidenceAsync, candidate => OpenInvestigation(new(candidate)));
-        OutboundCandidatesCard.Visibility = Visibility.Visible;
+            ShowOutboundCandidates(report, today);
+        }, openFindings, (candidate, verdict, note) => _ = AnswerOutboundCandidateAsync(candidate, verdict, note),
+            () => _ = ForgetOutboundAnswersAsync(), LoadOutboundEvidenceAsync, candidate => OpenInvestigation(new(candidate)));
     }
 
     private static bool HasOpenNote(DependencyObject root) => LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>().Any(child =>
-        child is UIElement { Visibility: not Visibility.Visible } ? false
+        child is UIElement { Visibility: not Visibility.Visible } or Expander { IsExpanded: false } ? false
         : child is System.Windows.Controls.TextBox { IsReadOnly: false } || HasOpenNote(child));
 
     private string? shownDailyChanges;
-    /// Which of its folds are open, since the card is drawn again every few minutes.
-    private readonly HashSet<string> openDailyChanges = new(StringComparer.Ordinal);
+    /// Which folds of the card are open, since it is drawn again every few
+    /// minutes. What still wants an answer starts open.
+    private readonly HashSet<string> openFindings = new(StringComparer.Ordinal) { DailyChangesView.EarlierFold };
 
     /// Drawn again only when something in it changed, for the same reason as
-    /// the candidate list below it.
-    private void ShowDailyChanges(DailyChangeReview? review, IReadOnlyList<OutboundCandidateJudgment> judgments)
+    /// the list below it, and not under a card that is open.
+    private void ShowDailyChanges(OutboundCandidateReport report, DailyChangeReview? review)
     {
-        if (review is null)
-        {
-            DailyChangesCard.Visibility = Visibility.Collapsed;
-            shownDailyChanges = null;
-            return;
-        }
-        var shown = $"{LocalizationManager.Text("DailyChanges")}|{JsonSerializer.Serialize(review)}|{JsonSerializer.Serialize(judgments)}";
-        if (shown == shownDailyChanges) return;
+        var shown = $"{LocalizationManager.Text("DailyChanges")}|{JsonSerializer.Serialize(review)}|{JsonSerializer.Serialize(report)}";
+        if (shown == shownDailyChanges || Cards(TodayChanges).Any(card => card.IsOpen)) return;
         shownDailyChanges = shown;
-        DailyChangesCard.Child = DailyChangesView.Build(review, judgments, ShowApplicationInLog, change =>
-        {
-            if (InvestigationSubject.From(change, currentAnalysis?.OutboundCandidates?.Candidates ?? []) is { } subject) OpenInvestigation(subject);
-        }, openDailyChanges);
-        DailyChangesCard.Visibility = Visibility.Visible;
+        var used = Cards(TodayChanges).FirstOrDefault(card => card.IsKeyboardFocusWithin)?.Key;
+        TodayChanges.Child = DailyChangesView.Build(review, report, new(ShowApplicationInLog, candidate => OpenInvestigation(new(candidate)),
+            (candidate, verdict, note) => _ = AnswerOutboundCandidateAsync(candidate, verdict, note), investigationNotes), openFindings);
+        // The keyboard stays on the card that was just answered.
+        if (used is not null && Cards(TodayChanges).FirstOrDefault(card => card.Key == used) is { } again)
+            Dispatcher.BeginInvoke(() => again.Face.Focus(), System.Windows.Threading.DispatcherPriority.Loaded);
     }
+
+    private static IEnumerable<FindingCard> Cards(DependencyObject root) => LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>()
+        .SelectMany(child => child is FindingCard card ? [card] : Cards(child));
 
     private InvestigationSubject? investigation;
     private string? shownInvestigation;
@@ -1133,7 +1133,7 @@ public partial class MainWindow : Window
             var response = await AgentIpcClient.RequestAsync(JsonSerializer.Serialize(new { v = 1, op = "clear-outbound-answers" }), lifetime.Token);
             using var document = JsonDocument.Parse(response);
             EnsureAccepted(document.RootElement);
-            showCheckedCandidates = false;
+            openFindings.Remove(DailyChangesView.CheckedFold);
             currentAnalysis = null;
             shownCandidates = null;
             await RefreshInsightsAsync();
@@ -1162,7 +1162,7 @@ public partial class MainWindow : Window
         // The card that was pressed counts the period's anomalies, so those
         // come first where there are any.
         if (currentAnalysis is { } analysis) ShowOutboundAnomalies(analysis);
-        Dispatcher.BeginInvoke(() => (OutboundAnomaliesInsight.Visibility == Visibility.Visible ? OutboundAnomaliesInsight : OutboundCandidatesCard).BringIntoView(),
+        Dispatcher.BeginInvoke(() => (OutboundAnomaliesInsight.Visibility == Visibility.Visible ? OutboundAnomaliesInsight : DailyChangesCard).BringIntoView(),
             System.Windows.Threading.DispatcherPriority.Loaded);
     }
 

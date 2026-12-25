@@ -23,7 +23,11 @@ public sealed record AiInsightContext(
 /// and goes as data, shown in the preview first. The same fields as the Mac's
 /// <c>AgentLocalInsightCandidateList</c>.
 public sealed record AiInsightCandidate(string Kind, DateTimeOffset Day, string? Application, string? Destination,
-    ulong BytesOut, ulong? UsualBytesOut, string? Answer, string? Note);
+    ulong BytesOut, ulong? UsualBytesOut, string? Answer, string? Note)
+{
+    /// For <c>unusualHour</c>, when it was sent, in this PC's time.
+    public IReadOnlyList<string>? LocalHours { get; init; }
+}
 
 /// <param name="State">learning, lowByteCoverage or ready. While learning the
 /// list is empty because nothing can be judged, not because nothing stood out.</param>
@@ -47,7 +51,11 @@ public sealed record AiInsightCandidateList(string State, int Total, IReadOnlyLi
                 var note = judgment?.Note.Trim() ?? "";
                 return new AiInsightCandidate(OutboundCandidateRules.KindCode(candidate.Kind), candidate.At, Clip(candidate.Application),
                     Clip(candidate.Destination), candidate.BytesOut, candidate.UsualBytesOut,
-                    judgment is null ? null : OutboundCandidateJudgment.Code(judgment.Verdict), note.Length == 0 ? null : note);
+                    judgment is null ? null : OutboundCandidateJudgment.Code(judgment.Verdict), note.Length == 0 ? null : note)
+                {
+                    LocalHours = candidate.UnusualHours is { } hours ? [.. DailyChangeApplication.SpansOf(hours).Select(span =>
+                        $"{span.Start.ToLocalTime().ToString("HH':'mm", System.Globalization.CultureInfo.InvariantCulture)}-{span.End.ToLocalTime().ToString("HH':'mm", System.Globalization.CultureInfo.InvariantCulture)}")] : null,
+                };
             }).ToList());
     }
 }

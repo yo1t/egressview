@@ -1742,7 +1742,7 @@ try
         ObservationStore.CreateVersion1FixtureForTesting(watched);
         var reported = new List<MigrationProgress>();
         using (var migrating = new ObservationStore(watched, reported.Add))
-            Assert(migrating.SchemaVersion == 37, "the fixture migrated");
+            Assert(migrating.SchemaVersion == 38, "the fixture migrated");
 
         // One per migration that rewrites the table: v26 moved the flow off
         // the row and v27 the time, and each says so before it starts.
@@ -2168,7 +2168,7 @@ try
     ObservationStore.CreateVersion1FixtureForTesting(legacyDatabase);
     using (var migrated = new ObservationStore(legacyDatabase))
     {
-        Assert(migrated.SchemaVersion == 37, "v1 database migrates through v2-v37");
+        Assert(migrated.SchemaVersion == 38, "v1 database migrates through v2-v38");
         Assert(!migrated.DeliveryEnabled, "delivery is opt-in after migration");
         Assert(migrated.Inspect().Integrity == "ok", "migrated database integrity is ok");
 
@@ -2220,7 +2220,7 @@ try
     Assert(migrationBackups.Length == 1 && migrationBackups.Single().EndsWith("pre-v29.bak", StringComparison.Ordinal),
         "migration retains only the newest consistent backup generation");
     using (var migratedAgain = new ObservationStore(legacyDatabase))
-        Assert(migratedAgain.SchemaVersion == 37, "migration is idempotent on restart");
+        Assert(migratedAgain.SchemaVersion == 38, "migration is idempotent on restart");
 
     // The backup that survives a migration is the one whose migration
     // succeeded, and nothing used to delete it. It is the size of the
@@ -3976,7 +3976,7 @@ try
             var baselineDatabase = Path.Combine(directory, "baseline.db");
             using (var store = new ObservationStore(baselineDatabase))
             {
-                Assert(store.SchemaVersion == 37 && store.ReadOutboundBaselineSummary().HoursRecorded == 0,
+                Assert(store.SchemaVersion == 38 && store.ReadOutboundBaselineSummary().HoursRecorded == 0,
                     "a new database starts with an empty baseline");
                 var now = DateTimeOffset.UtcNow;
                 var start = Hour(now).AddHours(-5);
@@ -4066,7 +4066,7 @@ try
             Assert(PairDayBytes("two.example") == 2300, "the fixture holds the merged sum");
             using (var store = new ObservationStore(rebuildDatabase))
             {
-                Assert(store.SchemaVersion == 37, "the baseline moves to v33");
+                Assert(store.SchemaVersion == 38, "the baseline moves to v33");
                 var known = store.ReadOutboundBaselineSummary();
                 store.CaptureBaselineHours(rebuildNow, maxHours: 1000);
                 Assert(store.ReadOutboundBaselineSummary() is { } after && after.PairsKnown == known.PairsKnown
@@ -4262,11 +4262,11 @@ try
                     outboundEvidence: _ => null).Contains("outbound-candidate-not-listed"),
                 "a candidate that has left the list is said to have left");
             var whole = IpcProtocol.Handle("""{"v":1,"op":"outbound-candidate-detail","id":"x"}""", () => "{}", _ => [],
-                outboundDetail: _ => new(pair, [new(day, null, true), new(day, 0, false)], [new("y", day, OutboundCandidateVerdict.Investigate, "why")]));
+                outboundDetail: _ => new(pair, [new(day, null, true), new(day, 0, false)], [new("y", day, OutboundCandidateVerdict.Investigate, "why")]) { Hours = [new(2, 3, true)] });
             using var sentPage = JsonDocument.Parse(whole);
             var readPage = sentPage.RootElement.GetProperty("data").Deserialize<OutboundCandidateDetail>()!;
             Assert(readPage.Days[0].BytesOut is null && readPage.Days[1].BytesOut == 0 && readPage.EarlierAnswers[0].Verdict == OutboundCandidateVerdict.Investigate
-                   && readPage.Evidence.RawHistoryFrom == pair.RawHistoryFrom, "the page reads back as it was sent, no record apart from zero");
+                   && readPage.Evidence.RawHistoryFrom == pair.RawHistoryFrom && readPage.Hours is [{ Hour: 2, DaysSeen: 3, IsCounted: true }], "the page reads back as it was sent, no record apart from zero");
         }
 
         // P3-194: sending the list to the Hub, as the Mac does (#906).
@@ -4518,6 +4518,8 @@ try
                 Assert(Math.Abs(DailyChangeRules.Review(ready, [], partly, dailyNow, tokyo).MonitoredShare!.Value - 9.5 / 15) < 0.0001
                        && DailyChangeRules.Review(ready, [], partly, DailyChangeRules.DayStart(dailyNow, tokyo).AddMinutes(20), tokyo).MonitoredShare is null,
                     "today's monitoring is divided by complete hours only, and there is none before the first");
+
+                UnusualHoursTests.Run(directory);
 
                 using var dailyStore = new ObservationStore(Path.Combine(directory, "daily-changes.db"));
                 var dailySeed = new StringBuilder("BEGIN;");
@@ -6226,7 +6228,7 @@ try
         // and the new ending have to coexist.
         using (var reopened = new ObservationStore(shutdownDatabase))
         {
-            Assert(reopened.SchemaVersion == 37 && reopened.ReadRunHistory().Count == 3,
+            Assert(reopened.SchemaVersion == 38 && reopened.ReadRunHistory().Count == 3,
                 "reopening keeps every run recorded under the older vocabulary");
         }
     }

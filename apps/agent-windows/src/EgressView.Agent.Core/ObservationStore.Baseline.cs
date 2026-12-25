@@ -204,14 +204,16 @@ public sealed partial class ObservationStore
                 read++;
             }
             if (read > 0) ForgetBaselinePairsOverCapacityLocked();
+            CaptureAppHoursLocked(earliest, maxHours);
             return read;
         }
     }
 
-    private void CaptureBaselineHourLocked(DateTimeOffset hour)
+    /// The rows of one hour that left this network, summed by address, name
+    /// and application, and how many observations they were.
+    private (List<(string Address, string? Hostname, string Application, ulong Sent)> Rows, long Observations, long WithBytes, long Named) ReadOutboundHourLocked(DateTimeOffset hour)
     {
         var end = hour.AddHours(1);
-        var monitored = MonitoredSecondsLocked(hour, end);
         // The name on the row, or else the one its connection learned: a name
         // arrives with one event and the connection keeps it, but the rows
         // before it stay nameless. Measured on 2026-10-31, rows alone named
@@ -223,7 +225,6 @@ public sealed partial class ObservationStore
             $"WHERE o.observed_at >= {hour.UtcTicks} AND o.observed_at < {end.UtcTicks} GROUP BY 1,2,3", -1, out var statement, 0));
         var rows = new List<(string Address, string? Hostname, string Application, ulong Sent)>();
         long observations = 0, withBytes = 0, named = 0;
-        ulong bytesOut = 0;
         try
         {
             while (WinSqlite.Step(statement) == WinSqlite.Row)
@@ -237,10 +238,18 @@ public sealed partial class ObservationStore
                 observations += WinSqlite.ColumnInt64(statement, 3);
                 withBytes += WinSqlite.ColumnInt64(statement, 4);
                 named += WinSqlite.ColumnInt64(statement, 5);
-                bytesOut += sent;
             }
         }
         finally { WinSqlite.Finalize(statement); }
+        return (rows, observations, withBytes, named);
+    }
+
+    private void CaptureBaselineHourLocked(DateTimeOffset hour)
+    {
+        var end = hour.AddHours(1);
+        var monitored = MonitoredSecondsLocked(hour, end);
+        var (rows, observations, withBytes, named) = ReadOutboundHourLocked(hour);
+        var bytesOut = rows.Aggregate(0UL, (sum, row) => sum + row.Sent);
         var pairs = OutboundBaselineKeys.Pairs(rows);
 
         Execute("BEGIN IMMEDIATE");
@@ -316,6 +325,7 @@ public sealed partial class ObservationStore
         var pairDayCutoff = Max(cutoff, DateTimeOffset.UtcNow.AddDays(-BaselinePairDays)).ToString("O");
         Execute($"DELETE FROM baseline_hours WHERE hour_start<'{value}'");
         Execute($"DELETE FROM baseline_pair_days WHERE day<'{pairDayCutoff}'");
+        PruneAppHoursLocked(cutoff);
         Execute($"DELETE FROM baseline_pairs WHERE last_seen<'{value}'");
         Execute($"UPDATE baseline_pairs SET first_seen='{value}' WHERE first_seen<'{value}'");
         PruneJudgmentsLocked(cutoff);
@@ -333,6 +343,7 @@ public sealed partial class ObservationStore
         {
             Execute("DELETE FROM baseline_hours; DELETE FROM baseline_pair_days; DELETE FROM baseline_pairs;");
             DeleteJudgmentsLocked(null);
+            DeleteAppHoursLocked(null);
             // Nothing left to read back to, so the next hour starts afresh.
             Execute($"UPDATE baseline_state SET captured_through='{FloorHour(DateTimeOffset.UtcNow):O}' WHERE id=1");
             return;
@@ -341,6 +352,7 @@ public sealed partial class ObservationStore
         Execute($"DELETE FROM baseline_hours WHERE hour_start<'{value}'");
         Execute($"DELETE FROM baseline_pair_days WHERE day<'{value}'");
         Execute($"DELETE FROM baseline_pairs WHERE first_seen<'{value}'");
+        DeleteAppHoursLocked(cutoff);
         DeleteJudgmentsLocked(cutoff);
     }
 
@@ -381,12 +393,13 @@ public sealed partial class ObservationStore
             ScalarInt64("SELECT COUNT(*) FROM baseline_pairs"));
     }
 
-    public OutboundCandidateReport ReadOutboundCandidates(DateTimeOffset now)
+    /// <param name="zone">Whose days and hours an unusual hour is judged in; this PC's when left out.</param>
+    public OutboundCandidateReport ReadOutboundCandidates(DateTimeOffset now, TimeZoneInfo? zone = null)
     {
-        lock (gate) return ReadOutboundCandidatesLocked(now);
+        lock (gate) return ReadOutboundCandidatesLocked(now, zone);
     }
 
-    private OutboundCandidateReport ReadOutboundCandidatesLocked(DateTimeOffset now)
+    private OutboundCandidateReport ReadOutboundCandidatesLocked(DateTimeOffset now, TimeZoneInfo? zone = null)
     {
         static double Seconds(string text) => DateTimeOffset.Parse(text, System.Globalization.CultureInfo.InvariantCulture).ToUnixTimeSeconds();
         static ulong Bytes(IntPtr statement, int column) => (ulong)Math.Max(0, WinSqlite.ColumnInt64(statement, column));
@@ -422,7 +435,8 @@ public sealed partial class ObservationStore
         var judgments = ReadOutboundCandidateJudgmentsLocked();
         var expected = judgments.Values.Where(judgment => judgment.Verdict == OutboundCandidateVerdict.Expected)
             .Select(judgment => judgment.CandidateId).ToHashSet(StringComparer.Ordinal);
-        var report = OutboundCandidateRules.Evaluate(hours, days, firstSeen, now, expected);
+        var report = OutboundCandidateRules.Evaluate(hours, days, firstSeen, now, expected)
+            .Adding(ReadUnusualHoursLocked(hours, now, zone ?? TimeZoneInfo.Local), now);
         return report with
         {
             Judgments = report.Candidates.Select(candidate => judgments.GetValueOrDefault(candidate.Id)).OfType<OutboundCandidateJudgment>().ToList(),
@@ -449,7 +463,7 @@ public sealed partial class ObservationStore
             && DailyChangeRules.DayStart(now, zone) == cached.DayStart)
             return cached;
         static double Seconds(string text) => DateTimeOffset.Parse(text, System.Globalization.CultureInfo.InvariantCulture).ToUnixTimeSeconds();
-        var report = ReadOutboundCandidatesLocked(now);
+        var report = ReadOutboundCandidatesLocked(now, zone);
         var from = DailyChangeRules.DayStart(now, zone, DailyChangeRules.ComparisonDays).ToUniversalTime().ToString("O");
 
         var monitored = new Dictionary<double, long>();
