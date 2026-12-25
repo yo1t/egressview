@@ -28,6 +28,8 @@ public struct AgentAIConversationMessage: Codable, Equatable, Identifiable, Send
     /// For an answer that named what it is based on (P3-219). `body` is then
     /// without the marks, so a later question does not carry old numbering.
     public let evidence: AgentAIAnswerEvidence?
+    /// Nil for a question, and for an answer from before 0.5.177.
+    public let verdict: AgentAIVerdict?
 
     public init(
         id: UUID = UUID(), conversationID: UUID, requestID: UUID,
@@ -36,7 +38,7 @@ public struct AgentAIConversationMessage: Codable, Equatable, Identifiable, Send
         status: AgentAIMessageStatus = .complete, errorCode: String? = nil,
         inputTokens: Int? = nil, outputTokens: Int? = nil,
         estimatedCostUSD: Double? = nil, pricingVersion: String? = nil,
-        evidence: AgentAIAnswerEvidence? = nil
+        evidence: AgentAIAnswerEvidence? = nil, verdict: AgentAIVerdict? = nil
     ) {
         self.id = id
         self.conversationID = conversationID
@@ -53,6 +55,7 @@ public struct AgentAIConversationMessage: Codable, Equatable, Identifiable, Send
         self.estimatedCostUSD = estimatedCostUSD
         self.pricingVersion = pricingVersion
         self.evidence = evidence
+        self.verdict = verdict
     }
 }
 

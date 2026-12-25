@@ -590,7 +590,7 @@ final class AgentOllamaController: ObservableObject {
                     conversationID: conversationID, requestID: requestID,
                     role: .assistant, body: answer.text, model: configuration.model,
                     inputTokens: reply.inputTokens, outputTokens: reply.outputTokens,
-                    evidence: answer.evidence
+                    evidence: answer.evidence, verdict: answer.verdict
                 ))
                 statusState = .completed(configuration.model)
             } catch {
@@ -691,7 +691,7 @@ final class AgentOllamaController: ObservableObject {
                     outputTokens: reply.outputTokens,
                     estimatedCostUSD: reply.estimatedCostUSD,
                     pricingVersion: AgentAIPriceCatalog.version,
-                    evidence: answer.evidence
+                    evidence: answer.evidence, verdict: answer.verdict
                 ))
                 anthropicStatus = L("Analysis completed with %@.", configuration.model)
             } catch {
@@ -787,7 +787,7 @@ final class AgentOllamaController: ObservableObject {
                     body: answer.text, provider: AgentAIProvider.openAI.rawValue, model: configuration.model,
                     inputTokens: reply.inputTokens, outputTokens: reply.outputTokens,
                     estimatedCostUSD: reply.estimatedCostUSD, pricingVersion: AgentAIPriceCatalog.version,
-                    evidence: answer.evidence
+                    evidence: answer.evidence, verdict: answer.verdict
                 ))
                 openAIStatus = L("Analysis completed with %@.", configuration.model)
             } catch {
@@ -1259,7 +1259,7 @@ final class AgentOllamaController: ObservableObject {
                     body: answer.text, provider: AgentAIProvider.bedrock.rawValue, model: configuration.model,
                     inputTokens: reply.inputTokens, outputTokens: reply.outputTokens,
                     estimatedCostUSD: reply.estimatedCostUSD, pricingVersion: AgentAIPriceCatalog.version,
-                    evidence: answer.evidence
+                    evidence: answer.evidence, verdict: answer.verdict
                 ))
                 bedrockStatus = L("Analysis completed with %@.", configuration.model)
             } catch {

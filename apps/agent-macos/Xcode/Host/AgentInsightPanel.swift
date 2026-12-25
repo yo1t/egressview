@@ -371,7 +371,7 @@ struct AgentInsightPanel: View {
             Text(L(
                 "Period: %@ – %@.", previewDate(sent.context.periodStart), previewDate(sent.context.periodEnd)
             ) + " " + L(
-                "What this tab shows will be sent to %@: totals, up to %lld application names, up to %lld destination names or addresses, what was unusual with your answers and notes, and the addresses that tried the honeypot ports. API charges may apply. No API key or raw connection rows are included.",
+                "What this tab shows will be sent to %@: totals, up to %lld application names, up to %lld destination names or addresses, what was unusual with your answers and notes, the addresses that tried the honeypot ports, and destinations found on a threat list. API charges may apply. No API key or raw connection rows are included.",
                 ollama.currentProviderTitle,
                 sent.context.topApplications.count, sent.context.topDestinations.count
             ))
@@ -511,7 +511,7 @@ struct AgentInsightPanel: View {
             )
         case .honeypot:
             scrollTarget = Self.honeypotsID
-        case .total, .application, .destination, .unusualHour:
+        case .total, .application, .destination, .unusualHour, .threat:
             openEvidence(quote)
         }
     }
@@ -529,7 +529,7 @@ struct AgentInsightPanel: View {
                 if message.evidence != nil {
                     Button(L("Copy")) {
                         NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(message.body, forType: .string)
+                        NSPasteboard.general.setString(AgentAIVerdictView.copyText(message), forType: .string)
                     }
                     .buttonStyle(.borderless)
                     .font(.caption)
@@ -546,6 +546,7 @@ struct AgentInsightPanel: View {
                             : L("Delete this answer")
                     )
             }
+            if let verdict = message.verdict { AgentAIVerdictView(verdict: verdict) }
             if let evidence = message.evidence {
                 AgentAIAnswerView(evidence: evidence) { open($0, $1, of: message) }
             } else {

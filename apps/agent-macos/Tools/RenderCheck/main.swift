@@ -260,10 +260,17 @@ enum RenderCheck {
             // An AI answer with the records beside it, and what they open (P3-219).
             let answer = sampleAnswer(day, japanese: language == "ja")
             for width in [1_094.0, 1_600] {
-                save(AgentAIAnswerView(evidence: answer) { _, _ in }.padding(12)
-                        .fixedSize(horizontal: false, vertical: true),
-                     width: width, height: width > 1_300 ? 600 : 780, to: "\(output)/ai-answer-\(Int(width))-\(language).png")
+                save(VStack(alignment: .leading, spacing: 10) {
+                        AgentAIVerdictView(verdict: sampleVerdicts(japanese: language == "ja")[0])
+                        AgentAIAnswerView(evidence: answer) { _, _ in }
+                     }.padding(12).fixedSize(horizontal: false, vertical: true),
+                     width: width, height: width > 1_300 ? 720 : 900, to: "\(output)/ai-answer-\(Int(width))-\(language).png")
             }
+            save(VStack(spacing: 10) {
+                    ForEach(Array(sampleVerdicts(japanese: language == "ja").enumerated()), id: \.offset) {
+                        AgentAIVerdictView(verdict: $1)
+                    }
+                 }.padding(12), width: 1_094, height: 640, to: "\(output)/ai-verdicts-\(language).png")
             let (_, asked, askedDetail) = sampleCandidateDetails()[0]
             save(AgentCandidateDetailPage(
                     review: .constant(AgentCandidateReview(asked, unanswered: [])), judgments: [:], actions: actions,
@@ -623,6 +630,23 @@ private func sampleDailyChanges(
 
 /// Every kind of record, one sentence without any and one that names
 /// something it was not given.
+@MainActor
+private func sampleVerdicts(japanese: Bool) -> [AgentAIVerdict] {
+    func verdict(_ level: AgentAIVerdict.Level, _ ja: String, _ en: String) -> AgentAIVerdict {
+        AgentAIVerdict(level: level, reason: japanese ? ja : en)
+    }
+    var overruled = verdict(.normal, "", "")
+    overruled.listedDestinations = 1
+    overruled.honeypotAttempts = 2
+    var unclear = verdict(.unclear, "監視できた時間が短く、普段と比べられません。", "Too little was monitored to compare with the usual.")
+    unclear.threatsChecked = false
+    return [
+        verdict(.check, "**Example Photos**の送信が、普段の上限を大きく超えています。", "**Example Photos** sent far more than its usual."),
+        verdict(.normal, "通信量も時間帯も、普段の範囲に収まっています。", "Amounts and times are within the usual range."),
+        overruled, unclear, AgentAIVerdict(level: .missing),
+    ]
+}
+
 @MainActor
 private func sampleAnswer(_ day: Date, japanese: Bool) -> AgentAIAnswerEvidence {
     let mib: UInt64 = 1 << 20
