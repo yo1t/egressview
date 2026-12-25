@@ -54,6 +54,8 @@
   <system:String x:Key="AiUsualHourFormat">{0} (up to {1} in a usual hour)</system:String>
   <system:String x:Key="AiTriedPortFormat">Tried port {0}</system:String>
   <system:String x:Key="AiOnThreatList">On a threat list</system:String>
+  <system:String x:Key="AiOnThreatListHigh">On a threat list (high confidence)</system:String>
+  <system:String x:Key="AiOnThreatListLow">On a threat list (low confidence)</system:String>
   <system:String x:Key="AiLookCloser">Look closer</system:String>
   <system:String x:Key="AiSeeAttempts">See the attempts</system:String>
   <system:String x:Key="AiWhenAsked">When you asked</system:String>

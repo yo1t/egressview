@@ -21,6 +21,10 @@ public sealed record AiEvidence(string Ref, AiEvidenceKind Kind)
     public string? Destination { get; init; }
     /// For a listed destination, where it was found.
     public string? Address { get; init; }
+    /// For a listed destination, `high` or `low`: a low one is usually an
+    /// ordinary service that once hosted something harmful. Null in answers
+    /// kept from before this was recorded.
+    public string? Confidence { get; init; }
     /// The times it was counted over; more than one for separate hours.
     public IReadOnlyList<AiEvidencePeriod> Periods { get; init; } = [];
     public long? Connections { get; init; }
@@ -201,6 +205,7 @@ public static partial class AiEvidenceReader
         foreach (var entry in context.Threats?.Entries ?? [])
             Add(entry.Ref, AiEvidenceKind.Threat, item => item with
             {
+                Confidence = entry.Confidence,
                 Application = entry.Application, Destination = entry.Destination, Address = entry.Address, Periods = period,
                 Connections = entry.Connections, Bytes = Unsigned(entry.MeasuredBytes), ConnectionsWithoutBytes = entry.ConnectionsWithoutBytes,
             });

@@ -148,7 +148,8 @@ internal static class AiEvidenceTests
 
         var listed = Judged([Finding("files.example.com", "low"), Finding("bad.example.net", "high")]);
         Assert(listed.Threats is { HighConfidenceDestinations: 1, LowConfidenceDestinations: 1 } && listed.Threats.Entries.Select(entry => entry.Destination).SequenceEqual(["bad.example.net", "files.example.com"])
-               && AiEvidenceReader.Read("- 一致があります。 [m1]", listed).Evidence!.Items is [{ Kind: AiEvidenceKind.Threat, Destination: "bad.example.net", OpensLog: true }]
+               && AiEvidenceReader.Read("- 一致があります。 [m1]", listed).Evidence!.Items is [{ Kind: AiEvidenceKind.Threat, Destination: "bad.example.net", Confidence: "high", OpensLog: true }]
+               && AiEvidenceReader.Read("- 一致があります。 [m2]", listed).Evidence!.Items is [{ Destination: "files.example.com", Confidence: "low" }]
                && !AiInsightContextBuilder.Preview(listed).Contains("192.0.2.10"), "listed destinations go with the surest first, by name");
     }
 

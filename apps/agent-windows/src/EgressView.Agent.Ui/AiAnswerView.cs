@@ -298,7 +298,7 @@ internal static class AiEvidenceText
 
     internal static IReadOnlyList<string> Notes(AiEvidence item) => item.Kind switch
     {
-        AiEvidenceKind.Threat => [Text("AiOnThreatList"), Format("AiAmountFormat", Amount(item)), When(item)],
+        AiEvidenceKind.Threat => [Text(item.Confidence switch { "high" => "AiOnThreatListHigh", "low" => "AiOnThreatListLow", _ => "AiOnThreatList" }), Format("AiAmountFormat", Amount(item)), When(item)],
         AiEvidenceKind.Candidate or AiEvidenceKind.UnusualHour or AiEvidenceKind.Honeypot => [When(item)],
         _ => [Format("AiAmountFormat", Amount(item)), When(item)],
     };

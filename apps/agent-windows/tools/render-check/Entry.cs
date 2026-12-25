@@ -1994,7 +1994,7 @@ internal static class Entry
             new("a1", AiEvidenceKind.Application) { Application = "Unknown", Periods = period, Connections = 5_120, PreviousConnections = 0, Bytes = 9_000 },
             new("t1", AiEvidenceKind.UnusualHour) { Application = "Example Mail", Periods = [new(day, day.AddHours(2)), new(day.AddHours(5), day.AddHours(6))], Bytes = 3_000 },
             new("h1", AiEvidenceKind.Honeypot) { Destination = "192.0.2.93", Periods = [new(day, day)], Ports = [3389] },
-            new("m1", AiEvidenceKind.Threat) { Application = "browser.exe", Destination = "a-rather-long-name.of-some-region.bad.example.net", Address = "192.0.2.10", Periods = period, Connections = 4, Bytes = 2_048 },
+            new("m1", AiEvidenceKind.Threat) { Application = "browser.exe", Destination = "a-rather-long-name.of-some-region.bad.example.net", Address = "192.0.2.10", Confidence = "low", Periods = period, Connections = 4, Bytes = 2_048 },
         ];
         AiMessageRow Answer(AiVerdict verdict, AiAnswerEvidence? evidence, string body = "- **本文**です。", Action<AiQuote>? open = null) =>
             new(new(Guid.NewGuid(), Guid.Empty, "assistant", body, day, "Bedrock", "example.model", 1_200, 300) { Verdict = verdict, Evidence = evidence }, open);
@@ -2006,6 +2006,10 @@ internal static class Entry
             new("別のアプリも増えています。", true, [], true),
             new("全体としては落ち着いています。", false, [], false),
         ], items);
+        // How sure the list is, and nothing about it where an older answer does not say.
+        var notes = new[] { "high", "low", null }.Select(confidence => AiEvidenceText.Notes(items[^1] with { Confidence = confidence })[0]).ToArray();
+        if (!notes.SequenceEqual(new[] { "AiOnThreatListHigh", "AiOnThreatListLow", "AiOnThreatList" }.Select(LocalizationManager.Text)) || notes.Distinct().Count() != 3)
+            throw new InvalidOperationException($"A listed destination reads: {string.Join(" / ", notes)}");
         AiVerdict[] verdicts =
         [
             new(AiVerdictLevel.Check, "**Example Photos** の送信が、普段より大幅に多くなっています。"),
