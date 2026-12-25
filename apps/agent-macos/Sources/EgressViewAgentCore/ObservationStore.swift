@@ -1182,33 +1182,87 @@ public final class ObservationStore: @unchecked Sendable {
     public func destinationsForThreatMatching(
         from: Date, to: Date
     ) throws -> [ThreatCandidate] {
-        let statement = try prepare("""
-        SELECT remote_address, remote_hostname, process_name,
-               count(*), max(last_observed_at), min(first_observed_at),
-               sum(coalesce(bytes_in, 0) + coalesce(bytes_out, 0)),
-               sum(CASE WHEN bytes_in IS NULL AND bytes_out IS NULL THEN 1 ELSE 0 END)
-        FROM observations
-        WHERE last_observed_at >= \(from.timeIntervalSince1970)
-          AND last_observed_at <= \(to.timeIntervalSince1970)
-        GROUP BY remote_address, remote_hostname, process_name
-        """)
-        defer { sqlite3_finalize(statement) }
-        var result: [ThreatCandidate] = []
-        while sqlite3_step(statement) == SQLITE_ROW {
-            guard let address = text(statement, 0) else { continue }
-            result.append(ThreatCandidate(
-                address: address,
-                hostname: text(statement, 1),
-                processName: text(statement, 2) ?? "",
-                sessionCount: Int(sqlite3_column_int64(statement, 3)),
-                lastObservedAt: Date(timeIntervalSince1970: sqlite3_column_double(statement, 4)),
-                firstObservedAt: Date(timeIntervalSince1970: sqlite3_column_double(statement, 5)),
-                bytes: UInt64(max(0, sqlite3_column_int64(statement, 6))),
-                observationsWithoutBytes: Int(sqlite3_column_int64(statement, 7))
-            ))
+        // An hour at a time. Grouping the whole period in one statement sorts
+        // every row in it, and SQLite writes a sort that outgrows its cache to
+        // a temporary file: 11 MB for a day and 233 MB for thirty on one Mac,
+        // every few seconds while the window was open. An hour fits in memory.
+        struct Key: Hashable {
+            let address: String
+            let hostname: String?
+            let processName: String
         }
-        return result
+        let start = from.timeIntervalSince1970, end = to.timeIntervalSince1970
+        return try lock.withLock {
+            let statement = try prepare("""
+            SELECT remote_address, remote_hostname, process_name,
+                   count(*), max(last_observed_at), min(first_observed_at),
+                   sum(coalesce(bytes_in, 0) + coalesce(bytes_out, 0)),
+                   sum(CASE WHEN bytes_in IS NULL AND bytes_out IS NULL THEN 1 ELSE 0 END)
+            FROM observations
+            WHERE last_observed_at >= ?1 AND last_observed_at < ?2
+              AND last_observed_at <= ?3
+            GROUP BY remote_address, remote_hostname, process_name
+            """)
+            defer { sqlite3_finalize(statement) }
+            // Start at the oldest row: a period can reach far back past it.
+            var slice = max(start, try scalarDouble("SELECT MIN(last_observed_at) FROM observations") ?? end)
+            var found: [Key: ThreatCandidate] = [:]
+            while slice <= end {
+                let next = slice + Self.threatMatchingSlice
+                sqlite3_reset(statement)
+                sqlite3_bind_double(statement, 1, slice)
+                sqlite3_bind_double(statement, 2, next)
+                sqlite3_bind_double(statement, 3, end)
+                while sqlite3_step(statement) == SQLITE_ROW {
+                    guard let address = text(statement, 0) else { continue }
+                    let key = Key(
+                        address: address, hostname: text(statement, 1), processName: text(statement, 2) ?? ""
+                    )
+                    let earlier = found[key]
+                    let last = Date(timeIntervalSince1970: sqlite3_column_double(statement, 4))
+                    let first = Date(timeIntervalSince1970: sqlite3_column_double(statement, 5))
+                    found[key] = ThreatCandidate(
+                        address: address,
+                        hostname: key.hostname,
+                        processName: key.processName,
+                        sessionCount: (earlier?.sessionCount ?? 0) + Int(sqlite3_column_int64(statement, 3)),
+                        lastObservedAt: max(earlier?.lastObservedAt ?? last, last),
+                        firstObservedAt: min(earlier?.firstObservedAt ?? first, first),
+                        bytes: (earlier?.bytes ?? 0) + UInt64(max(0, sqlite3_column_int64(statement, 6))),
+                        observationsWithoutBytes: (earlier?.observationsWithoutBytes ?? 0)
+                            + Int(sqlite3_column_int64(statement, 7))
+                    )
+                }
+                slice = next
+            }
+            // The order one statement gave: address, then name, then process.
+            return found.values.sorted {
+                ($0.address, $0.hostname ?? "", $0.processName) < ($1.address, $1.hostname ?? "", $1.processName)
+            }
+        }
     }
+
+    private static let threatMatchingSlice: TimeInterval = 3_600
+
+    /// A period cut into stretches short enough to group without a temporary
+    /// file. The charts read every few seconds while the window is open, and
+    /// thirty days in one statement wrote about 100 MB each time. Giving SQLite
+    /// more memory instead kept it from writing, but the freed blocks stayed
+    /// with the process and it grew by about 50 MB per refresh.
+    ///
+    /// Each stretch reads the hourly table where the whole period would have,
+    /// and the raw rows elsewhere, so nothing is counted twice or missed.
+    private func chartSlices(
+        from: Date, to: Date, aggregateStart: Double, aggregateEnd: Double
+    ) -> [(start: Double, end: Double, aggregateStart: Double, aggregateEnd: Double)] {
+        let last = to.timeIntervalSince1970
+        return stride(from: from.timeIntervalSince1970, to: last, by: Self.chartSlice).map { start in
+            let end = min(start + Self.chartSlice, last)
+            return (start, end, min(max(aggregateStart, start), end), min(max(aggregateEnd, start), end))
+        }
+    }
+
+    private static let chartSlice: TimeInterval = 6 * 3_600
 
     public func coverageSessions(from: Date, to: Date) throws -> [CoverageSession] {
         let statement = try prepare("""
@@ -1905,26 +1959,40 @@ public final class ObservationStore: @unchecked Sendable {
                 GROUP BY process_name, destination
             )
             GROUP BY process_name, destination
-            ORDER BY sessions DESC
             """
             let statement = try prepare(sql)
             defer { sqlite3_finalize(statement) }
-            sqlite3_bind_double(statement, 1, from.timeIntervalSince1970)
-            sqlite3_bind_double(statement, 2, to.timeIntervalSince1970)
-            sqlite3_bind_double(statement, 3, ranges.aggregateStart)
-            sqlite3_bind_double(statement, 4, ranges.aggregateEnd)
-
-            var rows: [AppDestinationTotal] = []
-            while sqlite3_step(statement) == SQLITE_ROW {
-                rows.append(AppDestinationTotal(
-                    processName: text(statement, 0) ?? "",
-                    destination: text(statement, 1) ?? "",
-                    sessionCount: Int(sqlite3_column_int64(statement, 2)),
-                    bytes: UInt64(max(0, sqlite3_column_int64(statement, 3))),
-                    observationsWithoutBytes: Int(sqlite3_column_int64(statement, 4))
-                ))
+            struct Key: Hashable {
+                let processName: String
+                let destination: String
             }
-            return rows
+            var found: [Key: (sessions: Int, bytes: UInt64, unknown: Int)] = [:]
+            for slice in chartSlices(from: from, to: to, aggregateStart: ranges.aggregateStart, aggregateEnd: ranges.aggregateEnd) {
+                sqlite3_reset(statement)
+                sqlite3_bind_double(statement, 1, slice.start)
+                sqlite3_bind_double(statement, 2, slice.end)
+                sqlite3_bind_double(statement, 3, slice.aggregateStart)
+                sqlite3_bind_double(statement, 4, slice.aggregateEnd)
+                while sqlite3_step(statement) == SQLITE_ROW {
+                    let key = Key(processName: text(statement, 0) ?? "", destination: text(statement, 1) ?? "")
+                    var total = found[key] ?? (0, 0, 0)
+                    total.sessions += Int(sqlite3_column_int64(statement, 2))
+                    total.bytes += UInt64(max(0, sqlite3_column_int64(statement, 3)))
+                    total.unknown += Int(sqlite3_column_int64(statement, 4))
+                    found[key] = total
+                }
+            }
+            return found.map { key, total in
+                AppDestinationTotal(
+                    processName: key.processName, destination: key.destination,
+                    sessionCount: total.sessions, bytes: total.bytes,
+                    observationsWithoutBytes: total.unknown
+                )
+            }.sorted {
+                $0.sessionCount != $1.sessionCount
+                    ? $0.sessionCount > $1.sessionCount
+                    : ($0.processName, $0.destination) < ($1.processName, $1.destination)
+            }
         }
     }
 
@@ -1989,26 +2057,28 @@ public final class ObservationStore: @unchecked Sendable {
             """
             let statement = try prepare(sql)
             defer { sqlite3_finalize(statement) }
-            sqlite3_bind_double(statement, 1, from.timeIntervalSince1970)
-            sqlite3_bind_double(statement, 2, to.timeIntervalSince1970)
-            sqlite3_bind_double(statement, 3, ranges.aggregateStart)
-            sqlite3_bind_double(statement, 4, ranges.aggregateEnd)
-
             var addresses = Set<String>()
             var namedAddresses = Set<String>()
             var connections = 0
             var namedConnections = 0
-            while sqlite3_step(statement) == SQLITE_ROW {
-                guard let address = text(statement, 0) else { continue }
-                let sessions = Int(sqlite3_column_int64(statement, 2))
-                addresses.insert(address)
-                connections += sessions
-                // Done here rather than in SQL because it needs to parse an
-                // address: a hostname that is a literal address is not a
-                // name, and SQL cannot tell one from a short hostname.
-                if DestinationName.isUsable(text(statement, 1), for: address) {
-                    namedAddresses.insert(address)
-                    namedConnections += sessions
+            for slice in chartSlices(from: from, to: to, aggregateStart: ranges.aggregateStart, aggregateEnd: ranges.aggregateEnd) {
+                sqlite3_reset(statement)
+                sqlite3_bind_double(statement, 1, slice.start)
+                sqlite3_bind_double(statement, 2, slice.end)
+                sqlite3_bind_double(statement, 3, slice.aggregateStart)
+                sqlite3_bind_double(statement, 4, slice.aggregateEnd)
+                while sqlite3_step(statement) == SQLITE_ROW {
+                    guard let address = text(statement, 0) else { continue }
+                    let sessions = Int(sqlite3_column_int64(statement, 2))
+                    addresses.insert(address)
+                    connections += sessions
+                    // Done here rather than in SQL because it needs to parse an
+                    // address: a hostname that is a literal address is not a
+                    // name, and SQL cannot tell one from a short hostname.
+                    if DestinationName.isUsable(text(statement, 1), for: address) {
+                        namedAddresses.insert(address)
+                        namedConnections += sessions
+                    }
                 }
             }
             return DestinationNameCoverage(
@@ -2232,7 +2302,7 @@ public final class ObservationStore: @unchecked Sendable {
                        COALESCE(SUM(COALESCE(bytes_in, 0) + COALESCE(bytes_out, 0)), 0) AS total_bytes,
                        SUM(CASE WHEN bytes_in IS NULL AND bytes_out IS NULL THEN 1 ELSE 0 END) AS unknown
                 FROM observations
-                WHERE last_observed_at >= ?1 AND last_observed_at < ?2
+                WHERE last_observed_at >= ?5 AND last_observed_at < ?2
                   AND (last_observed_at < ?6 OR last_observed_at >= ?7)
                 GROUP BY bucket, process_name
                 UNION ALL
@@ -2242,7 +2312,7 @@ public final class ObservationStore: @unchecked Sendable {
                        SUM(bytes_in + bytes_out) AS total_bytes,
                        0 AS unknown
                 FROM hourly_rollup
-                WHERE hour_start >= ?1 AND hour_start < ?2
+                WHERE hour_start >= ?5 AND hour_start < ?2
                   AND hour_start NOT IN (SELECT hour_start FROM chart_hourly)
                 GROUP BY bucket, process_name
             )
@@ -2250,24 +2320,37 @@ public final class ObservationStore: @unchecked Sendable {
             """
             let statement = try prepare(sql)
             defer { sqlite3_finalize(statement) }
-            sqlite3_bind_double(statement, 1, from.timeIntervalSince1970)
-            sqlite3_bind_double(statement, 2, to.timeIntervalSince1970)
-            sqlite3_bind_double(statement, 3, width)
-            sqlite3_bind_int64(statement, 4, Int64(bucketCount - 1))
-            sqlite3_bind_double(statement, 6, ranges.aggregateStart)
-            sqlite3_bind_double(statement, 7, ranges.aggregateEnd)
-
-            var rows: [AppTimelineTotal] = []
-            while sqlite3_step(statement) == SQLITE_ROW {
-                rows.append(AppTimelineTotal(
-                    bucketIndex: Int(sqlite3_column_int64(statement, 0)),
-                    processName: text(statement, 1) ?? "",
-                    sessionCount: Int(sqlite3_column_int64(statement, 2)),
-                    bytes: UInt64(max(0, sqlite3_column_int64(statement, 3))),
-                    observationsWithoutBytes: Int(sqlite3_column_int64(statement, 4))
-                ))
+            struct Key: Hashable {
+                let bucket: Int
+                let processName: String
             }
-            return rows
+            var found: [Key: (sessions: Int, bytes: UInt64, unknown: Int)] = [:]
+            for slice in chartSlices(from: from, to: to, aggregateStart: ranges.aggregateStart, aggregateEnd: ranges.aggregateEnd) {
+                sqlite3_reset(statement)
+                // Buckets count from the start of the period, not of the slice.
+                sqlite3_bind_double(statement, 1, from.timeIntervalSince1970)
+                sqlite3_bind_double(statement, 2, slice.end)
+                sqlite3_bind_double(statement, 3, width)
+                sqlite3_bind_int64(statement, 4, Int64(bucketCount - 1))
+                sqlite3_bind_double(statement, 5, slice.start)
+                sqlite3_bind_double(statement, 6, slice.aggregateStart)
+                sqlite3_bind_double(statement, 7, slice.aggregateEnd)
+                while sqlite3_step(statement) == SQLITE_ROW {
+                    let key = Key(bucket: Int(sqlite3_column_int64(statement, 0)), processName: text(statement, 1) ?? "")
+                    var total = found[key] ?? (0, 0, 0)
+                    total.sessions += Int(sqlite3_column_int64(statement, 2))
+                    total.bytes += UInt64(max(0, sqlite3_column_int64(statement, 3)))
+                    total.unknown += Int(sqlite3_column_int64(statement, 4))
+                    found[key] = total
+                }
+            }
+            return found.map { key, total in
+                AppTimelineTotal(
+                    bucketIndex: key.bucket, processName: key.processName,
+                    sessionCount: total.sessions, bytes: total.bytes,
+                    observationsWithoutBytes: total.unknown
+                )
+            }.sorted { ($0.bucketIndex, $0.processName) < ($1.bucketIndex, $1.processName) }
         }
     }
 
@@ -2564,20 +2647,39 @@ public final class ObservationStore: @unchecked Sendable {
             """
             let statement = try prepare(sql)
             defer { sqlite3_finalize(statement) }
-            sqlite3_bind_double(statement, 1, from.timeIntervalSince1970)
-            sqlite3_bind_double(statement, 2, to.timeIntervalSince1970)
-            sqlite3_bind_double(statement, 3, ranges.aggregateStart)
-            sqlite3_bind_double(statement, 4, ranges.aggregateEnd)
-            var placed: [PlacedDestination] = []
-            while sqlite3_step(statement) == SQLITE_ROW {
-                placed.append(PlacedDestination(
-                    latitude: sqlite3_column_double(statement, 0),
-                    longitude: sqlite3_column_double(statement, 1),
-                    countryCode: text(statement, 2),
-                    city: text(statement, 3),
-                    sessionCount: Int(sqlite3_column_int64(statement, 4)),
-                    bytes: UInt64(max(0, sqlite3_column_int64(statement, 5)))
-                ))
+            struct Key: Hashable {
+                let latitude: Double
+                let longitude: Double
+                let countryCode: String?
+                let city: String?
+            }
+            var found: [Key: (sessions: Int, bytes: UInt64)] = [:]
+            for slice in chartSlices(from: from, to: to, aggregateStart: ranges.aggregateStart, aggregateEnd: ranges.aggregateEnd) {
+                sqlite3_reset(statement)
+                sqlite3_bind_double(statement, 1, slice.start)
+                sqlite3_bind_double(statement, 2, slice.end)
+                sqlite3_bind_double(statement, 3, slice.aggregateStart)
+                sqlite3_bind_double(statement, 4, slice.aggregateEnd)
+                while sqlite3_step(statement) == SQLITE_ROW {
+                    let key = Key(
+                        latitude: sqlite3_column_double(statement, 0), longitude: sqlite3_column_double(statement, 1),
+                        countryCode: text(statement, 2), city: text(statement, 3)
+                    )
+                    var total = found[key] ?? (0, 0)
+                    total.sessions += Int(sqlite3_column_int64(statement, 4))
+                    total.bytes += UInt64(max(0, sqlite3_column_int64(statement, 5)))
+                    found[key] = total
+                }
+            }
+            let placed = found.map { key, total in
+                PlacedDestination(
+                    latitude: key.latitude, longitude: key.longitude,
+                    countryCode: key.countryCode, city: key.city,
+                    sessionCount: total.sessions, bytes: total.bytes
+                )
+            }.sorted {
+                ($0.latitude, $0.longitude, $0.countryCode ?? "", $0.city ?? "")
+                    < ($1.latitude, $1.longitude, $1.countryCode ?? "", $1.city ?? "")
             }
 
             let unplaced = try prepare("""
