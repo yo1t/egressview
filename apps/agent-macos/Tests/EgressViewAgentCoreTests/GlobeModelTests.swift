@@ -26,6 +26,26 @@ final class GlobeAggregatorTests: XCTestCase {
         XCTAssertEqual(model.unplacedTotal, 500, "the traffic is still counted")
     }
 
+    func testPlacesOfTheLastHourAreToldApartOnlyInALongerPeriod() {
+        let places = [placed(lat: 35.6, lon: 139.7, sessions: 3), placed(lat: 51.5, lon: -0.1, sessions: 1)]
+        func model(_ lastHour: [PlacedDestination]?) -> GlobeModel {
+            GlobeAggregator().aggregate(
+                placed: places, unplacedSessions: 0, unplacedBytes: 0,
+                metric: .sessions, hasLocationData: true, placedInLastHour: lastHour
+            )
+        }
+        XCTAssertFalse(model(nil).marksRecent, "the period is the hour")
+
+        let one = model([placed(lat: 51.5, lon: -0.1, sessions: 1)])
+        XCTAssertTrue(one.marksRecent)
+        XCTAssertEqual(one.recentCount, 1)
+        XCTAssertEqual(one.points.filter(\.isRecent).map(\.latitude), [51.5])
+
+        let quiet = model([])
+        XCTAssertTrue(quiet.marksRecent, "a quiet hour is said, not hidden")
+        XCTAssertEqual(quiet.recentCount, 0)
+    }
+
     func testLocationsButNoTrafficIsADifferentMessage() {
         let model = GlobeAggregator().aggregate(
             placed: [], unplacedSessions: 0, unplacedBytes: 0,

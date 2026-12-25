@@ -164,6 +164,25 @@ public struct AgentGlobeChart: View {
         .controlSize(.small)
     }
 
+    /// What the marks and the lines mean: on one line where it fits.
+    private var legend: some View {
+        let size = Text(model.metric == .bytes
+                        ? L("Mark size is data volume")
+                        : L("Mark size is the number of connections"))
+        let lines = Text(L("Brighter lines: the last hour"))
+        return Group {
+            if countryView == .globe, model.marksRecent, home != nil {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) { size; lines }
+                    VStack(alignment: .leading, spacing: 1) { size; lines }
+                }
+            } else {
+                size.minimumScaleFactor(0.90).allowsTightening(true)
+            }
+        }
+        .lineLimit(1)
+    }
+
     public var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
@@ -184,14 +203,9 @@ public struct AgentGlobeChart: View {
                     .labelsHidden()
                     .frame(width: 165)
                 }
-                Text(model.metric == .bytes
-                     ? L("Mark size is data volume")
-                     : L("Mark size is the number of connections"))
+                legend
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.90)
-                    .allowsTightening(true)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -296,9 +310,11 @@ public struct AgentGlobeChart: View {
                      model.visitedCountryCount)
         }
         let place = busiest.city ?? busiest.countryCode ?? L("an unnamed place")
-        return L("%1$lld places, %2$lld%% of traffic placed. The busiest is %3$@. %4$lld countries are retained in local history.",
-                 model.points.count, Int((model.placedShare * 100).rounded()), place,
-                 model.visitedCountryCount)
+        let whole = L("%1$lld places, %2$lld%% of traffic placed. The busiest is %3$@. %4$lld countries are retained in local history.",
+                      model.points.count, Int((model.placedShare * 100).rounded()), place,
+                      model.visitedCountryCount)
+        guard model.marksRecent else { return whole }
+        return whole + " " + L("%lld places were reached in the last hour.", model.recentCount)
     }
 
 }
@@ -347,6 +363,17 @@ private final class AgentGlobeDrawingView: NSView {
     private var isDragging = false
     private var timer: Timer?
 
+    /// Nil until the first map is ready, and for good where Metal is not
+    /// available. `draw(_:)` below draws the globe in the meantime.
+    private var pipelines: AgentGlobePipelines?
+    private var map: AgentGlobeMap?
+    private var scene: AgentGlobeScene?
+    private var palette: AgentGlobePalette?
+    private var isDrawingMap = false
+    private var metalFailed = false
+    private var occlusionObserver: NSObjectProtocol?
+    private let metalLayer = CAMetalLayer()
+
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
 
@@ -357,6 +384,12 @@ private final class AgentGlobeDrawingView: NSView {
         // Core Animation may prepare this layer away from the main display
         // pass. The animation clock still runs on the main run loop.
         layer?.drawsAsynchronously = true
+        metalLayer.pixelFormat = .bgra8Unorm
+        metalLayer.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
+        metalLayer.isOpaque = false
+        metalLayer.maximumDrawableCount = 2
+        metalLayer.isHidden = true
+        layer?.addSublayer(metalLayer)
     }
 
     @available(*, unavailable)
@@ -366,6 +399,7 @@ private final class AgentGlobeDrawingView: NSView {
 
     deinit {
         timer?.invalidate()
+        if let occlusionObserver { NotificationCenter.default.removeObserver(occlusionObserver) }
     }
 
     func configure(
@@ -394,14 +428,146 @@ private final class AgentGlobeDrawingView: NSView {
         self.isAnimating = isAnimating
         if rotationChanged { anchor = Date() }
         reconcileTimer()
+        if contentChanged {
+            scene = nil
+            prepareMap()
+        }
         if contentChanged || speedChanged || rotationChanged || !isAnimating {
-            needsDisplay = true
+            redraw()
         }
     }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        if let occlusionObserver { NotificationCenter.default.removeObserver(occlusionObserver) }
+        occlusionObserver = window.map { window in
+            NotificationCenter.default.addObserver(
+                forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.redraw() }
+            }
+        }
+        fitMetalLayer()
         reconcileTimer()
+    }
+
+    override func layout() {
+        super.layout()
+        fitMetalLayer()
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        fitMetalLayer()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        palette = nil
+        scene = nil
+        prepareMap()
+        redraw()
+    }
+
+    private var scale: CGFloat { window?.backingScaleFactor ?? 2 }
+
+    private func fitMetalLayer() {
+        let size = CGSize(width: (bounds.width * scale).rounded(), height: (bounds.height * scale).rounded())
+        guard metalLayer.frame != bounds || metalLayer.drawableSize != size
+                || metalLayer.contentsScale != scale else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        metalLayer.frame = bounds
+        metalLayer.contentsScale = scale
+        if size.width > 0, size.height > 0 { metalLayer.drawableSize = size }
+        CATransaction.commit()
+        scene = nil
+        prepareMap()
+        redraw()
+    }
+
+    /// Draws the map again where it no longer fits, away from the main thread.
+    ///
+    /// One at a time. What changed meanwhile is looked at when it is done, and
+    /// until then the previous map stays on screen.
+    private func prepareMap() {
+        guard !metalFailed, !isDrawingMap, let model, window != nil else { return }
+        let side = min(bounds.width, bounds.height) * scale
+        guard side >= 1 else { return }
+        let palette = self.palette ?? AgentGlobePalette(appearance: effectiveAppearance)
+        self.palette = palette
+        let key = AgentGlobeMap.Key(
+            visited: model.visitedCountryCodes, palette: palette, radius: side / 2, scale: scale
+        )
+        guard map?.key != key else { return }
+        isDrawingMap = true
+        let atlas = atlas
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let pipelines = AgentGlobePipelines.shared
+            let drawn = pipelines.flatMap { AgentGlobeMap(key: key, atlas: atlas, pipelines: $0) }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.isDrawingMap = false
+                guard let pipelines, let drawn else { return self.fallBack() }
+                self.pipelines = pipelines
+                self.map = drawn
+                self.metalLayer.device = pipelines.device
+                self.prepareMap()
+                self.redraw()
+            }
+        }
+    }
+
+    /// Core Graphics from here on. Slower, but never an empty card.
+    private func fallBack() {
+        metalFailed = true
+        map = nil
+        scene = nil
+        metalLayer.isHidden = true
+        needsDisplay = true
+    }
+
+    private func redraw() {
+        guard let pipelines, let map, let model, !metalFailed else {
+            needsDisplay = true
+            return
+        }
+        // Asking for a surface to draw on can wait up to a second while the
+        // window is covered. It is drawn when the window can be seen again.
+        guard let window, window.occlusionState.contains(.visible), bounds.width >= 1, bounds.height >= 1
+        else { return }
+        let palette = self.palette ?? map.key.palette
+        let side = min(bounds.width, bounds.height)
+        let scene = self.scene ?? AgentGlobeScene(
+            model: model, home: home, palette: palette,
+            side: side, scale: scale, device: pipelines.device
+        )
+        self.scene = scene
+        let frame = AgentGlobeFrame(
+            map: map, scene: scene, palette: palette,
+            centerLatitude: tilt, centerLongitude: (home?.longitude ?? 0) - spin(),
+            radius: side * scale / 2 - 1, scale: scale
+        )
+        autoreleasepool {
+            guard let drawable = metalLayer.nextDrawable(),
+                  let commands = pipelines.queue.makeCommandBuffer(),
+                  frame.encode(into: commands, target: drawable.texture, pipelines: pipelines)
+            else { return }
+            commands.addCompletedHandler { [weak self] finished in
+                guard finished.status == .error else { return }
+                DispatchQueue.main.async { self?.fallBack() }
+            }
+            commands.present(drawable)
+            commands.commit()
+        }
+        if metalLayer.isHidden {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            metalLayer.isHidden = false
+            CATransaction.commit()
+            // Clears the picture Core Graphics left underneath.
+            needsDisplay = true
+        }
     }
 
     private func reconcileTimer() {
@@ -415,7 +581,7 @@ private final class AgentGlobeDrawingView: NSView {
         if let timer, abs(timer.timeInterval - interval) < 0.0001 { return }
         timer?.invalidate()
         let next = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
-            self?.needsDisplay = true
+            MainActor.assumeIsolated { self?.redraw() }
         }
         timer = next
         RunLoop.main.add(next, forMode: .common)
@@ -440,7 +606,7 @@ private final class AgentGlobeDrawingView: NSView {
     override func mouseDragged(with event: NSEvent) {
         baseSpin += event.deltaX * 0.4
         tilt = max(-80, min(80, tilt + event.deltaY * 0.4))
-        needsDisplay = true
+        redraw()
     }
 
     override func mouseUp(with event: NSEvent) {
@@ -452,13 +618,21 @@ private final class AgentGlobeDrawingView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
-        guard let model, let context = NSGraphicsContext.current?.cgContext else { return }
-        draw(model: model, atlas: atlas, in: context, size: bounds.size, spin: spin())
+        guard metalLayer.isHidden, let model, let context = NSGraphicsContext.current?.cgContext else { return }
+        AgentGlobeCoreGraphics.draw(
+            model: model, atlas: atlas, home: home, tilt: tilt,
+            in: context, size: bounds.size, spin: spin()
+        )
     }
+}
 
-    private func draw(
+/// The globe without Metal: every line again for each frame.
+enum AgentGlobeCoreGraphics {
+    static func draw(
         model: GlobeModel,
         atlas: WorldAtlas?,
+        home: HomeLocation.Resolved?,
+        tilt: Double,
         in context: CGContext,
         size: CGSize,
         spin: Double
@@ -529,7 +703,7 @@ private final class AgentGlobeDrawingView: NSView {
             context.restoreGState()
             context.addPath(land)
             context.setStrokeColor(NSColor.cyan.withAlphaComponent(0.55).cgColor)
-            context.setLineWidth(0.6)
+            context.setLineWidth(AgentGlobeStyle.landWidth)
             context.strokePath()
         }
 
@@ -537,7 +711,7 @@ private final class AgentGlobeDrawingView: NSView {
             projection.project(latitude: $0.latitude, longitude: $0.longitude, in: rect)
         }
 
-        for point in model.points {
+        for point in AgentGlobeStyle.arcOrder(model) {
             guard let home else { break }
             let arc = GreatCircle.path(
                 from: home.coordinate,
@@ -565,24 +739,29 @@ private final class AgentGlobeDrawingView: NSView {
                         longitude: step.longitude,
                         in: rect
                     )
-                    if hiddenStarted { hidden.addLine(to: edge) } else {
+                    let last = hidden.isEmpty ? edge : hidden.currentPoint
+                    let isNear = hypot(edge.x - last.x, edge.y - last.y)
+                        <= side / 2 * AgentGlobeStyle.longestHiddenStep
+                    if hiddenStarted, isNear { hidden.addLine(to: edge) } else {
                         hidden.move(to: edge)
                         hiddenStarted = true
                     }
                 }
             }
             context.addPath(hidden)
-            context.setStrokeColor(NSColor.systemOrange.withAlphaComponent(0.10).cgColor)
-            context.setLineWidth(0.7)
+            context.setStrokeColor(NSColor.systemOrange.withAlphaComponent(AgentGlobeStyle.hiddenArcOpacity).cgColor)
+            context.setLineWidth(AgentGlobeStyle.hiddenArcWidth)
             context.strokePath()
             context.addPath(visible)
-            context.setStrokeColor(NSColor.systemOrange.withAlphaComponent(0.55).cgColor)
-            context.setLineWidth(0.9)
+            context.setStrokeColor(NSColor.systemOrange.withAlphaComponent(
+                AgentGlobeStyle.arcOpacity(isRecent: point.isRecent, in: model)
+            ).cgColor)
+            context.setLineWidth(AgentGlobeStyle.arcWidth)
             context.strokePath()
         }
 
         for point in model.points {
-            let radius = max(2.0, sqrt(point.weight) * side * 0.14)
+            let radius = AgentGlobeStyle.markRadius(weight: point.weight, side: side)
             let front = projection.project(
                 latitude: point.latitude,
                 longitude: point.longitude,
@@ -600,7 +779,9 @@ private final class AgentGlobeDrawingView: NSView {
                 height: radius * 2
             )
             context.setFillColor(
-                NSColor.systemOrange.withAlphaComponent(front == nil ? 0.18 : 0.85).cgColor
+                NSColor.systemOrange.withAlphaComponent(
+                    front == nil ? AgentGlobeStyle.hiddenMarkOpacity : AgentGlobeStyle.markOpacity
+                ).cgColor
             )
             context.fillEllipse(in: mark)
         }

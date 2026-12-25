@@ -349,6 +349,10 @@ fifteen frames to read as motion, and the difference is battery. It stops
 entirely when the window is closed or another tab is showing — a globe nobody
 can see does not need to turn.
 
+In any period longer than an hour, the lines to places this Mac connected to in
+the last hour are brighter than the rest, so what is happening now stands out
+from what happened earlier.
+
 ## Being told when something is wrong
 
 The agent can notify you, and each kind is a separate switch: a destination on a

@@ -935,13 +935,18 @@ final class AgentMainViewModel: ObservableObject {
                     data.timeline = TimelineAggregator().aggregate(buckets, selection: selection)
                     let locations = try store.destinationLocations(from: from, to: to)
                     let countryHistory = try store.countryVisitSummaries()
+                    // Told apart in any period longer than the hour itself.
+                    let lastHour = selection.scale == .hour ? nil : try store.destinationLocations(
+                        from: to.addingTimeInterval(-3_600), to: to
+                    ).placed
                     data.globe = GlobeAggregator().aggregate(
                         placed: locations.placed,
                         unplacedSessions: locations.unplacedSessions,
                         unplacedBytes: locations.unplacedBytes,
                         metric: selection.metric,
                         hasLocationData: try store.geoLocationCount() > 0,
-                        countryHistory: countryHistory
+                        countryHistory: countryHistory,
+                        placedInLastHour: lastHour
                     )
                     let sleeps = try store.sleepPeriods(from: from, to: to)
                     data.sleepPeriods = sleeps
