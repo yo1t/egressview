@@ -396,6 +396,11 @@ final class AgentMainViewModel: ObservableObject {
                     self.ticksSinceRefresh += 1
                     guard self.ticksSinceRefresh >= 4 else { return }
                 }
+                // A month is read less often than this timer ticks.
+                if self.selectedTab == .network {
+                    self.matchNetworkPacerToScale()
+                    guard self.networkPacer.isTimerReadDue() else { return }
+                }
                 self.ticksSinceRefresh = 0
                 self.refresh()
             }
@@ -607,8 +612,8 @@ final class AgentMainViewModel: ObservableObject {
     /// slower pace is not a worse screen. It is one read per interval either
     /// way; the interval is the only difference.
     /// Rebuilt when the period changes, because what a refresh costs depends
-    /// on the period -- see `TimeScale.liveFollowInterval`.
-    private var networkPacer = LiveLogPacer(interval: TimeScale.hour.liveFollowInterval)
+    /// on the period -- see `TimeScale.networkFollowInterval`.
+    private var networkPacer = LiveLogPacer(interval: TimeScale.hour.networkFollowInterval)
     private var networkPacerScale = TimeScale.hour
 
     /// What the candidate list may ask for (P3-194). The connections are
@@ -719,17 +724,24 @@ final class AgentMainViewModel: ObservableObject {
         }
     }
 
-    private func scheduleNetworkRefresh() {
+    private func matchNetworkPacerToScale() {
         if networkPacerScale != scale {
             // A week's refresh costs thirty-five times an hour's, so the pace
             // changes with the period rather than being one compromise for
             // all of them.
             networkPacerScale = scale
-            networkPacer = LiveLogPacer(interval: scale.liveFollowInterval)
+            networkPacer = LiveLogPacer(interval: scale.networkFollowInterval)
         }
+    }
+
+    private func scheduleNetworkRefresh() {
+        matchNetworkPacerToScale()
         guard let delay = networkPacer.schedule() else { return }
+        let scheduledScale = networkPacerScale
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self else { return }
+            // Scheduled for a period no longer shown, by a pacer since replaced.
+            guard self.networkPacerScale == scheduledScale else { return }
             // Re-checked on arrival at the deadline, not only when it was
             // scheduled: the tab and the window can both have changed while
             // waiting. Telling the pacer which of the two happened is what
@@ -866,6 +878,11 @@ final class AgentMainViewModel: ObservableObject {
         store: ObservationStore
     ) {
         isRefreshing = true
+        if selectedTab == .network {
+            // Whatever asked for it, so arrivals do not read again at once.
+            matchNetworkPacerToScale()
+            networkPacer.readElsewhere()
+        }
         let selection = VisualizationSelection(scale: scale, metric: metric, end: Date())
         let grouping = destinationGrouping
         let availability = threatAvailability

@@ -66,4 +66,34 @@ final class LiveLogPacerTests: XCTestCase {
             XCTAssertNil(pacer.schedule(now: now.addingTimeInterval(1)))
         }
     }
+
+    func test30日だけ概要を30秒ごとに読む() {
+        XCTAssertEqual(TimeScale.month.networkFollowInterval, 30)
+        for scale in TimeScale.allCases where scale != .month {
+            XCTAssertEqual(scale.networkFollowInterval, scale.liveFollowInterval)
+        }
+        // The log filtered to one app keeps following a month closely.
+        XCTAssertEqual(TimeScale.month.liveFollowInterval, 5)
+    }
+
+    func test期間の変更などで読んだ直後は間隔だけ待つ() {
+        var pacer = LiveLogPacer(interval: 30)
+        pacer.readElsewhere(at: now)
+        XCTAssertEqual(try XCTUnwrap(pacer.schedule(now: now.addingTimeInterval(2))), 28, accuracy: 0.001)
+        // A read for another reason does not queue a second one.
+        pacer.readElsewhere(at: now.addingTimeInterval(3))
+        XCTAssertNil(pacer.schedule(now: now.addingTimeInterval(4)))
+    }
+
+    func test15秒のタイマーは30秒の間隔を縮めない() {
+        var pacer = LiveLogPacer(interval: 30)
+        XCTAssertTrue(pacer.isTimerReadDue(now: now), "一度も読んでいないのに読まない")
+        pacer.readElsewhere(at: now)
+        XCTAssertFalse(pacer.isTimerReadDue(now: now.addingTimeInterval(15)))
+        XCTAssertTrue(pacer.isTimerReadDue(now: now.addingTimeInterval(29.9)))
+        _ = pacer.schedule(now: now.addingTimeInterval(20))
+        XCTAssertFalse(pacer.isTimerReadDue(now: now.addingTimeInterval(30)), "予約と重ねて読む")
+        pacer.cancelled()
+        XCTAssertTrue(pacer.isTimerReadDue(now: now.addingTimeInterval(30)))
+    }
 }

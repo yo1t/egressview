@@ -52,6 +52,21 @@ public struct LiveLogPacer {
         lastRefreshAt = moment
     }
 
+    /// The same rows were read for another reason: a timer, a button, a changed
+    /// period. The next read counts from here; a pending one stays pending.
+    public mutating func readElsewhere(at moment: Date = Date()) {
+        lastRefreshAt = max(lastRefreshAt, moment)
+    }
+
+    /// Whether a timer should read now. Not while a read is already coming,
+    /// and not sooner than arrivals would be allowed to.
+    ///
+    /// A second early counts as due, so that a timer landing just short of the
+    /// interval does not wait for its next tick.
+    public func isTimerReadDue(now: Date = Date()) -> Bool {
+        !isScheduled && now.timeIntervalSince(lastRefreshAt) >= interval - 1
+    }
+
     /// The scheduled read was abandoned -- the tab changed, the window closed,
     /// or the reader paused it.
     ///

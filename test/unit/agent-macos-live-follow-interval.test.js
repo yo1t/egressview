@@ -36,7 +36,18 @@ describe('ネットワーク状況の追従間隔は、期間に合わせる', (
     // Without this the pacer keeps whatever interval it was built with, and a
     // week would be re-read every second.
     assert.match(viewModel, /if networkPacerScale != scale \{/);
-    assert.match(viewModel, /networkPacer = LiveLogPacer\(interval: scale\.liveFollowInterval\)/);
+    assert.match(viewModel, /networkPacer = LiveLogPacer\(interval: scale\.networkFollowInterval\)/);
+  });
+
+  it('30日の概要は30秒ごと。タイマーも通信の到着も、それより速く読まない', () => {
+    assert.match(scale, /self == \.month \? 30 : liveFollowInterval/);
+    assert.match(
+      viewModel,
+      /if self\.selectedTab == \.network \{\s*self\.matchNetworkPacerToScale\(\)\s*guard self\.networkPacer\.isTimerReadDue\(\) else \{ return \}/
+    );
+    assert.match(viewModel, /matchNetworkPacerToScale\(\)\s*networkPacer\.readElsewhere\(\)/);
+    // The filtered log is cheap and keeps its own pace.
+    assert.match(viewModel, /LiveLogPacer\.defaultInterval : scale\.liveFollowInterval/);
   });
 
   it('見ていない画面のためには読まない（回帰させない）', () => {
