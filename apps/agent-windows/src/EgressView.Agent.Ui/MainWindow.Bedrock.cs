@@ -292,7 +292,7 @@ public partial class MainWindow
         AiBedrockSignInButton.Visibility = showingCode ? Visibility.Collapsed : Visibility.Visible;
         AiBedrockSignInButton.IsEnabled = !signingIn;
         AiBedrockCancelSignInButton.Visibility = signingIn ? Visibility.Visible : Visibility.Collapsed;
-        if (!StopAiButton.IsEnabled) AskAiButton.IsEnabled = !needed;
+        EnableAsking();
     }
 
     /// Ask quietly whether the stored sign-in still works, so the Insights tab

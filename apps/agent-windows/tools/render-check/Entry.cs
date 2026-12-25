@@ -467,6 +467,7 @@ internal static class Entry
             VerifyChangeTicker();
             VerifyInvestigationGoesBack();
             VerifyInsightsRedrawKeepsWhatIsOpen();
+            VerifyAiAnswer(output);
             VerifyDecoyPulseCanBeSeen(output);
         }
         finally { (AgentSettings.WindowWidth, AgentSettings.WindowHeight) = (keptWidth, keptHeight); }
@@ -546,10 +547,6 @@ internal static class Entry
             ((TextBlock)insightsWindow.FindName("InsightUnmeasured")!).Text = "123件はデータ量未計測";
             insightsWindow.InsightChanges.Show("接続数は前期間より31%減りました。", [new("svchost", 5_120, 7_400), new("Creative Cloud UI Helper", 1_420, 1_420), new("new-tool", 12, 0)],
                 [new("edge-mqtt.facebook.com", 2_311, 1_900), new("a-rather-long-name.of-some-region.example.com", 1_043, 900)], true);
-            ((ItemsControl)insightsWindow.FindName("TopApplicationsList")!).ItemsSource =
-                new[] { new RankedRow("svchost", 5_120, false), new RankedRow("Creative Cloud UI Helper", 1_420, false) };
-            ((ItemsControl)insightsWindow.FindName("TopDestinationsList")!).ItemsSource =
-                new[] { new RankedRow("edge-mqtt.facebook.com", 2_311, false), new RankedRow("takizawa.egressview.com", 1_043, false) };
             insightsWindow.SetDecoyWatch(new(DecoyWatch.Watching, [new(new DateTimeOffset(2026, 12, 20, 12, 0, 0, TimeSpan.Zero), "192.0.2.93", [3389])], []));
             ((Grid)insightsTab.Content).Children.Clear();
             insights.SetResourceReference(Control.ForegroundProperty, "TextPrimaryBrush");
@@ -1966,6 +1963,117 @@ internal static class Entry
         if (new Movement("a", 5, 0).Percent is not null || new Movement("a", 69, 100).Mark != "▼31%" || new Movement("a", 100, 100).Mark != "±0%") throw new InvalidOperationException("The marks do not compare with the period before.");
         Console.WriteLine("what changed: moves when too long, stands still when it should, and goes on from where it was");
     }
+
+    /// An AI answer with the records beside it (P3-219), at both widths and in
+    /// both languages, and the way from a record to what it opens and back.
+    private static void VerifyAiAnswer(string output)
+    {
+        var day = new DateTimeOffset(2026, 12, 24, 0, 0, 0, TimeSpan.Zero);
+        var candidate = new OutboundCandidate(OutboundCandidateKind.AboveUsual, day, "Example Photos", "storage.example.com", 1_503_657_984, 125_829_120);
+        AiEvidencePeriod[] period = [new(day, day.AddDays(1))];
+        AiEvidence total = new("s1", AiEvidenceKind.Total) { Periods = period, Connections = 11_415, PreviousConnections = 16_540, Bytes = 377_000_000, ConnectionsWithoutBytes = 123 };
+        AiEvidence[] items =
+        [
+            new("c1", AiEvidenceKind.Candidate) { Application = candidate.Application, Destination = candidate.Destination, Periods = period, Bytes = candidate.BytesOut, Candidate = candidate },
+            total,
+            new("a1", AiEvidenceKind.Application) { Application = "Unknown", Periods = period, Connections = 5_120, PreviousConnections = 0, Bytes = 9_000 },
+            new("t1", AiEvidenceKind.UnusualHour) { Application = "Example Mail", Periods = [new(day, day.AddHours(2)), new(day.AddHours(5), day.AddHours(6))], Bytes = 3_000 },
+            new("h1", AiEvidenceKind.Honeypot) { Destination = "192.0.2.93", Periods = [new(day, day)], Ports = [3389] },
+            new("m1", AiEvidenceKind.Threat) { Application = "browser.exe", Destination = "a-rather-long-name.of-some-region.bad.example.net", Address = "192.0.2.10", Periods = period, Connections = 4, Bytes = 2_048 },
+        ];
+        AiMessageRow Answer(AiVerdict verdict, AiAnswerEvidence? evidence, string body = "- **本文**です。", Action<AiQuote>? open = null) =>
+            new(new(Guid.NewGuid(), Guid.Empty, "assistant", body, day, "Bedrock", "example.model", 1_200, 300) { Verdict = verdict, Evidence = evidence }, open);
+        var evidence = new AiAnswerEvidence(
+        [
+            new("**Example Photos** の送信が1.4 GiBで、普段の約12倍です。心当たりがなければ、アプリの設定で同期の範囲を確かめてください。", true, ["c1"], false),
+            new("全体の接続は11,415件で、前の期間より31%減りました。名前の分からないアプリが半分近くを占めます。", true, ["s1", "a1"], false),
+            new("夜中に動いたアプリと、おとりポートへの試み、脅威リストの一致があります。", true, ["t1", "h1", "m1"], false),
+            new("別のアプリも増えています。", true, [], true),
+            new("全体としては落ち着いています。", false, [], false),
+        ], items);
+        AiVerdict[] verdicts =
+        [
+            new(AiVerdictLevel.Check, "**Example Photos** の送信が、普段より大幅に多くなっています。"),
+            new(AiVerdictLevel.Normal, "普段どおりの範囲です。") { ThreatsChecked = false },
+            new(AiVerdictLevel.Normal, "問題ありません。") { ListedDestinations = 1, HoneypotAttempts = 2, Investigating = 1 },
+            new(AiVerdictLevel.Normal, "目立つ点はありません。") { UsualIsKnown = false },
+            new(AiVerdictLevel.Missing, ""),
+        ];
+        foreach (var (language, light) in new[] { ("ja", false), ("en", false), ("ja", true) })
+        {
+            var suffix = light ? language + "-light" : language;
+            if (light) ThemeManager.ApplyTheme(System.Windows.Application.Current.Resources, false, Color.FromRgb(0x4D, 0x94, 0xFF));
+            var strings = new ResourceDictionary { Source = new Uri($"pack://application:,,,/EgressView.Agent.Ui;component/Resources/Strings.{language}.xaml") };
+            System.Windows.Application.Current.Resources.MergedDictionaries.Add(strings);
+            foreach (var width in new[] { 1400, 1000, 560 })
+            {
+                var window = new MainWindow();
+                window.ShowConversation([Answer(verdicts[0], evidence), new(new(Guid.NewGuid(), Guid.Empty, "user", "この期間の目立つ変化を要約して", day, "Bedrock", "example.model"))]);
+                window.AiConversation.Visibility = Visibility.Visible;
+                var card = window.AskCard;
+                ((System.Windows.Controls.Panel)card.Parent).Children.Remove(card);
+                card.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "TextPrimaryBrush");
+                // Room for the shadow of the card.
+                card.VerticalAlignment = VerticalAlignment.Top;
+                var ground = new Border { Child = card, Padding = new Thickness(16) };
+                ground.SetResourceReference(Border.BackgroundProperty, "AppBackgroundBrush");
+                Save(ground, width, width == 560 ? 2_000 : 1_300, Path.Combine(output, $"ai-ask-{suffix}-{width}.png"));
+            }
+            var states = new StackPanel { Margin = new Thickness(16) };
+            states.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty, "SurfaceSecondaryBrush");
+            states.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "TextPrimaryBrush");
+            foreach (var verdict in verdicts)
+            {
+                var view = AiVerdictView.Build(verdict);
+                view.Margin = new Thickness(0, 0, 0, 10);
+                states.Children.Add(view);
+            }
+            var quote = new AiQuote(evidence.Statements[1].Text, day, total);
+            foreach (var found in new AiEvidenceConnections?[] { null, new([], 11_420, null, day.AddDays(-9)), new([], 8_000, null, day.AddHours(9)), new([], 0, null, day.AddDays(3)) })
+            {
+                var head = AiAnswerView.LogHeader(quote, found, () => { }, () => { });
+                head.Margin = new Thickness(0, 0, 0, 18);
+                states.Children.Add(head);
+            }
+            Save(states, 960, 1_900, Path.Combine(output, $"ai-states-{suffix}.png"));
+            if (light) ThemeManager.ApplyTheme(System.Windows.Application.Current.Resources, true, Color.FromRgb(0x4D, 0x94, 0xFF));
+            System.Windows.Application.Current.Resources.MergedDictionaries.Remove(strings);
+        }
+
+        var opened = new MainWindow();
+        var page = (FrameworkElement)opened.Content;
+        opened.Content = null;
+        void Settle()
+        {
+            page.Measure(new Size(1200, 800));
+            page.Arrange(new Rect(0, 0, 1200, 800));
+            page.UpdateLayout();
+            page.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Background);
+        }
+        AiQuote Of(string name) => new("文", day, items.First(item => item.Ref == name));
+        opened.MainTabs.SelectedIndex = 1;
+        Settle();
+        opened.OpenAiEvidence(Of("s1"));
+        Settle();
+        if (opened.MainTabs.SelectedIndex != 2 || opened.EvidenceHead.Child is null || opened.LogHead.Visibility != Visibility.Collapsed)
+            throw new InvalidOperationException("A record of an AI answer does not open its connections.");
+        foreach (var button in Buttons(opened.EvidenceHead).Take(1)) button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        Settle();
+        if (opened.MainTabs.SelectedIndex != 1 || opened.EvidenceHead.Child is not null || opened.LogHead.Visibility != Visibility.Visible)
+            throw new InvalidOperationException("The way back from the connections of an AI answer does not lead to it.");
+        opened.OpenAiEvidence(Of("c1"));
+        Settle();
+        if (opened.InvestigationPage.Visibility != Visibility.Visible || opened.InvestigationQuote.Child is null)
+            throw new InvalidOperationException("A candidate an AI answer names does not open with the sentence above it.");
+        opened.InvestigationBack.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        Settle();
+        if (opened.InsightsList.Visibility != Visibility.Visible || opened.InvestigationQuote.Child is not null)
+            throw new InvalidOperationException("The sentence stays above a page it did not lead to.");
+        Console.WriteLine("ai answer: a record opens its connections or its page, and back");
+    }
+
+    private static IEnumerable<System.Windows.Controls.Button> Buttons(DependencyObject root) => LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>()
+        .SelectMany(child => child is System.Windows.Controls.Button button ? [button] : Buttons(child));
 
     private static void VerifyInvestigationGoesBack()
     {

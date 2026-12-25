@@ -270,12 +270,12 @@ internal static class DailyChangesView
     }
 
     /// The amount, never "0 B" for something that was not measured.
-    private static string Amount(ulong bytes, long unmeasured) =>
+    internal static string Amount(ulong bytes, long unmeasured) =>
         unmeasured == 0 ? AnomalyDetailView.Bytes(bytes)
         : bytes == 0 ? LocalizationManager.Text("DailyChangesNotMeasured")
         : Format("DailyChangesOrMoreFormat", AnomalyDetailView.Bytes(bytes));
 
-    private static string Clocks(IReadOnlyList<(DateTimeOffset Start, DateTimeOffset End)> spans) => string.Join(" · ", spans.Select(span => Clock(span.Start, span.End)));
+    internal static string Clocks(IReadOnlyList<(DateTimeOffset Start, DateTimeOffset End)> spans) => string.Join(" · ", spans.Select(span => Clock(span.Start, span.End)));
     internal static string Clocks(IEnumerable<DateTimeOffset> hours) => Clocks(DailyChangeApplication.SpansOf(hours));
 
     /// Two short times: every unusual hour is from today.

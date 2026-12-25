@@ -142,12 +142,14 @@ hour". It and its answer are **not** sent to the Hub.
 
 Only when you ask, and for a cloud provider only after you confirm that
 question. **See what is sent** beside the question shows the very text (up to
-0.5.171, **AI context preview** on the same tab).
+macOS agent 0.5.171 and Windows agent 0.1.214, **AI context preview** on the
+same tab).
 
 - Totals for the period and the one before: connections, applications, destinations, bytes.
 - The ten applications and ten destinations with the most connections, by name (a destination without a name is its address).
 - What stood out in the last 14 days, up to 20 items, with your answers and **your notes**.
-- From macOS agent 0.5.172, the rest of the Insights tab: how the names above compare with the period before, up to 20 applications seen today at an hour they are not usually active, and up to 10 attempts on the honeypot ports with **the address each came from**, which can be a device on your own network.
+- From macOS agent 0.5.172 and Windows agent 0.1.215, the rest of the Insights tab: how the names above compare with the period before, up to 20 applications seen today at an hour they are not usually active, and up to 10 attempts on the honeypot ports with **the address each came from**, which can be a device on your own network.
+- From macOS agent 0.5.177 and Windows agent 0.1.215, the destinations of the period found on a **threat list**, with the application that connected to each.
 
 Connection rows, packet contents, credentials, account names, file paths and
 the notes you put on devices are never in it.

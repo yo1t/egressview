@@ -64,7 +64,8 @@ public static class IpcProtocol
         Func<OutboundCandidateSharingState>? outboundSharing = null,
         Func<bool, bool, OutboundCandidateSharingState>? setOutboundSharing = null,
         Func<bool, bool>? setWatchesDecoyPorts = null,
-        Func<AppTrafficMeasure, string?, (bool Monitoring, AppTrafficReport Report)>? appTraffic = null)
+        Func<AppTrafficMeasure, string?, (bool Monitoring, AppTrafficReport Report)>? appTraffic = null,
+        Func<AiEvidence, AiEvidenceConnections>? aiEvidence = null)
     {
         try
         {
@@ -113,6 +114,7 @@ public static class IpcProtocol
                 "clear-outbound-answers" => Invoke(clearOutboundAnswers, "outbound-answers-failed"),
                 "outbound-candidate-evidence" => OutboundCandidateRead(root, outboundEvidence),
                 "outbound-candidate-detail" => OutboundCandidateRead(root, outboundDetail),
+                "ai-evidence" => AiEvidenceRead(root, aiEvidence),
                 "outbound-sharing-status" => outboundSharing is null ? Reject("operation-unavailable")
                     : JsonSerializer.Serialize(new { status = "ok", data = SharingView(outboundSharing()) }),
                 "set-outbound-sharing" => SetOutboundSharing(root, setOutboundSharing),
@@ -246,6 +248,19 @@ public static class IpcProtocol
                 : Reject("outbound-candidate-not-listed");
         }
         catch { return Reject("outbound-evidence-failed"); }
+    }
+
+    /// The connections of a record an AI answer named. Bounded like the other
+    /// reads: a day has 24 hours, and a name is compared with every row.
+    private static string AiEvidenceRead(JsonElement root, Func<AiEvidence, AiEvidenceConnections>? read)
+    {
+        if (read is null) return Reject("operation-unavailable");
+        var evidence = root.TryGetProperty("evidence", out var value) ? value.Deserialize<AiEvidence>() : null;
+        if (evidence is not { Periods: { Count: > 0 and <= 24 } periods } || periods.Any(period => period.Start >= period.End)
+            || new[] { evidence.Application, evidence.Destination, evidence.Address }.Any(name => name is { Length: 0 or > 260 }))
+            return Reject("invalid-ai-evidence");
+        try { return JsonSerializer.Serialize(new { status = "ok", data = read(evidence) }); }
+        catch { return Reject("ai-evidence-failed"); }
     }
 
     /// Hands over the abuse.ch Auth-Key, or withdraws it when nothing is sent.

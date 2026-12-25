@@ -71,7 +71,7 @@ Hub登録ではPC名、Windowsのバージョン、Agentのバージョンを送
 - Bedrockへの呼び出しには、数時間で切れるロールの一時的な認証情報をメモリ上でだけ使い、ディスクには書きません。
 - 「AWSからサインアウト」でファイルを削除します。Identity Centerでセッションを取り消しても止まります。
 - 接続先は`oidc.<region>.amazonaws.com`、`portal.sso.<region>.amazonaws.com`、`bedrock.<region>.amazonaws.com`、`bedrock-runtime.<region>.amazonaws.com`だけで、リダイレクトは受け付けません。
-- 送るのはインサイトのプレビューに表示した範囲を限った内容だけで、質問ごとに確認してから送ります。費用の概算は表示しません。
+- 送るのは「渡す内容を見る」で見られる、範囲を限った内容だけで、質問ごとに確認してから送ります。費用の概算は表示しません。
 
 確認済みのこと: 署名はAWSが公開しているテストベクタと、同じConverseリクエストに対するAWS CLIの署名に一致します。サインインとエラーの経路は記録した応答でテストしています。実際のIdentity Centerへのサインインと実際のBedrockの呼び出しは、まだ自動テストに含まれていません。
 
