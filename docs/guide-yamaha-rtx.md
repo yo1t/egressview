@@ -77,7 +77,7 @@ Connections start to appear after about a minute. The Hub records only while it 
 ## What it cannot show
 
 - **The contents of the traffic.** You can see which device connected where, and when. Nothing more.
-- **Which app on a PC made the connection.** The router cannot tell. On a Mac or Windows PC, [an Agent shows this by app](guide-mac-apps.md).
+- **Which app on a PC made the connection.** The router cannot tell. On a [Mac](guide-mac-apps.md) or [Windows PC](guide-windows-apps.md), an Agent shows this by app.
 - **Some short connections.** One that starts, ends, and leaves the table between two 60-second reads is not recorded. Feeding the Hub the router's INSPECT log fills in some of these.
 - **IPv6 traffic.** It does not pass through NAT, so it is recorded only for PCs that run an Agent.
 - **Devices on `172.16.` to `172.31.` addresses, in older versions.** Packaged versions up to Hub 1.12.2 leave them out of what they read from a Yamaha router. The version you get from GitHub with the steps above records them.

@@ -2,6 +2,14 @@
 
 This guide explains how to enable SSH access on your Yamaha RTX router so EgressView can connect to it.
 
+**What you get:** a record, device by device, of when the TVs, cameras, NAS and other devices behind the router connected and where, to look back on later. That includes devices you cannot install software on.
+
+**You do not need this if:**
+
+- **You only want one look at what is connected now.** A router command is enough: see [two ways to see destinations](guide-yamaha-rtx.md).
+- **You only care about your own Mac or Windows PC.** No router setup is needed: see the guides for [Mac](guide-mac-apps.md) and [Windows](guide-windows-apps.md).
+- **NAT happens somewhere other than the router (DS-Lite, for example), or it is IPv6 traffic you want to see.** Neither appears in the router's NAT table, so this method cannot show it.
+
 **Supported models:** RTX1200, RTX1210, RTX1220, RTX1300, RTX810, RTX830, NVR500, NVR510, NVR700W
 
 ---

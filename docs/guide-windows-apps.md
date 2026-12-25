@@ -40,7 +40,7 @@ These commands inspect the current state. They do not provide historical byte co
 
 EgressView Agent for Windows records this PC's outbound connections with the app name. It needs neither a Hub nor a supported router. It is open source, does not record packet contents, and does not block traffic.
 
-**Requirements:** Windows 10 or later, x64 or ARM64. The distributed MSI is currently not Authenticode-signed. **With Smart App Control on, the Agent window may not open.** Do not assume you need to weaken your protection settings; read the [limitations and options](https://github.com/yo1t/egressview/blob/main/apps/agent-windows/README.en.md#pcs-with-smart-app-control-on) before installing.
+**Requirements:** Windows 10 or later, x64 or ARM64. The distributed MSI is currently not Authenticode-signed. **On Windows 11 with Smart App Control on, the Agent window does not open.** There is then no way to view the history on that PC. Do not assume you need to weaken your protection settings; read the [limitations and options](https://github.com/yo1t/egressview/blob/main/apps/agent-windows/README.en.md#pcs-with-smart-app-control-on) before installing.
 
 ### Install it and check an app
 

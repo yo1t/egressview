@@ -40,7 +40,7 @@ tasklist /fi "PID eq 1234"
 
 EgressView Agent for Windowsは、このPCの外向き通信をアプリ名とともに記録します。Hubや対応ルーターは不要です。オープンソースで、通信内容は記録せず、通信を遮断する製品でもありません。
 
-**必要な環境:** Windows 10以降、x64またはARM64。現在の配布MSIはAuthenticode未署名です。**スマート アプリ コントロールがオンのPCでは、Agentの画面が開けない場合があります。** 保護設定の変更を前提にせず、導入前に[対応方法と制限](https://github.com/yo1t/egressview/blob/main/apps/agent-windows/README.md#スマート-アプリ-コントロールがオンのpc)を確認してください。
+**必要な環境:** Windows 10以降、x64またはARM64。現在の配布MSIはAuthenticode未署名です。**スマート アプリ コントロールがオンのWindows 11では、Agentの画面が開けません。** その場合、このPCの上で履歴を見る方法はありません。保護設定の変更を前提にせず、導入前に[対応方法と制限](https://github.com/yo1t/egressview/blob/main/apps/agent-windows/README.md#スマート-アプリ-コントロールがオンのpc)を確認してください。
 
 ### 導入と最初の確認
 
@@ -67,4 +67,3 @@ EgressView Agent for Windowsは、このPCの外向き通信をアプリ名と�
 - [Windows Agentの詳しい導入ガイド](https://github.com/yo1t/egressview/blob/main/apps/agent-windows/README.md)
 - [Macのアプリの通信先を調べる方法](guide-mac-apps.ja.md)
 - [Yamaha RTX配下のテレビやNASの通信先を見る方法](guide-yamaha-rtx.ja.md)
-
