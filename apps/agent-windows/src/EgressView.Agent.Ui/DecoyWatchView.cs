@@ -198,7 +198,6 @@ internal static class DecoyWatchView
         if (status.Attempts.Count > listed)
             panel.Children.Add(Note(string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("DecoyOlderNotListed"), status.Attempts.Count - listed), 6));
         if (status.Attempts.Count > 0) panel.Children.Add(Note(LocalizationManager.Text("DecoyNotBreakIn"), 6));
-        panel.Children.Add(Note(LocalizationManager.Text("DecoyInsightNotSentToAi"), 6));
         return panel;
     }
 

@@ -287,7 +287,8 @@ internal sealed class AgentIpcServer(ObservationStore store, Func<CollectorSnaps
         sharing is null ? null : () => sharing.Sharer.State,
         sharing is null ? null : (enabled, notes) => { sharing.SetSwitches(enabled, notes); return sharing.Sharer.State; },
         setWatchesDecoyPorts,
-        appTraffic is null ? null : (measure, keep) => (monitoringEnabled(), appTraffic.Read(measure, DateTimeOffset.UtcNow, keep: keep)));
+        appTraffic is null ? null : (measure, keep) => (monitoringEnabled(), appTraffic.Read(measure, DateTimeOffset.UtcNow, keep: keep)),
+        evidence => inFlight.Run($"ai-evidence/{System.Text.Json.JsonSerializer.Serialize(evidence)}", () => store.ReadAiEvidence(evidence)));
 
     /// Either the text of a GeoIP.conf, or nothing at all to withdraw.
     private bool SetCountryTableAccount(string? configuration)

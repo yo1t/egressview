@@ -528,6 +528,8 @@ public partial class MainWindow : Window
         // Paused means paused: no read, no query, no work. Holding the picture
         // while still asking for it would spend the same effort to show less.
         // Another application, or period of it, is another question: it is read.
+        // One record of an AI answer is on the screen, not the log.
+        if (logQuote is not null) return;
         if (logPaused && LogQuestion == logReadFor || logSnapshotReading || logStreaming) return;
         logSnapshotReading = true;
         var question = LogQuestion;
@@ -545,7 +547,7 @@ public partial class MainWindow : Window
             ApplyLogFilter();
             ReconcileLogStream();
         }
-        catch (Exception exception) { LogStatus.Text = AgentFailure.Connection(exception); return; }
+        catch (Exception exception) { if (logQuote is null) LogStatus.Text = AgentFailure.Connection(exception); return; }
         finally { logSnapshotReading = false; }
         // Another application was asked for while this one was being read.
         if (LogQuestion != logReadFor) await RefreshFlowsAsync();
@@ -816,14 +818,6 @@ public partial class MainWindow : Window
                 Movement.Of(current, previous, link => link.DestinationName), previous is { Connections: > 0 });
             honeypotPeriod = (current.From, current.To);
             RenderHoneypotCard();
-            var applications = current.Links.GroupBy(link => link.Application, StringComparer.OrdinalIgnoreCase)
-                .Select(group => new RankedRow(group.Key, group.Sum(link => link.Connections), false))
-                .OrderByDescending(row => row.RawValue).ThenBy(row => row.Name, StringComparer.CurrentCultureIgnoreCase).Take(10).ToArray();
-            var destinations = current.Links.GroupBy(link => link.DestinationName, StringComparer.OrdinalIgnoreCase)
-                .Select(group => new RankedRow(group.Key, group.Sum(link => link.Connections), false))
-                .OrderByDescending(row => row.RawValue).ThenBy(row => row.Name, StringComparer.CurrentCultureIgnoreCase).Take(10).ToArray();
-            TopApplicationsList.ItemsSource = applications;
-            TopDestinationsList.ItemsSource = destinations;
             ShowOutboundAnomalies(current);
             ShowFindings(current.OutboundCandidates, current.DailyChanges);
             RenderInvestigation();
@@ -907,14 +901,16 @@ public partial class MainWindow : Window
 
     /// One finding on its own page, over the list (P3-218). The list is only
     /// hidden, so going back finds its period, its folds and its place.
-    internal void OpenInvestigation(InvestigationSubject subject)
+    /// <param name="quote">The sentence of an AI answer that led here.</param>
+    internal void OpenInvestigation(InvestigationSubject subject, AiQuote? quote = null)
     {
         if (investigation is null) insightsOffset = InsightsList.VerticalOffset;
         investigationOpener = System.Windows.Input.Keyboard.FocusedElement;
         investigationFrom = MainTabs.SelectedIndex;
         investigation = subject;
         investigationDetail = null;
-        investigationReview = subject.Candidate is { } candidate
+        // Opened from an answer it is that one, not the start of a round.
+        investigationReview = quote is null && subject.Candidate is { } candidate
             ? OutboundCandidateReview.Open(candidate, currentAnalysis is { OutboundCandidates: { } report } analysis
                 ? OutboundCandidateReview.Unanswered(report, analysis.DailyChanges) : [])
             : null;
@@ -924,6 +920,7 @@ public partial class MainWindow : Window
         InvestigationPage.Visibility = Visibility.Visible;
         InvestigationPage.ScrollToTop();
         RenderInvestigation();
+        _ = ShowInvestigationQuoteAsync(quote);
         if (MainTabs.SelectedIndex != InsightsTab) SelectTab(InsightsTab);
         Dispatcher.BeginInvoke(() => InvestigationBack.Focus(), System.Windows.Threading.DispatcherPriority.Loaded);
     }
@@ -995,6 +992,7 @@ public partial class MainWindow : Window
         investigationDetail = null;
         shownInvestigation = null;
         InvestigationCard.Child = null;
+        _ = ShowInvestigationQuoteAsync(null);
         InvestigationPage.Visibility = Visibility.Collapsed;
         InsightsList.Visibility = Visibility.Visible;
     }
@@ -1033,6 +1031,7 @@ public partial class MainWindow : Window
     /// one would bury today's rows among the rest.
     private void ShowApplicationInLog(string application)
     {
+        LeaveEvidenceLog();
         if (PeriodChoice.Items.OfType<ComboBoxItem>().FirstOrDefault(item => item.Tag?.ToString() == "1440") is { } day)
             PeriodChoice.SelectedItem = day;
         chosenApplication = application;
@@ -1305,6 +1304,7 @@ public partial class MainWindow : Window
     }
     private void ApplyLogFilter()
     {
+        if (logQuote is not null) return;
         var question = LogQuestion;
         var destination = DestinationFilter.Text.Trim();
         var port = PortFilter.Text.Trim();
@@ -1371,7 +1371,7 @@ public partial class MainWindow : Window
     /// theirs: selecting within it, and clearing, change nothing.
     private async void ConnectionGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!IsLoaded) return;
+        if (!IsLoaded || logQuote is not null) return;
         var selected = ConnectionGrid.SelectedItem is not null;
         if (selected && !logPaused)
         {
@@ -2363,7 +2363,7 @@ public partial class MainWindow : Window
     /// only about how it is shown.
     private async Task StreamLogAsync()
     {
-        if (logStreaming || logSnapshotReading || logPaused || !IsVisible || WindowState == WindowState.Minimized || MainTabs.SelectedIndex != 2) return;
+        if (logQuote is not null || logStreaming || logSnapshotReading || logPaused || !IsVisible || WindowState == WindowState.Minimized || MainTabs.SelectedIndex != 2) return;
         logStreaming = true;
         try
         {
@@ -2391,7 +2391,7 @@ public partial class MainWindow : Window
         }
         // Surface stream failure rather than silently leaving a stale table.
         // The five-second snapshot read can then reconcile when IPC recovers.
-        catch (Exception exception) { LogStatus.Text = AgentFailure.Connection(exception); }
+        catch (Exception exception) { if (logQuote is null) LogStatus.Text = AgentFailure.Connection(exception); }
         finally { logStreaming = false; }
         // Another application was asked for while this was being read.
         if (LogQuestion != logReadFor) await RefreshFlowsAsync();
@@ -2408,7 +2408,7 @@ public partial class MainWindow : Window
     }
 
     private bool ShowsAppTraffic =>
-        IsVisible && WindowState != WindowState.Minimized && MainTabs.SelectedIndex == 2 && !AppTraffic.Collapsed;
+        IsVisible && WindowState != WindowState.Minimized && MainTabs.SelectedIndex == 2 && !AppTraffic.Collapsed && logQuote is null;
 
     private async Task RefreshAppTrafficAsync()
     {
@@ -2902,8 +2902,6 @@ public partial class MainWindow : Window
         Name(CountryList, "DestinationCountries");
         Name(FlowDiagram, "WhichAppWhere");
         Name(Timeline, "WhenTraffic");
-        Name(TopApplicationsList, "TopApplications");
-        Name(TopDestinationsList, "TopDestinations");
         Name(AiConversation, "AiConversation");
         Name(AiQuestion, "AiQuestion");
         Name(AiPreview, "ExactPreview");
@@ -3551,11 +3549,6 @@ public partial class MainWindow : Window
         AiSettingsStatus.Text = LocalizationManager.Text("AiRemoved"); RefreshAiSurface();
     }
 
-    private void AiQuestion_TextChanged(object sender, TextChangedEventArgs e) => RefreshAiPreview();
-
-    private AiInsightContext? CurrentAiContext() => currentAnalysis is not null && previousAnalysis is not null
-        ? AiInsightContextBuilder.Build(currentAnalysis, previousAnalysis) : null;
-
     /// The latest exchange on top, so the answer just given is the one on
     /// screen rather than the one at the end of a scroll.
     ///
@@ -3567,7 +3560,7 @@ public partial class MainWindow : Window
     /// Only the display is reordered. What is sent to the model comes from
     /// CurrentConversation, which stays in the order things were actually
     /// said; a conversation handed over backwards is a different conversation.
-    private static AiMessageRow[] NewestExchangeFirst(IEnumerable<AiConversationMessage> chronological)
+    private static AiMessageRow[] NewestExchangeFirst(IEnumerable<AiConversationMessage> chronological, Action<AiQuote>? open = null)
     {
         var exchanges = new List<List<AiConversationMessage>>();
         foreach (var message in chronological)
@@ -3579,27 +3572,11 @@ public partial class MainWindow : Window
             exchanges[^1].Add(message);
         }
         exchanges.Reverse();
-        return [.. exchanges.SelectMany(exchange => exchange).Select(message => new AiMessageRow(message))];
+        return [.. exchanges.SelectMany(exchange => exchange).Select(message => new AiMessageRow(message, open))];
     }
 
     private IReadOnlyList<AiConversationMessage> CurrentConversation() =>
         aiHistory.Read().Where(item => item.ConversationId == activeConversationId).OrderBy(item => item.CreatedAt).ToArray();
-
-    private bool confirmingAiSend;
-
-    private void RefreshAiPreview()
-    {
-        // What is shown while the reader decides is what will be sent.
-        if (confirmingAiSend) return;
-        if (AiPreview is null || AiQuestion is null || CurrentAiContext() is not { } context)
-        { if (AiPreview is not null) AiPreview.Text = string.Empty; return; }
-        try { AiPreview.Text = string.IsNullOrWhiteSpace(AiQuestion.Text)
-            ? AiInsightContextBuilder.Preview(context)
-            : aiClient.BuildPreview(SelectedAiProvider(), SelectedAiModel(), context, CurrentConversation(), AiQuestion.Text); }
-        // This box shows exactly what would be sent. A .NET message in it reads
-        // as part of that payload, which is the one thing it must never do.
-        catch (Exception exception) { AiPreview.Text = DescribeAiFailure(exception, SelectedAiProvider()); }
-    }
 
     private void RefreshAiSurface()
     {
@@ -3619,11 +3596,10 @@ public partial class MainWindow : Window
         AiConversationChoice.SelectedItem = choices.First(item => item.Id == activeConversationId);
         loadingAiConversation = false;
         var messages = NewestExchangeFirst(
-            all.Where(item => item.ConversationId == activeConversationId).OrderBy(item => item.CreatedAt));
-        AiConversation.ItemsSource = messages;
+            all.Where(item => item.ConversationId == activeConversationId).OrderBy(item => item.CreatedAt), OpenAiEvidence);
+        ShowConversation(messages);
         AiConversation.Visibility = messages.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         AiConversationEmptyNote.Visibility = messages.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        RefreshAiPreview();
         RefreshAiBedrockSignIn();
     }
 
@@ -3631,54 +3607,6 @@ public partial class MainWindow : Window
     {
         if (loadingAiConversation || AiConversationChoice.SelectedItem is not AiConversationRow row) return;
         activeConversationId = row.Id; RefreshAiSurface();
-    }
-
-    private async void AskAi_Click(object sender, RoutedEventArgs e)
-    {
-        if (!AgentSettings.AiEnabled(SelectedAiProvider().ToString()) || CurrentAiContext() is not { } context)
-        { AiStatus.Text = LocalizationManager.Text("ConfigureAiFirst"); return; }
-        if (BedrockNeedsSignIn) { AiStatus.Text = LocalizationManager.Text("AwsSignInRequired"); RefreshAiBedrockSignIn(); return; }
-        var provider = SelectedAiProvider(); var model = SelectedAiModel(); var question = AiQuestion.Text.Trim();
-        try { AiPreview.Text = aiClient.BuildPreview(provider, model, context, CurrentConversation(), question); }
-        catch (Exception exception) { AiStatus.Text = DescribeAiFailure(exception, provider); return; }
-        if (provider != AiProviderKind.Ollama)
-        {
-            confirmingAiSend = true;
-            try
-            {
-                if (System.Windows.MessageBox.Show(LocalizationManager.Text("ConfirmCloudSend"), LocalizationManager.Text("ExactPreview"),
-                        MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-            }
-            finally { confirmingAiSend = false; }
-        }
-
-        aiRequest?.Cancel(); aiRequest?.Dispose(); aiRequest = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
-        AskAiButton.IsEnabled = false; StopAiButton.IsEnabled = true; AiStatus.Text = LocalizationManager.Text("Analyzing");
-        try
-        {
-            var key = provider is AiProviderKind.Ollama or AiProviderKind.Bedrock ? null : WindowsCredentialVault.Load(provider.ToString());
-            // Said here rather than left to the provider to refuse: a missing
-            // key and a rejected one need different actions from the reader.
-            if (provider is not (AiProviderKind.Ollama or AiProviderKind.Bedrock) && string.IsNullOrWhiteSpace(key))
-                throw new AiRequestException(AiFailureKind.MissingKey, "No API key is stored for this provider.");
-            var prior = CurrentConversation();
-            var reply = provider == AiProviderKind.Bedrock
-                ? await AskBedrockAsync(model, context, prior, question, aiRequest.Token)
-                : await aiClient.ChatAsync(provider, model, key, AgentSettings.OllamaEndpoint, context, prior, question, aiRequest.Token);
-            var requestId = Guid.NewGuid(); var now = DateTimeOffset.UtcNow;
-            aiHistory.Append(new AiConversationMessage(requestId, activeConversationId, "user", question, now, provider.ToString(), model));
-            aiHistory.Append(new AiConversationMessage(Guid.NewGuid(), activeConversationId, "assistant", reply.Text, DateTimeOffset.UtcNow,
-                provider.ToString(), model, reply.InputTokens, reply.OutputTokens, reply.EstimatedCostUsd));
-            AiQuestion.Clear(); AiStatus.Text = LocalizationManager.Text("AnalysisComplete"); RefreshAiSurface();
-        }
-        catch (OperationCanceledException) { AiStatus.Text = LocalizationManager.Text("AnalysisStopped"); }
-        catch (Exception exception)
-        {
-            AiStatus.Text = DescribeAiFailure(exception, provider);
-            // The question stays in the box; the Insights tab offers the sign-in.
-            if (exception is AwsException { Kind: AwsFailureKind.SignInRequired }) MarkBedrockSignInEnded();
-        }
-        finally { StopAiButton.IsEnabled = false; AskAiButton.IsEnabled = !BedrockNeedsSignIn; }
     }
 
     /// What happened, in the reader's language, without the exception's words.
@@ -3782,7 +3710,8 @@ public partial class MainWindow : Window
     private void DeleteAllConversations_Click(object sender, RoutedEventArgs e) { aiHistory.DeleteAll(); activeConversationId = Guid.NewGuid(); RefreshAiSurface(); }
     private void CopyAi_Click(object sender, RoutedEventArgs e)
     {
-        var text = CurrentConversation().LastOrDefault(item => item.Role == "assistant")?.Body ?? AiPreview.Text;
+        if (CurrentConversation().LastOrDefault(item => item.Role == "assistant") is not { } answer) return;
+        var text = AiVerdictView.CopyText(new(answer));
         if (!string.IsNullOrWhiteSpace(text)) System.Windows.Clipboard.SetText(text);
     }
 
@@ -3800,7 +3729,9 @@ public partial class MainWindow : Window
         // Notification history is the last tab. Its list is the newest
         // hundred entries and no period narrows it.
         var notifications = MainTabs.SelectedIndex == 4;
-        PeriodChoice.Visibility = notifications ? Visibility.Collapsed : Visibility.Visible;
+        // A record of an AI answer has a period of its own, said above its rows.
+        var evidence = logQuote is not null && MainTabs.SelectedIndex == ConnectionLogTab;
+        PeriodChoice.Visibility = notifications || evidence ? Visibility.Collapsed : Visibility.Visible;
         PeriodLabel.Visibility = PeriodChoice.Visibility;
         PeriodNotApplicable.Visibility = notifications ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -4020,15 +3951,7 @@ public sealed class FlowRow(RecentFlow value, bool spansTime = true, DateTimeOff
         BytesSentText == other.BytesSentText && BytesReceivedText == other.BytesReceivedText &&
         Destination == other.Destination && Country == other.Country && ProcessName == other.ProcessName;
 
-    internal static string FormatBytes(long? bytes) => bytes is null ? "—" : bytes < 1024 ? $"{bytes} B" : bytes < 1_048_576 ? $"{bytes / 1024d:N1} KiB" : bytes < 1_073_741_824 ? $"{bytes / 1_048_576d:N1} MiB" : $"{bytes / 1_073_741_824d:N1} GiB";
-}
-
-internal sealed class RankedRow(string name, long value, bool bytes)
-{
-    public string Name { get; } = name;
-    public long RawValue { get; } = value;
-    public string Value { get; } = bytes ? FlowRow.FormatBytes(value) : value.ToString("N0");
-    public string Display => $"{Name}    {Value}";
+    internal static string FormatBytes(long? bytes) => bytes is { } value ? ByteText.Of(value) : "—";
 }
 
 internal sealed class CountryHistoryDisplayRow
@@ -4117,8 +4040,14 @@ internal sealed class NotificationRow(NotificationHistoryEntry value, Action<Out
     });
 }
 
-internal sealed class AiMessageRow(AiConversationMessage value)
+internal sealed class AiMessageRow(AiConversationMessage value, Action<AiQuote>? open = null)
 {
+    public Guid Id => value.Id;
+    public DateTimeOffset CreatedAt => value.CreatedAt;
+    public AiAnswerEvidence? Evidence => value.Evidence;
+    public AiVerdict? Verdict => value.Verdict;
+    /// Opens the record behind a sentence.
+    public Action<AiQuote>? Open => open;
     public string Header => $"{value.Role} · {value.Provider} / {value.Model} · {value.CreatedAt.LocalDateTime:g}";
     public string Body => value.Body;
     /// An answer from the model, whose **bold** runs are shown in bold; the

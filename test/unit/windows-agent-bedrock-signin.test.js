@@ -10,6 +10,7 @@ const ui = 'apps/agent-windows/src/EgressView.Agent.Ui/';
 const read = file => fs.readFileSync(path.join(root, ui, file), 'utf8');
 const bedrock = read('MainWindow.Bedrock.cs');
 const window = read('MainWindow.xaml.cs');
+const ai = read('MainWindow.Ai.cs');
 const xaml = read('MainWindow.xaml');
 
 describe('Windows Agent: AWSのサインインが切れたとき', () => {
@@ -30,7 +31,7 @@ describe('Windows Agent: AWSのサインインが切れたとき', () => {
     assert.ok(handler, 'HandleBedrockSetupFailure not found');
     assert.doesNotMatch(handler[0], /SignOutOfAws|SetAiEnabled/);
     assert.match(handler[0], /MarkBedrockSignInEnded\(\)/);
-    assert.match(window, /AwsException \{ Kind: AwsFailureKind\.SignInRequired \}\) MarkBedrockSignInEnded\(\)/);
+    assert.match(ai, /AwsException \{ Kind: AwsFailureKind\.SignInRequired \}\) MarkBedrockSignInEnded\(\)/);
   });
 
   it('送信への同意がある場合だけ、サインインし直した後に接続を確かめる', () => {

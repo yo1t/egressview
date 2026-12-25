@@ -29,7 +29,12 @@ internal static class AiAnswerText
             block.Inlines.Add(new Run(row.Body));
             return;
         }
-        foreach (var segment in AiInlineFormat.Segments(row.Body))
+        Fill(block, row.Body);
+    }
+
+    internal static void Fill(TextBlock block, string text)
+    {
+        foreach (var segment in AiInlineFormat.Segments(text))
             block.Inlines.Add(segment.Bold ? new Bold(new Run(segment.Text)) : new Run(segment.Text));
     }
 }

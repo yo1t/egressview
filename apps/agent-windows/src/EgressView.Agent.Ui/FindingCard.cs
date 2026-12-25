@@ -10,21 +10,22 @@ namespace EgressView.Agent.Ui;
 /// Cards in a row share the height of the tallest.
 internal sealed class CardGrid : System.Windows.Controls.Panel
 {
-    private const double Least = 190;
+    /// The narrowest a card may be.
+    internal double Least { get; init; } = 190;
     private const double Gap = 10;
 
-    internal static int Columns(double width) => double.IsFinite(width) && width > Least ? Math.Max(1, (int)((width + Gap) / (Least + Gap))) : 1;
+    internal static int Columns(double width, double least = 190) => double.IsFinite(width) && width > least ? Math.Max(1, (int)((width + Gap) / (least + Gap))) : 1;
 
     protected override System.Windows.Size MeasureOverride(System.Windows.Size available)
     {
-        var width = double.IsFinite(available.Width) ? available.Width : Least;
+        var width = double.IsFinite(available.Width) ? available.Width : 190;
         var heights = Rows(width, child => child.Measure(new(CardWidth(width), double.PositiveInfinity)));
         return new(width, heights.Sum() + Gap * Math.Max(0, heights.Count - 1));
     }
 
     protected override System.Windows.Size ArrangeOverride(System.Windows.Size final)
     {
-        var (columns, card, y) = (Columns(final.Width), CardWidth(final.Width), 0d);
+        var (columns, card, y) = (Columns(final.Width, Least), CardWidth(final.Width), 0d);
         foreach (var (height, row) in Rows(final.Width, _ => { }).Select((height, row) => (height, row)))
         {
             for (var index = row * columns; index < Math.Min((row + 1) * columns, InternalChildren.Count); index++)
@@ -34,12 +35,12 @@ internal sealed class CardGrid : System.Windows.Controls.Panel
         return final;
     }
 
-    private static double CardWidth(double width) => Math.Max(0, (width - Gap * (Columns(width) - 1)) / Columns(width));
+    private double CardWidth(double width) => Math.Max(0, (width - Gap * (Columns(width, Least) - 1)) / Columns(width, Least));
 
     private List<double> Rows(double width, Action<UIElement> prepare)
     {
         foreach (UIElement child in InternalChildren) prepare(child);
-        return [.. InternalChildren.Cast<UIElement>().Chunk(Columns(width)).Select(row => row.Max(child => child.DesiredSize.Height))];
+        return [.. InternalChildren.Cast<UIElement>().Chunk(Columns(width, Least)).Select(row => row.Max(child => child.DesiredSize.Height))];
     }
 }
 

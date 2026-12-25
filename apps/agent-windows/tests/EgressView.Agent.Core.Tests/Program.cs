@@ -1276,7 +1276,7 @@ try
             $"{prefix}-app-{index}", $"203.0.113.{index}", $"{prefix}-destination-{index}.example", index + 1, (index + 1) * 100, 0)).ToArray(), []);
     var aiContext = AiInsightContextBuilder.Build(AiAnalysis(120, "current"), AiAnalysis(90, "previous"), aiFrom.AddHours(7));
     var aiPreview = AiInsightContextBuilder.Preview(aiContext);
-    Assert(aiContext.SchemaVersion == 2 && aiContext.TopApplications.Count == 10 && aiContext.TopDestinations.Count == 10,
+    Assert(aiContext.SchemaVersion == AiInsightContextBuilder.SchemaVersion && aiContext.TopApplications.Count == 10 && aiContext.TopDestinations.Count == 10,
         "AI context uses the versioned bounded facts contract and limits ranked names");
     Assert(!aiPreview.Contains("203.0.113", StringComparison.Ordinal) && !aiPreview.Contains("credential", StringComparison.OrdinalIgnoreCase),
         "AI context excludes raw addresses and credentials");
@@ -4520,6 +4520,7 @@ try
                     "today's monitoring is divided by complete hours only, and there is none before the first");
 
                 UnusualHoursTests.Run(directory);
+                await AiEvidenceTests.RunAsync(directory);
 
                 using var dailyStore = new ObservationStore(Path.Combine(directory, "daily-changes.db"));
                 var dailySeed = new StringBuilder("BEGIN;");
