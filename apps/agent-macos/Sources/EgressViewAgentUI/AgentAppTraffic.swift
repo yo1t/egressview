@@ -245,6 +245,12 @@ public struct AgentAppTrafficView: View {
                         .modifier(ChosenRow(isChosen: isChosen) { onChoose(item.application) })
                 }
                 .font(.callout)
+                .agentCopyMenu {
+                    AgentClipboard.lines([
+                        item.application, Self.bytes(item.total.bytes),
+                        L("%@ packets", item.total.packets.formatted()),
+                    ])
+                }
             }
         }
     }
@@ -341,7 +347,9 @@ private struct ChosenRow: ViewModifier {
             Color.accentColor.opacity(isChosen ? 0.18 : 0).padding(.horizontal, -6).padding(.vertical, -2)
         )
         if let onClick {
-            tinted.contentShape(Rectangle().inset(by: -2)).onTapGesture(perform: onClick).accessibilityHidden(true)
+            // Selectable text would take the click from the row.
+            tinted.textSelection(.disabled)
+                .contentShape(Rectangle().inset(by: -2)).onTapGesture(perform: onClick).accessibilityHidden(true)
         } else {
             tinted
         }

@@ -454,6 +454,10 @@ public struct AgentOutboundCandidatesView: View {
                             .foregroundStyle(judgment.verdict == .investigate ? Color.orange : Color.secondary)
                     }
                 }
+                // Selectable text takes the click, and the row then opens only
+                // beside its words.
+                .textSelection(.disabled)
+                .agentCopyMenu { AgentClipboard.lines([Self.title(candidate), detail(candidate)]) }
                 .contentShape(Rectangle())
                 .onTapGesture {
                     guard actions != nil else { return }

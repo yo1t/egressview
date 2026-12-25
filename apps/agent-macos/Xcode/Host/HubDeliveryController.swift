@@ -809,6 +809,7 @@ private struct AgentSettingsView: View {
                 .padding(28)
                 .frame(maxWidth: 620, alignment: .leading)
             }
+            .textSelection(.enabled)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .id(language.language.rawValue)

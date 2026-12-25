@@ -585,6 +585,7 @@
 "You" = "You";
 "Tokens: %lld input · %lld output" = "Tokens: %lld input · %lld output";
 "Analyze current period" = "Analyze current period";
+"Summarize the notable changes in this period" = "Summarize the notable changes in this period";
 "Ask" = "Ask";
 "Stop" = "Stop";
 "30 second limit · one request at a time" = "30 second limit · one request at a time";
@@ -1199,6 +1200,13 @@
 "Everything below goes to %@ with your question, only after you confirm each one." = "Everything below goes to %@ with your question, only after you confirm each one.";
 "%lld bytes" = "%lld bytes";
 "Copy" = "Copy";
+"Edit" = "Edit";
+"Undo" = "Undo";
+"Redo" = "Redo";
+"Cut" = "Cut";
+"Paste" = "Paste";
+"Select All" = "Select All";
+"%@ packets" = "%@ packets";
 "Your answer and note are kept on this Mac. They go to an AI provider only with a question you send; \"See what is sent\" beside the question shows them first." = "Your answer and note are kept on this Mac. They go to an AI provider only with a question you send; \"See what is sent\" beside the question shows them first.";
 "Sending to the Hub is on, but this kind of candidate and its answer are not part of it." = "Sending to the Hub is on, but this kind of candidate and its answer are not part of it.";
 "What this tab shows will be sent to %@: totals, up to %lld application names, up to %lld destination names or addresses, what was unusual with your answers and notes, and the addresses that tried the honeypot ports. API charges may apply. No API key or raw connection rows are included." = "What this tab shows will be sent to %@: totals, up to %lld application names, up to %lld destination names or addresses, what was unusual with your answers and notes, and the addresses that tried the honeypot ports. API charges may apply. No API key or raw connection rows are included.";

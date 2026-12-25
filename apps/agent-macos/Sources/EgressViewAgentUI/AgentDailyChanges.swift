@@ -391,6 +391,7 @@ struct AgentDailyChangeCard<Detail: View>: View {
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
         .help(name)
+        .agentCopyMenu { AgentClipboard.lines([name, amount] + facts) }
         .accessibilityElement(children: .combine)
         .popover(isPresented: $isOpen, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 8) {

@@ -585,6 +585,7 @@
 "You" = "あなた";
 "Tokens: %lld input · %lld output" = "トークン: 入力%lld・出力%lld";
 "Analyze current period" = "現在の期間を分析";
+"Summarize the notable changes in this period" = "この期間の目立つ変化を要約して";
 "Ask" = "質問する";
 "Stop" = "停止";
 "30 second limit · one request at a time" = "30秒制限・同時に1件のみ";
@@ -1199,6 +1200,13 @@
 "Everything below goes to %@ with your question, only after you confirm each one." = "質問ごとに確認したあとで、下の内容をすべて%@へ送ります。";
 "%lld bytes" = "%lldバイト";
 "Copy" = "コピー";
+"Edit" = "編集";
+"Undo" = "取り消す";
+"Redo" = "やり直す";
+"Cut" = "カット";
+"Paste" = "ペースト";
+"Select All" = "すべてを選択";
+"%@ packets" = "%@パケット";
 "Your answer and note are kept on this Mac. They go to an AI provider only with a question you send; \"See what is sent\" beside the question shows them first." = "答えとメモはこのMacに残ります。AIへは、あなたが質問を送ったときだけ渡ります。渡す前に、質問欄の下の「渡す内容を見る」で確かめられます。";
 "Sending to the Hub is on, but this kind of candidate and its answer are not part of it." = "Hubへの送信はオンですが、この種類の候補と回答は送りません。";
 "What this tab shows will be sent to %@: totals, up to %lld application names, up to %lld destination names or addresses, what was unusual with your answers and notes, and the addresses that tried the honeypot ports. API charges may apply. No API key or raw connection rows are included." = "このタブに出ている内容を%@へ送ります。合計、最大%lld件のアプリ名、最大%lld件の通信先の名前かアドレス、普段と違ったこととあなたの回答・メモ、おとりポートに接続しようとしたアドレスです。API料金がかかる場合があります。APIキーと個別の通信記録は含みません。";
