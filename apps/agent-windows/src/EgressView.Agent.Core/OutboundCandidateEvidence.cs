@@ -19,22 +19,23 @@ public sealed record OutboundEvidenceFlow(
 /// window, how many had a byte count. Null when there were none.</param>
 /// <param name="RawHistoryIsPartial">The raw history begins after the window
 /// starts, so some connections are no longer kept one by one.</param>
+/// <param name="RawHistoryFrom">When the raw history begins.</param>
 public sealed record OutboundCandidateEvidence(
     DateTimeOffset Start, DateTimeOffset End, IReadOnlyList<OutboundEvidenceFlow> Flows, int FlowTotal, ulong BytesOut,
-    long MonitoredSeconds, double? ByteShare, bool RawHistoryIsPartial)
+    long MonitoredSeconds, double? ByteShare, bool RawHistoryIsPartial, DateTimeOffset? RawHistoryFrom = null)
 {
     public const int FlowLimit = 20;
 
     /// Less than this and the amount shown may be well short of what left.
     public const double FullCoverageShare = 0.95;
 
-    /// Monitoring stopped for part of the window, connections went without a
-    /// byte count, or the raw history no longer reaches back: what was sent
-    /// may be more than shown.
-    public bool MayUndercount =>
-        MonitoredSeconds < (End - Start).TotalSeconds * FullCoverageShare
-        || (ByteShare ?? 1) < FullCoverageShare
-        || RawHistoryIsPartial;
+    public double MonitoredShare => Math.Min(1, MonitoredSeconds / Math.Max(1, (End - Start).TotalSeconds));
+    /// Monitoring stopped for part of the window.
+    public bool HasGaps => MonitoredShare < FullCoverageShare;
+    /// Connections went without a byte count.
+    public bool LacksByteCounts => (ByteShare ?? 1) < FullCoverageShare;
+    /// What was sent may be more than shown.
+    public bool MayUndercount => HasGaps || LacksByteCounts || RawHistoryIsPartial;
 
     /// The time a candidate was judged over: the day it was listed; for a new
     /// pair the week that led up to it, since its bytes were added up over

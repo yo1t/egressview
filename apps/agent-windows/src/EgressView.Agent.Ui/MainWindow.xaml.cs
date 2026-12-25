@@ -866,6 +866,12 @@ public partial class MainWindow : Window
     private int investigationFrom;
     private double insightsOffset;
     private System.Windows.IInputElement? investigationOpener;
+    private OutboundCandidateReview? investigationReview;
+    /// Read once for each candidate opened: an answer draws the page again,
+    /// and what was read does not change with it.
+    private (string Id, Task<OutboundCandidateDetail?> Read)? investigationDetail;
+    /// Notes being typed, by candidate, kept when the page is left.
+    private readonly Dictionary<string, string> investigationNotes = new(StringComparer.Ordinal);
 
     /// One finding on its own page, over the list (P3-218). The list is only
     /// hidden, so going back finds its period, its folds and its place.
@@ -875,13 +881,58 @@ public partial class MainWindow : Window
         investigationOpener = System.Windows.Input.Keyboard.FocusedElement;
         investigationFrom = MainTabs.SelectedIndex;
         investigation = subject;
+        investigationDetail = null;
+        investigationReview = subject.Candidate is { } candidate
+            ? OutboundCandidateReview.Open(candidate, currentAnalysis is { OutboundCandidates: { } report } analysis
+                ? OutboundCandidateReview.Unanswered(report, analysis.DailyChanges) : [])
+            : null;
         shownInvestigation = null;
+        ShowInvestigationQueue();
         InsightsList.Visibility = Visibility.Collapsed;
         InvestigationPage.Visibility = Visibility.Visible;
         InvestigationPage.ScrollToTop();
         RenderInvestigation();
         if (MainTabs.SelectedIndex != InsightsTab) SelectTab(InsightsTab);
         Dispatcher.BeginInvoke(() => InvestigationBack.Focus(), System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    private void ShowInvestigationQueue()
+    {
+        InvestigationQueue.Visibility = investigationReview is { Queue.Count: > 1 } ? Visibility.Visible : Visibility.Collapsed;
+        if (investigationReview is not { } review) return;
+        InvestigationPosition.Text = string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("InvestigationPositionFormat"), review.Index + 1, review.Queue.Count);
+        InvestigationPrevious.IsEnabled = review.HasPrevious;
+        InvestigationNext.IsEnabled = review.HasNext;
+    }
+
+    /// Another candidate on the same page. Back still goes to where the first
+    /// was opened.
+    private void ShowInvestigation(OutboundCandidateReview review)
+    {
+        investigationReview = review;
+        investigation = new(review.Current);
+        investigationDetail = null;
+        shownInvestigation = null;
+        var used = System.Windows.Input.Keyboard.FocusedElement;
+        ShowInvestigationQueue();
+        // A button switched off at the end of the queue drops the keyboard.
+        if (used is UIElement { IsEnabled: false }) InvestigationBack.Focus();
+        InvestigationPage.ScrollToTop();
+        RenderInvestigation();
+    }
+
+    private void InvestigationPrevious_Click(object sender, RoutedEventArgs e) { if (investigationReview is { } review) ShowInvestigation(review.Previous()); }
+    private void InvestigationNext_Click(object sender, RoutedEventArgs e) { if (investigationReview is { } review) ShowInvestigation(review.Next()); }
+
+    private Task<OutboundCandidateDetail?> InvestigationDetailAsync(OutboundCandidate candidate)
+    {
+        // A read that failed is tried again; one that found nothing too, since
+        // the candidate may be back in the list.
+        if (investigationDetail is { } held && held.Id == candidate.Id
+            && (!held.Read.IsCompleted || held.Read is { IsCompletedSuccessfully: true, Result: not null })) return held.Read;
+        var read = LoadOutboundDetailAsync(candidate);
+        investigationDetail = (candidate.Id, read);
+        return read;
     }
 
     /// Drawn again only when its answer or its place in the list changed: a
@@ -899,7 +950,7 @@ public partial class MainWindow : Window
         if (shown == shownInvestigation) return;
         shownInvestigation = shown;
         InvestigationCard.Child = InvestigationDetailView.Build(subject, judgment, listed, DateTimeOffset.Now, ShowApplicationInLog,
-            (candidate, verdict, note) => _ = AnswerOutboundCandidateAsync(candidate, verdict, note), LoadOutboundEvidenceAsync);
+            (candidate, verdict, note) => _ = AnswerOutboundCandidateAsync(candidate, verdict, note), InvestigationDetailAsync, investigationNotes);
     }
 
     /// Shows the list again without moving, for whatever opens it at a place
@@ -908,6 +959,8 @@ public partial class MainWindow : Window
     {
         if (investigation is null) return;
         investigation = null;
+        investigationReview = null;
+        investigationDetail = null;
         shownInvestigation = null;
         InvestigationCard.Child = null;
         InvestigationPage.Visibility = Visibility.Collapsed;
@@ -1062,6 +1115,13 @@ public partial class MainWindow : Window
         var response = await AgentIpcClient.RequestAsync(JsonSerializer.Serialize(new { v = 1, op = "outbound-candidate-evidence", id = candidate.Id }), lifetime.Token);
         using var document = JsonDocument.Parse(response);
         return document.RootElement.TryGetProperty("data", out var data) ? data.Deserialize<OutboundCandidateEvidence>() : null;
+    }
+
+    private async Task<OutboundCandidateDetail?> LoadOutboundDetailAsync(OutboundCandidate candidate)
+    {
+        var response = await AgentIpcClient.RequestAsync(JsonSerializer.Serialize(new { v = 1, op = "outbound-candidate-detail", id = candidate.Id }), lifetime.Token);
+        using var document = JsonDocument.Parse(response);
+        return document.RootElement.TryGetProperty("data", out var data) ? data.Deserialize<OutboundCandidateDetail>() : null;
     }
 
     private async Task ForgetOutboundAnswersAsync()

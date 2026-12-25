@@ -93,11 +93,8 @@ internal static class OutboundCandidatesView
     }
 
     /// One candidate: what it is, the two answers, and the note.
-    /// <param name="opensEvidence">The connections are read at once, as on the
-    /// detail page, rather than when their button is pressed.</param>
     internal static FrameworkElement Row(OutboundCandidate candidate, OutboundCandidateJudgment? judgment, Answer? answer,
-        Func<OutboundCandidate, Task<OutboundCandidateEvidence?>>? loadEvidence = null, Action<OutboundCandidate>? openDetail = null,
-        bool opensEvidence = false)
+        Func<OutboundCandidate, Task<OutboundCandidateEvidence?>>? loadEvidence = null, Action<OutboundCandidate>? openDetail = null)
     {
         var row = new StackPanel();
         row.Children.Add(Selectable(Title(candidate)));
@@ -145,7 +142,6 @@ internal static class OutboundCandidatesView
                 foreach (var line in EvidenceLines(candidate, value)) evidence.Children.Add(line);
             }
             evidenceButton.Click += (_, _) => _ = ToggleEvidence();
-            if (opensEvidence) _ = ToggleEvidence();
             buttons.Children.Add(evidenceButton);
             row.Children.Add(buttons);
             row.Children.Add(evidence);
@@ -205,7 +201,7 @@ internal static class OutboundCandidatesView
 
     /// In local time: these are when things happened, unlike the candidate's
     /// day, which is the UTC day the baseline counts by.
-    private static string Span(DateTimeOffset from, DateTimeOffset to)
+    internal static string Span(DateTimeOffset from, DateTimeOffset to)
     {
         var start = from.ToLocalTime();
         var end = to.ToLocalTime();
@@ -217,7 +213,7 @@ internal static class OutboundCandidatesView
 
     /// The chosen answer stays filled in: blue for expected, orange for look
     /// into it, as on the Mac.
-    private static System.Windows.Controls.Button VerdictButton(OutboundCandidateVerdict verdict, OutboundCandidateVerdict? chosen, Action click)
+    internal static System.Windows.Controls.Button VerdictButton(OutboundCandidateVerdict verdict, OutboundCandidateVerdict? chosen, Action click)
     {
         var expected = verdict == OutboundCandidateVerdict.Expected;
         var button = SmallButton(LocalizationManager.Text(expected ? "WorthALookExpected" : "WorthALookInvestigate"));
@@ -240,7 +236,7 @@ internal static class OutboundCandidatesView
         return button;
     }
 
-    private static System.Windows.Controls.Button SmallButton(string text)
+    internal static System.Windows.Controls.Button SmallButton(string text)
     {
         var button = new System.Windows.Controls.Button { Content = text, Margin = new Thickness(0, 0, 6, 0), FontSize = 12 };
         button.SetResourceReference(FrameworkElement.StyleProperty, "FluentButtonStyle");
@@ -264,7 +260,7 @@ internal static class OutboundCandidatesView
 
     /// The day is the UTC day the baseline counts by, shown as that date: in
     /// local time a day west of Greenwich would read as the day before.
-    private static string Detail(OutboundCandidate candidate)
+    internal static string Detail(OutboundCandidate candidate)
     {
         var day = candidate.At.UtcDateTime.ToString("d", CultureInfo.CurrentCulture);
         var sent = AnomalyDetailView.Bytes(candidate.BytesOut);

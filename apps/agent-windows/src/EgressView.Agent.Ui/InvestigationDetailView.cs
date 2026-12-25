@@ -29,31 +29,23 @@ internal sealed record InvestigationSubject(OutboundCandidate? Candidate = null,
     }
 }
 
-/// One finding on a page of its own in Insights: what changed, the
-/// connections behind it, and the answer. The same page from "What was
+/// One finding on a page of its own in Insights: what changed, and for a
+/// candidate the connections behind it and the answer
+/// (<see cref="CandidateDetailView"/>). The same page from "What was
 /// different today", from "Worth a look" and from an anomaly notice.
 internal static class InvestigationDetailView
 {
-    /// <param name="listed">False once the candidate has left the list. The
-    /// service then has neither its evidence nor a place for an answer, which
-    /// is said rather than shown as a finding with no connections.</param>
     internal static FrameworkElement Build(InvestigationSubject subject, OutboundCandidateJudgment? judgment, bool listed, DateTimeOffset now,
-        Action<string> openLog, OutboundCandidatesView.Answer answer, Func<OutboundCandidate, Task<OutboundCandidateEvidence?>> loadEvidence)
+        Action<string> openLog, OutboundCandidatesView.Answer answer, Func<OutboundCandidate, Task<OutboundCandidateDetail?>> load, IDictionary<string, string> notes)
     {
         var panel = new StackPanel();
         if (subject.Candidate is { } candidate)
         {
-            panel.Children.Add(Heading(LocalizationManager.Text(candidate.Kind switch
-            {
-                OutboundCandidateKind.NewPair => "DailyChangesNewPair",
-                OutboundCandidateKind.AboveUsual => "DailyChangesAboveUsual",
-                _ => "DailyChangesMachine",
-            })));
-            panel.Children.Add(OutboundCandidatesView.Row(candidate, judgment, listed ? answer : null, loadEvidence, opensEvidence: true));
-            if (!listed) panel.Children.Add(DailyChangesView.Note(LocalizationManager.Text("InvestigationNotListed"), 9));
-            else panel.Children.Add(DailyChangesView.Note(LocalizationManager.Text("WorthALookAnswersStayHere"), 12));
+            panel.Children.Add(CandidateDetailView.Build(candidate, judgment, listed, now, openLog, answer, load, notes));
+            panel.Children.Add(DailyChangesView.Note(LocalizationManager.Text("InvestigationCaveat"), 14));
+            return panel;
         }
-        else if (subject.Hour is { } hour)
+        if (subject.Hour is { } hour)
         {
             panel.Children.Add(Heading(LocalizationManager.Text("DailyChangesUnusualHour")));
             panel.Children.Add(DailyChangesView.Selectable(hour.Application ?? LocalizationManager.Text("WorthALookThisPc"), 9));

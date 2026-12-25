@@ -60,6 +60,7 @@ public static class IpcProtocol
         Func<string, OutboundCandidateVerdict?, string?, bool>? setOutboundAnswer = null,
         Action? clearOutboundAnswers = null,
         Func<string, OutboundCandidateEvidence?>? outboundEvidence = null,
+        Func<string, OutboundCandidateDetail?>? outboundDetail = null,
         Func<OutboundCandidateSharingState>? outboundSharing = null,
         Func<bool, bool, OutboundCandidateSharingState>? setOutboundSharing = null,
         Func<bool, bool>? setWatchesDecoyPorts = null,
@@ -110,7 +111,8 @@ public static class IpcProtocol
                 "set-abuse-ch-key" => SetAbuseChKey(root, setAbuseChKey),
                 "set-outbound-answer" => SetOutboundAnswer(root, setOutboundAnswer),
                 "clear-outbound-answers" => Invoke(clearOutboundAnswers, "outbound-answers-failed"),
-                "outbound-candidate-evidence" => OutboundEvidence(root, outboundEvidence),
+                "outbound-candidate-evidence" => OutboundCandidateRead(root, outboundEvidence),
+                "outbound-candidate-detail" => OutboundCandidateRead(root, outboundDetail),
                 "outbound-sharing-status" => outboundSharing is null ? Reject("operation-unavailable")
                     : JsonSerializer.Serialize(new { status = "ok", data = SharingView(outboundSharing()) }),
                 "set-outbound-sharing" => SetOutboundSharing(root, setOutboundSharing),
@@ -230,17 +232,17 @@ public static class IpcProtocol
         catch { return Reject("outbound-sharing-failed"); }
     }
 
-    /// The connections behind one listed candidate (P3-194). Names and
+    /// What is known about one listed candidate (P3-194, P3-218). Names and
     /// addresses, so for the window on this PC only, as the connection log is.
-    private static string OutboundEvidence(JsonElement root, Func<string, OutboundCandidateEvidence?>? read)
+    private static string OutboundCandidateRead<T>(JsonElement root, Func<string, T?>? read) where T : class
     {
         if (read is null) return Reject("operation-unavailable");
         if (!root.TryGetProperty("id", out var id) || id.ValueKind != JsonValueKind.String || string.IsNullOrEmpty(id.GetString()))
             return Reject("invalid-outbound-candidate");
         try
         {
-            return read(id.GetString()!) is { } evidence
-                ? JsonSerializer.Serialize(new { status = "ok", data = evidence })
+            return read(id.GetString()!) is { } value
+                ? JsonSerializer.Serialize(new { status = "ok", data = value })
                 : Reject("outbound-candidate-not-listed");
         }
         catch { return Reject("outbound-evidence-failed"); }

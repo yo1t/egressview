@@ -106,7 +106,10 @@
       </StackPanel></ScrollViewer>
         <!-- One finding on its own (P3-218). The list stays where it was behind it. -->
         <ScrollViewer x:Name="InvestigationPage" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed" KeyDown="InvestigationPage_KeyDown"><StackPanel Margin="0,0,12,0">
-          <Button x:Name="InvestigationBack" Content="{DynamicResource InvestigationBack}" Click="InvestigationBack_Click" HorizontalAlignment="Left"/>
+          <DockPanel>
+            <StackPanel x:Name="InvestigationQueue" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed"><TextBlock x:Name="InvestigationPosition" Style="{StaticResource BodySecondaryStyle}" VerticalAlignment="Center" Margin="0,0,12,0"/><Button x:Name="InvestigationPrevious" Content="{DynamicResource InvestigationPrevious}" Click="InvestigationPrevious_Click" Margin="0,0,8,0"/><Button x:Name="InvestigationNext" Content="{DynamicResource InvestigationNext}" Click="InvestigationNext_Click"/></StackPanel>
+            <Button x:Name="InvestigationBack" Content="{DynamicResource InvestigationBack}" Click="InvestigationBack_Click" HorizontalAlignment="Left"/>
+          </DockPanel>
           <Border x:Name="InvestigationCard" Style="{StaticResource CardStyle}" Padding="16" Margin="0,14,0,0"/>
         </StackPanel></ScrollViewer></Grid></TabItem>
       <TabItem Header="{DynamicResource ConnectionLog}"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="10"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
