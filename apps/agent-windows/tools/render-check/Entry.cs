@@ -29,6 +29,10 @@ internal static class Entry
     [STAThread]
     private static int Main(string[] args)
     {
+        // As in the app: what a view was waiting for comes back on this thread.
+        // Without it a read that takes time ends on another one, as those
+        // that open a window do on a PC without the agent.
+        SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
         var output = args.Length > 0 ? args[0] : "render-check";
         // A leading dash is never a directory anybody meant.
         //
@@ -1967,7 +1971,15 @@ internal static class Entry
         Settle();
         if (window.InvestigationQueue.Visibility != Visibility.Collapsed) throw new InvalidOperationException("An answered one is looked at alone.");
         Press(window.InvestigationBack);
-        Console.WriteLine("investigation: opens from Insights and from a notice, goes back to each, and steps through those to answer");
+        // A read that takes time fills the page in when it is done.
+        var answered = new TaskCompletionSource<OutboundCandidateDetail?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var waiting = InvestigationDetailView.Build(new(items[0]), null, true, utc, _ => { }, (_, _, _) => { }, _ => answered.Task, new Dictionary<string, string>());
+        bool Says(string key) => All<TextBlock>(waiting).Any(text => text.Text == LocalizationManager.Text(key));
+        if (!Says("WorthALookEvidenceLoading")) throw new InvalidOperationException("A page must say it is reading.");
+        Task.Run(() => answered.SetResult(null)).Wait();
+        for (var tries = 0; tries < 100 && !Says("WorthALookEvidenceFailed"); tries++) { Thread.Sleep(10); Settle(); }
+        if (!Says("WorthALookEvidenceFailed") || Says("WorthALookEvidenceLoading")) throw new InvalidOperationException("A page must follow its read when it ends.");
+        Console.WriteLine("investigation: opens from Insights and from a notice, goes back to each, steps through those to answer, and follows a slow read");
     }
 
     private static List<string> DeadPointsAcrossWidth(System.Windows.Controls.ComboBox choice)
