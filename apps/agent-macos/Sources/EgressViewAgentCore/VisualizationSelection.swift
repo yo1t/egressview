@@ -46,6 +46,20 @@ public enum TimeScale: String, Equatable, Sendable, CaseIterable {
         }
     }
 
+    /// How often the network tab re-reads, by arrivals or by its timer.
+    ///
+    /// The same pace as above except for the month. Measured 2026-12-25 on a
+    /// copy of one Mac's store (511 MB): a month's refresh is 1.3 s of CPU
+    /// without the threat matching, which is cached for five minutes. Every
+    /// five seconds that is a quarter of a core for as long as the tab is in
+    /// front, to redraw thirty days that look the same half a minute later.
+    ///
+    /// Apart from `liveFollowInterval` because the log filtered to one app
+    /// uses that, and is cheap enough to follow a month closely.
+    public var networkFollowInterval: TimeInterval {
+        self == .month ? 30 : liveFollowInterval
+    }
+
     public var retentionDaysRequired: Int {
         switch self {
         case .hour, .sixHours, .day: return 1

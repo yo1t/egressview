@@ -123,10 +123,10 @@ describe('通信ログが新しい通信に追従する', () => {
     // way individual connections are.
     assert.match(
       viewModel,
-      /private var networkPacer = LiveLogPacer\(interval: TimeScale\.hour\.liveFollowInterval\)/
+      /private var networkPacer = LiveLogPacer\(interval: TimeScale\.hour\.networkFollowInterval\)/
     );
     // And the pace follows the period, because what a refresh costs does.
-    assert.match(viewModel, /networkPacer = LiveLogPacer\(interval: scale\.liveFollowInterval\)/);
+    assert.match(viewModel, /networkPacer = LiveLogPacer\(interval: scale\.networkFollowInterval\)/);
     // The same cancel/refresh pair the log needs, for the same reason: a read
     // abandoned when the tab changes must not leave the pacer believing one is
     // still coming.
