@@ -139,6 +139,11 @@ private struct AgentAIEvidenceCard: View {
         .background(Color.secondary.opacity(isHovered && action != nil ? 0.24 : 0.14), in: RoundedRectangle(cornerRadius: 9))
         .contentShape(RoundedRectangle(cornerRadius: 9))
         .onHover { isHovered = $0 }
+        .agentCopyMenu {
+            AgentClipboard.lines(
+                [AgentAIEvidenceText.title(item), AgentAIEvidenceText.figure(item)] + AgentAIEvidenceText.notes(item)
+            )
+        }
         .accessibilityElement(children: .combine)
     }
 }

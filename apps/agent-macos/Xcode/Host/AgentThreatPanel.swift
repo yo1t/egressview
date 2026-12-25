@@ -152,6 +152,11 @@ struct AgentThreatPanel: View {
                 }
                 .width(80)
             }
+            // A click chooses the row, so its text is copied by right click
+            // here and selected in the pane below.
+            .modifier(AgentRowCopy(rows: report.findings, selection: Set([selection].compactMap { $0 })) {
+                [$0.candidate.processName] + Self.tooltip(for: $0).components(separatedBy: "\n")
+            })
             .frame(minHeight: 160)
 
             detail

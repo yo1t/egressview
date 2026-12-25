@@ -30,6 +30,7 @@ public struct AgentChangeTicker: View {
             .buttonStyle(.plain)
             .onHover { isHovered = $0 }
             .help(L("Click to see all of it at once."))
+            .agentCopyMenu { summary }
             .accessibilityLabel(L("What changed"))
             .accessibilityValue(summary)
             .popover(isPresented: $showsAll, arrowEdge: .bottom) { AgentChangeList(

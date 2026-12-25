@@ -441,6 +441,11 @@ struct AgentDecoyCard: View {
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
         .help(L("Click to see the ports and the recent attempts."))
+        .agentCopyMenu {
+            AgentClipboard.lines([L("Honeypots"), glance.count] + glance.attempts.prefix(Self.newest).map {
+                "\(Self.time($0.at)) \($0.sourceAddress) \(Self.services($0))"
+            })
+        }
         .accessibilityElement(children: .combine)
         .onAppear { if isOpen { reading = glance.unseen } }
         .onChange(of: isOpen) { open in

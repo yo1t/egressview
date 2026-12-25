@@ -279,6 +279,16 @@ struct AgentInsightPanel: View {
                     )
                 }
                 .disabled(!canAsk)
+                // The label is the question itself, so what is sent is what
+                // the button says.
+                Button(L("Summarize the notable changes in this period")) {
+                    askedPeriodNote = nil
+                    submit(
+                        L("Summarize the notable changes in this period"),
+                        snapshot: snapshot, readsPeriod: false
+                    )
+                }
+                .disabled(!canAsk)
                 Button(L("Ask")) {
                     let submitted = question
                     submit(submitted, snapshot: snapshot)

@@ -713,7 +713,28 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
         applicationMenu.addItem(item(L("Quit EgressView Agent"), action: #selector(quit), key: "q"))
         applicationItem.submenu = applicationMenu
         mainMenu.addItem(applicationItem)
+        mainMenu.addItem(editMenuItem())
         NSApplication.shared.mainMenu = mainMenu
+    }
+
+    /// Without this menu no key for copy, paste, cut, undo or select all
+    /// works in any window: AppKit finds those keys in the main menu. No
+    /// target, so each goes to the field or text being used.
+    private func editMenuItem() -> NSMenuItem {
+        let menu = NSMenu(title: L("Edit"))
+        func add(_ title: String, _ action: Selector, _ key: String) {
+            menu.addItem(NSMenuItem(title: title, action: action, keyEquivalent: key))
+        }
+        add(L("Undo"), Selector(("undo:")), "z")
+        add(L("Redo"), Selector(("redo:")), "Z")
+        menu.addItem(.separator())
+        add(L("Cut"), #selector(NSText.cut(_:)), "x")
+        add(L("Copy"), #selector(NSText.copy(_:)), "c")
+        add(L("Paste"), #selector(NSText.paste(_:)), "v")
+        add(L("Select All"), #selector(NSText.selectAll(_:)), "a")
+        let item = NSMenuItem(title: menu.title, action: nil, keyEquivalent: "")
+        item.submenu = menu
+        return item
     }
 
     private func refreshLocalization() {

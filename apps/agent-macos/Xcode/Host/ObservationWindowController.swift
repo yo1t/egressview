@@ -76,6 +76,8 @@ struct AgentMainView: View {
     @State private var insightScrollTarget: String?
     /// Set by the Monitored tile: the timeline is where the gaps are drawn.
     @State private var flashesTimeline = false
+    /// Rows chosen in the connection log, to copy.
+    @State private var logSelection = Set<AgentObservationRow.ID>()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -96,6 +98,9 @@ struct AgentMainView: View {
         }
         .frame(minWidth: AgentWindowMetrics.minimumWidth, minHeight: AgentWindowMetrics.minimumHeight)
         .background(Color(nsColor: .windowBackgroundColor))
+        // Any text can be selected and copied. What a click opens has a
+        // copy menu instead.
+        .textSelection(.enabled)
         .environment(\.locale, language.language.locale)
         // The two directions, kept next to each other so neither is added
         // without the other. Outward goes through a Task, which leaves the
@@ -686,7 +691,7 @@ struct AgentMainView: View {
             if model.logView == .events {
                 eventTable
             } else {
-            Table(model.visibleRows, sortOrder: $model.logSort) {
+            Table(model.visibleRows, selection: $logSelection, sortOrder: $model.logSort) {
                 TableColumn(L("First seen"), value: \.firstObservedAt) { row in
                     Text(Self.observedFormatter.string(from: row.firstObservedAt))
                         .monospacedDigit()
@@ -748,6 +753,7 @@ struct AgentMainView: View {
                 }
                 .width(100)
             }
+            .modifier(copiesLogRows)
             .frame(maxHeight: .infinity)
             }
         }
@@ -758,7 +764,7 @@ struct AgentMainView: View {
     /// The same connections as things that happened: each opening, and each
     /// ending the agent was told of, in the order they happened (P3-107).
     private var eventTable: some View {
-        Table(model.visibleRows, sortOrder: $model.eventSort) {
+        Table(model.visibleRows, selection: $logSelection, sortOrder: $model.eventSort) {
             TableColumn(L("Time"), value: \.eventAt) { row in
                 Text(Self.observedFormatter.string(from: row.eventAt))
                     .monospacedDigit()
@@ -799,7 +805,20 @@ struct AgentMainView: View {
             }
             .width(60)
         }
+        .modifier(copiesLogRows)
         .frame(maxHeight: .infinity)
+    }
+
+    private var copiesLogRows: AgentRowCopy<AgentObservationRow> {
+        AgentRowCopy(rows: model.visibleRows, selection: logSelection) { row in
+            let times = row.event == nil
+                ? [Self.observedFormatter.string(from: row.firstObservedAt),
+                   Self.observedFormatter.string(from: row.lastObservedAt), row.activityText]
+                : [Self.observedFormatter.string(from: row.eventAt), row.eventText]
+            return times + [row.application, row.destinationText, row.countryName, row.bytesText,
+                            row.protocolName, String(row.port)]
+                + (row.event == nil ? [row.sourceName] : [])
+        }
     }
 
     /// What the log is doing, in words.
@@ -1266,6 +1285,7 @@ struct AgentOverviewPanel: View {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(Color.primary.opacity(0.05))
         )
+        .agentCopyMenu { AgentClipboard.lines([title, value]) }
     }
 }
 
