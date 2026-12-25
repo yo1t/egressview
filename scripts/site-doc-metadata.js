@@ -33,6 +33,8 @@ const DOC_METADATA = Object.freeze({
   'frontend-dependencies.md': { description: 'For contributors: how the EgressView Hub web interface modules depend on each other.' },
   'guide-mac-apps.md': { description: 'See which apps on your Mac connect where: Activity Monitor, lsof and nettop for right now, and a free recorder for looking back.' },
   'guide-mac-apps.ja.md': { description: 'Macのアプリの通信先を調べる3つの方法。アクティビティモニタ、lsof・nettop、あとから確かめられる記録の取り方を説明します。' },
+  'guide-windows-apps.md': { description: 'Find which Windows apps connect where using Resource Monitor and netstat, or record connections locally to investigate them later.' },
+  'guide-windows-apps.ja.md': { description: 'Windowsのアプリの通信先を調べる方法。リソースモニター、netstatとPIDの確認、あとから調べるためのローカル記録を説明します。' },
   'guide-yamaha-rtx.md': { description: 'See where TVs, cameras and other devices behind a Yamaha RTX connect: a router command for right now, and a free recorder for looking back.' },
   'guide-yamaha-rtx.ja.md': { description: 'Yamaha RTX配下のテレビやカメラの通信先を見る2つの方法。いまを見るコマンドと、あとから機器ごとに見る記録の取り方を説明します。' },
   'manual-threat-investigation.md': { description: 'Look up a destination IP address in AbuseIPDB, VirusTotal and AlienVault OTX from EgressView Hub. Nothing is sent automatically.' },
