@@ -135,7 +135,7 @@ is on; otherwise the Hub has no note of yours to show or change, and your note
 here is kept. Nothing comes back while sending is off.
 
 Individual connections, addresses and ports are not part of it. From macOS
-agent 0.5.172 there is one more kind of candidate, "much sent at an unusual
+agent 0.5.172 and Windows agent 0.1.215 there is one more kind of candidate, "much sent at an unusual
 hour". It and its answer are **not** sent to the Hub.
 
 ### What an AI question carries

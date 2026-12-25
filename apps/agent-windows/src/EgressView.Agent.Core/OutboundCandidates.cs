@@ -8,6 +8,9 @@ public enum OutboundCandidateKind
     AboveUsual,
     /// This PC as a whole, far above its usual 24 hours.
     Machine,
+    /// Much sent at an hour this application is not usually active. Not for
+    /// the Hub: see <see cref="OutboundUnusualHours.WithoutUnusualHours"/>.
+    UnusualHour,
 }
 
 /// Traffic worth a person's look, judged against this PC's own usual level
@@ -30,7 +33,15 @@ public sealed record OutboundCandidate(
     /// whole Double ("1699920000.0"). An answer is kept under it and the Hub
     /// gets its SHA-256, so the two Agents must spell it the same way
     /// (`protocol/agent-outbound-candidates/v1/golden.json`).
-    public string Id => $"{OutboundCandidateRules.KindCode(Kind)}|{At.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture)}.0|{Application}|{Destination}";
+    ///
+    /// Without the destination for an unusual hour: it is the largest of the
+    /// day, and another hour can change it after the person answered.
+    public string Id => $"{OutboundCandidateRules.KindCode(Kind)}|{At.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture)}.0|{Application}|{(Kind == OutboundCandidateKind.UnusualHour ? "" : Destination)}";
+
+    /// Starts of the hours counted, in order; only for
+    /// <see cref="OutboundCandidateKind.UnusualHour"/>, whose
+    /// <see cref="At"/> is the start of the local day, not the UTC one.
+    public IReadOnlyList<DateTimeOffset>? UnusualHours { get; init; }
 }
 
 public enum OutboundCandidateState
@@ -57,6 +68,10 @@ public sealed record OutboundCandidateReport(
     /// What the person answered, for the candidates listed. Kept apart from
     /// them and never changing them (P3-194).
     public IReadOnlyList<OutboundCandidateJudgment> Judgments { get; init; } = [];
+
+    /// How many of <see cref="Total"/> are sends at an unusual hour, which
+    /// have a limit of their own in <see cref="Candidates"/>.
+    public int UnusualHourTotal { get; init; }
 }
 
 /// The same rules as `OutboundCandidates.swift`, held to the same cases in
@@ -162,6 +177,7 @@ public static class OutboundCandidateRules
     {
         OutboundCandidateKind.NewPair => "newPair",
         OutboundCandidateKind.AboveUsual => "aboveUsual",
+        OutboundCandidateKind.UnusualHour => "unusualHour",
         _ => "machine",
     };
 

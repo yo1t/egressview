@@ -459,6 +459,7 @@ internal static class Entry
         {
             VerifyDashboardFollowsWindowHeight();
             VerifyLogKeepsItsRows();
+            VerifyFindingCardOpens();
             VerifyInvestigationGoesBack();
             VerifyInsightsRedrawKeepsWhatIsOpen();
             VerifyDecoyPulseCanBeSeen(output);
@@ -874,6 +875,7 @@ internal static class Entry
                     { Source = new Uri($"pack://application:,,,/EgressView.Agent.Ui;component/Resources/Strings.{language}.xaml") });
                     var pair = new OutboundCandidate(OutboundCandidateKind.AboveUsual, new(at.Year, at.Month, at.Day, 0, 0, 0, TimeSpan.Zero),
                         "OneDrive.Sync.Service", "a-rather-long-destination-name.sharepoint.example.com", 734_003_200, 41_943_040);
+                    var atNight = new OutboundCandidate(OutboundCandidateKind.UnusualHour, at, "a-sync-tool", "storage.example.com", 734_003_200, 9_000_000) { UnusualHours = [at.AddHours(2), at.AddHours(3), at.AddHours(5)] };
                     var behind = new OutboundCandidateEvidence(pair.At, pair.At.AddHours(8),
                         [new(pair.Application!, "a-rather-long-destination-name.sharepoint.example.com", "203.0.113.10", 700_000_000, 412, pair.At.AddHours(1), pair.At.AddHours(7)),
                          new(pair.Application!, null, "203.0.113.11", 34_003_200, 12, pair.At.AddHours(2), pair.At.AddHours(3))],
@@ -901,34 +903,59 @@ internal static class Entry
                             Evidence = behind with { MonitoredSeconds = 9_000, ByteShare = 0.6, RawHistoryIsPartial = true, RawHistoryFrom = pair.At.AddHours(1), FlowTotal = 31 },
                         }));
                         Page("machine", new(pair with { Kind = OutboundCandidateKind.Machine, Application = null, Destination = null }), null, true);
-                        Page("hour", new(Hour: new(DailyChangeKind.UnusualHour, "ollama.exe", null, 4_567_890, null, at.AddHours(3), at.AddHours(4), 13, null)), null, true);
+                        Page("unusual", new(atNight), null, true, _ => Task.FromResult<OutboundCandidateDetail?>(new(behind with { CountedSeconds = 10_800, MonitoredSeconds = 10_800 }, [], [])
+                            { Hours = [.. Enumerable.Range(0, 24).Select(hour => new OutboundCandidateHour(hour, hour is >= 8 and < 20 ? 14 - Math.Abs(13 - hour) : 0, hour is 2 or 3 or 5))] }));
                         Page("anomaly", new(Anomaly: explained), null, true);
                     }
-                    // The day's card: by kind and application, the small ones
-                    // folded; then opened; then with only small ones.
+                    // The day's card: what is asked about, then the unusual
+                    // hours, the small ones folded; then opened, with answers;
+                    // then with only small ones; then unread; then what opens.
                     DailyChange Hour(string name, ulong bytes, int hour, long unmeasured = 0) =>
                         new(DailyChangeKind.UnusualHour, name, null, bytes, null, at.AddHours(hour), at.AddHours(hour + 1), 13, null, unmeasured);
                     DailyChange Sent(DailyChangeKind kind, string? name, string? destination, ulong bytes, ulong? usual) =>
                         new(kind, name, destination, bytes, usual, at.AddHours(-9), at.AddHours(9), null, $"{kind}-{name}-{destination}");
                     DailyChange[] few = [Hour("git-remote-https", 68_000, 7), Hour("MicrosoftEdgeUpdate", 68_000, 3), Hour("copilotapp", 900, 4, 2), Hour("svchost", 0, 5, 12)];
                     DailyChangeReview Day(params DailyChange[] large) => new(OutboundCandidateState.Ready, 400, true, 0.98, at, at.AddHours(9), large, few);
-                    var full = Day(Sent(DailyChangeKind.Machine, null, null, 9_000_000_000, 2_000_000_000),
+                    var unusual = new DailyChange(DailyChangeKind.UnusualHourSend, atNight.Application, atNight.Destination, atNight.BytesOut, atNight.UsualBytesOut, at, at.AddHours(9), null, atNight.Id) { UnusualHours = atNight.UnusualHours };
+                    var full = Day(unusual, Sent(DailyChangeKind.Machine, null, null, 9_000_000_000, 2_000_000_000),
                         Sent(DailyChangeKind.AboveUsual, "OneDrive", "storage.example.com", 800_000_000, 20_000_000), Sent(DailyChangeKind.AboveUsual, "OneDrive", "upload.example.net", 500_000_000, 9_000_000),
                         Sent(DailyChangeKind.NewPair, "a-tool-with-a-rather-long-name-for-its-card", "a-long-host-name.of-some-region.cdn.example.com", 3_000_000, null),
                         Hour("aws", 441_000_000, 0), Hour("git-remote-https", 9_000_000, 1), Hour("git-remote-https", 4_000_000, 2), Hour("git-remote-https", 3_000_000, 5, 1));
+                    OutboundCandidate From(DailyChange change) => change.CandidateId == atNight.Id ? atNight
+                        : new(OutboundCandidateKind.AboveUsual, at, change.Application, change.Destination, change.Bytes, change.UsualBytes);
+                    // The made-up changes have ids of their own, so they are tied to candidates by the real one.
+                    full = full with { Changes = [.. full.Changes.Select(change => change.CandidateId is null ? change : change with { CandidateId = From(change).Id })] };
+                    var asked = new OutboundCandidateReport(OutboundCandidateState.Ready, 412.5, 1, [.. full.Changes.Where(change => change.CandidateId is not null).Select(change =>
+                        change.UnusualHours is null ? new OutboundCandidate(OutboundCandidateKind.AboveUsual, at, change.Application, change.Destination, change.Bytes, change.UsualBytes) : atNight)], 5);
+                    var answeredSome = asked with { Judgments = [new(atNight.Id, at, OutboundCandidateVerdict.Expected, "", at),
+                        .. asked.Candidates.Where(item => item.Application is null || item.Destination == "storage.example.com" && item.Id != atNight.Id).Select(item => new OutboundCandidateJudgment(item.Id, at, OutboundCandidateVerdict.Investigate, "", at))] };
+                    var actions = new DailyChangesView.Actions(_ => { }, _ => { }, (_, _, _) => { }, new Dictionary<string, string>());
                     foreach (var width in new[] { 420d, 860d })
-                        foreach (var (name, review, open) in new (string, DailyChangeReview, string[])[]
-                            { ("folded", full, []), ("opened", full, [DailyChangesView.SmallerFold, "hour|git-remote-https", "hour|svchost"]), ("only-smaller", Day(), [DailyChangesView.SmallerFold]) })
+                        foreach (var (name, review, report, open) in new (string, DailyChangeReview?, OutboundCandidateReport, string[])[]
+                            { ("folded", full, asked, []), ("opened", full, answeredSome, [DailyChangesView.SmallerFold]), ("only-smaller", Day(), asked, [DailyChangesView.SmallerFold]), ("unread", null, asked, []) })
                         {
-                            var card = DailyChangesView.Build(review, [], _ => { }, _ => { }, new HashSet<string>(open));
+                            var card = DailyChangesView.Build(review, report, actions, new HashSet<string>(open));
                             card.Width = width;
                             SaveDetail(card, Path.Combine(output, $"daily-{name}-{language}-{width:F0}-{suffix}.png"));
                         }
-                    // Closing an application inside the fold is not closing the fold.
-                    var kept = new HashSet<string> { DailyChangesView.SmallerFold, "hour|svchost" };
-                    var folds = ((System.Windows.Controls.Panel)DailyChangesView.Build(Day(), [], _ => { }, _ => { }, kept)).Children.OfType<Expander>().Single();
-                    ((StackPanel)folds.Content).Children.OfType<Expander>().Single(item => item.IsExpanded).IsExpanded = false;
-                    if (!kept.SetEquals([DailyChangesView.SmallerFold])) throw new InvalidOperationException("Closing one application must close only that one.");
+                    foreach (var section in DailyChangeSection.From(full))
+                        foreach (var item in section.Applications.Where(item => item.Name is "a-sync-tool" or "OneDrive" or "git-remote-https"))
+                        {
+                            var opened = new FindingCard("", new TextBlock(), "", false, _ => new TextBlock()).Panel(section.Topic == DailyChangeTopic.UnusualHour
+                                ? DailyChangesView.Hours(item, _ => { }) : DailyChangesView.Asked(section.Topic, item, full, asked, new Dictionary<string, OutboundCandidateJudgment>(), actions, () => { }));
+                            ((ScrollViewer)opened.Child).MaxHeight = double.PositiveInfinity;
+                            SaveDetail(opened, Path.Combine(output, $"daily-card-{item.Name}-{language}-{suffix}.png"));
+                        }
+                    // The fold remembers being closed.
+                    var kept = new HashSet<string> { DailyChangesView.SmallerFold };
+                    DailyChangesView.Build(Day(), asked, actions, kept).Children.OfType<Expander>().Single().IsExpanded = false;
+                    if (kept.Count != 0) throw new InvalidOperationException("Closing the fold must be remembered.");
+                    // The card says what is still open in it.
+                    var judged = answeredSome.Judgments.ToDictionary(judgment => judgment.CandidateId, StringComparer.Ordinal);
+                    var states = DailyChangeSection.From(full).Where(section => section.Topic != DailyChangeTopic.UnusualHour).SelectMany(section => section.Applications)
+                        .ToDictionary(item => item.Name ?? "", item => DailyChangesView.Answered(item, judged));
+                    if (states["a-sync-tool"] != DailyChangesView.CardAnswer.Expected || states["OneDrive"] != DailyChangesView.CardAnswer.Open || states[""] != DailyChangesView.CardAnswer.Investigate)
+                        throw new InvalidOperationException("A card must say what is still open in it.");
                     // In a wide window the page starts at the left, under Back.
                     var wide = InvestigationDetailView.Build(new(pair), null, true, at.AddHours(9), _ => { }, (_, _, _) => { }, Read, new Dictionary<string, string>());
                     wide.Width = 1600;
@@ -965,13 +992,17 @@ internal static class Entry
                         "Creative Cloud UI Helper", $"a-rather-long-destination-name-{index}.example.com", 1_572_864, null)),
                 ];
                 var listed = new OutboundCandidateReport(OutboundCandidateState.Ready, 412.5, 1, found, found.Length);
-                SaveDetail(Width(OutboundCandidatesView.Build(listed, false, () => { })), Path.Combine(output, $"candidates-collapsed-{suffix}.png"));
-                SaveDetail(Width(OutboundCandidatesView.Build(listed with { Total = 63 }, true, () => { })), Path.Combine(output, $"candidates-all-{suffix}.png"));
-                SaveDetail(Width(OutboundCandidatesView.Build(new(OutboundCandidateState.Learning, 128.4, 0, [], 0), false, () => { })),
+                HashSet<string> unfolded = [DailyChangesView.EarlierFold, DailyChangesView.CheckedFold];
+                FrameworkElement Earlier(OutboundCandidateReport report, bool showsAll) => Width(OutboundCandidatesView.Build(report, new HashSet<string>(), showsAll, () => { }, unfolded));
+                SaveDetail(Earlier(listed, false), Path.Combine(output, $"candidates-collapsed-{suffix}.png"));
+                SaveDetail(Earlier(listed with { Total = 63 }, true), Path.Combine(output, $"candidates-all-{suffix}.png"));
+                FrameworkElement Today(OutboundCandidateReport report) => Width(DailyChangesView.Build(new(report.State, 0, false, null, at, at, [], []), report,
+                    new(_ => { }, _ => { }, (_, _, _) => { }, new Dictionary<string, string>()), unfolded));
+                SaveDetail(Today(new(OutboundCandidateState.Learning, 128.4, 0, [], 0)),
                     Path.Combine(output, $"candidates-learning-{suffix}.png"));
-                SaveDetail(Width(OutboundCandidatesView.Build(new(OutboundCandidateState.Ready, 412.5, 1, [], 0), false, () => { })),
+                SaveDetail(Earlier(new(OutboundCandidateState.Ready, 412.5, 1, [], 0), false),
                     Path.Combine(output, $"candidates-nothing-{suffix}.png"));
-                SaveDetail(Width(OutboundCandidatesView.Build(new(OutboundCandidateState.LowByteCoverage, 412.5, 0.42, [found[0]], 1), false, () => { })),
+                SaveDetail(Today(new(OutboundCandidateState.LowByteCoverage, 412.5, 0.42, [found[0]], 1)),
                     Path.Combine(output, $"candidates-low-coverage-{suffix}.png"));
                 SaveDetail(AnomalyDetailView.List([], 0, true, new OutboundBaselineSummary(412.5, 430, 320, at.AddDays(-20),
                     13UL * 1024 * 1024, 57UL * 1024 * 1024, 317UL * 1024 * 1024, 0.626, 1.0, 1_594), listed),
@@ -1799,18 +1830,18 @@ internal static class Entry
             return new(OutboundCandidateState.Ready, hours, 1, [candidate], 1)
             { Judgments = verdict is { } given ? [new(candidate.Id, candidate.At, given, "", day)] : [] };
         }
-        window.ShowOutboundCandidates(Report(400));
+        window.ShowFindings(Report(400), null);
         var first = window.OutboundCandidatesCard.Child;
-        window.ShowOutboundCandidates(Report(401));
+        window.ShowFindings(Report(401), null);
         var second = window.OutboundCandidatesCard.Child;
         if (ReferenceEquals(first, second)) throw new InvalidOperationException("Worth a look must follow a new reading.");
         var note = All<System.Windows.Controls.TextBox>(second).Single(box => !box.IsReadOnly);
         ((FrameworkElement)note.Parent).Visibility = Visibility.Visible;
         note.Text = "half a sentence";
-        window.ShowOutboundCandidates(Report(402));
+        window.ShowFindings(Report(402), null);
         if (!ReferenceEquals(second, window.OutboundCandidatesCard.Child)) throw new InvalidOperationException("A new reading must not take away a note being written.");
         ((FrameworkElement)note.Parent).Visibility = Visibility.Collapsed;
-        window.ShowOutboundCandidates(Report(403));
+        window.ShowFindings(Report(403), null);
         if (ReferenceEquals(second, window.OutboundCandidatesCard.Child)) throw new InvalidOperationException("Worth a look must follow again once the note is closed.");
 
         OutboundAnomalyRecord Anomaly(int minutes) => new(default, day.AddMinutes(minutes), 50_000_000, 1, 1, null);
@@ -1821,6 +1852,54 @@ internal static class Entry
         var again = All<Expander>(AnomalyDetailView.Card([Anomaly(30), Anomaly(15), Anomaly(0)], 3, open)!).Select(row => row.IsExpanded);
         if (!again.SequenceEqual([true, false, true])) throw new InvalidOperationException("A new anomaly must not open or close the others.");
         Console.WriteLine("insights: a new reading keeps an open note and the anomalies as they were");
+    }
+
+    /// A card opens beside itself, a reading that arrives while it is open
+    /// does not close it, and answering in it closes it.
+    private static void VerifyFindingCardOpens()
+    {
+        static IEnumerable<T> All<T>(DependencyObject root) where T : DependencyObject => LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>()
+            .SelectMany(child => (child is T match ? new[] { match } : []).Concat(All<T>(child)));
+        static void Press(System.Windows.Controls.Button button) => button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        var utc = new DateTimeOffset(DateTime.UtcNow.Date, TimeSpan.Zero);
+        var candidate = new OutboundCandidate(OutboundCandidateKind.NewPair, utc, "render-check-tool", "one.example", 2_000_000, null);
+        var review = new DailyChangeReview(OutboundCandidateState.Ready, 400, true, 1, utc, utc,
+            [new(DailyChangeKind.NewPair, candidate.Application, candidate.Destination, candidate.BytesOut, null, utc, utc.AddHours(1), null, candidate.Id)], []);
+        OutboundCandidateReport Report(double hours) => new(OutboundCandidateState.Ready, hours, 1, [candidate], 1);
+
+        // Its answers go nowhere: this window is not the agent's.
+        var given = new List<(OutboundCandidateVerdict?, string?)>();
+        var notes = new Dictionary<string, string>();
+        var content = DailyChangesView.Build(review, Report(400), new(_ => { }, _ => { }, (_, verdict, note) => given.Add((verdict, note)), notes), new HashSet<string>());
+        var host = new Window { Content = content, Width = 700, Height = 500, Left = -20000, Top = -20000, ShowActivated = false, ShowInTaskbar = false };
+        host.Show();
+        try
+        {
+            void Settle() => host.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            var card = All<FindingCard>(content).Single();
+            Press(card.Face);
+            var note = All<System.Windows.Controls.TextBox>(card).Single(box => !box.IsReadOnly);
+            if (!card.IsOpen) throw new InvalidOperationException("A card must open when pressed.");
+            note.Text = "mine";
+            Press(All<System.Windows.Controls.Button>(card).Single(button => button.Content as string == LocalizationManager.Text("WorthALookExpected")));
+            Settle();
+            if (card.IsOpen || given is not [(OutboundCandidateVerdict.Expected, "mine")] || notes.Count != 0)
+                throw new InvalidOperationException("Answering in a card must send the note with it and close the card.");
+
+            var window = new MainWindow();
+            window.ShowFindings(Report(400), review);
+            var shown = window.TodayChanges.Child;
+            var open = All<FindingCard>(window.TodayChanges).Single();
+            Press(open.Face);
+            window.ShowFindings(Report(401), review);
+            if (open.IsOpen && !ReferenceEquals(shown, window.TodayChanges.Child)) throw new InvalidOperationException("A new reading must not close an open card.");
+            open.Close();
+            window.ShowFindings(Report(402), review);
+            if (ReferenceEquals(shown, window.TodayChanges.Child)) throw new InvalidOperationException("The cards must follow again once closed.");
+        }
+        finally { host.Close(); }
+        if (CardGrid.Columns(420) != 2 || CardGrid.Columns(860) != 4 || CardGrid.Columns(100) != 1) throw new InvalidOperationException("Cards must fill the width.");
+        Console.WriteLine("findings: a card opens, stays open through a reading, and closes with its answer");
     }
 
     private static void VerifyInvestigationGoesBack()
@@ -1842,13 +1921,12 @@ internal static class Entry
         window.InsightsList.ScrollToVerticalOffset(120);
         Settle();
         if (window.InsightsList.VerticalOffset != 120) throw new InvalidOperationException("Insights is too short here to check that its place is kept.");
-        var hour = new InvestigationSubject(Hour: new(DailyChangeKind.UnusualHour, "ollama.exe", null, 4_567_890, null,
-            DateTimeOffset.Now.AddHours(-2), DateTimeOffset.Now.AddHours(-1), 13, null));
+        var anomaly = new InvestigationSubject(Anomaly: new(default, DateTimeOffset.Now.AddMinutes(-20), 50_000_000, 1, 1, null));
         foreach (var from in new[] { 1, 4 })
         {
             window.MainTabs.SelectedIndex = from;
             Settle();
-            window.OpenInvestigation(hour);
+            window.OpenInvestigation(anomaly);
             Settle();
             if (window.MainTabs.SelectedIndex != 1 || window.InsightsList.Visibility != Visibility.Collapsed
                 || window.InvestigationPage.Visibility != Visibility.Visible || window.InvestigationCard.Child is null)

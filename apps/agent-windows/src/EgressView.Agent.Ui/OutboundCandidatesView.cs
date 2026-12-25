@@ -6,7 +6,8 @@ using EgressView.Agent.Core;
 
 namespace EgressView.Agent.Ui;
 
-/// Traffic worth a look over the last 14 days (P3-192, P3-193 phase 2).
+/// The candidates of the last 14 days (P3-192, P3-193 phase 2), below today's
+/// in the same card of Insights.
 ///
 /// Lives in Insights, not in the overview card's detail: fourteen days do not
 /// belong beside a period picker, and a list the pointer has to rest on to see
@@ -37,60 +38,87 @@ internal static class OutboundCandidatesView
         return report.Candidates.Count(candidate => !answered.Contains(candidate.Id));
     }
 
-    internal static FrameworkElement Build(OutboundCandidateReport report, bool showsAll, Action showAll,
-        Answer? answer = null, bool showsChecked = false, Action? showChecked = null, Action? forgetAll = null,
+    /// The candidates of the days before, under today's cards in the same
+    /// card; <see cref="DailyChangesView"/> says what the list can judge.
+    /// <param name="today">The ones already shown above.</param>
+    /// <param name="open">Which folds are open, as in <see cref="DailyChangesView"/>.</param>
+    internal static StackPanel Build(OutboundCandidateReport report, IReadOnlySet<string> today, bool showsAll, Action showAll, ISet<string> open,
+        Answer? answer = null, Action? forgetAll = null,
         Func<OutboundCandidate, Task<OutboundCandidateEvidence?>>? loadEvidence = null, Action<OutboundCandidate>? openDetail = null)
     {
         var panel = new StackPanel();
-        panel.Children.Add(new TextBlock
-        {
-            Text = LocalizationManager.Text("WorthALook"), FontSize = 17, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap,
-        });
-        if (report.State == OutboundCandidateState.Learning)
-        {
-            // Said in hours, and said to be slow on a PC that is often off:
-            // this can stay for weeks there, and that is the right answer.
-            panel.Children.Add(Note(Format("WorthALookLearningFormat", report.MonitoredHours, OutboundCandidateRules.LearningSeconds / 3600), 9));
-            return panel;
-        }
-        if (report.State == OutboundCandidateState.LowByteCoverage)
-            panel.Children.Add(Note(Format("WorthALookLowCoverageFormat", report.ByteCoverageShare), 9));
-        if (report.Candidates.Count == 0)
-            panel.Children.Add(Note(LocalizationManager.Text("WorthALookNothing"), 9));
-
         // Answered ones fold away below the list, as on the Mac, so what is
         // left to look at stays at the top.
         var judgments = report.Judgments.ToDictionary(judgment => judgment.CandidateId, StringComparer.Ordinal);
-        var open = report.Candidates.Where(candidate => !judgments.ContainsKey(candidate.Id)).ToList();
+        var waiting = report.Candidates.Where(candidate => !judgments.ContainsKey(candidate.Id) && !today.Contains(candidate.Id)).ToList();
         var answered = report.Candidates.Where(candidate => judgments.ContainsKey(candidate.Id)).ToList();
-        if (report.Candidates.Count > 0 && open.Count == 0)
-            panel.Children.Add(Note(LocalizationManager.Text("WorthALookAllAnswered"), 9));
-
-        var visible = showsAll ? open : open.Take(CollapsedCount).ToList();
-        foreach (var candidate in visible) panel.Children.Add(Row(candidate, null, answer, loadEvidence, openDetail));
-        if (visible.Count < open.Count)
-            panel.Children.Add(Link(Format("WorthALookShowAllFormat", open.Count), showAll, 9));
-        else if (report.Total > report.Candidates.Count)
-            panel.Children.Add(Note(Format("ShowingNewestFormat", report.Candidates.Count, report.Total), 9));
-
-        if (answered.Count > 0)
+        if (waiting.Count == 0) panel.Children.Add(Note(LocalizationManager.Text("WorthALookNoneEarlier"), 0));
+        else panel.Children.Add(DailyChangesView.Fold(DailyChangesView.EarlierFold, Format("WorthALookEarlierFormat", waiting.Count), 0, open, rows =>
         {
-            if (showsChecked || showChecked is null)
+            var visible = showsAll ? waiting : waiting.Take(CollapsedCount).ToList();
+            foreach (var candidate in visible) rows.Children.Add(Row(candidate, null, answer, loadEvidence, openDetail));
+            if (visible.Count < waiting.Count)
+                rows.Children.Add(Link(Format("WorthALookShowAllFormat", waiting.Count), showAll, 9));
+            else if (report.Total > report.Candidates.Count)
+                rows.Children.Add(Note(Format("ShowingNewestFormat", report.Candidates.Count, report.Total), 9));
+        }));
+        if (answered.Count > 0)
+            panel.Children.Add(DailyChangesView.Fold(DailyChangesView.CheckedFold, Format("WorthALookCheckedFormat", answered.Count), 12, open, rows =>
             {
-                panel.Children.Add(new TextBlock
-                {
-                    Text = Format("WorthALookCheckedFormat", answered.Count), FontSize = 14, FontWeight = FontWeights.SemiBold,
-                    Margin = new Thickness(0, 16, 0, 0), TextWrapping = TextWrapping.Wrap,
-                });
-                foreach (var candidate in answered) panel.Children.Add(Row(candidate, judgments[candidate.Id], answer, loadEvidence, openDetail));
-            }
-            else panel.Children.Add(Link(Format("WorthALookCheckedFormat", answered.Count) + " ▸", showChecked, 16));
-        }
+                foreach (var candidate in answered) rows.Children.Add(Row(candidate, judgments[candidate.Id], answer, loadEvidence, openDetail));
+                if (forgetAll is not null) rows.Children.Add(Link(LocalizationManager.Text("WorthALookForgetAll"), forgetAll, 12));
+            }));
         if (answer is not null) panel.Children.Add(Note(LocalizationManager.Text("WorthALookAnswersStayHere"), 12));
-        panel.Children.Add(Note(LocalizationManager.Text("WorthALookCaveat"), 9));
-        if (forgetAll is not null && judgments.Count > 0) panel.Children.Add(Link(LocalizationManager.Text("WorthALookForgetAll"), forgetAll, 9));
         return panel;
     }
+
+    /// The question on an opened card and on the page of a candidate: the two
+    /// answers, the note that goes with them, and where they are kept.
+    /// <param name="notes">Notes being typed, by candidate.</param>
+    /// <param name="more">Another button beside the answers.</param>
+    internal static StackPanel AnswerControls(OutboundCandidate candidate, OutboundCandidateJudgment? judgment, Answer answer,
+        IDictionary<string, string> notes, UIElement? more = null)
+    {
+        var form = new StackPanel();
+        var note = new System.Windows.Controls.TextBox
+        {
+            Text = notes.TryGetValue(candidate.Id, out var typed) ? typed : judgment?.Note ?? "", MaxLength = OutboundCandidateJudgment.NoteLimit,
+            TextWrapping = TextWrapping.Wrap, AcceptsReturn = true, MinHeight = 48, Margin = new Thickness(0, 4, 0, 0),
+        };
+        System.Windows.Automation.AutomationProperties.SetName(note, LocalizationManager.Text("WorthALookNoteLabel"));
+        note.TextChanged += (_, _) => notes[candidate.Id] = note.Text;
+        void Give(OutboundCandidateVerdict? verdict)
+        {
+            var text = note.Text;
+            notes.Remove(candidate.Id);
+            answer(candidate, verdict, verdict is null ? null : text);
+        }
+        var buttons = new WrapPanel();
+        buttons.Children.Add(VerdictButton(OutboundCandidateVerdict.Expected, judgment?.Verdict, () => Give(OutboundCandidateVerdict.Expected)));
+        buttons.Children.Add(VerdictButton(OutboundCandidateVerdict.Investigate, judgment?.Verdict, () => Give(OutboundCandidateVerdict.Investigate)));
+        if (more is not null) buttons.Children.Add(more);
+        form.Children.Add(buttons);
+        if (judgment is { AnsweredOnHub: true }) form.Children.Add(Note(LocalizationManager.Text("WorthALookAnsweredOnHub"), 6));
+        form.Children.Add(Note(LocalizationManager.Text("WorthALookNoteLabel"), 8));
+        form.Children.Add(note);
+        if (judgment is null) form.Children.Add(Note(LocalizationManager.Text("WorthALookNoteHint"), 3));
+        else
+        {
+            var change = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
+            var save = SmallButton(LocalizationManager.Text("WorthALookSaveNote"));
+            save.Click += (_, _) => Give(judgment.Verdict);
+            change.Children.Add(save);
+            var takeBack = SmallButton(LocalizationManager.Text("WorthALookTakeBack"));
+            takeBack.Click += (_, _) => Give(null);
+            change.Children.Add(takeBack);
+            form.Children.Add(change);
+        }
+        return form;
+    }
+
+    /// Where the answer to this candidate goes.
+    internal static string AnswersStay(OutboundCandidate candidate) =>
+        LocalizationManager.Text(candidate.Kind == OutboundCandidateKind.UnusualHour ? "WorthALookAnswersOnlyHere" : "WorthALookAnswersStayHere");
 
     /// One candidate: what it is, the two answers, and the note.
     internal static FrameworkElement Row(OutboundCandidate candidate, OutboundCandidateJudgment? judgment, Answer? answer,
@@ -194,8 +222,8 @@ internal static class OutboundCandidatesView
         }
         if (evidence.FlowTotal > evidence.Flows.Count)
             yield return Note(Format("WorthALookEvidenceLimitFormat", evidence.Flows.Count, evidence.FlowTotal), 4);
-        var share = evidence.MonitoredSeconds / Math.Max(1, (evidence.End - evidence.Start).TotalSeconds);
-        yield return Note(Format("WorthALookEvidenceMonitoredFormat", share, Span(evidence.Start, evidence.End)), 6);
+        var share = evidence.MonitoredShare;
+        yield return Note(Format("WorthALookEvidenceMonitoredFormat", share, When(candidate, evidence)), 6);
         if (evidence.MayUndercount) yield return Note(LocalizationManager.Text("WorthALookEvidenceUndercount"), 3);
     }
 
@@ -209,6 +237,15 @@ internal static class OutboundCandidatesView
         var head = start.ToString("M/d ", CultureInfo.InvariantCulture) + start.ToString(pattern, CultureInfo.CurrentCulture);
         var tail = (start.Date == end.Date ? "" : end.ToString("M/d ", CultureInfo.InvariantCulture)) + end.ToString(pattern, CultureInfo.CurrentCulture);
         return $"{head}\u2013{tail}";
+    }
+
+    /// The time a candidate was counted over: the hours themselves where they
+    /// need not follow each other.
+    internal static string When(OutboundCandidate candidate, OutboundCandidateEvidence? evidence = null)
+    {
+        if (candidate.UnusualHours is { } hours) return $"{candidate.At.ToLocalTime().ToString("M/d", CultureInfo.InvariantCulture)} {DailyChangesView.Clocks(hours)}";
+        var (from, to) = evidence is null ? OutboundCandidateEvidence.Window(candidate) : (evidence.Start, evidence.End);
+        return Span(from, to);
     }
 
     /// The chosen answer stays filled in: blue for expected, orange for look
@@ -259,16 +296,18 @@ internal static class OutboundCandidatesView
             ? $"{application} → {destination}" : LocalizationManager.Text("WorthALookThisPc");
 
     /// The day is the UTC day the baseline counts by, shown as that date: in
-    /// local time a day west of Greenwich would read as the day before.
+    /// local time a day west of Greenwich would read as the day before. An
+    /// unusual hour is judged over local days.
     internal static string Detail(OutboundCandidate candidate)
     {
-        var day = candidate.At.UtcDateTime.ToString("d", CultureInfo.CurrentCulture);
+        var day = (candidate.Kind == OutboundCandidateKind.UnusualHour ? candidate.At.LocalDateTime : candidate.At.UtcDateTime).ToString("d", CultureInfo.CurrentCulture);
         var sent = AnomalyDetailView.Bytes(candidate.BytesOut);
         var usual = AnomalyDetailView.Bytes(candidate.UsualBytesOut ?? 0);
         return candidate.Kind switch
         {
             OutboundCandidateKind.NewPair => Format("WorthALookNewPairFormat", day, sent),
             OutboundCandidateKind.AboveUsual => Format("WorthALookAboveUsualFormat", day, sent, usual),
+            OutboundCandidateKind.UnusualHour => Format("WorthALookUnusualHourFormat", day, sent, usual),
             _ => Format("WorthALookMachineFormat", day, sent, usual),
         };
     }

@@ -125,12 +125,24 @@ public sealed partial class ObservationStore
         return candidate is null ? null : ReadOutboundCandidateDetail(candidate, now);
     }
 
-    public OutboundCandidateDetail ReadOutboundCandidateDetail(OutboundCandidate candidate, DateTimeOffset now)
+    public OutboundCandidateDetail ReadOutboundCandidateDetail(OutboundCandidate candidate, DateTimeOffset now, TimeZoneInfo? zone = null)
     {
         var evidence = ReadOutboundCandidateEvidence(candidate);
         lock (gate)
         {
             ThrowIfDisposed();
+            if (candidate.Kind == OutboundCandidateKind.UnusualHour)
+            {
+                var seen = new List<DateTimeOffset>();
+                CheckOperation(WinSqlite.Prepare(db, "SELECT hour_start FROM baseline_app_hours WHERE application=?", -1, out var hourRows, 0));
+                try
+                {
+                    Bind(hourRows, 1, candidate.Application ?? "");
+                    while (WinSqlite.Step(hourRows) == WinSqlite.Row) seen.Add(DateTimeOffset.Parse(Text(hourRows, 0), CultureInfo.InvariantCulture));
+                }
+                finally { WinSqlite.Finalize(hourRows); }
+                return new(evidence, [], ReadEarlierAnswersLocked(candidate)) { Hours = OutboundCandidateDetail.HoursOf(seen, candidate, zone ?? TimeZoneInfo.Local) };
+            }
             var from = OutboundCandidateDetail.FirstDay(now).ToString("O", CultureInfo.InvariantCulture);
             var monitored = new HashSet<DateTimeOffset>();
             var whole = new Dictionary<DateTimeOffset, ulong>();
@@ -162,21 +174,30 @@ public sealed partial class ObservationStore
                 finally { WinSqlite.Finalize(statement); }
             }
 
-            var answers = new List<OutboundCandidateEarlierAnswer>();
-            CheckOperation(WinSqlite.Prepare(db, "SELECT candidate_id,candidate_at,verdict,note FROM outbound_candidate_judgments " +
-                "WHERE application IS ? AND destination IS ? AND candidate_id<>? ORDER BY candidate_at DESC,candidate_id", -1, out statement, 0));
-            try
-            {
-                BindNullable(statement, 1, candidate.Application); BindNullable(statement, 2, candidate.Destination); Bind(statement, 3, candidate.Id);
-                while (WinSqlite.Step(statement) == WinSqlite.Row)
-                    if (OutboundCandidateJudgment.Parse(Text(statement, 2)) is { } verdict)
-                        answers.Add(new(Text(statement, 0), DateTimeOffset.Parse(Text(statement, 1), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal), verdict, Text(statement, 3)));
-            }
-            finally { WinSqlite.Finalize(statement); }
-            return new(evidence, OutboundCandidateDetail.DaysOf(sent, monitored, candidate, now), answers);
+            return new(evidence, OutboundCandidateDetail.DaysOf(sent, monitored, candidate, now), ReadEarlierAnswersLocked(candidate));
         }
 
         static DateTimeOffset Day(string text) => DateTimeOffset.ParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal);
+    }
+
+    /// Newest first. A send at an unusual hour names only its largest
+    /// destination, so there the application alone says it is the same question.
+    private List<OutboundCandidateEarlierAnswer> ReadEarlierAnswersLocked(OutboundCandidate candidate)
+    {
+        var unusual = candidate.Kind == OutboundCandidateKind.UnusualHour;
+        var answers = new List<OutboundCandidateEarlierAnswer>();
+        CheckOperation(WinSqlite.Prepare(db, "SELECT candidate_id,candidate_at,verdict,note FROM outbound_candidate_judgments WHERE application IS ? AND candidate_id<>? AND " +
+            (unusual ? "candidate_id LIKE 'unusualHour|%'" : "destination IS ? AND candidate_id NOT LIKE 'unusualHour|%'") + " ORDER BY candidate_at DESC,candidate_id", -1, out var statement, 0));
+        try
+        {
+            BindNullable(statement, 1, candidate.Application); Bind(statement, 2, candidate.Id);
+            if (!unusual) BindNullable(statement, 3, candidate.Destination);
+            while (WinSqlite.Step(statement) == WinSqlite.Row)
+                if (OutboundCandidateJudgment.Parse(Text(statement, 2)) is { } verdict)
+                    answers.Add(new(Text(statement, 0), DateTimeOffset.Parse(Text(statement, 1), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal), verdict, Text(statement, 3)));
+        }
+        finally { WinSqlite.Finalize(statement); }
+        return answers;
     }
 
     /// The connections behind a candidate, from the raw history.
@@ -206,6 +227,8 @@ public sealed partial class ObservationStore
         var flows = new Dictionary<(string Application, string? Hostname, string Address), OutboundEvidenceFlow>();
         for (var hour = start; hour < end; hour = hour.AddHours(1))
         {
+            // Only the hours a send at an unusual hour was counted in.
+            if (candidate.UnusualHours is { } counted && !counted.Contains(hour)) continue;
             var next = hour.AddHours(1) < end ? hour.AddHours(1) : end;
             var rows = new List<(string Address, string? Hostname, string Application, ulong Sent, long Connections, long First, long Last)>();
             lock (gate)
@@ -240,7 +263,8 @@ public sealed partial class ObservationStore
             foreach (var row in rows)
             {
                 var hostname = string.IsNullOrWhiteSpace(row.Hostname) ? domains.GetValueOrDefault((row.Address, row.Application)) : row.Hostname;
-                if (candidate.Application is { } wanted && candidate.Destination is { } destination
+                // Every destination of an unusual hour: the one named is only the largest.
+                if (candidate.Kind != OutboundCandidateKind.UnusualHour && candidate.Application is { } wanted && candidate.Destination is { } destination
                     && (row.Application != wanted || OutboundBaselineKeys.Destination(hostname, row.Address) != destination)) continue;
                 var first = new DateTimeOffset(row.First, TimeSpan.Zero);
                 var last = new DateTimeOffset(row.Last, TimeSpan.Zero);
@@ -261,7 +285,8 @@ public sealed partial class ObservationStore
             var to = end.ToString("O", CultureInfo.InvariantCulture);
             long monitored = 0, observations = 0, withBytes = 0;
             CheckOperation(WinSqlite.Prepare(db, "SELECT COALESCE(SUM(monitored_seconds),0),COALESCE(SUM(observations),0),COALESCE(SUM(observations_with_bytes),0) " +
-                $"FROM baseline_hours WHERE hour_start>='{from}' AND hour_start<'{to}'", -1, out var statement, 0));
+                $"FROM baseline_hours WHERE hour_start>='{from}' AND hour_start<'{to}'" +
+                (candidate.UnusualHours is { } hours ? $" AND hour_start IN ({string.Join(",", hours.Select(hour => $"'{hour.ToUniversalTime():O}'"))})" : ""), -1, out var statement, 0));
             try
             {
                 if (WinSqlite.Step(statement) == WinSqlite.Row)
@@ -280,7 +305,7 @@ public sealed partial class ObservationStore
             return new(start, end, sorted.Take(Math.Max(0, limit)).ToList(), sorted.Count,
                 sorted.Aggregate(0UL, (sum, flow) => unchecked(sum + flow.BytesOut)),
                 Math.Min(monitored, (long)(end - start).TotalSeconds),
-                observations == 0 ? null : (double)withBytes / observations, partial, rawFrom);
+                observations == 0 ? null : (double)withBytes / observations, partial, rawFrom) { CountedSeconds = candidate.UnusualHours?.Count * 3600d };
         }
     }
 

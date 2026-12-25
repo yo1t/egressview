@@ -7,140 +7,258 @@ using EgressView.Agent.Core;
 
 namespace EgressView.Agent.Ui;
 
-/// "What was different today" (P3-217): today against this PC's own past,
-/// at the top of Insights so the day can be read in one place. Grouped by kind
-/// and application like `AgentDailyChanges.swift` on the Mac.
+/// "What was different today" (P3-217): today against this PC's own past, at
+/// the top of Insights so the day can be read in one place. One small card for
+/// each application, as `AgentDailyChanges.swift` on the Mac; the earlier
+/// candidates follow in the same card (<see cref="OutboundCandidatesView"/>).
 internal static class DailyChangesView
 {
-    /// The fold of the applications under 1 MiB, in <c>open</c>.
+    /// The folds of the card, in <c>open</c>: the applications under 1 MiB,
+    /// the earlier candidates, and the ones answered.
     internal const string SmallerFold = "smaller";
+    internal const string EarlierFold = "earlier";
+    internal const string CheckedFold = "checked";
 
+    /// What a card can ask of the window.
+    /// <param name="Notes">Notes being typed, by candidate, kept while a card is closed and when the page of one opens.</param>
+    internal sealed record Actions(Action<string> OpenLog, Action<OutboundCandidate> OpenDetail, OutboundCandidatesView.Answer Answer, IDictionary<string, string> Notes);
+
+    /// <param name="review">Null when it could not be read; the list below is shown all the same.</param>
     /// <param name="open">Which folds are open. Kept by the caller, since the card is drawn again every few minutes.</param>
-    internal static FrameworkElement Build(DailyChangeReview review, IReadOnlyList<OutboundCandidateJudgment> judgments,
-        Action<string> openLog, Action<DailyChange> openDetail, ISet<string> open)
+    internal static StackPanel Build(DailyChangeReview? review, OutboundCandidateReport report, Actions actions, ISet<string> open)
     {
         var panel = new StackPanel();
-        panel.Children.Add(new TextBlock
+        var judgments = report.Judgments.ToDictionary(judgment => judgment.CandidateId, StringComparer.Ordinal);
+        var sections = review is null ? [] : DailyChangeSection.From(review);
+        var asked = sections.Where(section => section.Topic != DailyChangeTopic.UnusualHour)
+            .SelectMany(section => section.Applications.Select(application => (section.Topic, Application: application))).ToList();
+
+        var title = new DockPanel();
+        // Cards, as the person counts them: one can hold several destinations.
+        if (asked.Count(card => Answered(card.Application, judgments) == CardAnswer.Open) is > 0 and var unanswered)
         {
-            Text = LocalizationManager.Text("DailyChanges"), FontSize = 17, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap,
-        });
-        panel.Children.Add(Note(review.MonitoredShare is { } share
-            ? Format("DailyChangesMonitoredFormat", share)
-            : LocalizationManager.Text("DailyChangesNoCompleteHour"), 4));
-        if (review.CandidateState == OutboundCandidateState.Learning)
-            panel.Children.Add(Note(Format("DailyChangesLearningFormat", review.MonitoredHours, OutboundCandidateRules.LearningSeconds / 3600), 9));
-        else if (review.CandidateState == OutboundCandidateState.LowByteCoverage)
-            panel.Children.Add(Note(LocalizationManager.Text("DailyChangesLowCoverage"), 9));
+            var count = new TextBlock { Text = Format("DailyChangesUnansweredFormat", unanswered), FontSize = 12, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+            count.SetResourceReference(TextBlock.ForegroundProperty, "WarningBrush");
+            DockPanel.SetDock(count, Dock.Right);
+            title.Children.Add(count);
+        }
+        var heading = new TextBlock { Text = LocalizationManager.Text("DailyChanges"), FontSize = 17, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+        AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level1);
+        title.Children.Add(heading);
+        panel.Children.Add(title);
+        if (review is not null)
+            panel.Children.Add(Note(review.MonitoredShare is { } share
+                ? Format("DailyChangesMonitoredFormat", share)
+                : LocalizationManager.Text("DailyChangesNoCompleteHour"), 4));
+        // Said in hours, and said to be slow on a PC that is often off: this
+        // can stay for weeks there, and that is the right answer.
+        if (report.State == OutboundCandidateState.Learning)
+            panel.Children.Add(Note(Format("WorthALookLearningFormat", report.MonitoredHours, OutboundCandidateRules.LearningSeconds / 3600), 9));
+        else if (report.State == OutboundCandidateState.LowByteCoverage)
+            panel.Children.Add(Note(Format("WorthALookLowCoverageFormat", report.ByteCoverageShare), 9));
+        if (review is null)
+        {
+            panel.Children.Add(Note(LocalizationManager.Text("DailyChangesUnreadable"), 9));
+            return panel;
+        }
         if (!review.HoursReady)
             panel.Children.Add(Note(Format("DailyChangesHoursNotReadyFormat", DailyChangeRules.MinimumMonitoredDays), 9));
-        var sections = DailyChangeSection.From(review);
         if (sections.All(section => section.Applications.Count == 0))
             panel.Children.Add(Note(LocalizationManager.Text(sections.Count == 0 ? "DailyChangesNothing" : "DailyChangesOnlySmaller"), 9));
 
-        var answers = judgments.ToDictionary(judgment => judgment.CandidateId, StringComparer.Ordinal);
-        foreach (var section in sections)
+        if (asked.Count > 0)
         {
-            var heading = new TextBlock
-            {
-                Text = LocalizationManager.Text(section.Topic switch
-                {
-                    DailyChangeTopic.AboveUsual => "DailyChangesAboveUsual",
-                    DailyChangeTopic.NewPair => "DailyChangesNewPair",
-                    _ => "DailyChangesUnusualHour",
-                }),
-                FontSize = 14, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 18, 0, 0),
-            };
-            AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level2);
-            panel.Children.Add(heading);
-            // Said once here, not on every row.
-            panel.Children.Add(Note(section.Topic switch
-            {
-                DailyChangeTopic.AboveUsual => LocalizationManager.Text("DailyChangesAboveUsualReason"),
-                DailyChangeTopic.NewPair => LocalizationManager.Text("DailyChangesNewPairReason"),
-                _ => Format("DailyChangesUnusualHourReasonFormat", DailyChangeRules.ComparisonDays),
-            }, 2));
-            foreach (var application in section.Applications)
-                panel.Children.Add(section.Topic == DailyChangeTopic.UnusualHour
-                    ? Hours(application, openLog, openDetail, open)
-                    : Candidates(application, answers, openLog, openDetail));
-            if (section.Smaller.Count == 0) continue;
-            var title = Format("DailyChangesSmallerFormat", section.Smaller.Count);
-            panel.Children.Add(Fold(SmallerFold, new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap }, title, 14, open, rows =>
-            {
-                foreach (var application in section.Smaller) rows.Children.Add(Hours(application, openLog, openDetail, open));
-            }));
+            // Every kind in one grid, the kind on the card: one or two cards
+            // of each kind under its own heading left most of the width empty.
+            panel.Children.Add(Heading("DailyChangesToCheck"));
+            panel.Children.Add(Note(LocalizationManager.Text("DailyChangesToCheckHint"), 2));
+            var cards = new CardGrid { Margin = new Thickness(0, 8, 0, 0) };
+            foreach (var (topic, application) in asked)
+                cards.Children.Add(AskedCard(topic, application, Answered(application, judgments), close => Asked(topic, application, review, report, judgments, actions, close)));
+            panel.Children.Add(cards);
         }
-        panel.Children.Add(Note(LocalizationManager.Text("DailyChangesDisclaimer"), 18));
+        if (sections.FirstOrDefault(section => section.Topic == DailyChangeTopic.UnusualHour) is { } hours)
+        {
+            panel.Children.Add(Heading("DailyChangesUnusualHour"));
+            panel.Children.Add(Note(Format("DailyChangesUnusualHourReasonFormat", DailyChangeRules.ComparisonDays), 2));
+            panel.Children.Add(HourCards(hours.Applications, actions.OpenLog));
+            if (hours.Smaller.Count > 0)
+                panel.Children.Add(Fold(SmallerFold, Format("DailyChangesSmallerFormat", hours.Smaller.Count), 12, open,
+                    rows => rows.Children.Add(HourCards(hours.Smaller, actions.OpenLog))));
+        }
         return panel;
     }
 
-    /// One application on one line with its total and its spans; opening it
-    /// shows each hour.
-    private static Expander Hours(DailyChangeApplication application, Action<string> openLog, Action<DailyChange> openDetail, ISet<string> open)
+    internal enum CardAnswer { Open, Investigate, Expected }
+
+    /// "Look into it" before "not answered" before "expected": the card says
+    /// what is still open in it.
+    internal static CardAnswer Answered(DailyChangeApplication application, IReadOnlyDictionary<string, OutboundCandidateJudgment> judgments)
     {
-        var name = application.Name ?? LocalizationManager.Text("WorthALookThisPc");
-        var facts = $"{Amount(application.TotalBytes, application.UnmeasuredConnections)} · {string.Join(", ", application.Spans.Select(span => Clock(span.Start, span.End)))}";
-        var header = new StackPanel();
-        header.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
-        header.Children.Add(Note(facts, 1));
-        return Fold($"hour|{name}", header, $"{name}, {facts}", 10, open, rows =>
-        {
-            foreach (var change in application.Changes)
-            {
-                var hour = Clock(change.PeriodStart, change.PeriodEnd);
-                var row = new WrapPanel();
-                var text = Note($"{hour} · {Amount(change.Bytes, change.UnmeasuredConnections)} · {Format("DailyChangesComparedFormat", change.ComparedDays ?? 0)}", 4);
-                text.Margin = new Thickness(0, 4, 12, 0);
-                row.Children.Add(text);
-                row.Children.Add(Link(LocalizationManager.Text("InvestigationOpen"), () => openDetail(change), says: $"{LocalizationManager.Text("InvestigationOpen")}, {name}, {hour}"));
-                rows.Children.Add(row);
-            }
-            if (application is { UnmeasuredConnections: > 0, TotalBytes: > 0 })
-                rows.Children.Add(Note(LocalizationManager.Text("DailyChangesPartlyUnmeasured"), 4));
-            if (application.Name is { } log)
-                rows.Children.Add(Link(LocalizationManager.Text("DailyChangesShowInLog"), () => openLog(log), 6));
-        });
+        var answers = application.Changes.Where(change => change.CandidateId is not null).Select(change => judgments.GetValueOrDefault(change.CandidateId!)?.Verdict).ToList();
+        return answers.Contains(null) ? CardAnswer.Open : answers.Contains(OutboundCandidateVerdict.Investigate) ? CardAnswer.Investigate : CardAnswer.Expected;
     }
 
-    /// The candidate kinds are few and each has its own answer, so they are
-    /// not folded. Their amounts are not added up: see
-    /// <see cref="DailyChangeApplication.TotalBytes"/>.
-    private static StackPanel Candidates(DailyChangeApplication application, IReadOnlyDictionary<string, OutboundCandidateJudgment> answers,
-        Action<string> openLog, Action<DailyChange> openDetail)
+    private static FindingCard AskedCard(DailyChangeTopic topic, DailyChangeApplication application, CardAnswer answer, Func<Action, UIElement> fill)
     {
-        var panel = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
-        var name = application.Name ?? LocalizationManager.Text("WorthALookThisPc");
-        panel.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+        // Candidates can count the same bytes, so the largest one stands for
+        // the card and the others are counted, not added.
+        var largest = application.Changes.MaxBy(change => change.Bytes)!;
+        var facts = new List<string> { largest.Destination ?? LocalizationManager.Text("DailyChangesAllDestinations") };
+        if (Usual(largest) is { } usual) facts.Add(usual);
+        if (largest.UnusualHours is { } hours) facts.Add(Clocks(hours));
+        if (application.Changes.Count > 1) facts.Add(Format("DailyChangesOtherDestinationsFormat", application.Changes.Count - 1));
+        var kind = LocalizationManager.Text(TopicKey(topic));
+        var badge = new TextBlock
+        {
+            Text = LocalizationManager.Text(answer switch { CardAnswer.Open => "DailyChangesNotAnswered", CardAnswer.Investigate => "WorthALookInvestigate", _ => "WorthALookExpected" }),
+            FontSize = 12, FontWeight = answer == CardAnswer.Expected ? FontWeights.Normal : FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 0), TextWrapping = TextWrapping.Wrap,
+        };
+        badge.SetResourceReference(TextBlock.ForegroundProperty, answer == CardAnswer.Expected ? "TextSecondaryBrush" : "WarningBrush");
+        return Card($"{topic}|{application.Name}", kind, application.Name ?? LocalizationManager.Text("WorthALookThisPc"), AnomalyDetailView.Bytes(largest.Bytes), facts, badge, answer != CardAnswer.Expected, fill);
+    }
+
+    private static CardGrid HourCards(IReadOnlyList<DailyChangeApplication> applications, Action<string> openLog)
+    {
+        var cards = new CardGrid { Margin = new Thickness(0, 8, 0, 0) };
+        foreach (var application in applications)
+            cards.Children.Add(Card($"{DailyChangeTopic.UnusualHour}|{application.Name}", null, application.Name ?? LocalizationManager.Text("WorthALookThisPc"),
+                Amount(application.TotalBytes, application.UnmeasuredConnections), [Clocks(application.Spans)], null, false, _ => Hours(application, openLog)));
+        return cards;
+    }
+
+    private static FindingCard Card(string key, string? kind, string name, string amount, IReadOnlyList<string> facts, TextBlock? badge, bool asks, Func<Action, UIElement> fill)
+    {
+        var content = new DockPanel();
+        if (badge is not null) { DockPanel.SetDock(badge, Dock.Bottom); content.Children.Add(badge); }
+        var lines = new StackPanel();
+        if (kind is not null) lines.Children.Add(Note(kind, 0));
+        lines.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, kind is null ? 0 : 3, 0, 0) });
+        lines.Children.Add(new TextBlock { Text = amount, FontSize = 18, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 1) });
+        foreach (var fact in facts) lines.Children.Add(Note(fact, 2));
+        content.Children.Add(lines);
+        string[] said = [.. new[] { kind, name, amount }.OfType<string>(), .. facts, .. badge is null ? [] : new[] { badge.Text }];
+        var card = new FindingCard(key, content, string.Join(", ", said), asks, close => Opened(name, fill(close)));
+        card.Face.ToolTip = name;
+        return card;
+    }
+
+    /// What a card opens to, under the full name.
+    private static StackPanel Opened(string name, UIElement detail)
+    {
+        var panel = new StackPanel();
+        var title = Selectable(name, 0);
+        title.FontSize = 15;
+        title.FontWeight = FontWeights.SemiBold;
+        title.IsTabStop = false;
+        panel.Children.Add(title);
+        panel.Children.Add(detail);
+        return panel;
+    }
+
+    /// Why each of the application's candidates is here, and the answer.
+    internal static StackPanel Asked(DailyChangeTopic topic, DailyChangeApplication application, DailyChangeReview review, OutboundCandidateReport report,
+        IReadOnlyDictionary<string, OutboundCandidateJudgment> judgments, Actions actions, Action close)
+    {
+        var panel = new StackPanel();
         foreach (var change in application.Changes)
         {
-            var destination = change.Destination ?? LocalizationManager.Text("DailyChangesAllDestinations");
-            panel.Children.Add(Selectable(destination, 4));
-            var facts = new List<string> { AnomalyDetailView.Bytes(change.Bytes) };
-            if (change.Kind != DailyChangeKind.NewPair)
-                facts.Add(Format(change.Kind == DailyChangeKind.Machine ? "DailyChangesUsualIn24HoursFormat" : "DailyChangesUsualADayFormat",
-                    AnomalyDetailView.Bytes(change.UsualBytes ?? 0)));
-            facts.Add(Format("DailyChangesCountedFormat", Span(change.PeriodStart, change.PeriodEnd)));
-            if (change.CandidateId is { } id)
-                facts.Add(LocalizationManager.Text(answers.GetValueOrDefault(id)?.Verdict switch
-                {
-                    OutboundCandidateVerdict.Expected => "DailyChangesAnsweredExpected",
-                    OutboundCandidateVerdict.Investigate => "DailyChangesAnsweredInvestigate",
-                    _ => "DailyChangesNotAnswered",
-                }));
-            panel.Children.Add(Note(string.Join(" · ", facts), 1));
-            panel.Children.Add(Link(LocalizationManager.Text("InvestigationOpen"), () => openDetail(change), 2,
-                $"{LocalizationManager.Text("InvestigationOpen")}, {name}, {destination}"));
+            if (panel.Children.Count > 0)
+            {
+                var line = new Border { Height = 1, Margin = new Thickness(0, 14, 0, 6) };
+                line.SetResourceReference(Border.BackgroundProperty, "StrokeBrush");
+                panel.Children.Add(line);
+            }
+            var amount = new DockPanel { Margin = new Thickness(0, 8, 0, 2) };
+            var sent = new TextBlock { Text = AnomalyDetailView.Bytes(change.Bytes), FontWeight = FontWeights.SemiBold, Margin = new Thickness(12, 0, 0, 0) };
+            DockPanel.SetDock(sent, Dock.Right);
+            amount.Children.Add(sent);
+            var place = Selectable(change.Destination ?? LocalizationManager.Text("DailyChangesAllDestinations"), 0);
+            place.IsTabStop = false;
+            amount.Children.Add(place);
+            panel.Children.Add(amount);
+            // One fact per line, so a narrow card does not break them midway.
+            foreach (var reason in Reasons(change, topic, review)) panel.Children.Add(Note(reason, 3));
+            if (report.Candidates.FirstOrDefault(candidate => candidate.Id == change.CandidateId) is not { } candidate) continue;
+            panel.Children.Add(new TextBlock { Text = LocalizationManager.Text("InvestigationRecognise"), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 6), TextWrapping = TextWrapping.Wrap });
+            var details = OutboundCandidatesView.SmallButton(LocalizationManager.Text("InvestigationOpen"));
+            details.Click += (_, _) => { close(); actions.OpenDetail(candidate); };
+            panel.Children.Add(OutboundCandidatesView.AnswerControls(candidate, judgments.GetValueOrDefault(candidate.Id),
+                (item, verdict, note) => { close(); actions.Answer(item, verdict, note); }, actions.Notes, details));
         }
         if (application.Name is { } log)
-            panel.Children.Add(Link(LocalizationManager.Text("DailyChangesShowInLog"), () => openLog(log), 6));
+            panel.Children.Add(Link(LocalizationManager.Text("DailyChangesShowInLog"), () => { close(); actions.OpenLog(log); }, 10));
         return panel;
+    }
+
+    internal static IReadOnlyList<string> Reasons(DailyChange change, DailyChangeTopic topic, DailyChangeReview review)
+    {
+        if (change.UnusualHours is not { } hours)
+            return [.. new[]
+            {
+                LocalizationManager.Text(topic == DailyChangeTopic.NewPair ? "DailyChangesNewPairReason" : "DailyChangesAboveUsualReason"),
+                Usual(change), Format("DailyChangesCountedFormat", Span(change.PeriodStart, change.PeriodEnd)),
+            }.OfType<string>()];
+        var reasons = new List<string>
+        {
+            Format("DailyChangesSentAtFormat", Clocks(hours), AnomalyDetailView.Bytes(change.UsualBytes ?? 0)),
+            Format("DailyChangesNotSeenThenFormat", DailyChangeRules.ComparisonDays),
+            LocalizationManager.Text("DailyChangesLargestDestination"),
+        };
+        if (DailyChangeSection.OtherUnusualHours(review, change) is { Count: > 0 } others)
+            reasons.Add(Format("DailyChangesAlsoSeenFormat", Clocks(new DailyChangeApplication(null, others).Spans)));
+        return reasons;
+    }
+
+    /// Null for the kinds that say it otherwise.
+    private static string? Usual(DailyChange change) => change.Kind switch
+    {
+        DailyChangeKind.AboveUsual => Format("DailyChangesUsualADayFormat", AnomalyDetailView.Bytes(change.UsualBytes ?? 0)),
+        DailyChangeKind.Machine => Format("DailyChangesUsualIn24HoursFormat", AnomalyDetailView.Bytes(change.UsualBytes ?? 0)),
+        _ => null,
+    };
+
+    internal static string TopicKey(DailyChangeTopic topic) => topic switch
+    {
+        DailyChangeTopic.AboveUsual => "DailyChangesAboveUsual",
+        DailyChangeTopic.NewPair => "DailyChangesNewPair",
+        DailyChangeTopic.UnusualHourSend => "DailyChangesUnusualHourSend",
+        _ => "DailyChangesUnusualHour",
+    };
+
+    /// Each unusual hour of one application. For looking over; nothing to answer.
+    internal static StackPanel Hours(DailyChangeApplication application, Action<string> openLog)
+    {
+        var panel = new StackPanel();
+        foreach (var change in application.Changes)
+        {
+            var row = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
+            var amount = new TextBlock { Text = Amount(change.Bytes, change.UnmeasuredConnections), Margin = new Thickness(12, 0, 0, 0) };
+            DockPanel.SetDock(amount, Dock.Right);
+            row.Children.Add(amount);
+            row.Children.Add(new TextBlock { Text = Clock(change.PeriodStart, change.PeriodEnd), Margin = new Thickness(0, 0, 10, 0) });
+            row.Children.Add(Note(Format("DailyChangesComparedFormat", change.ComparedDays ?? 0), 0));
+            panel.Children.Add(row);
+        }
+        if (application is { UnmeasuredConnections: > 0, TotalBytes: > 0 })
+            panel.Children.Add(Note(LocalizationManager.Text("DailyChangesPartlyUnmeasured"), 6));
+        if (application.Name is { } log)
+            panel.Children.Add(Link(LocalizationManager.Text("DailyChangesShowInLog"), () => openLog(log), 10));
+        return panel;
+    }
+
+    private static TextBlock Heading(string key)
+    {
+        var heading = new TextBlock { Text = LocalizationManager.Text(key), FontSize = 14, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 18, 0, 0) };
+        AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level2);
+        return heading;
     }
 
     /// Filled when first opened: there can be dozens of rows, mostly unread.
-    private static Expander Fold(string key, FrameworkElement header, string says, double top, ISet<string> open, Action<StackPanel> fill)
+    internal static Expander Fold(string key, string says, double top, ISet<string> open, Action<StackPanel> fill)
     {
-        var rows = new StackPanel { Margin = new Thickness(24, 0, 0, 0) };
-        var fold = new Expander { Header = header, Content = rows, Margin = new Thickness(0, top, 0, 0) };
+        var rows = new StackPanel();
+        var fold = new Expander { Header = new TextBlock { Text = says, TextWrapping = TextWrapping.Wrap }, Content = rows, Margin = new Thickness(0, top, 0, 0) };
         fold.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "TextPrimaryBrush");
         AutomationProperties.SetName(fold, says);
         void Fill() { if (rows.Children.Count == 0) fill(rows); }
@@ -157,19 +275,12 @@ internal static class DailyChangesView
         : bytes == 0 ? LocalizationManager.Text("DailyChangesNotMeasured")
         : Format("DailyChangesOrMoreFormat", AnomalyDetailView.Bytes(bytes));
 
+    private static string Clocks(IReadOnlyList<(DateTimeOffset Start, DateTimeOffset End)> spans) => string.Join(" · ", spans.Select(span => Clock(span.Start, span.End)));
+    internal static string Clocks(IEnumerable<DateTimeOffset> hours) => Clocks(DailyChangeApplication.SpansOf(hours));
+
     /// Two short times: every unusual hour is from today.
     private static string Clock(DateTimeOffset start, DateTimeOffset end) =>
         $"{start.ToLocalTime().ToString("t", CultureInfo.CurrentCulture)}–{end.ToLocalTime().ToString("t", CultureInfo.CurrentCulture)}";
-
-    /// One unusual hour in full, for its own page.
-    internal static string HourReason(DailyChange change)
-    {
-        var span = Span(change.PeriodStart, change.PeriodEnd);
-        if (change is { UnmeasuredConnections: > 0, Bytes: 0 })
-            return Format("DailyChangesUnusualHourUnmeasuredFormat", change.ComparedDays ?? 0, span);
-        var text = Format("DailyChangesUnusualHourFormat", change.ComparedDays ?? 0, AnomalyDetailView.Bytes(change.Bytes), span);
-        return change.UnmeasuredConnections > 0 ? $"{text} {LocalizationManager.Text("DailyChangesPartlyUnmeasured")}" : text;
-    }
 
     /// The period is said with a candidate's value, so "today" never claims
     /// more than was counted: its day is a UTC day and can start yesterday.
