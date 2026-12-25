@@ -54,6 +54,8 @@
   <system:String x:Key="AiUsualHourFormat">{0}（普段の1時間は{1}まで）</system:String>
   <system:String x:Key="AiTriedPortFormat">ポート{0}への接続の試み</system:String>
   <system:String x:Key="AiOnThreatList">脅威リストに掲載</system:String>
+  <system:String x:Key="AiOnThreatListHigh">脅威リストに掲載（高い確度）</system:String>
+  <system:String x:Key="AiOnThreatListLow">脅威リストに掲載（低い確度）</system:String>
   <system:String x:Key="AiLookCloser">詳しく調べる</system:String>
   <system:String x:Key="AiSeeAttempts">接続の試みを見る</system:String>
   <system:String x:Key="AiWhenAsked">質問した時点</system:String>
