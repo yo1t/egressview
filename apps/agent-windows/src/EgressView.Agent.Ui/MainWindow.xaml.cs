@@ -260,13 +260,45 @@ public partial class MainWindow : Window
     /// watched and nothing came: zero would say the ports were watched and quiet.
     private void RenderHoneypotCard()
     {
-        if (HoneypotCount is null || honeypotPeriod is not { } period || shownDecoyWatch is not { } status) return;
+        if (HoneypotCount is null || shownDecoyWatch is not { } status) return;
+        if (honeypotPeriod is not { } period) { ShowDecoyInsight(status); return; }
         IReadOnlyList<DecoyAttempt> attempts = status.State == DecoyWatch.SwitchedOff ? [] : DecoyAttemptLog.InPeriod(status.Attempts, period.From, period.To);
         var dropped = DecoyAttemptLog.MayHaveDropped(status.Attempts, period.From);
         HoneypotCount.Text = attempts.Count == 0 && status.State != DecoyWatch.Watching ? "—"
             : dropped ? $"≥ {attempts.Count:N0}" : attempts.Count.ToString("N0", CultureInfo.CurrentCulture);
         AnomalyDetailView.Attach(HoneypotCard, DecoyWatchView.Period(status, attempts, dropped));
         AutomationProperties.SetName(HoneypotCard, $"{LocalizationManager.Text("HoneypotsMetric")}: {HoneypotCount.Text}");
+        ShowDecoyInsight(status);
+    }
+
+    private FindingCard? decoyCard;
+
+    /// The same count beside the four on Insights. The card stays the one it
+    /// was, so what it opened stays open.
+    private void ShowDecoyInsight(DecoyWatchStatus status)
+    {
+        if (decoyCard is null)
+        {
+            IReadOnlyList<DecoyAttempt> reading = [];
+            decoyCard = new("honeypots", new Grid(), "", false, _ => DecoyWatchView.Insight(shownDecoyWatch ?? DecoyWatchStatus.Unknown), 460);
+            decoyCard.Face.Padding = new Thickness(14);
+            decoyCard.Face.SetResourceReference(ToolTipProperty, "DecoyInsightHint");
+            // One that comes in while it is open stays unseen.
+            decoyCard.Opened += () => reading = shownDecoyWatch?.Unseen ?? [];
+            decoyCard.Closed += () => MarkDecoysSeen(reading);
+            DecoyInsight.Child = decoyCard;
+        }
+        decoyCard.Face.Content = DecoyWatchView.Glance(status, HoneypotCount.Text);
+        AutomationProperties.SetName(decoyCard.Face, $"{LocalizationManager.Text("HoneypotsName")}: {HoneypotCount.Text}, {LocalizationManager.Text(status.ShortKey)}"
+            + (status.Unseen.Count > 0 ? $", {string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("DecoyNewFormat"), DecoySeenAttempts.Devices(status.Unseen))}" : ""));
+    }
+
+    private void MarkDecoysSeen(IReadOnlyList<DecoyAttempt> read)
+    {
+        if (read.Count == 0 || shownDecoyWatch is not { } status) return;
+        DecoyWatchStatus.MarkSeen(read, status.Attempts);
+        SetDecoyWatch(status.WithUnseenNow());
+        (System.Windows.Application.Current as App)?.RefreshTrayText();
     }
 
     private void HoneypotCard_MouseLeftButtonUp(object sender, System.Windows.Input.MouseButtonEventArgs e) => OpenHoneypots();
@@ -280,7 +312,8 @@ public partial class MainWindow : Window
     {
         CloseInvestigation();
         SelectTab(InsightsTab);
-        Dispatcher.BeginInvoke(() => DecoyInsight.BringIntoView(), System.Windows.Threading.DispatcherPriority.Loaded);
+        InsightsList.ScrollToTop();
+        Dispatcher.BeginInvoke(() => decoyCard?.Open(), System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     /// How much of the period was actually watched: a proportion, or nothing
@@ -779,7 +812,10 @@ public partial class MainWindow : Window
             InsightApplicationsDelta.Text = InsightDelta(current.Applications, previous?.Applications ?? 0);
             InsightDestinationsDelta.Text = InsightDelta(current.Destinations, previous?.Destinations ?? 0);
             InsightUnmeasured.Text = string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("InsightUnmeasuredFormat"), current.ConnectionsWithoutBytes);
-            InsightChangeSummary.Text = InsightChangeSummaryText(current.Connections, previous?.Connections ?? 0);
+            InsightChanges.Show(InsightChangeSummaryText(current.Connections, previous?.Connections ?? 0), Movement.Of(current, previous, link => link.Application),
+                Movement.Of(current, previous, link => link.DestinationName), previous is { Connections: > 0 });
+            honeypotPeriod = (current.From, current.To);
+            RenderHoneypotCard();
             var applications = current.Links.GroupBy(link => link.Application, StringComparer.OrdinalIgnoreCase)
                 .Select(group => new RankedRow(group.Key, group.Sum(link => link.Connections), false))
                 .OrderByDescending(row => row.RawValue).ThenBy(row => row.Name, StringComparer.CurrentCultureIgnoreCase).Take(10).ToArray();
@@ -788,16 +824,12 @@ public partial class MainWindow : Window
                 .OrderByDescending(row => row.RawValue).ThenBy(row => row.Name, StringComparer.CurrentCultureIgnoreCase).Take(10).ToArray();
             TopApplicationsList.ItemsSource = applications;
             TopDestinationsList.ItemsSource = destinations;
-            InsightTopApp.Text = applications.FirstOrDefault() is { } topApp
-                ? string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("InsightTopAppFormat"), topApp.Name, topApp.RawValue) : string.Empty;
-            InsightTopDestination.Text = destinations.FirstOrDefault() is { } topDestination
-                ? string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("InsightTopDestinationFormat"), topDestination.Name, topDestination.RawValue) : string.Empty;
             ShowOutboundAnomalies(current);
             ShowFindings(current.OutboundCandidates, current.DailyChanges);
             RenderInvestigation();
             RefreshAiSurface();
         }
-        catch (Exception exception) { InsightChangeSummary.Text = AgentFailure.Connection(exception); }
+        catch (Exception exception) { InsightChanges.Show(AgentFailure.Connection(exception), [], [], false); }
     }
 
     /// Drawn again only when something in it changed: this tab refreshes every
@@ -2165,7 +2197,6 @@ public partial class MainWindow : Window
         DecoyCheck.Visibility = !unseen && status.State == DecoyWatch.Watching ? Visibility.Visible : Visibility.Collapsed;
         DecoyAlert.Visibility = unseen || status.State == DecoyWatch.NotRunning ? Visibility.Visible : Visibility.Collapsed;
         if (!sameTooltip) AttachDecoyDetail(status);
-        DecoyInsight.Child = DecoyWatchView.Insight(status);
         RenderHoneypotCard();
         System.Windows.Automation.AutomationProperties.SetName(DecoyBadge,
             $"{status.BadgeText}: {LocalizationManager.Text(status.TitleKey)}");
@@ -2225,9 +2256,7 @@ public partial class MainWindow : Window
         read.Tick += (_, _) =>
         {
             read.Stop();
-            DecoyWatchStatus.MarkSeen(status.Unseen, status.Attempts);
-            if (shownDecoyWatch is { } current) SetDecoyWatch(current.WithUnseenNow());
-            (System.Windows.Application.Current as App)?.RefreshTrayText();
+            MarkDecoysSeen(status.Unseen);
         };
     }
 

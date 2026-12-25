@@ -464,6 +464,7 @@ internal static class Entry
             VerifyDashboardFollowsWindowHeight();
             VerifyLogKeepsItsRows();
             VerifyFindingCardOpens();
+            VerifyChangeTicker();
             VerifyInvestigationGoesBack();
             VerifyInsightsRedrawKeepsWhatIsOpen();
             VerifyDecoyPulseCanBeSeen(output);
@@ -543,9 +544,8 @@ internal static class Entry
             ((TextBlock)insightsWindow.FindName("InsightApplicationsDelta")!).Text = "前期間比 +4%";
             ((TextBlock)insightsWindow.FindName("InsightDestinationsDelta")!).Text = "前期間比 +12%";
             ((TextBlock)insightsWindow.FindName("InsightUnmeasured")!).Text = "123件はデータ量未計測";
-            ((TextBlock)insightsWindow.FindName("InsightChangeSummary")!).Text = "接続数は前期間より31%減りました。";
-            ((TextBlock)insightsWindow.FindName("InsightTopApp")!).Text = "接続が最も多いアプリ：svchost（5,120件）。";
-            ((TextBlock)insightsWindow.FindName("InsightTopDestination")!).Text = "接続が最も多い通信先：edge-mqtt.facebook.com（2,311件）。";
+            insightsWindow.InsightChanges.Show("接続数は前期間より31%減りました。", [new("svchost", 5_120, 7_400), new("Creative Cloud UI Helper", 1_420, 1_420), new("new-tool", 12, 0)],
+                [new("edge-mqtt.facebook.com", 2_311, 1_900), new("a-rather-long-name.of-some-region.example.com", 1_043, 900)], true);
             ((ItemsControl)insightsWindow.FindName("TopApplicationsList")!).ItemsSource =
                 new[] { new RankedRow("svchost", 5_120, false), new RankedRow("Creative Cloud UI Helper", 1_420, false) };
             ((ItemsControl)insightsWindow.FindName("TopDestinationsList")!).ItemsSource =
@@ -975,6 +975,17 @@ internal static class Entry
                     }
                     if (FirstText(wide)?.TranslatePoint(new System.Windows.Point(0, 0), wide).X is not (> -3 and < 1))
                         throw new InvalidOperationException("The detail page must start at the left of a wide window.");
+                    foreach (var state in new[] { DecoyWatch.Watching, DecoyWatch.SwitchedOff, DecoyWatch.NotRunning, "seen", "none" })
+                    {
+                        // As wide as it is in the narrowest window.
+                        IReadOnlyList<DecoyAttempt> tried = state == "none" ? [] : [new(at, "192.168.100.193", [5985]), new(at.AddDays(-1), "192.0.2.50", [23, 3389])];
+                        SaveDetail(new FindingCard("", DecoyWatchView.Glance(new(state is "seen" or "none" ? DecoyWatch.Watching : state, tried, state == DecoyWatch.Watching ? tried : []), state == DecoyWatch.SwitchedOff ? "—" : "≥ 500"), "", false, _ => new Grid()) { Width = 410 },
+                            Path.Combine(output, $"decoy-glance-{state}-{language}-{suffix}.png"));
+                    }
+                    var ticker = new ChangeTicker();
+                    ticker.Show("接続数は前期間より31%減りました。", [new("svchost", 5_120, 7_400), new("Creative Cloud UI Helper", 1_420, 1_420), new("new-tool", 12, 0)],
+                        [new("edge-mqtt.facebook.com", 2_311, 1_900), new("a-rather-long-name.of-some-region.cdn.example.com", 1_043, 900)], true);
+                    SaveDetail(ticker.Card.Panel(ticker.List()), Path.Combine(output, $"changes-{language}-{suffix}.png"));
                     if (language == "en") continue;
                     if (new InvestigationSubject(pair).LogApplication(at.AddHours(9)) != pair.Application || new InvestigationSubject(pair).LogApplication(at.AddDays(5)) is not null)
                         throw new InvalidOperationException("The detail page must offer the log only while the log's 24 hours still hold the traffic.");
@@ -1515,7 +1526,7 @@ internal static class Entry
         string InsightWords() => string.Join("\n", Words((DependencyObject)((Border)relabelled.FindName("DecoyInsight")!).Child!));
         static IEnumerable<string> Words(DependencyObject root) => (root is TextBlock block ? new[] { block.Text } : Array.Empty<string>())
             .Concat(LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>().SelectMany(Words));
-        var hint = LocalizationManager.Text("DecoyInsightUnseenHint");
+        var hint = string.Format(LocalizationManager.Text("DecoyNewFormat"), 1);
         if (!InsightWords().Contains("192.0.2.93") || InsightWords().Contains(hint))
             throw new InvalidOperationException("The honeypot card on the Insights tab does not match the badge after a look.");
         relabelled.SetDecoyWatch(new(DecoyWatch.Watching, one, one));
@@ -1906,12 +1917,62 @@ internal static class Entry
         Console.WriteLine("findings: a card opens, stays open through a reading, and closes with its answer");
     }
 
+    /// The line of what changed moves only when it is too long, stands still
+    /// while its list is open or where Windows does not animate, and goes on
+    /// from where it was when the numbers change.
+    private static void VerifyChangeTicker()
+    {
+        var animates = MainWindow.WindowsAnimates;
+        var ticker = new ChangeTicker();
+        var host = new Window { Content = ticker, Width = 500, Height = 120, Left = -20000, Top = -20000, ShowActivated = false, ShowInTaskbar = false };
+        void Settle(int milliseconds = 0)
+        {
+            var until = DateTime.UtcNow.AddMilliseconds(milliseconds);
+            do host.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle); while (DateTime.UtcNow < until);
+        }
+        void Expect(bool moving, string when) { if (ticker.IsMoving != moving) throw new InvalidOperationException($"The line of what changed must {(moving ? "move" : "stand still")} {when}."); }
+        host.Show();
+        try
+        {
+            MainWindow.WindowsAnimates = () => true;
+            ticker.Show("short", [], [], false);
+            Settle();
+            Expect(false, "when it fits");
+            Movement[] many = [.. Enumerable.Range(0, 10).Select(index => new Movement($"application-{index}", 100 - index, 50))];
+            ticker.Show("long", many, many, true);
+            Settle(400);
+            Expect(true, "when it is too long");
+            var before = ticker.Shift;
+            if (before >= 0) throw new InvalidOperationException("The line does not get anywhere.");
+            ticker.Show("longer than before", many, many, true);
+            Settle();
+            if (ticker.Shift > before || ticker.Shift < before - 60) throw new InvalidOperationException($"New numbers moved the line from {before:F0} to {ticker.Shift:F0}.");
+            ticker.Card.Open();
+            // A clock pauses at the next frame.
+            Settle(100);
+            Expect(false, "while its list is open");
+            ticker.Card.Close();
+            Settle();
+            host.Hide();
+            // A clock pauses at the next frame.
+            Settle(100);
+            Expect(false, "while hidden");
+            MainWindow.WindowsAnimates = () => false;
+            host.Show();
+            Settle(100);
+            Expect(false, "where Windows does not animate");
+        }
+        finally { MainWindow.WindowsAnimates = animates; host.Close(); }
+        if (new Movement("a", 5, 0).Percent is not null || new Movement("a", 69, 100).Mark != "▼31%" || new Movement("a", 100, 100).Mark != "±0%") throw new InvalidOperationException("The marks do not compare with the period before.");
+        Console.WriteLine("what changed: moves when too long, stands still when it should, and goes on from where it was");
+    }
+
     private static void VerifyInvestigationGoesBack()
     {
         var window = new MainWindow();
         var page = (FrameworkElement)window.Content;
         window.Content = null;
-        var size = new Size(1000, 640);
+        var size = new Size(1000, 440);
         void Settle()
         {
             page.Measure(size);

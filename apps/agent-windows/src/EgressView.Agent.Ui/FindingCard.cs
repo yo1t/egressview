@@ -55,10 +55,16 @@ internal sealed class FindingCard : Grid
     /// already did, so the click that follows must not open it anew.
     private bool closedByThisPress;
 
+    private readonly double width;
+    /// After it opened and after it closed.
+    internal event Action? Opened;
+    internal event Action? Closed;
+
     /// <param name="fill">What opens, built when it does. It is given a way to close it.</param>
-    internal FindingCard(string key, UIElement content, string says, bool asks, Func<Action, UIElement> fill)
+    internal FindingCard(string key, UIElement content, string says, bool asks, Func<Action, UIElement> fill, double width = 380)
     {
         Key = key;
+        this.width = width;
         Face = new() { Content = content };
         Face.SetResourceReference(StyleProperty, "FluentButtonStyle");
         Face.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, "SurfaceSecondaryBrush");
@@ -74,19 +80,30 @@ internal sealed class FindingCard : Grid
         Face.Click += (_, _) =>
         {
             if (closedByThisPress) { closedByThisPress = false; return; }
-            popup.Child = Panel(fill(Close));
-            popup.IsOpen = true;
+            Open();
         };
+        this.fill = fill;
         Face.MouseLeave += (_, _) => closedByThisPress = false;
         popup.Closed += (_, _) =>
         {
             closedByThisPress = Face.IsMouseOver && Mouse.LeftButton == MouseButtonState.Pressed;
             popup.Child = null;
+            Closed?.Invoke();
         };
         popup.Opened += (_, _) => popup.Child?.Dispatcher.BeginInvoke(() => popup.Child?.MoveFocus(new(FocusNavigationDirection.First)), System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
+    private readonly Func<Action, UIElement> fill;
+
     internal bool IsOpen => popup.IsOpen;
+
+    internal void Open()
+    {
+        if (popup.IsOpen) return;
+        popup.Child = Panel(fill(Close));
+        popup.IsOpen = true;
+        Opened?.Invoke();
+    }
 
     internal void Close()
     {
@@ -100,7 +117,7 @@ internal sealed class FindingCard : Grid
     {
         var panel = new Border
         {
-            Width = 380, Padding = new Thickness(16), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1),
+            Width = width, Padding = new Thickness(16), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1),
             // It does not scroll by itself and must not outgrow the screen.
             Child = new ScrollViewer { Content = content, MaxHeight = 460, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false },
         };
