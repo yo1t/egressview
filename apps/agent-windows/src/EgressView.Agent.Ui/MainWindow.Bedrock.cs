@@ -171,10 +171,8 @@ public partial class MainWindow
             code(authorization.UserCode);
             status(LocalizationManager.Text("BedrockCheckCode"));
             RefreshAiBedrockSignIn();
-            // Only an https page from AWS's own answer is opened (checked in
-            // StartDeviceAuthorizationAsync).
-            try { Process.Start(new ProcessStartInfo((authorization.VerificationUriComplete ?? authorization.VerificationUri).AbsoluteUri) { UseShellExecute = true }); }
-            catch (Exception) { status(string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("BedrockOpenThisPage"), authorization.VerificationUri.AbsoluteUri)); }
+            bedrockSignInPage = authorization.VerificationUriComplete ?? authorization.VerificationUri;
+            if (!OpenSignInPage()) { status(string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("BedrockOpenThisPage"), authorization.VerificationUri.AbsoluteUri)); }
             await AwsSession.CompleteSignInAsync(bedrockSignIn.Token);
             bedrockSignInEnded = false;
             AgentSettings.BedrockStartUrl = configuration.StartUrl;
@@ -188,6 +186,7 @@ public partial class MainWindow
         {
             bedrockSignIn.Dispose();
             bedrockSignIn = null;
+            bedrockSignInPage = null;
             signingInOrOut = false;
             code(null);
             RefreshBedrockSteps();
@@ -195,6 +194,22 @@ public partial class MainWindow
         }
         return false;
     }
+
+    private Uri? bedrockSignInPage;
+
+    /// Only an https page from AWS's own answer is opened (checked in
+    /// StartDeviceAuthorizationAsync).
+    private bool OpenSignInPage()
+    {
+        if (bedrockSignInPage is null) return false;
+        try { Process.Start(new ProcessStartInfo(bedrockSignInPage.AbsoluteUri) { UseShellExecute = true }); return true; }
+        catch (Exception) { return false; }
+    }
+
+    private void AwsOpenSignInAgain_Click(object sender, RoutedEventArgs e) => OpenSignInPage();
+
+    /// Why the last sign-in from the Insights tab failed, on its badge.
+    private string? awsBadgeFailure;
 
     /// Sign in again from the Insights tab, to the portal already chosen, and
     /// go straight back to asking: the account, role and model stay as saved.
@@ -207,14 +222,18 @@ public partial class MainWindow
             configuration = AwsSession.SignedInConfiguration
                 ?? new AwsSsoConfiguration(AgentSettings.BedrockStartUrl, AgentSettings.BedrockSsoRegion);
         }
-        catch (AwsException error) { AiStatus.Text = DescribeAwsFailure(error); return; }
+        catch (AwsException error) { AiStatus.Text = awsBadgeFailure = DescribeAwsFailure(error); RefreshAiBedrockSignIn(); return; }
+        awsBadgeFailure = null;
         AiStatus.Text = LocalizationManager.Text("BedrockOpeningBrowser");
         var signedIn = await SignInToAwsAsync(configuration, text => AiStatus.Text = text, code =>
         {
-            AiBedrockUserCode.Text = code ?? string.Empty;
+            AiBedrockUserCode.Text = AwsBadgeCode.Text = code ?? string.Empty;
             AiBedrockUserCode.Visibility = code is null ? Visibility.Collapsed : Visibility.Visible;
         });
-        if (signedIn) await ResumeBedrockAfterSignInAsync();
+        if (signedIn) { await ResumeBedrockAfterSignInAsync(); return; }
+        // Stopped by the person is not a failure to report.
+        if (AiStatus.Text != LocalizationManager.Text("BedrockSignInStopped")) awsBadgeFailure = AiStatus.Text;
+        RefreshAiBedrockSignIn();
     }
 
     /// Bedrock stays on when the sign-in ends, so asking works at once. If an
@@ -264,6 +283,12 @@ public partial class MainWindow
         var signingIn = bedrockSignIn is not null;
         var showingCode = AiBedrockUserCode.Visibility == Visibility.Visible;
         AiBedrockSignInPanel.Visibility = needed ? Visibility.Visible : Visibility.Collapsed;
+        AiProviderBadge.Visibility = needed ? Visibility.Collapsed : Visibility.Visible;
+        AwsSignInBadge.Visibility = needed && !showingCode ? Visibility.Visible : Visibility.Collapsed;
+        AwsCodeBadge.Visibility = needed && showingCode ? Visibility.Visible : Visibility.Collapsed;
+        AwsSignInBadge.IsEnabled = !signingIn;
+        AwsBadgeText.Text = awsBadgeFailure ?? LocalizationManager.Text("AwsSignInEndedShort");
+        AwsBadgeAction.Text = LocalizationManager.Text(signingIn ? "BedrockOpeningBrowser" : "AwsClickToSignIn");
         AiBedrockSignInButton.Visibility = showingCode ? Visibility.Collapsed : Visibility.Visible;
         AiBedrockSignInButton.IsEnabled = !signingIn;
         AiBedrockCancelSignInButton.Visibility = signingIn ? Visibility.Visible : Visibility.Collapsed;

@@ -53,6 +53,14 @@ internal sealed record DecoyWatchStatus(string? State, IReadOnlyList<DecoyAttemp
         return new DecoyWatchStatus(watch.TryGetProperty("state", out var state) ? state.GetString() : null, attempts, []).WithUnseenNow();
     }
 
+    internal string ShortKey => State switch
+    {
+        DecoyWatch.Watching => "DecoyShortWatching",
+        DecoyWatch.SwitchedOff or DecoyWatch.MonitoringOff => "DecoyShortNotWatching",
+        DecoyWatch.NotRunning => "DecoyShortCannotWatch",
+        _ => "DecoyShortChecking",
+    };
+
     internal string TitleKey => State switch
     {
         DecoyWatch.Watching => "DecoyWatching",
@@ -94,25 +102,75 @@ internal static class DecoyWatchView
         return panel;
     }
 
-    /// The same on the Insights tab, where it can be read without a pointer:
-    /// the state, the ports and every attempt that is kept. Being shown here
-    /// marks nothing as seen. A card can be on the screen with nobody reading
-    /// it, so the yellow badge stays until somebody points at it, and the card
-    /// says so.
-    internal static FrameworkElement Insight(DecoyWatchStatus status)
+    /// The card on the Insights tab, beside the four counts: the attempts in
+    /// the period, whether the watch works, and the newest two.
+    internal static Grid Glance(DecoyWatchStatus status, string count)
     {
-        var panel = new StackPanel();
-        panel.Children.Add(Text(LocalizationManager.Text("HoneypotsName"), 17, true));
-        var state = new DockPanel { Margin = new Thickness(0, 9, 0, 0) };
-        // The words beside it say the same, so the color is never alone.
-        var dot = new System.Windows.Shapes.Ellipse { Width = 10, Height = 10, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new());
+        var left = new StackPanel();
+        left.Children.Add(Note(LocalizationManager.Text("DecoyPorts"), 0));
+        var number = Text(count, 22, true, 5);
+        number.SetResourceReference(FrameworkElement.StyleProperty, "MetricValueStyle");
+        left.Children.Add(number);
+        if (status.Unseen.Count > 0)
+        {
+            var waiting = Text(string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("DecoyNewFormat"), DecoySeenAttempts.Devices(status.Unseen)), 12, true);
+            // Dark on yellow in both themes, as on the badge.
+            waiting.Foreground = MainWindow.AttentionInk;
+            left.Children.Add(new Border { Background = new System.Windows.Media.SolidColorBrush(MainWindow.AttentionStrong), CornerRadius = new CornerRadius(8), Padding = new Thickness(7, 1, 7, 1), Margin = new Thickness(0, 3, 0, 0), HorizontalAlignment = System.Windows.HorizontalAlignment.Left, Child = waiting });
+        }
+        else
+        {
+            var state = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, Margin = new Thickness(0, 3, 0, 0) };
+            state.Children.Add(Dot(status, 8));
+            state.Children.Add(Note(LocalizationManager.Text(status.ShortKey), 0));
+            left.Children.Add(state);
+        }
+        grid.Children.Add(left);
+        var right = new StackPanel();
+        right.Children.Add(Note(LocalizationManager.Text("DecoyRecentAttempts"), 0));
+        if (status.Attempts.Count == 0) right.Children.Add(Note(LocalizationManager.Text("DecoyNoAttempts"), 7));
+        else
+        {
+            var newest = Columns(3);
+            foreach (var attempt in status.Attempts.Take(2))
+                // Without the year: nothing older than 30 days is kept.
+                AddRow(newest, attempt.At.LocalDateTime.ToString("M/d H:mm", CultureInfo.InvariantCulture), attempt.SourceAddress,
+                    string.Join(", ", DecoyService.All.Where(service => service.Ports.Any(attempt.Ports.Contains)).Select(service => LocalizationManager.Text(service.Key))));
+            foreach (var cell in newest.Children.OfType<TextBlock>()) { cell.TextWrapping = TextWrapping.NoWrap; cell.TextTrimming = TextTrimming.CharacterEllipsis; cell.Margin = new Thickness(0, 2, 8, 0); cell.ToolTip = cell.Text; }
+            right.Children.Add(newest);
+        }
+        var side = new Border { BorderThickness = new Thickness(1, 0, 0, 0), Margin = new Thickness(14, 0, 0, 0), Padding = new Thickness(14, 0, 0, 0), Child = right };
+        side.SetResourceReference(Border.BorderBrushProperty, "StrokeBrush");
+        Grid.SetColumn(side, 1);
+        grid.Children.Add(side);
+        return grid;
+    }
+
+    /// The words beside it say the same, so the color is never alone.
+    private static System.Windows.Shapes.Ellipse Dot(DecoyWatchStatus status, double size)
+    {
+        var dot = new System.Windows.Shapes.Ellipse { Width = size, Height = size, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
         dot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, status.State switch
         {
             DecoyWatch.Watching => "SuccessBrush",
             DecoyWatch.NotRunning => "WarningBrush",
             _ => "TextSecondaryBrush",
         });
-        state.Children.Add(dot);
+        return dot;
+    }
+
+    /// What that card opens to: the state, the ports and the attempts. Opening
+    /// it marks what it lists as seen once it closes; the card alone does not,
+    /// as it can be on the screen with nobody reading it.
+    internal static FrameworkElement Insight(DecoyWatchStatus status)
+    {
+        var panel = new StackPanel();
+        panel.Children.Add(Text(LocalizationManager.Text("HoneypotsName"), 15, true));
+        var state = new DockPanel { Margin = new Thickness(0, 9, 0, 0) };
+        state.Children.Add(Dot(status, 10));
         state.Children.Add(Text(LocalizationManager.Text(status.TitleKey), 13, true));
         panel.Children.Add(state);
         panel.Children.Add(Note(LocalizationManager.Text(status.TitleKey + "Detail"), 6));
@@ -122,7 +180,7 @@ internal static class DecoyWatchView
         if (status.Unseen.Count > 0)
         {
             var waiting = Text(string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("DecoySinceLastLookFormat"),
-                DecoySeenAttempts.Devices(status.Unseen)) + "\n" + LocalizationManager.Text("DecoyInsightUnseenHint"), 13, false);
+                DecoySeenAttempts.Devices(status.Unseen)), 13, false);
             // Dark on yellow in both themes, as on the badge.
             waiting.Foreground = System.Windows.Media.Brushes.Black;
             panel.Children.Add(new Border
@@ -132,9 +190,13 @@ internal static class DecoyWatchView
             });
         }
         // The service keeps up to 500 now; a card listing them all would be pages long.
-        panel.Children.Add(Attempts([.. status.Attempts.Take(InsightAttempts)]));
-        if (status.Attempts.Count > InsightAttempts)
-            panel.Children.Add(Note(string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("DecoyOlderNotListed"), status.Attempts.Count - InsightAttempts), 6));
+        // Every unseen one is listed all the same: closing this marks them as seen.
+        var listed = InsightAttempts;
+        for (var index = listed; index < status.Attempts.Count; index++)
+            if (status.Unseen.Contains(status.Attempts[index])) listed = index + 1;
+        panel.Children.Add(Attempts([.. status.Attempts.Take(listed)]));
+        if (status.Attempts.Count > listed)
+            panel.Children.Add(Note(string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("DecoyOlderNotListed"), status.Attempts.Count - listed), 6));
         if (status.Attempts.Count > 0) panel.Children.Add(Note(LocalizationManager.Text("DecoyNotBreakIn"), 6));
         panel.Children.Add(Note(LocalizationManager.Text("DecoyInsightNotSentToAi"), 6));
         return panel;
