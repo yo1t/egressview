@@ -1949,6 +1949,18 @@ internal static class Entry
             Settle(100);
             Expect(false, "while its list is open");
             ticker.Card.Close();
+            // An application without a name, in the line and in the list. In
+            // Japanese: the English word is the same as the store's own.
+            var japanese = new ResourceDictionary { Source = new Uri("pack://application:,,,/EgressView.Agent.Ui;component/Resources/Strings.ja.xaml") };
+            System.Windows.Application.Current.Resources.MergedDictionaries.Add(japanese);
+            ticker.Show("short", [new("Unknown", 133, 18)], [new("example.com", 5, 5)], true);
+            Settle();
+            foreach (var part in new DependencyObject[] { ticker, ticker.List() })
+            {
+                var words = Words(part).ToList();
+                if (!words.Contains("不明") || words.Contains("Unknown")) throw new InvalidOperationException($"An application without a name reads: {string.Join(" / ", words)}");
+            }
+            System.Windows.Application.Current.Resources.MergedDictionaries.Remove(japanese);
             Settle();
             host.Hide();
             // A clock pauses at the next frame.
@@ -1963,6 +1975,9 @@ internal static class Entry
         if (new Movement("a", 5, 0).Percent is not null || new Movement("a", 69, 100).Mark != "▼31%" || new Movement("a", 100, 100).Mark != "±0%") throw new InvalidOperationException("The marks do not compare with the period before.");
         Console.WriteLine("what changed: moves when too long, stands still when it should, and goes on from where it was");
     }
+
+    private static IEnumerable<string> Words(DependencyObject root) => root is TextBlock text ? [text.Text]
+        : LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>().SelectMany(Words);
 
     /// An AI answer with the records beside it (P3-219), at both widths and in
     /// both languages, and the way from a record to what it opens and back.
