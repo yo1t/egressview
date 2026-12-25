@@ -262,7 +262,7 @@ enum RenderCheck {
             for width in [1_094.0, 1_600] {
                 save(AgentAIAnswerView(evidence: answer) { _, _ in }.padding(12)
                         .fixedSize(horizontal: false, vertical: true),
-                     width: width, height: width > 1_300 ? 500 : 690, to: "\(output)/ai-answer-\(Int(width))-\(language).png")
+                     width: width, height: width > 1_300 ? 600 : 780, to: "\(output)/ai-answer-\(Int(width))-\(language).png")
             }
             let (_, asked, askedDetail) = sampleCandidateDetails()[0]
             save(AgentCandidateDetailPage(
@@ -277,7 +277,7 @@ enum RenderCheck {
                 found.connections = count
                 found.keptFrom = day.addingTimeInterval(kept * 86_400)
                 save(AgentAIEvidenceLogHeader(
-                        quote: AgentAIQuote(text: answer.statements[2].text, askedAt: day, evidence: answer.items[3], requestID: UUID()),
+                        quote: AgentAIQuote(text: answer.statements[2].text, askedAt: day, evidence: answer.items[4], requestID: UUID()),
                         found: found, back: {}, showAll: {}
                      ).padding(16),
                      width: 1_094, height: 210, to: "\(output)/ai-answer-log-\(name)-\(language).png")
@@ -652,7 +652,7 @@ private func sampleAnswer(_ day: Date, japanese: Bool) -> AgentAIAnswerEvidence 
                           "**Example Photos** sent 1.4 GB to storage.example.com, far above its usual. Check whether you recognise it."), ["c1"]),
             statement(say("Example Syncが、普段は動かない時間に12 MBを送信しました。Example Mailも動いていますが、量はわずかです。",
                           "Example Sync sent 12 MB at an hour it is not usually active. Example Mail was active too, with little traffic."), ["c3", "t1"]),
-            statement(say("cdn.example.netへの接続が増え、全体の接続数も増えました。", "Connections to cdn.example.net rose, and so did the total."), ["d1", "s1"]),
+            statement(say("cdn.example.netへの接続が増え、全体の接続数も増えました。", "Connections to cdn.example.net rose, and so did the total."), ["a2", "d1", "s1"]),
             statement(say("ポート3389への接続の試みが1件ありました。", "There was one attempt on port 3389."), ["h1"]),
             statement(say("急いで対応する必要はなさそうです。", "Nothing here looks urgent."), []),
             statement(say("別のアプリがバックアップを始めた可能性があります。", "Another application may have started a backup."), [], unknown: true),
@@ -663,6 +663,7 @@ private func sampleAnswer(_ day: Date, japanese: Bool) -> AgentAIAnswerEvidence 
                 $0.application = "Example Mail"; $0.bytes = 400_000
                 $0.periods = [3.0, 5].map { DateInterval(start: midnight.addingTimeInterval($0 * 3_600), duration: 3_600) }
             },
+            item("a2", .application) { $0.application = "Example Browser"; $0.connections = 790; $0.previousConnections = 102; $0.bytes = 214 * mib },
             item("d1", .destination) { $0.destination = "cdn.example.net"; $0.connections = 812; $0.previousConnections = 95; $0.bytes = 205 * mib },
             item("s1", .total) { $0.connections = 2_056; $0.previousConnections = 1_269; $0.bytes = 1_789 * mib; $0.connectionsWithoutBytes = 12 },
             item("h1", .honeypot) { $0.destination = "192.0.2.93"; $0.ports = [3389]; $0.periods = [DateInterval(start: day, duration: 0)] },

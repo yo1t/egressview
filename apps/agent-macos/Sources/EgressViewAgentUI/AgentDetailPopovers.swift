@@ -220,7 +220,7 @@ public struct AgentOutboundAnomalyDetail: View {
     }
 
     public static func bytes(_ value: UInt64) -> String {
-        ByteCountFormatter.string(fromByteCount: Int64(clamping: value), countStyle: .file)
+        AgentByteText.string(value)
     }
 
     static func window(_ record: OutboundAnomalyRecord) -> String {
@@ -742,6 +742,6 @@ public struct AgentOutboundBaselineView: View {
     }
 
     static func bytes(_ value: UInt64) -> String {
-        ByteCountFormatter.string(fromByteCount: Int64(clamping: value), countStyle: .file)
+        AgentByteText.string(value)
     }
 }

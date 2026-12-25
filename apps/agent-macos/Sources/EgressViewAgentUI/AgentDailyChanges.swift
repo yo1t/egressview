@@ -291,7 +291,7 @@ public struct AgentDailyChangesView: View {
     }
 
     static func size(_ bytes: UInt64) -> String {
-        ByteCountFormatter.string(fromByteCount: Int64(clamping: bytes), countStyle: .binary)
+        AgentByteText.string(bytes)
     }
 
     /// The amount, never "0 bytes" for something that was not measured.
