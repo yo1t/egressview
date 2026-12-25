@@ -283,6 +283,7 @@ internal sealed class AgentIpcServer(ObservationStore store, Func<CollectorSnaps
         },
         () => { store.RemoveAllOutboundCandidateJudgments(); sharing?.Changed(); },
         id => inFlight.Run($"outbound-evidence/{id}", () => store.ReadOutboundCandidateEvidence(id, DateTimeOffset.UtcNow)),
+        id => inFlight.Run($"outbound-detail/{id}", () => store.ReadOutboundCandidateDetail(id, DateTimeOffset.UtcNow)),
         sharing is null ? null : () => sharing.Sharer.State,
         sharing is null ? null : (enabled, notes) => { sharing.SetSwitches(enabled, notes); return sharing.Sharer.State; },
         setWatchesDecoyPorts,

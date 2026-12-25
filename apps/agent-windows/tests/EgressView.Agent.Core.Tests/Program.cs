@@ -4190,6 +4190,57 @@ try
                    && machine.BytesOut == 7_340_532UL && !machine.Flows.Any(flow => flow.Address == "192.168.1.20"),
                 "the whole PC lists every application, the limit keeps the largest, and the LAN is not outbound");
             Assert(store.ReadOutboundCandidateEvidence("aboveUsual|0.0|nobody|nowhere", now) is null, "only a listed candidate is read");
+            Assert(pair.HasGaps && !pair.LacksByteCounts && pair.RawHistoryIsPartial && pair.RawHistoryFrom == start.AddMinutes(5),
+                "each reason for a shortfall is told apart, with when the raw history begins");
+
+            // P3-218: the page of one candidate.
+            {
+                var paged = new OutboundCandidate(OutboundCandidateKind.NewPair, day, "backup", "example.com", 7_340_032, null);
+                void Judge(string id, string? application, string? destination, string verdict, int daysAgo, string note) =>
+                    store.SetOutboundCandidateJudgment(new OutboundCandidate(OutboundCandidateKind.AboveUsual, day.AddDays(-daysAgo), application, destination, 1, 1),
+                        OutboundCandidateJudgment.Parse(verdict), note, now);
+                Judge("", "backup", "example.com", "expected", 3, "older");
+                Judge("", "backup", "example.com", "investigate", 2, "newer");
+                Judge("", "backup", "example.net", "expected", 1, "another destination");
+                Judge("", "curl", "example.com", "expected", 1, "another application");
+                store.SetOutboundCandidateJudgment(paged, OutboundCandidateVerdict.Expected, "this one", now);
+                var page = store.ReadOutboundCandidateDetail(paged, now);
+                Assert(page.EarlierAnswers.Select(answer => answer.Note).SequenceEqual(["newer", "older"]) && page.EarlierAnswers[0].Verdict == OutboundCandidateVerdict.Investigate,
+                    "the answers to the same application and destination, newest first, without this one's own");
+                Assert(page.Days.Count == OutboundCandidateDetail.DayCount && page.Days[^1].Start == day && page.Days.Zip(page.Days.Skip(1)).All(two => two.Second.Start - two.First.Start == TimeSpan.FromDays(1)),
+                    "thirty UTC days up to today");
+                var sentDays = page.Days.Where(item => item.BytesOut > 0).ToArray();
+                Assert(sentDays.Aggregate(0UL, (sum, item) => sum + item.BytesOut!.Value) == 7_340_032UL && page.Days[0].BytesOut is null,
+                    "each day's amount to this destination, and no amount for a day nobody watched");
+                Assert(page.Days.Count(item => item.IsCounted) == 7 && page.Days[^1].IsCounted, "a new pair counts its week");
+                Assert(page.Evidence.BytesOut == pair.BytesOut, "the connections are the same ones");
+                var wholePage = store.ReadOutboundCandidateDetail(new OutboundCandidate(OutboundCandidateKind.Machine, day, null, null, 1, 1), now);
+                Assert(wholePage.Days.Aggregate(0UL, (sum, item) => sum + (item.BytesOut ?? 0)) == 7_340_532UL && wholePage.EarlierAnswers.Count == 0 && wholePage.Days.Count(item => item.IsCounted) == 2,
+                    "the wholePage PC adds up every application and has its own answers");
+                Assert(store.ReadOutboundCandidateDetail("aboveUsual|0.0|nobody|nowhere", now) is null, "only a listed candidate has a page");
+                store.RemoveAllOutboundCandidateJudgments();
+
+                var quiet = OutboundCandidateDetail.DaysOf(new Dictionary<DateTimeOffset, ulong>(), new HashSet<DateTimeOffset> { day }, paged, now);
+                Assert(quiet[^1].BytesOut == 0 && quiet[^2].BytesOut is null, "watched and quiet is zero; not watched is unknown");
+                const double mebi = 1 << 20;
+                Assert(OutboundCandidateDetail.Axis(0).Top == 1024 && OutboundCandidateDetail.Axis(130 * mebi) == (100 * mebi, 200 * mebi)
+                       && OutboundCandidateDetail.Axis(1434 * mebi) == (1024 * mebi, 2048 * mebi)
+                       && new[] { 1.0, 999, 1023, 700 * mebi, 1023 * mebi }.All(largest => OutboundCandidateDetail.Axis(largest).Top >= largest),
+                    "the axis ends on a round amount that holds the largest");
+
+                OutboundCandidate Item(string name, int daysAgo = 0) => new(OutboundCandidateKind.AboveUsual, day.AddDays(-daysAgo), name, "one.example", 12 << 20, 1 << 20);
+                OutboundCandidate[] items = [Item("a"), Item("b"), Item("c")];
+                var review = OutboundCandidateReview.Open(items[1], items);
+                Assert(review.Current == items[1] && review.Next().Current == items[2] && !review.Next().HasNext && review.Next().Next().Current == items[2]
+                       && review.Previous().Previous().Current == items[0] && !review.Previous().HasPrevious, "back and forth in the order it was opened in");
+                Assert(OutboundCandidateReview.Open(Item("done"), items) is { Queue.Count: 1, HasNext: false, HasPrevious: false }, "an answered one is looked at alone");
+                var (todays, past, done) = (Item("today"), Item("past", 1), Item("answered", 2));
+                var listedNow = new OutboundCandidateReport(OutboundCandidateState.Ready, 200, 1, [past, done, todays], 3)
+                    { Judgments = [new(done.Id, done.At, OutboundCandidateVerdict.Expected, "", now)] };
+                var card = new DailyChangeReview(OutboundCandidateState.Ready, 200, true, 1, day, day,
+                    [new(DailyChangeKind.AboveUsual, "today", "one.example", todays.BytesOut, null, day, day.AddHours(1), null, todays.Id)], []);
+                Assert(OutboundCandidateReview.Unanswered(listedNow, card).SequenceEqual([todays, past]), "today's card first, then the list, without the answered");
+            }
 
             // An anomaly says what the person last answered about the pair
             // that sent most of it, without the note (P3-194, #905).
@@ -4210,6 +4261,12 @@ try
             Assert(IpcProtocol.Handle("""{"v":1,"op":"outbound-candidate-evidence","id":"gone"}""", () => "{}", _ => [],
                     outboundEvidence: _ => null).Contains("outbound-candidate-not-listed"),
                 "a candidate that has left the list is said to have left");
+            var whole = IpcProtocol.Handle("""{"v":1,"op":"outbound-candidate-detail","id":"x"}""", () => "{}", _ => [],
+                outboundDetail: _ => new(pair, [new(day, null, true), new(day, 0, false)], [new("y", day, OutboundCandidateVerdict.Investigate, "why")]));
+            using var sentPage = JsonDocument.Parse(whole);
+            var readPage = sentPage.RootElement.GetProperty("data").Deserialize<OutboundCandidateDetail>()!;
+            Assert(readPage.Days[0].BytesOut is null && readPage.Days[1].BytesOut == 0 && readPage.EarlierAnswers[0].Verdict == OutboundCandidateVerdict.Investigate
+                   && readPage.Evidence.RawHistoryFrom == pair.RawHistoryFrom, "the page reads back as it was sent, no record apart from zero");
         }
 
         // P3-194: sending the list to the Hub, as the Mac does (#906).

@@ -116,6 +116,69 @@ public sealed partial class ObservationStore
         return candidate is null ? null : ReadOutboundCandidateEvidence(candidate);
     }
 
+    /// Everything the page of one candidate shows (P3-218), or null when no
+    /// candidate listed now has the id.
+    public OutboundCandidateDetail? ReadOutboundCandidateDetail(string candidateId, DateTimeOffset now)
+    {
+        OutboundCandidate? candidate;
+        lock (gate) candidate = ReadOutboundCandidatesLocked(now).Candidates.FirstOrDefault(item => item.Id == candidateId);
+        return candidate is null ? null : ReadOutboundCandidateDetail(candidate, now);
+    }
+
+    public OutboundCandidateDetail ReadOutboundCandidateDetail(OutboundCandidate candidate, DateTimeOffset now)
+    {
+        var evidence = ReadOutboundCandidateEvidence(candidate);
+        lock (gate)
+        {
+            ThrowIfDisposed();
+            var from = OutboundCandidateDetail.FirstDay(now).ToString("O", CultureInfo.InvariantCulture);
+            var monitored = new HashSet<DateTimeOffset>();
+            var whole = new Dictionary<DateTimeOffset, ulong>();
+            CheckOperation(WinSqlite.Prepare(db, "SELECT substr(hour_start,1,10),SUM(monitored_seconds),SUM(bytes_out) FROM baseline_hours WHERE hour_start>=? GROUP BY 1", -1, out var statement, 0));
+            try
+            {
+                Bind(statement, 1, from);
+                while (WinSqlite.Step(statement) == WinSqlite.Row)
+                {
+                    if (WinSqlite.ColumnInt64(statement, 1) <= 0) continue;
+                    var day = Day(Text(statement, 0));
+                    monitored.Add(day);
+                    whole[day] = (ulong)Math.Max(0, WinSqlite.ColumnInt64(statement, 2));
+                }
+            }
+            finally { WinSqlite.Finalize(statement); }
+
+            var sent = whole;
+            if (candidate.Kind != OutboundCandidateKind.Machine)
+            {
+                sent = [];
+                CheckOperation(WinSqlite.Prepare(db, "SELECT substr(day,1,10),bytes_out FROM baseline_pair_days WHERE day>=? AND application=? AND destination=?", -1, out statement, 0));
+                try
+                {
+                    Bind(statement, 1, from); Bind(statement, 2, candidate.Application ?? ""); Bind(statement, 3, candidate.Destination ?? "");
+                    while (WinSqlite.Step(statement) == WinSqlite.Row)
+                        sent[Day(Text(statement, 0))] = (ulong)Math.Max(0, WinSqlite.ColumnInt64(statement, 1));
+                }
+                finally { WinSqlite.Finalize(statement); }
+            }
+
+            var answers = new List<OutboundCandidateEarlierAnswer>();
+            CheckOperation(WinSqlite.Prepare(db, "SELECT candidate_id,candidate_at,verdict,note FROM outbound_candidate_judgments " +
+                "WHERE application IS ? AND destination IS ? AND candidate_id<>? ORDER BY candidate_at DESC,candidate_id", -1, out statement, 0));
+            try
+            {
+                BindNullable(statement, 1, candidate.Application); BindNullable(statement, 2, candidate.Destination); Bind(statement, 3, candidate.Id);
+                while (WinSqlite.Step(statement) == WinSqlite.Row)
+                    if (OutboundCandidateJudgment.Parse(Text(statement, 2)) is { } verdict)
+                        answers.Add(new(Text(statement, 0), DateTimeOffset.Parse(Text(statement, 1), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal), verdict, Text(statement, 3)));
+            }
+            finally { WinSqlite.Finalize(statement); }
+            return new(evidence, OutboundCandidateDetail.DaysOf(sent, monitored, candidate, now), answers);
+        }
+
+        static DateTimeOffset Day(string text) => DateTimeOffset.ParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal);
+    }
+
     /// The connections behind a candidate, from the raw history.
     ///
     /// Read an hour at a time, as the baseline is written, so a week of a
@@ -210,13 +273,14 @@ public sealed partial class ObservationStore
             }
             finally { WinSqlite.Finalize(statement); }
             var oldestRaw = NullableScalarText("SELECT CAST(MIN(observed_at) AS TEXT) FROM observations");
-            var partial = oldestRaw is null || long.Parse(oldestRaw, CultureInfo.InvariantCulture) > start.UtcTicks;
+            DateTimeOffset? rawFrom = oldestRaw is null ? null : new(long.Parse(oldestRaw, CultureInfo.InvariantCulture), TimeSpan.Zero);
+            var partial = rawFrom is null || rawFrom > start;
             var sorted = flows.Values.OrderByDescending(flow => flow.BytesOut)
                 .ThenBy(flow => $"{flow.Application}|{flow.Hostname}|{flow.Address}", StringComparer.Ordinal).ToList();
             return new(start, end, sorted.Take(Math.Max(0, limit)).ToList(), sorted.Count,
                 sorted.Aggregate(0UL, (sum, flow) => unchecked(sum + flow.BytesOut)),
                 Math.Min(monitored, (long)(end - start).TotalSeconds),
-                observations == 0 ? null : (double)withBytes / observations, partial);
+                observations == 0 ? null : (double)withBytes / observations, partial, rawFrom);
         }
     }
 

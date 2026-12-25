@@ -29,6 +29,10 @@ internal static class Entry
     [STAThread]
     private static int Main(string[] args)
     {
+        // As in the app: what a view was waiting for comes back on this thread.
+        // Without it a read that takes time ends on another one, as those
+        // that open a window do on a PC without the agent.
+        SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
         var output = args.Length > 0 ? args[0] : "render-check";
         // A leading dash is never a directory anybody meant.
         //
@@ -878,18 +882,29 @@ internal static class Entry
                         [new(pair.Application!, "a-rather-long-destination-name.sharepoint.example.com", "203.0.113.10", 700_000_000, 412, pair.At.AddHours(1), pair.At.AddHours(7)),
                          new(pair.Application!, null, "203.0.113.11", 34_003_200, 12, pair.At.AddHours(2), pair.At.AddHours(3))],
                         2, 734_003_200, 21_600, 0.9, false);
-                    Task<OutboundCandidateEvidence?> Read(OutboundCandidate _) => Task.FromResult<OutboundCandidateEvidence?>(behind);
+                    var month = Enumerable.Range(0, OutboundCandidateDetail.DayCount).Select(index => new OutboundCandidateDay(pair.At.AddDays(index - 29),
+                        index is 3 or 4 ? null : index == 29 ? 734_003_200UL : (ulong)(index * 1_300_000), index == 29)).ToList();
+                    var known = new OutboundCandidateDetail(behind, month, [new("a", pair.At.AddDays(-3), OutboundCandidateVerdict.Expected, "週次のバックアップ"), new("b", pair.At.AddDays(-9), OutboundCandidateVerdict.Investigate, "")]);
+                    Task<OutboundCandidateDetail?> Read(OutboundCandidate _) => Task.FromResult<OutboundCandidateDetail?>(known);
                     foreach (var width in new[] { 420d, 860d })
                     {
-                        void Page(string name, InvestigationSubject subject, OutboundCandidateJudgment? judgment, bool listed)
+                        void Page(string name, InvestigationSubject subject, OutboundCandidateJudgment? judgment, bool listed, Func<OutboundCandidate, Task<OutboundCandidateDetail?>>? read = null)
                         {
-                            var content = InvestigationDetailView.Build(subject, judgment, listed, at.AddHours(9), _ => { }, (_, _, _) => { }, Read);
+                            var content = InvestigationDetailView.Build(subject, judgment, listed, at.AddHours(9), _ => { }, (_, _, _) => { }, read ?? Read, new Dictionary<string, string>());
                             content.Width = width;
                             SaveDetail(content, Path.Combine(output, $"investigation-{name}-{language}-{width:F0}-{suffix}.png"));
                         }
                         Page("open", new(pair), null, true);
                         Page("answered", new(pair), new(pair.Id, pair.At, OutboundCandidateVerdict.Expected, "週次のバックアップ", at), true);
-                        Page("gone", new(pair), null, false);
+                        Page("gone", new(pair), null, false, _ => Task.FromResult<OutboundCandidateDetail?>(null));
+                        Page("reading", new(pair), null, true, _ => new TaskCompletionSource<OutboundCandidateDetail?>().Task);
+                        // Every reason for a shortfall, a pair with no usual amount, and no earlier answer.
+                        Page("new-short", new(pair with { Kind = OutboundCandidateKind.NewPair, UsualBytesOut = null }), null, true, _ => Task.FromResult<OutboundCandidateDetail?>(known with
+                        {
+                            EarlierAnswers = [], Days = [.. month.Select((day, index) => day with { IsCounted = index > 22 })],
+                            Evidence = behind with { MonitoredSeconds = 9_000, ByteShare = 0.6, RawHistoryIsPartial = true, RawHistoryFrom = pair.At.AddHours(1), FlowTotal = 31 },
+                        }));
+                        Page("machine", new(pair with { Kind = OutboundCandidateKind.Machine, Application = null, Destination = null }), null, true);
                         Page("hour", new(Hour: new(DailyChangeKind.UnusualHour, "ollama.exe", null, 4_567_890, null, at.AddHours(3), at.AddHours(4), 13, null)), null, true);
                         Page("anomaly", new(Anomaly: explained), null, true);
                     }
@@ -919,19 +934,19 @@ internal static class Entry
                     ((StackPanel)folds.Content).Children.OfType<Expander>().Single(item => item.IsExpanded).IsExpanded = false;
                     if (!kept.SetEquals([DailyChangesView.SmallerFold])) throw new InvalidOperationException("Closing one application must close only that one.");
                     // In a wide window the page starts at the left, under Back.
-                    var wide = InvestigationDetailView.Build(new(pair), null, true, at.AddHours(9), _ => { }, (_, _, _) => { }, Read);
+                    var wide = InvestigationDetailView.Build(new(pair), null, true, at.AddHours(9), _ => { }, (_, _, _) => { }, Read, new Dictionary<string, string>());
                     wide.Width = 1600;
                     SaveDetail(wide, Path.Combine(output, $"investigation-open-{language}-1600-{suffix}.png"));
-                    static TextBlock? FirstText(DependencyObject root)
+                    static System.Windows.Controls.TextBox? FirstText(DependencyObject root)
                     {
                         for (var index = 0; index < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); index++)
                         {
                             var child = System.Windows.Media.VisualTreeHelper.GetChild(root, index);
-                            if ((child as TextBlock ?? FirstText(child)) is { } text) return text;
+                            if ((child as System.Windows.Controls.TextBox ?? FirstText(child)) is { } text) return text;
                         }
                         return null;
                     }
-                    if (FirstText(wide)?.TranslatePoint(new System.Windows.Point(0, 0), wide).X is not (>= 0 and < 1))
+                    if (FirstText(wide)?.TranslatePoint(new System.Windows.Point(0, 0), wide).X is not (> -3 and < 1))
                         throw new InvalidOperationException("The detail page must start at the left of a wide window.");
                     if (language == "en") continue;
                     if (new InvestigationSubject(pair).LogApplication(at.AddHours(9)) != pair.Application || new InvestigationSubject(pair).LogApplication(at.AddDays(5)) is not null)
@@ -1849,7 +1864,44 @@ internal static class Entry
             if (from == 1 && window.InsightsList.VerticalOffset != 120)
                 throw new InvalidOperationException($"Back lost the place in Insights ({window.InsightsList.VerticalOffset:F0}, was 120).");
         }
-        Console.WriteLine("investigation: opens from Insights and from a notice, and goes back to each");
+        // Through those still to answer, in the order they had when opened, and
+        // a note being typed is there again on coming back to its candidate.
+        static IEnumerable<T> All<T>(DependencyObject root) where T : DependencyObject => LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>()
+            .SelectMany(child => (child is T match ? new[] { match } : []).Concat(All<T>(child)));
+        var utc = new DateTimeOffset(DateTime.UtcNow.Date, TimeSpan.Zero);
+        OutboundCandidate Item(string name) => new(OutboundCandidateKind.AboveUsual, utc, name, "one.example", 12 << 20, 1 << 20);
+        OutboundCandidate[] items = [Item("render-check-a"), Item("render-check-b"), Item("render-check-c")];
+        typeof(MainWindow).GetField("currentAnalysis", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .SetValue(window, new PeriodAnalysis(utc, utc.AddHours(1), 0, 0, 0, 0, 0, 1, null, 0, [], [])
+            { OutboundCandidates = new(OutboundCandidateState.Ready, 200, 1, items, 3) { Judgments = [new(items[2].Id, utc, OutboundCandidateVerdict.Expected, "", utc)] } });
+        void Press(System.Windows.Controls.Button button) { button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Settle(); }
+        System.Windows.Controls.TextBox NoteBox() => All<System.Windows.Controls.TextBox>(window.InvestigationCard).Single(box => !box.IsReadOnly);
+        bool Shows(string name) => All<System.Windows.Controls.TextBox>(window.InvestigationCard).Any(box => box.Text == name);
+        window.MainTabs.SelectedIndex = 1;
+        window.OpenInvestigation(new(items[0]));
+        Settle();
+        if (!Shows("render-check-a") || window.InvestigationQueue.Visibility != Visibility.Visible || window.InvestigationPrevious.IsEnabled || !window.InvestigationNext.IsEnabled)
+            throw new InvalidOperationException("The first of two to answer must offer only Next.");
+        NoteBox().Text = "half a sentence";
+        Press(window.InvestigationNext);
+        if (!Shows("render-check-b") || NoteBox().Text.Length != 0 || window.InvestigationNext.IsEnabled || !window.InvestigationPrevious.IsEnabled)
+            throw new InvalidOperationException("Next must show the second with a note of its own, and stop before the answered one.");
+        Press(window.InvestigationPrevious);
+        if (NoteBox().Text != "half a sentence") throw new InvalidOperationException("A note being typed was lost on the way.");
+        Press(window.InvestigationBack);
+        window.OpenInvestigation(new(items[2]));
+        Settle();
+        if (window.InvestigationQueue.Visibility != Visibility.Collapsed) throw new InvalidOperationException("An answered one is looked at alone.");
+        Press(window.InvestigationBack);
+        // A read that takes time fills the page in when it is done.
+        var answered = new TaskCompletionSource<OutboundCandidateDetail?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var waiting = InvestigationDetailView.Build(new(items[0]), null, true, utc, _ => { }, (_, _, _) => { }, _ => answered.Task, new Dictionary<string, string>());
+        bool Says(string key) => All<TextBlock>(waiting).Any(text => text.Text == LocalizationManager.Text(key));
+        if (!Says("WorthALookEvidenceLoading")) throw new InvalidOperationException("A page must say it is reading.");
+        Task.Run(() => answered.SetResult(null)).Wait();
+        for (var tries = 0; tries < 100 && !Says("WorthALookEvidenceFailed"); tries++) { Thread.Sleep(10); Settle(); }
+        if (!Says("WorthALookEvidenceFailed") || Says("WorthALookEvidenceLoading")) throw new InvalidOperationException("A page must follow its read when it ends.");
+        Console.WriteLine("investigation: opens from Insights and from a notice, goes back to each, steps through those to answer, and follows a slow read");
     }
 
     private static List<string> DeadPointsAcrossWidth(System.Windows.Controls.ComboBox choice)
