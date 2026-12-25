@@ -68,7 +68,7 @@ public struct AgentLocalInsightItem: Codable, Equatable, Sendable, Identifiable 
 /// impossible to accidentally serialize raw flows, credentials or device
 /// notes through the Phase 1 path.
 public struct AgentLocalInsightContext: Codable, Equatable, Sendable {
-    public static let schemaVersion = 5
+    public static let schemaVersion = 6
 
     public let schemaVersion: Int
     public let generatedAt: Date
@@ -85,6 +85,9 @@ public struct AgentLocalInsightContext: Codable, Equatable, Sendable {
     /// about anything on it.
     public var today: AgentLocalInsightToday? = nil
     public var honeypots: AgentLocalInsightHoneypots? = nil
+    /// Not on the tab, but an answer that nothing stands out must not be given
+    /// without it.
+    public var threats: AgentLocalInsightThreats? = nil
 
     public func encodedPreview(timeZone: TimeZone = .current) throws -> Data {
         let encoder = JSONEncoder()
@@ -298,7 +301,8 @@ public enum AgentLocalInsightBuilder {
         periodEnd: Date,
         generatedAt: Date = Date(),
         candidates: AgentLocalInsightCandidateList? = nil,
-        today: DailyChangeReview? = nil
+        today: DailyChangeReview? = nil,
+        threats: ThreatReport? = nil
     ) throws -> AgentLocalInsightSnapshot {
         var now = counts(current)
         now.ref = AgentLocalInsightContext.totalRef
@@ -312,7 +316,8 @@ public enum AgentLocalInsightBuilder {
             topApplications: ranked(current, previous, ref: "a", name: \AppDestinationTotal.processName),
             topDestinations: ranked(current, previous, ref: "d", name: \AppDestinationTotal.destination),
             outboundCandidates: candidates,
-            today: today.map(AgentLocalInsightToday.init(review:))
+            today: today.map(AgentLocalInsightToday.init(review:)),
+            threats: threats.map(AgentLocalInsightThreats.init(report:))
         )
         return AgentLocalInsightSnapshot(
             context: context,

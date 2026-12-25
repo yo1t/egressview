@@ -644,6 +644,7 @@ final class AgentMainViewModel: ObservableObject {
             AgentLocalInsightCandidateList(report: $0, judgments: outboundCandidateJudgments)
         }
         let today = dailyChanges
+        let availability = threatAvailability
         return await Task.detached(priority: .userInitiated) { () -> AgentLocalInsightSnapshot? in
             let duration = to.timeIntervalSince(from)
             guard
@@ -652,10 +653,15 @@ final class AgentMainViewModel: ObservableObject {
                     from: from.addingTimeInterval(-duration), to: from, grouping: .name
                 )
             else { return nil }
+            // Left out when it could not be read, which the answer then says.
+            let threats = try? ThreatReport.evaluate(
+                candidates: store.destinationsForThreatMatching(from: from, to: to),
+                matcher: ThreatMatcher(indicators: store.threatIndicators()), availability: availability
+            )
             return try? AgentLocalInsightBuilder.build(
                 current: current, previous: previous,
                 periodStart: from, periodEnd: to, generatedAt: to,
-                candidates: candidates, today: today
+                candidates: candidates, today: today, threats: threats
             )
         }.value
     }
@@ -935,6 +941,19 @@ final class AgentMainViewModel: ObservableObject {
                     data.outboundCandidateJudgments = (try? store.outboundCandidateJudgments()) ?? [:]
                 }
 
+                // The threat count appears on the network tab too, and an AI
+                // answer is given it -- but never for the log.
+                if tab == .network || tab == .threats || tab == .insights {
+                    let candidates = try threatCandidateCache.candidates(scale: selection.scale) {
+                        try store.destinationsForThreatMatching(from: from, to: to)
+                    }
+                    data.threats = ThreatReport.evaluate(
+                        candidates: candidates,
+                        matcher: ThreatMatcher(indicators: try store.threatIndicators()),
+                        availability: availability
+                    )
+                }
+
                 if tab == .insights {
                     // Today, whatever period is chosen: the card is about today.
                     data.dailyChanges = .some(try? store.dailyChangeReview())
@@ -957,20 +976,8 @@ final class AgentMainViewModel: ObservableObject {
                                 report: $0, judgments: data.outboundCandidateJudgments ?? [:]
                             )
                         },
-                        today: data.dailyChanges ?? nil
-                    )
-                }
-
-                // The threat count appears on the network tab too, so it is
-                // computed for both -- but only there, and never for the log.
-                if tab == .network || tab == .threats {
-                    let candidates = try threatCandidateCache.candidates(scale: selection.scale) {
-                        try store.destinationsForThreatMatching(from: from, to: to)
-                    }
-                    data.threats = ThreatReport.evaluate(
-                        candidates: candidates,
-                        matcher: ThreatMatcher(indicators: try store.threatIndicators()),
-                        availability: availability
+                        today: data.dailyChanges ?? nil,
+                        threats: data.threats
                     )
                 }
 

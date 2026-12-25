@@ -301,7 +301,7 @@ final class OutboundCandidateTriageTests: XCTestCase {
         let json = String(decoding: try updated.context.encodedPreview(), as: UTF8.self)
         XCTAssertTrue(json.contains("\"outboundCandidates\""))
         XCTAssertTrue(json.contains("メモ"))
-        XCTAssertEqual(updated.context.schemaVersion, 5)
+        XCTAssertEqual(updated.context.schemaVersion, 6)
     }
 
     func test通知に添える答えは同じ組の一番新しいものでメモを含まない() throws {

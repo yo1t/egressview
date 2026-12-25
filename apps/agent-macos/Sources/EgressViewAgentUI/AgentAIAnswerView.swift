@@ -189,6 +189,7 @@ enum AgentAIEvidenceText {
         case .candidate: return item.candidate.map { AgentCandidateDetailPage.symbol($0.kind) } ?? "magnifyingglass"
         case .unusualHour: return "clock"
         case .honeypot: return "scope"
+        case .threat: return "exclamationmark.shield"
         }
     }
 
@@ -197,7 +198,7 @@ enum AgentAIEvidenceText {
         case .total: return L("This Mac as a whole")
         case .application, .unusualHour: return item.application ?? L("Applications without a name")
         case .destination, .honeypot: return item.destination ?? "—"
-        case .candidate:
+        case .candidate, .threat:
             guard let application = item.application else { return L("This Mac as a whole") }
             return item.destination.map { "\(application) → \($0)" } ?? application
         }
@@ -205,7 +206,7 @@ enum AgentAIEvidenceText {
 
     static func figure(_ item: AgentAIEvidence) -> String {
         switch item.kind {
-        case .total, .application, .destination:
+        case .total, .application, .destination, .threat:
             let count = L("%@ connections", (item.connections ?? 0).formatted())
             return item.previousConnections.map { L("%1$@ (%2$@ in the period before)", count, $0.formatted()) } ?? count
         case .unusualHour:
@@ -224,6 +225,8 @@ enum AgentAIEvidenceText {
 
     static func notes(_ item: AgentAIEvidence) -> [String] {
         switch item.kind {
+        case .threat:
+            return [L("On a threat list"), L("Sent and received: %@", amount(item)), when(item)]
         case .total, .application, .destination:
             return [L("Sent and received: %@", amount(item)), when(item)]
         case .candidate, .unusualHour:
@@ -249,7 +252,7 @@ enum AgentAIEvidenceText {
         switch item.kind {
         case .candidate: return item.candidate == nil ? nil : L("Look closer")
         case .honeypot: return L("See the attempts")
-        case .total, .application, .destination, .unusualHour: return item.opensLog ? L("Connection log") : nil
+        case .total, .application, .destination, .unusualHour, .threat: return item.opensLog ? L("Connection log") : nil
         }
     }
 

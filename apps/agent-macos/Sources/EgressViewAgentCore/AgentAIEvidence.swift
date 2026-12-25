@@ -8,7 +8,7 @@ import Foundation
 /// beside the right number instead of being repeated by it.
 public struct AgentAIEvidence: Codable, Equatable, Sendable, Identifiable {
     public enum Kind: String, Codable, Sendable {
-        case total, application, destination, candidate, unusualHour, honeypot
+        case total, application, destination, candidate, unusualHour, honeypot, threat
     }
 
     public var ref: String
@@ -49,7 +49,7 @@ public struct AgentAIEvidence: Codable, Equatable, Sendable, Identifiable {
     public var opensLog: Bool {
         switch kind {
         case .total, .destination: return !periods.isEmpty
-        case .application, .unusualHour: return !periods.isEmpty && application != nil
+        case .application, .unusualHour, .threat: return !periods.isEmpty && application != nil
         case .candidate, .honeypot: return false
         }
     }
@@ -90,7 +90,7 @@ public struct AgentAIAnswerEvidence: Codable, Equatable, Sendable {
 
 public enum AgentAIEvidenceReader {
     /// Added to what every provider is told.
-    public static let instruction = "Entries in the context have a `ref`, such as c1, a2 or s1 (the totals). End each bullet with the refs of the entries it is based on, in square brackets, for example [c1] or [a1][d1]; they do not count toward the length. Use only refs that appear in the context of this request, never invent one, and give none when no entry supports the bullet. Amounts read like `7.39 GB (7935000000 bytes)`: write the first form exactly as given, since the user sees the same on screen, and use the bytes only to calculate. Times are this Mac's local time: write them as given, without converting to UTC or naming a time zone."
+    public static let instruction = AgentAIVerdict.instruction + " Entries in the context have a `ref`, such as c1, a2 or s1 (the totals). End each bullet with the refs of the entries it is based on, in square brackets, for example [c1] or [a1][d1]; they do not count toward the length. Use only refs that appear in the context of this request, never invent one, and give none when no entry supports the bullet. Amounts read like `7.39 GB (7935000000 bytes)`: write the first form exactly as given, since the user sees the same on screen, and use the bytes only to calculate. Times are this Mac's local time: write them as given, without converting to UTC or naming a time zone."
 
     static let refLimit = 8
 
@@ -98,11 +98,16 @@ public enum AgentAIEvidenceReader {
     /// evidence when the model named nothing, so there is nothing to show.
     public static func read(
         _ answer: String, context: AgentLocalInsightContext
-    ) -> (text: String, evidence: AgentAIAnswerEvidence?) {
+    ) -> (text: String, evidence: AgentAIAnswerEvidence?, verdict: AgentAIVerdict) {
         let known = context.evidence()
+        let said = AgentAIVerdict.take(from: answer)
+        let verdict = AgentAIVerdict(
+            level: said.level,
+            reason: marks(in: cut(said.reason), known: known).text.trimmingCharacters(in: .whitespaces), context: context
+        )
         var statements: [AgentAIAnswerEvidence.Statement] = []
         var lines: [String] = []
-        for line in cut(answer).components(separatedBy: .newlines) {
+        for line in cut(said.text).components(separatedBy: .newlines) {
             let found = marks(in: line, known: known)
             let text = found.text.trimmingCharacters(in: .whitespaces)
             // A line of marks alone belongs to the sentence above it.
@@ -122,16 +127,20 @@ public enum AgentAIEvidenceReader {
             ))
         }
         let text = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !statements.isEmpty else { return (answer, nil) }
+        // Never an empty message: it is part of the next question.
+        guard !statements.isEmpty else {
+            let left = [said.text, verdict.reason].first { !$0.isEmpty }
+            return (left ?? answer, nil, verdict)
+        }
         for index in statements.indices {
             statements[index].refs = Array(withoutRepeats(statements[index].refs, known: known).prefix(refLimit))
         }
-        guard statements.contains(where: { !$0.refs.isEmpty || $0.namesUnknown }) else { return (text, nil) }
+        guard statements.contains(where: { !$0.refs.isEmpty || $0.namesUnknown }) else { return (text, nil, verdict) }
         var items: [AgentAIEvidence] = []
         for ref in statements.flatMap(\.refs) where !items.contains(where: { $0.ref == ref }) {
             if let item = known[ref] { items.append(item) }
         }
-        return (text, AgentAIAnswerEvidence(statements: statements, items: items))
+        return (text, AgentAIAnswerEvidence(statements: statements, items: items), verdict)
     }
 
     /// An answer that ran into its length limit can stop inside a mark.
@@ -145,11 +154,11 @@ public enum AgentAIEvidenceReader {
         .replacingOccurrences(of: #"\s*\[\s*(?:refs?\s*[:：]?\s*)?[a-z]?\d{0,3}\s*$"#, with: "", options: .regularExpression)
     }
 
-    private static let ref = #"(?:refs?\s*[:：]?\s*)?`?(?:[acdhst]\d{1,3}|current|previous|periodStart|periodEnd)`?"#
+    private static let ref = #"(?:refs?\s*[:：]?\s*)?`?(?:[a-z]\d{1,3}|current|previous|periodStart|periodEnd|threats|today|honeypots|outboundCandidates)`?"#
     private static let mark = try! NSRegularExpression(
         pattern: #"[ \t]*`?([\[(（［【])\s*("# + ref + #"(?:(?:\s*[,、，;]\s*|\s+)"# + ref + #")*)\s*[\])）］】]`?"#
     )
-    private static let one = try! NSRegularExpression(pattern: #"[acdhst]\d{1,3}|current|previous|periodStart|periodEnd"#)
+    private static let one = try! NSRegularExpression(pattern: #"[a-z]\d{1,3}|current|previous|periodStart|periodEnd|threats|today|honeypots|outboundCandidates"#)
 
     private static func marks(
         in line: String, known: [String: AgentAIEvidence]
@@ -168,7 +177,9 @@ public enum AgentAIEvidenceReader {
             guard isSquare || names.allSatisfy({ known[$0] != nil }) else { continue }
             text += whole.substring(with: NSRange(location: position, length: match.range.location - position))
             position = match.range.location + match.range.length
-            for name in names {
+            // A whole list is no single record: nothing to open, and nothing
+            // made up either.
+            for name in names where !["threats", "today", "honeypots", "outboundCandidates"].contains(name) {
                 if known[name] == nil { namesUnknown = true } else if !refs.contains(name) { refs.append(name) }
             }
         }
@@ -192,7 +203,7 @@ public enum AgentAIEvidenceReader {
                 }
             case .destination:
                 return !candidates.contains { $0.destination != nil && $0.destination == item.destination }
-            case .total, .candidate, .honeypot:
+            case .total, .candidate, .honeypot, .threat:
                 return true
             }
         }
@@ -257,6 +268,16 @@ extension AgentLocalInsightContext {
                 $0.destination = entry.sourceAddress
                 $0.periods = [DateInterval(start: entry.at, duration: 0)]
                 $0.ports = entry.ports
+            }
+        }
+        for entry in threats?.entries ?? [] {
+            add(entry.ref, .threat) {
+                $0.application = entry.application.isEmpty ? nil : entry.application
+                $0.destination = entry.destination
+                $0.periods = period
+                $0.connections = entry.connections
+                $0.bytes = entry.measuredBytes
+                $0.connectionsWithoutBytes = entry.connectionsWithoutBytes
             }
         }
         return result

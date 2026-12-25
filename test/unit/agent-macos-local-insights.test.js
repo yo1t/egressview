@@ -142,7 +142,7 @@ describe('macOS Agent local insights Phase 1', () => {
   it('names everything a question carries before a cloud send', () => {
     const settings = read('apps/agent-macos/Xcode/Host/HubDeliveryController.swift');
     for (const source of [panel, settings]) {
-      assert.match(source, /what was unusual with your answers and notes, and the addresses that tried the honeypot ports/);
+      assert.match(source, /what was unusual with your answers and notes, the addresses that tried the honeypot ports, and destinations found on a threat list/);
     }
   });
 });
