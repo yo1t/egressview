@@ -125,6 +125,21 @@ final class AgentAIVerdictTests: XCTestCase {
         XCTAssertFalse(String(decoding: try context.encodedPreview(), as: UTF8.self).contains("192.0.2.10"))
     }
 
+    func test根拠の記録に脅威リストの確度を出す() throws {
+        let context = try context([finding("files.example.com", .low), finding("bad.example.net", .high)])
+        let evidence = try XCTUnwrap(AgentAIEvidenceReader.read("- 一致があります。 [m1][m2]", context: context).evidence)
+        XCTAssertEqual(evidence.items.map(\.threatConfidence), ["high", "low"])
+        let notes = evidence.items.compactMap { AgentAIEvidenceText.notes($0).first }
+        XCTAssertEqual(notes, ["On a threat list (high confidence)", "On a threat list (low confidence)"])
+
+        // An answer kept from before does not claim either.
+        var old = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(evidence.items[1])) as? [String: Any])
+        XCTAssertNotNil(old.removeValue(forKey: "threatConfidence"))
+        let read = try JSONDecoder().decode(AgentAIEvidence.self, from: JSONSerialization.data(withJSONObject: old))
+        XCTAssertNil(read.threatConfidence)
+        XCTAssertEqual(AgentAIEvidenceText.notes(read).first, "On a threat list")
+    }
+
     func test前の版で保存した回答も読める() throws {
         let message = AgentAIConversationMessage(
             conversationID: UUID(), requestID: UUID(), role: .assistant, body: "本文", model: "m",

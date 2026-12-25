@@ -1225,6 +1225,8 @@
 "Threat lists were not checked, so this view does not cover them." = "Threat lists were not checked, so this view does not cover them.";
 "Judged from the figures that were sent. It does not mean this Mac is safe." = "Judged from the figures that were sent. It does not mean this Mac is safe.";
 "On a threat list" = "On a threat list";
+"On a threat list (low confidence)" = "On a threat list (low confidence)";
+"On a threat list (high confidence)" = "On a threat list (high confidence)";
 "What this tab shows will be sent to %@: totals, up to %lld application names, up to %lld destination names or addresses, what was unusual with your answers and notes, the addresses that tried the honeypot ports, and destinations found on a threat list. API charges may apply. No API key or raw connection rows are included." = "What this tab shows will be sent to %@: totals, up to %lld application names, up to %lld destination names or addresses, what was unusual with your answers and notes, the addresses that tried the honeypot ports, and destinations found on a threat list. API charges may apply. No API key or raw connection rows are included.";
 "A day here begins at %@." = "A day here begins at %@.";
 "A usual hour" = "A usual hour";

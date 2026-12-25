@@ -28,6 +28,9 @@ public struct AgentAIEvidence: Codable, Equatable, Sendable, Identifiable {
     public var connectionsWithoutBytes: Int = 0
     public var candidate: OutboundCandidate? = nil
     public var ports: [UInt16]? = nil
+    /// How sure the threat list is. Nil for other kinds, and in answers kept
+    /// from before this was recorded.
+    public var threatConfidence: String? = nil
 
     public var id: String { ref }
 
@@ -278,6 +281,7 @@ extension AgentLocalInsightContext {
                 $0.connections = entry.connections
                 $0.bytes = entry.measuredBytes
                 $0.connectionsWithoutBytes = entry.connectionsWithoutBytes
+                $0.threatConfidence = entry.confidence
             }
         }
         return result
