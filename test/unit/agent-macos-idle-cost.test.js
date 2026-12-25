@@ -104,6 +104,19 @@ describe('macOS Agent idle cost', () => {
     assert.match(settings, /Picker\(L\("Frame rate"\), selection: \$globeFrameRateRaw\)/);
   });
 
+  it('地球儀の地図は1度だけ描き、回転はGPUに任せる', () => {
+    const chart = read('AgentGlobeChart.swift');
+    const renderer = read('AgentGlobeRenderer.swift');
+    // Drawing every coastline for every frame cost about a fifth of a core.
+    assert.match(chart, /guard map\?\.key != key else \{ return \}/);
+    assert.match(chart, /DispatchQueue\.global\(qos: \.userInitiated\)\.async/);
+    assert.match(renderer, /textureCubeDescriptor/);
+    // Without Metal the card still shows a globe.
+    assert.match(chart, /AgentGlobeCoreGraphics\.draw\(/);
+    // A covered window must not wait for a surface to draw on.
+    assert.match(chart, /occlusionState\.contains\(\.visible\)/);
+  });
+
   it('長期表示は概要の重複走査をせず脅威候補を短時間キャッシュする', () => {
     assert.doesNotMatch(window, /let rollup = try store\.hourlyRollup/);
     assert.match(window, /sessionCount: pairs\.reduce/);

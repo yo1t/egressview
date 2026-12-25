@@ -18,6 +18,9 @@ public struct GlobePoint: Equatable, Sendable {
     public let value: Double
     /// Share of the placed total, for sizing the mark.
     public let weight: Double
+    /// Whether this Mac connected there in the last hour. Only meaningful
+    /// while the model's `marksRecent` is true.
+    public let isRecent: Bool
 }
 
 public struct GlobeModel: Equatable, Sendable {
@@ -40,6 +43,12 @@ public struct GlobeModel: Equatable, Sendable {
     /// different numbers (P3-109).
     public var visitedCountryCount: Int { CountryCode.countries(visitedCountryCodes).count }
     public let unavailable: GlobeUnavailableReason?
+    /// Whether the places of the last hour are told apart from the others.
+    /// Not when the whole period is an hour: then every place would be marked.
+    public let marksRecent: Bool
+
+    /// How many places on the map were reached in the last hour.
+    public var recentCount: Int { points.lazy.filter(\.isRecent).count }
 
     public var isEmpty: Bool { points.isEmpty }
 
@@ -61,8 +70,14 @@ public struct GlobeAggregator: Sendable {
         unplacedBytes: UInt64,
         metric: TrafficMetric,
         hasLocationData: Bool,
-        countryHistory: [CountryVisitSummary] = []
+        countryHistory: [CountryVisitSummary] = [],
+        placedInLastHour: [PlacedDestination]? = nil
     ) -> GlobeModel {
+        struct Place: Hashable {
+            let latitude: Double
+            let longitude: Double
+        }
+        let recent = Set((placedInLastHour ?? []).map { Place(latitude: $0.latitude, longitude: $0.longitude) })
         let visitedCountryCodes = Set(countryHistory.map(\.countryCode))
         let value: (PlacedDestination) -> Double = { destination in
             metric == .sessions ? Double(destination.sessionCount) : Double(destination.bytes)
@@ -78,7 +93,8 @@ public struct GlobeAggregator: Sendable {
                 metric: metric, points: [], placedTotal: 0, unplacedTotal: unplaced,
                 countryHistory: countryHistory,
                 visitedCountryCodes: visitedCountryCodes,
-                unavailable: .noLocationData
+                unavailable: .noLocationData,
+                marksRecent: false
             )
         }
         guard total > 0 else {
@@ -86,7 +102,8 @@ public struct GlobeAggregator: Sendable {
                 metric: metric, points: [], placedTotal: 0, unplacedTotal: unplaced,
                 countryHistory: countryHistory,
                 visitedCountryCodes: visitedCountryCodes,
-                unavailable: visitedCountryCodes.isEmpty ? .noTrafficInPeriod : nil
+                unavailable: visitedCountryCodes.isEmpty ? .noTrafficInPeriod : nil,
+                marksRecent: false
             )
         }
 
@@ -98,7 +115,10 @@ public struct GlobeAggregator: Sendable {
                     countryCode: destination.countryCode,
                     city: destination.city,
                     value: value(destination),
-                    weight: value(destination) / total
+                    weight: value(destination) / total,
+                    isRecent: recent.contains(
+                        Place(latitude: destination.latitude, longitude: destination.longitude)
+                    )
                 )
             }
             // Largest last so the busiest place is drawn on top of its neighbours.
@@ -108,7 +128,8 @@ public struct GlobeAggregator: Sendable {
             metric: metric, points: points, placedTotal: total,
             unplacedTotal: unplaced, countryHistory: countryHistory,
             visitedCountryCodes: visitedCountryCodes,
-            unavailable: nil
+            unavailable: nil,
+            marksRecent: placedInLastHour != nil
         )
     }
 }
