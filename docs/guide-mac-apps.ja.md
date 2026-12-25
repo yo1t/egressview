@@ -82,4 +82,4 @@ EgressView Agentは、Macから外へ出る通信を、アプリの名前と一�
 ## 次に読むもの
 
 - [Macの導入ガイド](https://github.com/yo1t/egressview/blob/main/apps/agent-macos/README.ja.md)
-- [Windowsでも同じように見たい場合](https://dl.egressview.com/)
+- [Windowsのアプリの通信先を調べる方法](guide-windows-apps.ja.md)

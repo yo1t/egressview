@@ -82,4 +82,4 @@ Your connection record does not leave this Mac unless you set it up to. Checking
 ## Read next
 
 - [Mac setup guide](https://github.com/yo1t/egressview/blob/main/apps/agent-macos/README.md)
-- [The same for a Windows PC](https://dl.egressview.com/)
+- [How to see where Windows apps connect](guide-windows-apps.md)

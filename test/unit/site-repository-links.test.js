@@ -74,12 +74,18 @@ it('replaces unpublished repository links in the build copy, preserving fragment
     assert.equal(fs.existsSync(path.join(temp, 'source/dl/sitemap.xml')), false);
     assert.equal(fs.existsSync(path.join(temp, 'source/dl/robots.txt')), false);
     for (const [uri, target] of Object.entries(REPOSITORY_FILE_REDIRECTS)) {
-      if (uri.endsWith('.json')) continue;
+      if (uri.endsWith('.json') || uri === '/Dockerfile' || uri === '/deploy/egressview.service') continue;
       assert.ok(index.includes(`](${target}`), `${uri} still has a broken site link`);
       assert.doesNotMatch(index, new RegExp(`\\]\\(\\.\\.${uri.replaceAll('.', '\\.')}(?:[)#])`));
     }
     assert.ok(index.includes(`${REPOSITORY_FILE_REDIRECTS['/README.md']}#run-the-hub`));
     assert.ok(index.includes('](setup-yamaha.md)'), 'published docs links must stay local');
+    for (const file of ['running-as-a-service.md', 'running-as-a-service.ja.md']) {
+      const doc = fs.readFileSync(path.join(temp, 'source/docs', file), 'utf8');
+      for (const uri of ['/Dockerfile', '/deploy/egressview.service']) {
+        assert.ok(doc.includes(REPOSITORY_FILE_REDIRECTS[uri]), `${file}: ${uri} still points at a missing site file`);
+      }
+    }
     for (const file of ['offline-distribution.md', 'offline-distribution.ja.md']) {
       const doc = fs.readFileSync(path.join(temp, 'source/docs', file), 'utf8');
       assert.ok(doc.includes(REPOSITORY_FILE_REDIRECTS['/release-signing/trusted-fingerprints.json']));
@@ -96,8 +102,8 @@ it('leaves external URLs and anchors alone and resolves nested relative paths', 
     `[local](${REPOSITORY_FILE_REDIRECTS['/README.md']}?view=1#run-the-hub) [external](https://example.org/README.md) [anchor](#hello)`);
 });
 
-it('only redirects real repository files, including both Mac guide languages', () => {
-  assert.equal(Object.keys(REPOSITORY_FILE_REDIRECTS).length, 9);
+it('only redirects real repository files, including Docker and service setup files', () => {
+  assert.equal(Object.keys(REPOSITORY_FILE_REDIRECTS).length, 11);
   for (const uri of Object.keys(REPOSITORY_FILE_REDIRECTS)) {
     assert.ok(fs.existsSync(path.join(root, uri.slice(1))), `redirect target does not exist: ${uri}`);
   }

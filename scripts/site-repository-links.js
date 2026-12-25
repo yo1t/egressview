@@ -11,6 +11,8 @@ const REPOSITORY_FILE_REDIRECTS = Object.fromEntries([
   'apps/agent-macos/README.ja.md',
   'apps/agent-windows/README.en.md',
   'apps/agent-windows/README.md',
+  'Dockerfile',
+  'deploy/egressview.service',
   'release-signing/trusted-fingerprints.json',
 ].map(file => [
   `/${file}`,
