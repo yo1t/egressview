@@ -169,7 +169,7 @@ internal sealed class ChangeTicker : Grid
             Add(LocalizationManager.Text(key), 28, FontWeights.SemiBold, "TextSecondaryBrush");
             foreach (var item in items)
             {
-                Add(NameOf(item), 28, FontWeights.SemiBold, "TextPrimaryBrush");
+                Add(item.Name, 28, FontWeights.SemiBold, "TextPrimaryBrush");
                 Add(item.Connections.ToString("N0"), 7, FontWeights.Normal, "TextPrimaryBrush");
                 if (compares) Add(item.Mark, 7, FontWeights.Normal, MarkBrush(item));
             }
@@ -177,9 +177,14 @@ internal sealed class ChangeTicker : Grid
         return line;
     }
 
-    private (string Key, IReadOnlyList<Movement> Items)[] Lists => [("TopApplications", applications), ("TopDestinations", destinations)];
-
-    private static string NameOf(Movement item) => string.IsNullOrEmpty(item.Name) || item.Name == "unknown" ? LocalizationManager.Text("Unknown") : item.Name;
+    /// The store's word for an application without a name is not a program, so
+    /// it is shown in the reader's language. Only for applications: a
+    /// destination is shown as it is.
+    private (string Key, IReadOnlyList<Movement> Items)[] Lists =>
+    [
+        ("TopApplications", [.. applications.Select(item => item with { Name = LocalizationManager.Application(item.Name) })]),
+        ("TopDestinations", destinations),
+    ];
 
     /// One colour for both: more is not worse here, and less is not better.
     private static string MarkBrush(Movement item) => item.Percent == 0 ? "TextSecondaryBrush" : "AccentBrush";
@@ -213,7 +218,7 @@ internal sealed class ChangeTicker : Grid
             {
                 column.RowDefinitions.Add(new() { Height = GridLength.Auto });
                 var row = column.RowDefinitions.Count - 1;
-                Cell(NameOf(item), row, 0, "TextPrimaryBrush");
+                Cell(item.Name, row, 0, "TextPrimaryBrush");
                 Cell(item.Connections.ToString("N0"), row, 1, "TextPrimaryBrush");
                 if (compares) Cell(item.Mark, row, 2, MarkBrush(item));
             }
