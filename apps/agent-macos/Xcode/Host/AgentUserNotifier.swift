@@ -609,11 +609,12 @@ final class AgentNotificationCoordinator {
                 let contributors = try? store.outboundWindowContributors(
                     windowStart: finding.window.startedAt, limit: 5
                 )
+                let sent = try? store.outboundWindowPairs(windowStart: finding.window.startedAt)
                 // What the person said before about the pair that sent most
                 // of it (P3-194). Only said, never used to hold the notice.
                 let previousAnswer: OutboundAnomalyReport.PreviousAnswer? = {
-                    guard let pair = try? store.outboundWindowTopPair(windowStart: finding.window.startedAt),
-                          pair.bytesOut * 2 >= pair.windowBytesOut,
+                    guard let sent, let pair = sent.pairs.first,
+                          pair.bytesOut * 2 >= sent.windowBytesOut,
                           let answer = try? store.latestOutboundCandidateAnswer(
                             application: pair.application, destination: pair.destination
                           )
@@ -628,6 +629,7 @@ final class AgentNotificationCoordinator {
                     applications: contributors?.applications ?? [],
                     destinations: contributors?.destinations ?? [],
                     destinationCount: contributors?.destinationCount ?? 0,
+                    pairs: sent?.pairs,
                     previousAnswer: previousAnswer
                 )
                 // Kept with the window whether or not the notice is sent, so
@@ -763,6 +765,7 @@ struct OutboundAnomalyReport {
     let applications: [(name: String, bytesOut: UInt64)]
     let destinations: [(name: String, bytesOut: UInt64)]
     let destinationCount: Int
+    var pairs: [OutboundPair]? = nil
     var previousAnswer: PreviousAnswer? = nil
 
     /// The same, in the form kept with the window and the notice.
@@ -777,7 +780,8 @@ struct OutboundAnomalyReport {
                 usualBytesOut: finding.baselineMedianBytesOut,
                 applications: applications.map { .init(name: $0.name, bytesOut: $0.bytesOut) },
                 destinations: destinations.map { .init(name: $0.name, bytesOut: $0.bytesOut) },
-                sendingDestinationCount: destinationCount
+                sendingDestinationCount: destinationCount,
+                pairs: pairs
             )
         )
     }

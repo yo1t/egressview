@@ -3466,11 +3466,11 @@ public final class ObservationStore: @unchecked Sendable {
         }
     }
 
-    /// The app and destination that sent the most in a window, keyed as the
-    /// baseline keys them, with that window's whole total beside it.
-    public func outboundWindowTopPair(
-        windowStart: Date, windowLength: TimeInterval = 900
-    ) throws -> (application: String, destination: String, bytesOut: UInt64, windowBytesOut: UInt64)? {
+    /// The apps and destinations that sent the most in a window, keyed as the
+    /// baseline keys them, with that window's whole total beside them.
+    public func outboundWindowPairs(
+        windowStart: Date, windowLength: TimeInterval = 900, limit: Int = 10
+    ) throws -> (pairs: [OutboundPair], windowBytesOut: UInt64) {
         try lock.withLock {
             let statement = try prepare("""
             SELECT remote_address, NULLIF(remote_hostname, ''), bundle_id, process_name,
@@ -3498,9 +3498,13 @@ public final class ObservationStore: @unchecked Sendable {
                 sums[key, default: 0] &+= sent
                 total &+= sent
             }
-            guard let top = sums.max(by: { ($0.value, $1.key.application) < ($1.value, $0.key.application) }),
-                  top.value > 0 else { return nil }
-            return (top.key.application, top.key.destination, top.value, total)
+            let pairs = sums.filter { $0.value > 0 }
+                .map { OutboundPair(application: $0.key.application, destination: $0.key.destination, bytesOut: $0.value) }
+                .sorted {
+                    if $0.bytesOut != $1.bytesOut { return $0.bytesOut > $1.bytesOut }
+                    return ($0.application, $0.destination) < ($1.application, $1.destination)
+                }
+            return (Array(pairs.prefix(max(1, limit))), total)
         }
     }
 

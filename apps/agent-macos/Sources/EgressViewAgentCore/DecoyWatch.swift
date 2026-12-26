@@ -63,6 +63,9 @@ public struct DecoyAttemptLog: Codable, Equatable, Sendable {
     /// Newest first.
     public private(set) var attempts: [DecoyAttempt] = []
     private var settled: [String: Date] = [:]
+    /// Which ports the person was told about, by device, for as long as the
+    /// device is settled. Optional for logs written before 0.5.182.
+    private var toldPorts: [String: Set<UInt16>]?
     /// The attempts the person has looked at. Optional because a log written
     /// before 0.5.155 has none, and must still be read.
     private var seen: Set<String>?
@@ -109,12 +112,32 @@ public struct DecoyAttemptLog: Codable, Equatable, Sendable {
         return unseen.count != before
     }
 
-    /// The attempts to tell the person about now, newest first.
-    public func due(now: Date) -> [DecoyAttempt] {
+    /// The attempts to tell the person about now, newest first, without the
+    /// ones a mute covers.
+    public func due(now: Date, mutes: NotificationMuteList = NotificationMuteList()) -> [DecoyAttempt] {
+        news(now: now, mutes: mutes).filter { mutes.mute(for: NotificationMuteSubject($0), at: now) == nil }
+    }
+
+    /// The attempts the person would have been told about, had they not muted
+    /// them.
+    public func held(now: Date, mutes: NotificationMuteList) -> [(attempt: DecoyAttempt, mute: NotificationMute)] {
+        news(now: now, mutes: mutes).compactMap { attempt in
+            mutes.mute(for: NotificationMuteSubject(attempt), at: now).map { (attempt, $0) }
+        }
+    }
+
+    /// A device is told once a day. But a notice is muted after it was read,
+    /// so by then its device was told: from there on, a port that was not in
+    /// the notice is news again.
+    private func news(now: Date, mutes: NotificationMuteList) -> [DecoyAttempt] {
         attempts.filter { attempt in
             guard now.timeIntervalSince(attempt.at) < Self.announceWithin else { return false }
-            guard let last = settled[attempt.sourceAddress] else { return true }
-            return now.timeIntervalSince(last) >= Self.repeatAfter
+            guard let last = settled[attempt.sourceAddress],
+                  now.timeIntervalSince(last) < Self.repeatAfter else { return true }
+            guard let told = toldPorts?[attempt.sourceAddress], !told.isSuperset(of: attempt.ports) else { return false }
+            return told.contains { port in
+                mutes.mute(for: NotificationMuteSubject(decoyDevice: attempt.sourceAddress, ports: [port]), at: now) != nil
+            }
         }
     }
 
@@ -122,7 +145,12 @@ public struct DecoyAttemptLog: Codable, Equatable, Sendable {
     /// limit refused is not settled, so it is tried again.
     public mutating func settle(_ told: [DecoyAttempt], now: Date) {
         settled = settled.filter { now.timeIntervalSince($0.value) < Self.repeatAfter }
-        for attempt in told { settled[attempt.sourceAddress] = now }
+        var ports = (toldPorts ?? [:]).filter { settled[$0.key] != nil }
+        for attempt in told {
+            settled[attempt.sourceAddress] = now
+            ports[attempt.sourceAddress, default: []].formUnion(attempt.ports)
+        }
+        toldPorts = ports
     }
 }
 
