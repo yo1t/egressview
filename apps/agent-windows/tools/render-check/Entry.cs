@@ -1865,7 +1865,7 @@ internal static class Entry
             Follow(Links(asked).Single());
             Must(mutes.List(DateTimeOffset.Now).Single().RemovedAt is not null, "The link must unmute.");
 
-            var pairs = new[] { new OutboundPair("backup.exe", "store.example.com", 900), new OutboundPair("chat.exe", "small.example.com", 5) };
+            var pairs = new[] { new OutboundPair("backup.exe", "store.example.com (192.0.2.80)", 450), new OutboundPair("backup.exe", "store.example.com (192.0.2.81)", 450), new OutboundPair("chat.exe", "small.example.com", 5) };
             NotificationHistoryEntry Sent(OutboundAnomalyKind kind) => new(now, "OutboundAnomaly", "EgressView Agent", "-", true, Anomaly: new(kind, now, 1000, 2, 2, new(10, [], [], 2, pairs)));
             Must(Links(NotificationMuteView.For(Sent(OutboundAnomalyKind.LargeTransfer), mutes)!).Count() == 1, "Only what made up a good part of an anomaly is offered.");
             Must(!Links(NotificationMuteView.For(Sent(OutboundAnomalyKind.DistributedTransfer), mutes)!).Any(), "One spread over many destinations must not offer a mute.");

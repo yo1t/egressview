@@ -113,6 +113,17 @@ internal static class NotificationMuteTests
         Assert(large.Explaining(Window(950 * MiB, 10 * MiB, pairs: new OutboundPair("backup.exe", "elsewhere.example.com", 900 * MiB)), now).Count == 0
             && large.Explaining(new(OutboundAnomalyKind.LargeTransfer, now, 950 * MiB, 1, 1, null), now).Count == 0, "another destination, or one nobody recorded, is told");
 
+        // As the service records it: the name with the address of the moment.
+        Assert(large.Explaining(Window(950 * MiB, 10 * MiB, pairs: upload with { Destination = "store.example.com (192.0.2.80)" }), now).Count == 1
+            && large.Explaining(Window(950 * MiB, 10 * MiB, pairs: upload with { Destination = "store.example.com (2001:db8::80)" }), now).Count == 1, "the same name at another address is still the muted one");
+        Assert(large.Explaining(Window(950 * MiB, 10 * MiB, pairs: [upload with { Destination = "store.example.com (192.0.2.80)", BytesOut = 450 * MiB }, upload with { Destination = "store.example.com (192.0.2.81)", BytesOut = 450 * MiB }]), now).Count == 1, "at several addresses at once too");
+        var recorded = new NotificationMutes(Path.Combine(parent, "mutes-recorded"));
+        Assert(recorded.Add(NotificationMuteSubject.Of(upload with { Destination = "store.example.com (192.0.2.80)" })!, 7, "", now)!.Subject.Destination == "store.example.com"
+            && NotificationMuteSubject.Of(upload with { Destination = "192.0.2.80" })!.Destination == "192.0.2.80", "a mute keeps the name alone, or the address where there is no name");
+        var recordedFile = Path.Combine(parent, "mutes-recorded", NotificationMutes.FileName);
+        File.WriteAllText(recordedFile, File.ReadAllText(recordedFile).Replace("store.example.com", "store.example.com (192.0.2.80)"));
+        Assert(new NotificationMutes(Path.Combine(parent, "mutes-recorded")).For(NotificationMuteSubject.Of(upload), now) is not null, "one made by 0.1.224, with the address in it, covers the name from now on");
+
         // Decoy ports: this device, these services.
         var decoys = new NotificationMutes(directory);
         decoys.Add(NotificationMuteSubject.Of(new DecoyAttempt(now, "192.0.2.50", [23, 3389]))!, 1, "", now);
