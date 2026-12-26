@@ -43,7 +43,7 @@ describe('脅威フィードの解析を別スレッドで行う (P3-184)', () =
 
   it('定期取得は別スレッドの解析を使う', () => {
     const source = require('node:fs').readFileSync(require.resolve('../../src/threat-intel'), 'utf8');
-    const fetch = source.slice(source.indexOf('async function fetchThreatIntel()'));
+    const fetch = source.slice(source.indexOf('async function fetchThreatIntel('));
     assert.match(fetch, /await parseFeedsOffThread\(results\)/);
     assert.match(fetch, /_applyFeedResults\(results, \{ deferCache: true, parsed \}\)/);
   });
