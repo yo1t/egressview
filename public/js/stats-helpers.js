@@ -106,3 +106,19 @@ export function barLabelLayout(width, isMobile) {
   const fits = Math.floor((left - 10) / (fontPx * 0.6));
   return { left, labelMax: Math.max(4, Math.min(baseChars, fits)) };
 }
+
+// The runs of windows a smooth area may join, as [first, last] indexes. A
+// window with nothing in it that touches a stretch without a record is "not
+// known", so the area stops there instead of dipping to zero.
+export function timelineRuns(totals, gaps, fromT, bw) {
+  const runs = [];
+  let first = -1;
+  for (let i = 0; i <= totals.length; i += 1) {
+    const start = fromT + i * bw;
+    const known = i < totals.length
+      && (totals[i] > 0 || !gaps.some(gap => gap.from < start + bw && gap.to > start));
+    if (known && first < 0) first = i;
+    if (!known && first >= 0) { runs.push([first, i - 1]); first = -1; }
+  }
+  return runs;
+}
