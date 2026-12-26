@@ -11,7 +11,7 @@ using Brushes = System.Windows.Media.Brushes;
 namespace EgressView.Agent.Ui;
 
 /// <summary>Offline orthographic globe. It never fetches tiles or sends addresses.</summary>
-public sealed class WorldGlobeControl : FrameworkElement
+public sealed partial class WorldGlobeControl : FrameworkElement
 {
     private readonly IReadOnlyList<WorldAtlas.Country> atlas = WorldAtlas.Load();
     private readonly DispatcherTimer timer;
@@ -35,8 +35,11 @@ public sealed class WorldGlobeControl : FrameworkElement
         longitude = home?.Longitude ?? 0;
         timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
         timer.Tick += (_, _) => Advance();
+        moving = new MovingLayer(this);
+        PrepareSphere();
         IsVisibleChanged += (_, _) => ReconcileTimer();
-        Unloaded += (_, _) => timer.Stop();
+        IsVisibleChanged += (_, _) => ReconcileMap();
+        Unloaded += (_, _) => { timer.Stop(); settle.Stop(); };
     }
 
     /// Whether there is a place to draw lines from. Without one the globe
@@ -48,6 +51,7 @@ public sealed class WorldGlobeControl : FrameworkElement
     {
         home = WorldAtlas.Home();
         if (home is { } place) longitude = place.Longitude;
+        PlacePoints();
         InvalidateVisual();
     }
 
@@ -84,7 +88,11 @@ public sealed class WorldGlobeControl : FrameworkElement
 
     public void SetPoints(IReadOnlyList<EgressView.Agent.Core.GlobePoint> value)
     {
+        // Read again every refresh and usually the same, and the routes are
+        // placed on the sphere once for as long as they stay the same.
+        var moved = !points.SequenceEqual(value);
         points = value;
+        if (moved) PlacePoints();
         InvalidateVisual();
     }
 
@@ -93,6 +101,7 @@ public sealed class WorldGlobeControl : FrameworkElement
         visitedCountryCodes = countryCodes
             .Where(code => !string.IsNullOrWhiteSpace(code))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        visitedKey = string.Join(' ', visitedCountryCodes.Select(code => code.ToUpperInvariant()).Order(StringComparer.Ordinal));
         InvalidateVisual();
     }
 
@@ -112,7 +121,8 @@ public sealed class WorldGlobeControl : FrameworkElement
         longitude = EgressView.Agent.Core.GlobePresentation.AdvanceLongitude(
             longitude, now - previousFrame, degreesPerSecond);
         previousFrame = now;
-        InvalidateVisual();
+        if (SphereReady) TurnSphere();
+        else InvalidateVisual();
     }
 
     /// A globe is round, so it asks for a square.
@@ -132,9 +142,10 @@ public sealed class WorldGlobeControl : FrameworkElement
     protected override void OnRender(DrawingContext drawing)
     {
         base.OnRender(drawing);
-        var radius = Math.Max(0, Math.Min(ActualWidth, ActualHeight) / 2 - 8);
+        var radius = Radius;
         if (radius <= 0) return;
         var center = new Point(ActualWidth / 2, ActualHeight / 2);
+        if (RenderSphere(drawing, center, radius)) return;
         var accent = ((Brush)FindResource("AccentBrush")).Frozen();
         var stroke = ((Brush)FindResource("StrokeBrush")).Frozen();
         var surface = ((Brush)FindResource("SurfaceSecondaryBrush")).Frozen();
@@ -195,7 +206,7 @@ public sealed class WorldGlobeControl : FrameworkElement
         {
             var point = Project(item.Latitude, item.Longitude, center, radius);
             if (point is null) continue;
-            var size = Math.Clamp(2.5 + Math.Log10(item.Connections + 1) * 2.2, 3, 10);
+            var size = MarkerSize(item.Connections);
             drawing.DrawEllipse(accent, markerPen, point.Value, size, size);
         }
 
@@ -205,6 +216,8 @@ public sealed class WorldGlobeControl : FrameworkElement
             drawing.DrawEllipse(Brushes.Orange, null, origin, 2.4, 2.4);
         }
     }
+
+    private static double MarkerSize(long connections) => Math.Clamp(2.5 + Math.Log10(connections + 1) * 2.2, 3, 10);
 
     private void DrawVisitedLand(DrawingContext drawing, Brush fill,
         IReadOnlyList<(double Lat, double Lon)> ring, Point center, double radius)

@@ -4520,6 +4520,7 @@ try
                     "today's monitoring is divided by complete hours only, and there is none before the first");
 
                 UnusualHoursTests.Run(directory);
+                GlobeSphereTests.Run();
                 await AiEvidenceTests.RunAsync(directory);
 
                 using var dailyStore = new ObservationStore(Path.Combine(directory, "daily-changes.db"));
