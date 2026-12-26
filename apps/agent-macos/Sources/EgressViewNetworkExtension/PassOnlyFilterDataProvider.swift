@@ -268,9 +268,9 @@ open class PassOnlyFilterDataProvider: NEFilterDataProvider {
         // fills in a local endpoint the close report lacks.
         var packetCounts: (inbound: UInt64, outbound: UInt64)?
         if kind == .flowClosed {
-            let known = metadata?.hasLocalEndpoint == true
-                ? metadata
-                : lock.withLock { openFlows.metadata(flowID: socketFlow.identifier) }
+            let known = lock.withLock {
+                openFlows.closingMetadata(flowID: socketFlow.identifier, reported: metadata)
+            }
             if let known {
                 packetCounts = packetByteCounts(
                     closing: known, reportedIn: reportedIn, reportedOut: reportedOut
