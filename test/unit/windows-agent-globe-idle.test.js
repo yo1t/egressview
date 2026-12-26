@@ -55,4 +55,10 @@ describe('Windows Agent globe idle state', () => {
     assert.match(sphere, /RenderCapability\.Tier >> 16 >= 1 && !SystemParameters\.IsRemoteSession/);
     assert.ok(globe.includes('if (RenderSphere(drawing, center, radius)) return;'));
   });
+
+  it('sets the last hour apart only in a longer period, and says so', () => {
+    assert.match(windowCode, /if \(!GlobeLastHour\.Applies\(selectedMinutes\)\) return null;/);
+    assert.match(windowXaml, /x:Name="GlobeRecentNote"[^>]*Text="\{DynamicResource GlobeRecentLines\}"[^>]*Visibility="Collapsed"/);
+    assert.match(windowCode, /GlobeRecentNote\.Visibility = Globe\.MarksRecent && Globe\.HasHome/);
+  });
 });

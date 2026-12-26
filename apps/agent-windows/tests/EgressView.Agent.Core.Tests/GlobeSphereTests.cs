@@ -42,6 +42,14 @@ internal static class GlobeSphereTests
         Assert(GlobeOutline.Along([(0, 0), (0, 30)]).Length == 12 && GlobeOutline.Along([(0, 179), (0, -179)]).Length == 2,
             "a long step follows the globe, and crossing the date line is not a trip round it");
 
+        GlobePoint Place(double latitude, long connections) => new(latitude, 10, "XX", null, connections, 0);
+        GlobePoint[] month = [Place(1, 900), Place(2, 50), Place(3, 7), Place(4, 1)];
+        var (ordered, recent) = GlobeLastHour.Order(month, [Place(3, 2), Place(1, 4), Place(9, 1)]);
+        Assert(recent == 2 && ordered.Select(point => point.Latitude).SequenceEqual([2d, 4d, 1d, 3d]) && ordered[2].Connections == 900,
+            "the places of the last hour come last, with the whole period's count, and one not on the globe adds none");
+        Assert(GlobeLastHour.Order(month, []) is { Recent: 0, Points.Count: 4 }, "an hour without traffic makes none recent");
+        Assert(!GlobeLastHour.Applies(60) && GlobeLastHour.Applies(1440), "an hour chosen has no last hour to set apart");
+
         var rim = new GlobeRim();
         Assert(!rim.Stretches().Any(), "nothing behind the globe draws nothing");
         rim.Add(0, Math.PI / 2);

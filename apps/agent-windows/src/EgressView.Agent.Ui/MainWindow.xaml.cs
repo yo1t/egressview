@@ -76,6 +76,7 @@ public partial class MainWindow : Window
     private PeriodAnalysis? currentAnalysis;
     private PeriodAnalysis? previousAnalysis;
     private IReadOnlyList<GlobePoint> currentGlobePoints = [];
+    private IReadOnlyList<GlobePoint>? lastHourGlobePoints;
     private int allTimeCountryCount;
     private DateTimeOffset countryHistoryReadAt = DateTimeOffset.MinValue;
     private DateTimeOffset threatReadAt = DateTimeOffset.MinValue;
@@ -444,6 +445,25 @@ public partial class MainWindow : Window
         await RefreshNetworkAsync();
     }
 
+    /// The places reached in the last hour, or null when the period is no
+    /// longer than that. Without an answer the globe shows as it always did.
+    private async Task<IReadOnlyList<GlobePoint>?> ReadLastHourAsync()
+    {
+        if (!GlobeLastHour.Applies(selectedMinutes)) return null;
+        try
+        {
+            var response = await AgentIpcClient.RequestAsync(JsonSerializer.Serialize(new { v = 1, op = "globe", minutes = GlobeLastHour.Minutes }), lifetime.Token);
+            using var document = JsonDocument.Parse(response);
+            return document.RootElement.GetProperty("data").Deserialize<List<GlobePoint>>();
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException) { return null; }
+    }
+
+    /// Says what the brighter lines are, only while there are such lines.
+    private void ReconcileGlobeRecentNote() =>
+        GlobeRecentNote.Visibility = Globe.MarksRecent && Globe.HasHome && currentGlobePoints.Count > 0 && Globe.Visibility == Visibility.Visible
+            ? Visibility.Visible : Visibility.Collapsed;
+
     private async Task RefreshNetworkAsync()
     {
         try
@@ -453,7 +473,10 @@ public partial class MainWindow : Window
             var globeResponse = await AgentIpcClient.RequestAsync(JsonSerializer.Serialize(new { v = 1, op = "globe", minutes = selectedMinutes }), lifetime.Token);
             using var globeDocument = JsonDocument.Parse(globeResponse);
             currentGlobePoints = globeDocument.RootElement.GetProperty("data").Deserialize<List<GlobePoint>>() ?? [];
-            Globe.SetPoints(currentGlobePoints);
+            lastHourGlobePoints = await ReadLastHourAsync();
+            Globe.SetPoints(currentGlobePoints, lastHourGlobePoints);
+            ReconcileGlobeRecentNote();
+            DescribeGlobe();
             if (DateTimeOffset.UtcNow - countryHistoryReadAt >= EnrichmentRefreshInterval)
                 await RefreshCountryHistoryAsync();
             GlobeCaption.Text = currentGlobePoints.Count == 0
@@ -1466,6 +1489,7 @@ public partial class MainWindow : Window
         Globe.Visibility = countries ? Visibility.Collapsed : Visibility.Visible;
         CountryHistoryPanel.Visibility = countries ? Visibility.Visible : Visibility.Collapsed;
         GlobeControls.Visibility = countries ? Visibility.Collapsed : Visibility.Visible;
+        ReconcileGlobeRecentNote();
         if (!loadingSettings) AgentSettings.GlobeView = countries ? "countries" : "globe";
     }
 
@@ -2886,6 +2910,7 @@ public partial class MainWindow : Window
     {
         Globe.ReloadHome();
         GlobeNoHome.Visibility = Globe.HasHome ? Visibility.Collapsed : Visibility.Visible;
+        ReconcileGlobeRecentNote();
     }
 
     internal void ApplyAccessibilityLabels()
@@ -3690,17 +3715,24 @@ public partial class MainWindow : Window
                 metric, buckets.Length, at.ToString("g", CultureInfo.CurrentCulture)));
         }
 
+        DescribeGlobe();
+    }
+
+    private void DescribeGlobe()
+    {
         if (currentGlobePoints.Count == 0)
         {
-            Describe(Globe, string.Format(CultureInfo.CurrentCulture,
+            AutomationProperties.SetName(Globe, string.Format(CultureInfo.CurrentCulture,
                 LocalizationManager.Text("ChartSummaryEmpty"), LocalizationManager.Text("CommunicationDestinations")));
         }
         else
         {
             var top = currentGlobePoints.OrderByDescending(point => point.Connections).First();
-            Describe(Globe, string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("ChartSummaryGlobe"),
+            var whole = string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("ChartSummaryGlobe"),
                 currentGlobePoints.Count, top.City ?? top.CountryCode ?? LocalizationManager.Text("Unknown"),
-                top.Connections.ToString("N0", CultureInfo.CurrentCulture)));
+                top.Connections.ToString("N0", CultureInfo.CurrentCulture));
+            AutomationProperties.SetName(Globe, lastHourGlobePoints is null ? whole : whole + " " + string.Format(CultureInfo.CurrentCulture,
+                LocalizationManager.Text("ChartSummaryGlobeRecent"), GlobeLastHour.Order(currentGlobePoints, lastHourGlobePoints).Recent));
         }
     }
 
