@@ -152,6 +152,41 @@ public sealed class GlobeRim
         steps[last - Bins]--;
     }
 
+    /// The part of a route, turned the way the globe is, that is behind it.
+    public void AddBehind(ReadOnlySpan<GlobeDirection> route)
+    {
+        double start = 0, last = 0, sweep = 0;
+        var behind = false;
+        foreach (var point in route)
+        {
+            if (point.Z >= 0) continue;
+            var angle = Math.Atan2(point.Y, point.X);
+            if (behind) sweep += Math.IEEERemainder(angle - last, 2 * Math.PI);
+            else { behind = true; start = angle; }
+            last = angle;
+        }
+        if (behind) Add(start, sweep);
+    }
+
+    /// Moves every point behind the globe to where the route goes out of
+    /// sight. A route is less than half way round, so it does that only once.
+    public static void HoldAtRim(Span<GlobeDirection> route)
+    {
+        for (var index = 1; index < route.Length; index++)
+        {
+            var (near, next) = (route[index - 1], route[index]);
+            if (near.Z >= 0 == next.Z >= 0) continue;
+            var part = near.Z / (near.Z - next.Z);
+            double x = near.X + (next.X - near.X) * part, y = near.Y + (next.Y - near.Y) * part, length = Math.Sqrt(x * x + y * y);
+            var rim = length < 1e-12 ? near with { Z = 0 } : new GlobeDirection(x / length, y / length, 0);
+            foreach (ref var point in route)
+                if (point.Z < 0) point = rim;
+            return;
+        }
+        // All of it behind: nothing to see, so nothing to draw.
+        if (route.Length > 0 && route[0].Z < 0) route.Fill(route[0]);
+    }
+
     /// Each stretch with any route behind it, as bins, and how many.
     public IEnumerable<(int From, int To, int Routes)> Stretches()
     {

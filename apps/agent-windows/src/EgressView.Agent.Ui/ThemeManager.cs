@@ -58,6 +58,8 @@ internal static class ThemeManager
                 ["ErrorSoftBrush"] = "#442326",
                 ["WarningBrush"] = "#FCE100",
                 ["WarningSoftBrush"] = "#433519",
+                ["GlobeControlScrimBrush"] = "#732C2C2C",
+                ["GlobeControlEdgeBrush"] = "#1AFFFFFF",
             }
             : new Dictionary<string, string>
             {
@@ -78,6 +80,8 @@ internal static class ThemeManager
                 ["ErrorSoftBrush"] = "#FDE7E9",
                 ["WarningBrush"] = "#8A4F00",
                 ["WarningSoftBrush"] = "#FFF4CE",
+                ["GlobeControlScrimBrush"] = "#73FFFFFF",
+                ["GlobeControlEdgeBrush"] = "#1A1A1A1A",
             };
 
         foreach (var (key, value) in palette)
