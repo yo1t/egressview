@@ -469,6 +469,7 @@ internal static class Entry
         {
             VerifyDashboardFollowsWindowHeight();
             VerifySettingsSectionsLineUp(application);
+            VerifyAwsSettingsFollowTheSignIn();
             VerifyLogKeepsItsRows();
             VerifyFindingCardOpens();
             VerifyChangeTicker();
@@ -1907,6 +1908,89 @@ internal static class Entry
             application.Resources.MergedDictionaries.Remove(strings);
             application.Resources.MergedDictionaries.Add(original);
         }
+    }
+
+    private sealed class AwsAnswers : System.Net.Http.HttpMessageHandler
+    {
+        public string? Unreachable { get; set; }
+
+        protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (Unreachable == request.RequestUri!.AbsolutePath) throw new System.Net.Http.HttpRequestException("No connection");
+            // Role credentials are refused, so nothing goes on to a model.
+            var (status, body) = request.RequestUri.AbsolutePath switch
+            {
+                "/assignment/accounts" => (200, """{"accountList":[{"accountId":"123456789012","accountName":"Sandbox"}]}"""),
+                "/assignment/roles" => (200, """{"roleList":[{"roleName":"RenderCheckA"},{"roleName":"RenderCheckB"}]}"""),
+                _ => (403, "{}"),
+            };
+            return Task.FromResult(new System.Net.Http.HttpResponseMessage((System.Net.HttpStatusCode)status) { Content = new System.Net.Http.StringContent(body) });
+        }
+    }
+
+    private sealed class AwsSignInInMemory(string value) : IAwsSignInStore
+    {
+        private string? value = value;
+        public string? Load() => value;
+        public void Save(string text) => value = text;
+        public void Delete() => value = null;
+    }
+
+    /// Settings > AI analysis says the same about the AWS sign-in as Insights.
+    ///
+    /// Seen on an installed copy: after signing in again from Insights, Settings
+    /// still said that the sign-in had ended, beside a Sign out button, and the
+    /// account and role were empty. AWS is not contacted here, and with
+    /// loadingSettings on nothing is remembered in this user's settings.
+    private static void VerifyAwsSettingsFollowTheSignIn()
+    {
+        const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        const string Portal = "https://d-1234567890.awsapps.com/start";
+        var window = new MainWindow();
+        void Set(string name, object value) => typeof(MainWindow).GetField(name, Hidden)!.SetValue(window, value);
+        object? Call(string name) { var result = typeof(MainWindow).GetMethod(name, Hidden)!.Invoke(window, null); window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle); return result; }
+        Set("loadingSettings", true);
+        var answers = new AwsAnswers();
+        var until = DateTimeOffset.UtcNow.AddHours(8);
+        var session = new AwsSsoStoredSession(new AwsSsoConfiguration(Portal, "us-east-1"), new AwsSsoRegistration("client", "secret", until), new AwsSsoToken("token", until, null));
+        var json = System.Text.Json.JsonSerializer.Serialize(session, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase });
+        Set("awsSessionValue", new AwsSsoSession(new AwsSsoClient(new AwsHttp(answers)), new AwsSignInInMemory(json)));
+        ((System.Windows.Controls.ComboBox)window.FindName("AiProviderChoice")!).SelectedIndex = 3;
+        var status = (TextBlock)window.FindName("BedrockSignInStatus")!;
+        var signIn = (FrameworkElement)window.FindName("BedrockSignInButton")!;
+        var signOut = (FrameworkElement)window.FindName("BedrockSignOutButton")!;
+        var accounts = (System.Windows.Controls.ComboBox)window.FindName("BedrockAccountChoice")!;
+        var roles = (System.Windows.Controls.ComboBox)window.FindName("BedrockRoleChoice")!;
+        var faults = new List<string>();
+        Call("LoadBedrockSettings");
+        void Empty() { Set("loadingBedrock", true); accounts.ItemsSource = null; roles.ItemsSource = null; Set("loadingBedrock", false); }
+        Empty();
+
+        // Insights finds that the sign-in has ended.
+        Call("MarkBedrockSignInEnded");
+        if (status.Text != LocalizationManager.Text("AwsSignInRequired")) faults.Add($"ended, but Settings says \"{status.Text}\"");
+        if (signIn.Visibility != Visibility.Visible || signOut.Visibility == Visibility.Visible) faults.Add("ended, but Settings does not offer to sign in");
+
+        // The person signs in again from Insights.
+        status.Text = LocalizationManager.Text("AwsSignInRequired");
+        Set("bedrockSignInEnded", false);
+        if (Call("ResumeBedrockAfterSignInAsync") is not Task { IsCompletedSuccessfully: true }) faults.Add("the sign-in was not taken up");
+        if (status.Text != string.Format(System.Globalization.CultureInfo.CurrentCulture, LocalizationManager.Text("BedrockSignedInTo"), Portal)) faults.Add($"signed in again, but Settings says \"{status.Text}\"");
+        if (signOut.Visibility != Visibility.Visible) faults.Add("signed in again, but Settings does not offer to sign out");
+        if (accounts.SelectedItem is null || roles.Items.Count != 2) faults.Add($"signed in again, but Settings lists {accounts.Items.Count} accounts and {roles.Items.Count} roles");
+        // Without a connection the page says so, and the app stays open.
+        foreach (var path in new[] { "/assignment/accounts", "/assignment/roles" })
+        {
+            answers.Unreachable = path;
+            Empty();
+            if (Call("ResumeBedrockAfterSignInAsync") is not Task { IsCompletedSuccessfully: true }) faults.Add($"no connection for {path} was not handled");
+            if (status.Text != LocalizationManager.Text("AwsNotReached")) faults.Add($"no connection for {path}, but Settings says \"{status.Text}\"");
+        }
+        answers.Unreachable = null;
+        Empty();
+        Call("ResumeBedrockAfterSignInAsync");
+        Console.WriteLine($"aws-settings: {accounts.Items.Count} accounts, {roles.Items.Count} roles, \"{status.Text}\"");
+        if (faults.Count > 0) throw new InvalidOperationException($"Settings and Insights disagree about the AWS sign-in: {string.Join("; ", faults)}");
     }
 
     /// The connection log stays readable under the chart of the busiest apps:
