@@ -580,6 +580,43 @@ final class AgentIngestSenderTests: XCTestCase {
         return formatter.string(from: date)
     }
 
+    func testAnOutageIsRecordedWithItsCauseAndEndsWhenTheHubTakesABatch() async throws {
+        let answering = LockedValue(false)
+        let transport = SenderTransport { request in
+            guard answering.value, request.url?.path.hasSuffix("ingest") == true else {
+                throw URLError(.cannotConnectToHost)
+            }
+            let envelope = try JSONDecoder.iso8601.decode(AgentIngestEnvelope.self, from: XCTUnwrap(request.httpBody))
+            let data = try JSONEncoder().encode(AgentIngestAcknowledgementFixture(
+                batchId: envelope.batchId, accepted: envelope.observations.count,
+                duplicate: 0, rejected: 0, replayed: false
+            ))
+            return (data, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        }
+        let awake = LockedValue<TimeInterval>(0)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("egressview-outages-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let log = AgentDeliveryOutageLog(fileURL: file, awakeTime: { awake.value })
+        let (sender, _, queue) = try makeSender(transport: transport, outages: log)
+        await sender.setConnectivityAvailable(true)
+        await sender.setEnabled(true)
+        await sender.enqueue([observation()])
+        try await waitUntil { queue.status().pendingCount == 1 }
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(log.outages, [])
+        awake.value = 400
+        await sender.enqueue([observation(remotePort: 8443)])
+        try await waitUntil { log.outages.count == 1 }
+        XCTAssertNil(log.outages[0].endedAt)
+
+        answering.value = true
+        await sender.sendNow()
+        try await waitUntil { log.outages.first?.endedAt != nil }
+        XCTAssertEqual(log.outages[0].cause, .noAnswer)
+        XCTAssertEqual(log.outages[0].peakWaiting, 2)
+        XCTAssertFalse(log.outages[0].turnedOff)
+    }
+
     func testRetryPolicyIsBoundedFullJitter() {
         let policy = AgentRetryPolicy()
         XCTAssertEqual(policy.delay(failureCount: 1, randomUnit: 1), 5)
@@ -590,6 +627,7 @@ final class AgentIngestSenderTests: XCTestCase {
     private func makeSender(
         transport: SenderTransport? = nil,
         minimumSendSpacing: TimeInterval = 0,
+        outages: AgentDeliveryOutageLog? = nil,
         statusHandler: @escaping AgentIngestSender.StatusHandler = { _, _ in },
         failureHandler: @escaping @Sendable (AgentDeliveryFailureRecord) -> Void = { _ in }
     ) throws -> (AgentIngestSender, SenderTransport, AgentDeliveryQueue) {
@@ -608,6 +646,7 @@ final class AgentIngestSenderTests: XCTestCase {
         return (
             AgentIngestSender(
                 queue: queue,
+                outages: outages,
                 credentialStore: SenderCredentialStore(credential),
                 transport: selectedTransport,
                 metadata: AgentIngestMetadata(

@@ -140,6 +140,7 @@ public actor AgentIngestSender {
     public typealias StatusHandler = @Sendable (AgentIngestSenderState, AgentDeliveryQueueStatus) -> Void
 
     private let queue: AgentDeliveryQueue
+    private let outages: AgentDeliveryOutageLog?
     private let credentialStore: any AgentCredentialStoring
     private let transport: any AgentIngestTransport
     private let metadata: AgentIngestMetadata
@@ -207,6 +208,7 @@ public actor AgentIngestSender {
 
     public init(
         queue: AgentDeliveryQueue,
+        outages: AgentDeliveryOutageLog? = nil,
         credentialStore: any AgentCredentialStoring = KeychainAgentCredentialStore(),
         transport: any AgentIngestTransport = URLSessionAgentIngestTransport(),
         metadata: AgentIngestMetadata,
@@ -219,6 +221,7 @@ public actor AgentIngestSender {
         answersVersionHandler: @escaping @Sendable (Int?) -> Void = { _ in }
     ) {
         self.queue = queue
+        self.outages = outages
         self.credentialStore = credentialStore
         self.transport = transport
         self.metadata = metadata
@@ -232,6 +235,7 @@ public actor AgentIngestSender {
     }
 
     public func setEnabled(_ value: Bool) {
+        if enabled, !value { outages?.ended(at: now(), turnedOff: true) }
         enabled = value
         if value {
             publish(connected ? .idle : .waitingForNetwork)
@@ -244,6 +248,7 @@ public actor AgentIngestSender {
     }
 
     public func pause() {
+        if enabled { outages?.ended(at: now(), turnedOff: true) }
         enabled = false
         sendTask?.cancel()
         sendTask = nil
@@ -270,6 +275,7 @@ public actor AgentIngestSender {
     public func enqueue(_ observations: [ConnectionObservation]) {
         do {
             try queue.enqueue(observations, queuedAt: now())
+            if enabled { outages?.waiting(at: now(), queue: queue.status()) }
             if !enabled {
                 publish(.off)
             } else if !connected {
@@ -281,7 +287,7 @@ public actor AgentIngestSender {
             }
             triggerSend()
         } catch {
-            recordFailure(statusCode: nil, "queue could not be stored")
+            recordFailure(statusCode: nil, "queue could not be stored", cause: .notStored)
             publish(.failed(.queueNotStored))
         }
     }
@@ -296,6 +302,7 @@ public actor AgentIngestSender {
         } else {
             sendTask?.cancel()
             sendTask = nil
+            outages?.failed(.noNetwork, at: now(), queue: queue.status())
             publish(.waitingForNetwork)
         }
     }
@@ -374,7 +381,7 @@ public actor AgentIngestSender {
                 // Retrying is pointless and the user has something to do. This
                 // is the one capability answer that stops delivery.
                 sendTask = nil
-                recordFailure(statusCode: nil, "no shared schema version")
+                recordFailure(statusCode: nil, "no shared schema version", cause: .incompatible)
                 publish(.failed(.hubIncompatible(hubVersions: hubVersions, agentVersions: agentVersions)))
                 return
             }
@@ -404,6 +411,7 @@ public actor AgentIngestSender {
                 includeDecoyProbes: AgentCapabilityNegotiation.acceptsDecoyProbes(capabilities: hubCapabilities)
             ) else {
                 sendTask = nil
+                outages?.ended(at: now())
                 publish(.idle)
                 return
             }
@@ -436,7 +444,7 @@ public actor AgentIngestSender {
                     holdForClock(skew: skew, statusCode: response.statusCode)
                 } else if Self.refusesThePayload(response.statusCode) {
                     if Self.refusesTheVersion(data) {
-                        recordFailure(statusCode: response.statusCode, "schema version refused")
+                        recordFailure(statusCode: response.statusCode, "schema version refused", cause: .incompatible)
                         // Not about any observation, so nothing is cut. The
                         // next attempt asks the Hub what it takes; if the
                         // answer shares no version, that path tells the user.
@@ -478,6 +486,7 @@ public actor AgentIngestSender {
                 throw AgentIngestSenderError.invalidAcknowledgement
             }
             try queue.acknowledge(batchID: envelope.batchId, at: now())
+            outages?.ended(at: now())
             answersVersionHandler(acknowledgement.outboundAnswersVersion)
             failureCount = 0
             sendTask = nil
@@ -491,7 +500,7 @@ public actor AgentIngestSender {
             sendTask = nil
             return
         } catch {
-            recordFailure(statusCode: nil, Self.describeForDiagnostics(error))
+            recordFailure(statusCode: nil, Self.describeForDiagnostics(error), cause: Self.outageCause(error))
             scheduleRetry()
         }
     }
@@ -505,7 +514,13 @@ public actor AgentIngestSender {
         return "failed (\(nsError.domain) \(nsError.code))"
     }
 
-    private func recordFailure(statusCode: Int?, _ what: String) {
+    static func outageCause(_ error: Error) -> AgentDeliveryOutage.Cause {
+        if error is URLError { return .noAnswer }
+        return error is AgentIngestSenderError || error is DecodingError ? .hubError : .notStored
+    }
+
+    private func recordFailure(statusCode: Int?, _ what: String, cause: AgentDeliveryOutage.Cause? = nil) {
+        outages?.failed(cause ?? .init(statusCode: statusCode), at: now(), queue: queue.status())
         failureHandler(AgentDeliveryFailureRecord(at: now(), statusCode: statusCode, what: what))
     }
 
@@ -564,7 +579,7 @@ public actor AgentIngestSender {
     /// nobody should have to come back and press anything.
     private func holdForClock(skew: TimeInterval, statusCode: Int) {
         let seconds = Int(skew.rounded())
-        recordFailure(statusCode: statusCode, "refused for its times; this Mac's clock is off by \(seconds)s")
+        recordFailure(statusCode: statusCode, "refused for its times; this Mac's clock is off by \(seconds)s", cause: .clockOff)
         logger.notice("delivery-held-for-clock: status=\(statusCode, privacy: .public) skew=\(seconds, privacy: .public)s")
         failureCount += 1
         let delay = min(retryPolicy.maximumDelay,

@@ -112,6 +112,14 @@ delivery. Update checks and any optional services you enabled are separate.
 Hub observation delivery is off until you enrol and enable it. The agent shows
 you the destination and fields before that delivery starts.
 
+If the Hub is down for a while, what this Mac records waits here and is sent,
+oldest first, once the Hub answers. Up to 210,000 connections wait, about 200 MB;
+on the busy Mac it was measured on that is a little under two days. Beyond that
+the oldest are not sent to the Hub, nor is anything older than seven days, which
+the Hub does not accept. Both are counted on the screen, and the history on this
+Mac is not affected. **Settings > Hub** also lists the times delivery stopped for
+five minutes or more: from when to when, why, and how much was waiting.
+
 If the code is refused, it has probably expired — they last ten minutes. Issue
 another one.
 

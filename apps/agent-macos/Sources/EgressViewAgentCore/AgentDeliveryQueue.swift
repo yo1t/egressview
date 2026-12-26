@@ -2,7 +2,10 @@ import Foundation
 import Network
 
 public struct AgentDeliveryQueueStatus: Equatable, Sendable {
+    /// Everything waiting for the Hub, what is set aside included.
     public let pendingCount: Int
+    /// The part of it that did not fit in the queue and waits beside it.
+    public let setAsideCount: Int
     public let contractRejectedCount: Int
     /// How many failed each rule, so a report can say which one.
     public let contractRejectionReasons: [String: Int]
@@ -42,9 +45,11 @@ public struct AgentDeliveryQueueStatus: Equatable, Sendable {
         unreadableStateResetAt: Date? = nil,
         inboundProbesPending: Int = 0,
         inboundProbesSent: Int = 0,
-        inboundProbesDropped: Int = 0
+        inboundProbesDropped: Int = 0,
+        setAsideCount: Int = 0
     ) {
         self.pendingCount = pendingCount
+        self.setAsideCount = setAsideCount
         self.contractRejectedCount = contractRejectedCount
         self.contractRejectionReasons = contractRejectionReasons
         self.queueOverflowCount = queueOverflowCount
@@ -126,6 +131,8 @@ public final class AgentDeliveryQueue: @unchecked Sendable {
     private struct Change: Codable {
         /// Opening ids a closing report has used.
         var takenOpenings: [UUID]?
+        /// Entries brought back from beside the queue, to the front of it.
+        var restored: [PendingObservation]?
         /// Entries added or changed, as they are now, in queue order.
         var upserted: [PendingObservation]?
         /// Entries the Hub has taken. Replaying it remembers their openings
@@ -161,6 +168,8 @@ public final class AgentDeliveryQueue: @unchecked Sendable {
     private let decoder = JSONDecoder()
     private var state: State
     private var unreadableStateResetAt: Date?
+    /// What the queue has no room for.
+    private let spill: AgentDeliverySpill
     /// Whether the Hub completes a stored row when its id comes back with
     /// byte counts. Told by the sender after every capability answer; until
     /// then, and for a Hub that does not, every report gets its own id.
@@ -172,12 +181,16 @@ public final class AgentDeliveryQueue: @unchecked Sendable {
     /// been forgotten simply gets its own row, as it did before.
     public static let defaultSentOpeningLimit = 4_096
     private let sentOpeningLimit: Int
+    /// How many wait beside a full queue before the oldest are lost.
+    public static let defaultSpillCapacity = 200_000
 
     public init(
         fileURL: URL, maximumPending: Int = 10_000,
-        sentOpeningLimit: Int = AgentDeliveryQueue.defaultSentOpeningLimit
+        sentOpeningLimit: Int = AgentDeliveryQueue.defaultSentOpeningLimit,
+        spillCapacity: Int = AgentDeliveryQueue.defaultSpillCapacity
     ) throws {
         self.fileURL = fileURL
+        self.spill = AgentDeliverySpill(fileURL: Self.spillURL(for: fileURL), capacity: spillCapacity)
         self.logURL = Self.logURL(for: fileURL)
         self.maximumPending = max(1, maximumPending)
         self.sentOpeningLimit = max(1, sentOpeningLimit)
@@ -224,6 +237,8 @@ public final class AgentDeliveryQueue: @unchecked Sendable {
             return
         }
         replayLog()
+        // In both places if the app stopped while moving them.
+        if spill.count > 0 { try spill.remove(state.pending.map(\.observationID)) {} }
         var reasons: [ContractRejection: Int] = [:]
         let invalidIDs = Set(state.pending.compactMap { entry -> UUID? in
             guard let reason = Self.contractRejection(entry.observation) else { return nil }
@@ -265,7 +280,9 @@ public final class AgentDeliveryQueue: @unchecked Sendable {
     }
 
     static func removePersistedQueue(at fileURL: URL, fileManager: FileManager = .default) throws {
-        for url in [logURL(for: fileURL), fileURL] where fileManager.fileExists(atPath: url.path) {
+        let outages = fileURL.deletingLastPathComponent().appendingPathComponent(AgentDeliveryOutageLog.fileName)
+        for url in AgentDeliverySpill.files(for: spillURL(for: fileURL)) + [outages, logURL(for: fileURL), fileURL]
+        where fileManager.fileExists(atPath: url.path) {
             try fileManager.removeItem(at: url)
         }
     }
@@ -361,6 +378,7 @@ public final class AgentDeliveryQueue: @unchecked Sendable {
         try lock.withLock {
             try discardStampedAfter(sentAt.addingTimeInterval(AgentIngestSender.hubFutureBound))
             try discardLastSeenBefore(sentAt.addingTimeInterval(-AgentIngestSender.hubRetentionBound))
+            if state.activeBatch == nil { try bringBack(max(1, min(200, limit))) }
             guard !state.pending.isEmpty else { return nil }
             let active: ActiveBatch
             if let existing = state.activeBatch {
@@ -419,7 +437,7 @@ public final class AgentDeliveryQueue: @unchecked Sendable {
     /// before being given up on -- a dozen requests apiece (P3-148,
     /// 2026-10-29). Caller holds the lock.
     private func discardStampedAfter(_ limit: Date) throws {
-        try discard(as: .stampedInFuture) {
+        try discard(as: .stampedInFuture, setAside: spill.removeLastSeen(after: limit)) {
             $0.firstObservedAt > limit || $0.lastObservedAt > limit
         }
     }
@@ -434,16 +452,16 @@ public final class AgentDeliveryQueue: @unchecked Sendable {
     /// them among 9,509 queued; delivery stopped and the queue filled up and
     /// overflowed (2026-11-15). Caller holds the lock.
     private func discardLastSeenBefore(_ limit: Date) throws {
-        try discard(as: .outsideHubRetention) { $0.lastObservedAt < limit }
+        try discard(as: .outsideHubRetention, setAside: spill.removeLastSeen(before: limit)) { $0.lastObservedAt < limit }
     }
 
     private func discard(
-        as reason: ContractRejection, where matches: (ConnectionObservation) -> Bool
+        as reason: ContractRejection, setAside: Int, where matches: (ConnectionObservation) -> Bool
     ) throws {
         let late = Set(state.pending.compactMap { entry -> UUID? in
             matches(entry.observation) ? entry.observationID : nil
         })
-        guard !late.isEmpty else { return }
+        guard !late.isEmpty || setAside > 0 else { return }
         state.pending.removeAll { late.contains($0.observationID) }
         change.removed = Array(late)
         if state.activeBatch?.observationIDs.contains(where: late.contains) == true {
@@ -458,9 +476,9 @@ public final class AgentDeliveryQueue: @unchecked Sendable {
             state.activeBatch = nil
             change.activeBatchChanged = true
         }
-        state.contractRejectedCount = (state.contractRejectedCount ?? 0) + late.count
+        state.contractRejectedCount = (state.contractRejectedCount ?? 0) + late.count + setAside
         var reasonCounts = state.contractRejectionReasons ?? [:]
-        reasonCounts[reason.rawValue, default: 0] += late.count
+        reasonCounts[reason.rawValue, default: 0] += late.count + setAside
         state.contractRejectionReasons = reasonCounts
         try persist()
     }
@@ -647,38 +665,104 @@ public final class AgentDeliveryQueue: @unchecked Sendable {
     public func status() -> AgentDeliveryQueueStatus {
         lock.withLock {
             AgentDeliveryQueueStatus(
-                pendingCount: state.pending.count,
+                pendingCount: state.pending.count + spill.count,
                 contractRejectedCount: state.contractRejectedCount ?? 0,
                 contractRejectionReasons: state.contractRejectionReasons ?? [:],
                 queueOverflowCount: state.queueOverflowCount ?? 0,
                 abandonedCount: state.abandonedCount ?? 0,
                 splitCount: state.splitCount ?? 0,
                 legacyUnclassifiedCount: state.droppedCount,
-                oldestPendingAt: state.pending.map(\.queuedAt).min(),
+                oldestPendingAt: (state.pending.map(\.queuedAt) + [spill.oldestQueuedAt].compactMap { $0 }).min(),
                 lastAcknowledgedAt: state.lastAcknowledgedAt,
                 unreadableStateResetAt: unreadableStateResetAt,
                 inboundProbesPending: (state.pendingInboundProbes?.count ?? 0)
                     + (state.activeBatch?.inboundProbes?.count ?? 0),
                 inboundProbesSent: state.sentInboundProbes ?? 0,
-                inboundProbesDropped: state.droppedInboundProbes ?? 0
+                inboundProbesDropped: state.droppedInboundProbes ?? 0,
+                setAsideCount: spill.count
             )
         }
     }
 
+    /// Moves the oldest past the limit beside the queue. Only what does not
+    /// fit there either is lost, and counted.
     private func trimToLimit() {
-        let overflow = state.pending.count - maximumPending
-        guard overflow > 0 else { return }
         let activeIDs = Set(state.activeBatch?.observationIDs ?? [])
+        // The batch in flight is not counted: it may have been brought back
+        // from beside a full queue, and would push as many out again.
+        let overflow = state.pending.count - activeIDs.count - maximumPending
+        guard overflow > 0 else { return }
         var remaining = overflow
-        var dropped: [UUID] = []
+        var moved: [PendingObservation] = []
         state.pending = state.pending.filter { entry in
             guard remaining > 0, !activeIDs.contains(entry.observationID) else { return true }
             remaining -= 1
-            dropped.append(entry.observationID)
+            moved.append(entry)
             return false
         }
-        state.queueOverflowCount = (state.queueOverflowCount ?? 0) + dropped.count
-        change.removed = dropped
+        let rows = moved.compactMap { entry in
+            (try? encoder.encode(entry)).map {
+                AgentDeliverySpill.Row(
+                    id: entry.observationID, identity: entry.observation.deliveryIdentity,
+                    queuedAt: entry.queuedAt, lastObservedAt: entry.observation.lastObservedAt, data: $0
+                )
+            }
+        }
+        let lost = moved.count - rows.count + spill.add(rows) { older, newer in
+            guard var first = try? decoder.decode(PendingObservation.self, from: older),
+                  let second = try? decoder.decode(PendingObservation.self, from: newer) else { return nil }
+            first.observation = Self.completing(first.observation, with: second.observation)
+            return try? encoder.encode(first)
+        }
+        if lost > 0 { state.queueOverflowCount = (state.queueOverflowCount ?? 0) + lost }
+        change.removed = moved.map(\.observationID)
+    }
+
+    /// The rule for two reports of one flow, as when they meet in the queue.
+    private static func completing(
+        _ earlier: ConnectionObservation, with later: ConnectionObservation
+    ) -> ConnectionObservation {
+        later.flowID == nil ? later : earlier.merging(later)
+    }
+
+    /// Brings the oldest ones set aside back to the front, as many as the
+    /// batch about to be made takes: they go before what came after them, and
+    /// an opening before the report that closes it. Caller holds the lock and
+    /// there is no batch in flight.
+    private func bringBack(_ limit: Int) throws {
+        guard spill.count > 0 else { return }
+        let rows = spill.oldest(limit)
+        guard !rows.isEmpty else { return }
+        var waiting: [String: PendingObservation] = [:]
+        for entry in state.pending { waiting[entry.observation.deliveryIdentity] = entry }
+        let known = Set(state.pending.map(\.observationID))
+        var restored: [PendingObservation] = []
+        var joined = Set<UUID>()
+        for row in rows where !known.contains(row.id) {
+            guard var entry = try? decoder.decode(PendingObservation.self, from: row.data) else {
+                state.queueOverflowCount = (state.queueOverflowCount ?? 0) + 1
+                continue
+            }
+            if let reason = Self.contractRejection(entry.observation) {
+                state.contractRejectedCount = (state.contractRejectedCount ?? 0) + 1
+                var reasonCounts = state.contractRejectionReasons ?? [:]
+                reasonCounts[reason.rawValue, default: 0] += 1
+                state.contractRejectionReasons = reasonCounts
+                continue
+            }
+            // A later report of the same flow is still in the queue: the two
+            // go as one, in the earlier one's turn.
+            if let later = waiting[entry.observation.deliveryIdentity] {
+                entry.observation = Self.completing(entry.observation, with: later.observation)
+                joined.insert(later.observationID)
+            }
+            restored.append(entry)
+        }
+        state.pending.removeAll { joined.contains($0.observationID) }
+        state.pending.insert(contentsOf: restored, at: 0)
+        change.restored = restored
+        change.removed = Array(joined)
+        try spill.remove(rows.map(\.id)) { try persist() }
     }
 
     /// Saves what has changed: a line on the log, or the whole state when the
@@ -695,6 +779,8 @@ public final class AgentDeliveryQueue: @unchecked Sendable {
         if saved.activeBatchChanged != true { saved.counters.activeBatch = nil }
         if saved.probesChanged != true { saved.counters.pendingInboundProbes = nil }
         if saved.upserted?.isEmpty == true { saved.upserted = nil }
+        if saved.restored?.isEmpty == true { saved.restored = nil }
+        if saved.removed?.isEmpty == true { saved.removed = nil }
         // Until the line is on disk, only a whole state can be trusted to hold
         // this change.
         needsStateFile = true
@@ -722,6 +808,10 @@ public final class AgentDeliveryQueue: @unchecked Sendable {
         fileURL.appendingPathExtension("log")
     }
 
+    private static func spillURL(for fileURL: URL) -> URL {
+        fileURL.deletingPathExtension().appendingPathExtension("spill.sqlite")
+    }
+
     /// The state as it would be saved, without the name of its log, so a test
     /// can tell that a restart ends with exactly what was there before.
     func encodedState() throws -> Data {
@@ -747,6 +837,10 @@ public final class AgentDeliveryQueue: @unchecked Sendable {
             guard let change = try? decoder.decode(Change.self, from: Data(line)) else { return }
             if let taken = change.takenOpenings {
                 state.sentOpenings?.removeAll { taken.contains($0.observationID) }
+            }
+            if let restored = change.restored {
+                state.pending.insert(contentsOf: restored, at: 0)
+                positions = positionsOfPending()
             }
             for entry in change.upserted ?? [] {
                 if let position = positions[entry.observationID] {
