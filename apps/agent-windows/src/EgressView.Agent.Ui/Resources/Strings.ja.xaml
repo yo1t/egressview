@@ -142,7 +142,7 @@
   <system:String x:Key="MuteDays7">7日</system:String>
   <system:String x:Key="MuteDays30">30日</system:String>
   <system:String x:Key="MuteReasonLabel">理由（任意、500字まで）</system:String>
-  <system:String x:Key="MuteConfirm">通知を止める</system:String>
+  <system:String x:Key="MuteConfirm">止める</system:String>
   <system:String x:Key="MuteCancel">キャンセル</system:String>
   <system:String x:Key="MuteRemove">解除</system:String>
   <system:String x:Key="MuteRemoveSaysFormat">{0} の通知の停止を解除</system:String>
