@@ -36,7 +36,7 @@ public sealed class AppTrafficPanel : Border
     }
 
     private readonly Button fold = new() { Padding = new Thickness(6, 3, 10, 3), HorizontalAlignment = HorizontalAlignment.Left };
-    private readonly TextBlock foldMark = new() { Width = 18, FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock foldMark = new() { Width = 18, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
     private readonly ComboBox measureChoice = new() { MinWidth = 150 };
     private readonly TextBlock hint = new()
     {

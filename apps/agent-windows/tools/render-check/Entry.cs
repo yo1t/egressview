@@ -1807,6 +1807,16 @@ internal static class Entry
                 if (Math.Abs(grid.ActualHeight - expected) > 1) faults.Add($"at {height}: the cards are {grid.ActualHeight:F0}px high in a {dashboard.ActualHeight:F0}px space");
                 Console.WriteLine($"dashboard-{height}: top {top:F0}, cards {grid.ActualHeight:F0} of {dashboard.ActualHeight:F0}");
             }
+            // A 1920 x 1080 screen at 150% leaves about 690 for the window. All
+            // four cards show there without scrolling, down to the last line.
+            window.Width = MainWindow.MinimumWindowWidth;
+            window.Height = 690;
+            window.UpdateLayout();
+            var low = (ScrollViewer)window.FindName("NetworkDashboard")!;
+            Console.WriteLine($"dashboard-690: cards {low.ExtentHeight:F0} of {low.ViewportHeight:F0}");
+            if (low.ScrollableHeight > 0.5) faults.Add($"at 690: {low.ScrollableHeight:F0}px of the cards are out of sight");
+            if (((FrameworkElement)window.FindName("CoverageNote")!).Parent is FrameworkElement overview && System.Windows.Controls.Primitives.LayoutInformation.GetLayoutClip(overview) is not null)
+                faults.Add("at 690: the foot of the overview is cut off");
             if (faults.Count > 0) throw new InvalidOperationException($"The network dashboard does not follow the window: {string.Join("; ", faults)}");
         }
         finally { window.Close(); }

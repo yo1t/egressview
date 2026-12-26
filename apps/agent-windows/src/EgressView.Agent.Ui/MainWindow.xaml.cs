@@ -717,9 +717,7 @@ public partial class MainWindow : Window
         // drawn at its minimum width looks the same whether it lasted ten
         // seconds or three minutes.
         MonitoringGapLegend.Visibility = data.MonitoringGaps.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        if (data.MonitoringGaps.Count > 0)
-            MonitoringGapLegendText.Text = string.Format(CultureInfo.CurrentCulture,
-                LocalizationManager.Text("MonitoringGapLegend"), FormatDuration(data.MonitoringGapSeconds));
+        FitTimelineLegend();
         FlowCaption.Text = IsByteMetric ? LocalizationManager.Text("RibbonBytes") : LocalizationManager.Text("RibbonConnections");
         TimelineCaption.Text = IsByteMetric ? LocalizationManager.Text("TimelineBytes") : LocalizationManager.Text("TimelineTotal");
         AutomationProperties.SetHelpText(FlowDiagram, FlowCaption.Text);
@@ -2157,7 +2155,7 @@ public partial class MainWindow : Window
 
     private void SetMonitoringState(bool healthy, bool enabled = true, string? issueCode = null, string? issueAction = null)
     {
-        SetMonitoringBadgeText(enabled ? LocalizationManager.Text(healthy ? "Monitoring" : "NeedsAttention") : LocalizationManager.Text("MonitoringStopped"));
+        SetMonitoringBadgeText(enabled ? LocalizationManager.Text(healthy ? "MonitoringOn" : "NeedsAttention") : LocalizationManager.Text("MonitoringStopped"));
         var foreground = !enabled ? "TextSecondaryBrush" : healthy ? "SuccessBrush" : "ErrorBrush";
         var background = !enabled ? "SurfaceSecondaryBrush" : healthy ? "SuccessSoftBrush" : "ErrorSoftBrush";
         MonitoringStatus.Foreground = (System.Windows.Media.Brush)FindResource(foreground);
@@ -2330,6 +2328,10 @@ public partial class MainWindow : Window
     /// the names -- which is the point, the ribbons had more room than they
     /// needed once the names moved out of the canvas.
     ///
+    /// No narrower than its title and the switch beside it need, though: in a
+    /// low window the switch went under the title and took that height from
+    /// the globe.
+    ///
     /// Done here rather than in the XAML because both numbers depend on the
     /// height, and a star column cannot be told about one.
     /// The dashboard fills the height it is shown in, set here from the
@@ -2354,8 +2356,29 @@ public partial class MainWindow : Window
         var width = Math.Max(1, DashboardGrid.ActualWidth);
         var topHeight = DashboardTopRow.ActualHeight;
         if (topHeight > 1)
-            GlobeColumn.Width = new GridLength(Math.Min(topHeight + 14, width * 0.5));
+            GlobeColumn.Width = new GridLength(Math.Min(Math.Max(topHeight + 14, 344), width * 0.5));
         SankeyColumn.Width = new GridLength(Math.Min(Math.Max(width * 0.48, 336), Math.Max(340, width - 340)));
+        FitTimelineLegend();
+    }
+
+    /// What the bands in the timeline mean. In a low window the sentences
+    /// would take the height from the bars, so there each says only what its
+    /// band is; the whole sentence is one hover away, and a screen reader
+    /// always gets it.
+    private void FitTimelineLegend()
+    {
+        if (currentAnalysis is not { } data) return;
+        var low = DashboardMiddleRow.ActualHeight is > 0 and < 280;
+        void Say(TextBlock text, string whole, string brief)
+        {
+            text.Text = low ? brief : whole;
+            ToolTipService.SetToolTip(text, low ? whole : null);
+            AutomationProperties.SetName(text, whole);
+        }
+        Say(SleepLegendText, LocalizationManager.Text("SleepLegend"), LocalizationManager.Text("SleepLegendShort"));
+        var gaps = FormatDuration(data.MonitoringGapSeconds);
+        Say(MonitoringGapLegendText, string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("MonitoringGapLegend"), gaps),
+            string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("MonitoringGapLegendShort"), gaps));
     }
 
     private void Rotate_Click(object sender, RoutedEventArgs e)
