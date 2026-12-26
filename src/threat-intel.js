@@ -16,6 +16,30 @@ const Database = require('better-sqlite3');
 // IP set: exact match
 const threatIps = new Map(); // ip → { source, tag, port? }
 
+// What each feed lists, kept apart: source → { ips, domains }. A host can be on
+// two lists. Merged as they arrived, the last feed fetched owned the verdict,
+// so on 2026-12-26 about 80 connections changed between ThreatFox's and
+// URLhaus's every time a URLhaus download failed, and back when it succeeded.
+const feedEntries = new Map();
+// Which feed's entry is used when two are equally sure of a host.
+const MERGE_ORDER = ['urlhaus', 'threatfox', 'feodo'];
+
+/** Rebuild what is matched against: for each host, the surest listing. */
+function mergeFeedEntries() {
+  threatIps.clear();
+  threatDomains.clear();
+  for (const source of MERGE_ORDER) {
+    const listed = feedEntries.get(source);
+    if (!listed) continue;
+    for (const [entries, merged] of [[listed.ips, threatIps], [listed.domains, threatDomains]]) {
+      for (const [host, entry] of entries) {
+        const kept = merged.get(host);
+        if (!kept || (kept.confidence === 'low' && entry.confidence !== 'low')) merged.set(host, entry);
+      }
+    }
+  }
+}
+
 /**
  * What each feed is currently contributing, and when it last managed to (P3-54).
  *
@@ -51,23 +75,45 @@ const feedState = new Map();
 const DB_PATH = path.join(__dirname, '..', '.egressview.db');
 let db = null;
 
-function initDb(dbPath) {
-  db = new Database(dbPath || DB_PATH);
-  db.pragma('journal_mode = WAL');
-  db.pragma('busy_timeout = 5000');
-  db.exec(`
+const CACHE_SCHEMA = `
     CREATE TABLE IF NOT EXISTS threat_indicator_cache (
       kind       TEXT NOT NULL,
       value      TEXT NOT NULL,
       source     TEXT NOT NULL,
       meta       TEXT,
       fetchedAt  INTEGER NOT NULL,
-      PRIMARY KEY (kind, value)
+      PRIMARY KEY (kind, value, source)
     );
     CREATE INDEX IF NOT EXISTS idx_threat_cache_source
       ON threat_indicator_cache(source);
-  `);
+`;
+
+function initDb(dbPath) {
+  db = new Database(dbPath || DB_PATH);
+  db.pragma('journal_mode = WAL');
+  db.pragma('busy_timeout = 5000');
+  rebuildCacheWithSourceKey();
+  db.exec(CACHE_SCHEMA);
   return loadFromDisk();
+}
+
+/**
+ * The table used to hold one row per host, so of two feeds listing the same
+ * host only the one written last came back after a restart.
+ */
+function rebuildCacheWithSourceKey() {
+  const key = db.prepare("SELECT name FROM pragma_table_info('threat_indicator_cache') WHERE pk > 0").all();
+  if (!key.length || key.some(column => column.name === 'source')) return;
+  db.transaction(() => {
+    db.exec(`
+      DROP INDEX IF EXISTS idx_threat_cache_source;
+      ALTER TABLE threat_indicator_cache RENAME TO threat_indicator_cache_old;
+      ${CACHE_SCHEMA}
+      INSERT INTO threat_indicator_cache (kind, value, source, meta, fetchedAt)
+        SELECT kind, value, source, meta, fetchedAt FROM threat_indicator_cache_old;
+      DROP TABLE threat_indicator_cache_old;
+    `);
+  })();
 }
 
 function closeDb() {
@@ -178,8 +224,11 @@ function loadFromDisk() {
     for (const row of rows) {
       let meta = {};
       try { meta = JSON.parse(row.meta) || {}; } catch { meta = {}; }
-      if (row.kind === 'ip') threatIps.set(row.value, { ...meta, source: row.source });
-      else if (row.kind === 'domain') threatDomains.set(row.value, { ...meta, source: row.source });
+      if (row.kind === 'ip' || row.kind === 'domain') {
+        if (!feedEntries.has(row.source)) feedEntries.set(row.source, { ips: new Map(), domains: new Map() });
+        const listed = feedEntries.get(row.source);
+        (row.kind === 'ip' ? listed.ips : listed.domains).set(row.value, { ...meta, source: row.source });
+      }
       else if (row.kind === 'cidr' && Number.isFinite(meta.network) && Number.isFinite(meta.prefix)) {
         threatCidrs.push({ ...meta, source: row.source });
         cidrIndex = null;
@@ -189,6 +238,7 @@ function loadFromDisk() {
       state.fetchedAt = Math.max(state.fetchedAt, row.fetchedAt);
       perSource.set(row.source, state);
     }
+    mergeFeedEntries();
     for (const [source, state] of perSource) {
       // restoredAt, not lastSuccessAt. Nothing has answered yet in this
       // process, and saying otherwise would hide the thing part A exposes.
@@ -447,15 +497,14 @@ function ipToNum(ip) {
  */
 function _applyFeedResults(results, { deferCache = false, parsed = {} } = {}) {
   const cacheJobs = [];
-  const newIps     = new Map(threatIps);
-  const newDomains = new Map(threatDomains);
   const newCidrs   = [...threatCidrs];
 
   // Feodo Tracker
   if (results[0].status === 'fulfilled') {
     const entries = parsed.feodo ?? parseFeodoTracker(results[0].value.data);
-    for (const [ip, v] of newIps) { if (v.source === 'feodo') newIps.delete(ip); }
-    for (const e of entries) { newIps.set(e.ip, { source: e.source, tag: e.tag, port: e.port }); }
+    const ips = new Map();
+    feedEntries.set('feodo', { ips, domains: new Map() });
+    for (const e of entries) { ips.set(e.ip, { source: e.source, tag: e.tag, port: e.port }); }
     logger.info(`[threat-intel] Feodo: ${entries.length} IPs`);
     recordFeed('feodo', { count: entries.length });
     cacheJobs.push({ source: 'feodo', rows: entries.map(e => ({
@@ -469,8 +518,9 @@ function _applyFeedResults(results, { deferCache = false, parsed = {} } = {}) {
   // ThreatFox
   if (results[1].status === 'fulfilled') {
     const entries = parsed.threatfox ?? parseThreatFox(results[1].value.data);
-    for (const [ip,  v] of newIps)     { if (v.source === 'threatfox') newIps.delete(ip); }
-    for (const [dom, v] of newDomains) { if (v.source === 'threatfox') newDomains.delete(dom); }
+    const ips = new Map();
+    const domains = new Map();
+    feedEntries.set('threatfox', { ips, domains });
     // One indicator can appear as several IOCs (an ip:port and a url on the
     // same address, a domain reported both as compromised and not). The
     // stronger reading wins, so a C2 address is never downgraded by a
@@ -488,8 +538,8 @@ function _applyFeedResults(results, { deferCache = false, parsed = {} } = {}) {
       if (e.port) meta.port = e.port;
       if (e.url) meta.url = e.url;
       if (e.confidence) meta.confidence = e.confidence;
-      if (e.domain) newDomains.set(e.domain, { source: e.source, ...meta });
-      else newIps.set(e.ip, { source: e.source, ...meta });
+      if (e.domain) domains.set(e.domain, { source: e.source, ...meta });
+      else ips.set(e.ip, { source: e.source, ...meta });
       rows.push({ kind: e.domain ? 'domain' : 'ip', value: e.domain || e.ip, meta });
     }
     const domainCount = rows.filter(r => r.kind === 'domain').length;
@@ -504,11 +554,12 @@ function _applyFeedResults(results, { deferCache = false, parsed = {} } = {}) {
   // URLhaus — owns both IPs and domains with 'urlhaus' source
   if (results[2].status === 'fulfilled') {
     const entries = parsed.urlhaus ?? parseUrlhaus(results[2].value.data);
-    for (const [ip,  v] of newIps)     { if (v.source === 'urlhaus') newIps.delete(ip); }
-    for (const [dom, v] of newDomains) { if (v.source === 'urlhaus') newDomains.delete(dom); }
+    const ips = new Map();
+    const domains = new Map();
+    feedEntries.set('urlhaus', { ips, domains });
     for (const e of entries) {
-      if (e.type === 'ip') { newIps.set(e.value,     { source: e.source, tag: e.tag, url: e.url, confidence: e.confidence }); }
-      else                  { newDomains.set(e.value, { source: e.source, tag: e.tag, url: e.url, confidence: e.confidence }); }
+      if (e.type === 'ip') { ips.set(e.value,     { source: e.source, tag: e.tag, url: e.url, confidence: e.confidence }); }
+      else                  { domains.set(e.value, { source: e.source, tag: e.tag, url: e.url, confidence: e.confidence }); }
     }
     logger.info(`[threat-intel] URLhaus: ${entries.length} entries (IPs + domains)`);
     recordFeed('urlhaus', { count: entries.length });
@@ -541,8 +592,7 @@ function _applyFeedResults(results, { deferCache = false, parsed = {} } = {}) {
   }
 
   // Atomic swap
-  threatIps.clear();     for (const [k, v] of newIps)     threatIps.set(k, v);
-  threatDomains.clear(); for (const [k, v] of newDomains) threatDomains.set(k, v);
+  mergeFeedEntries();
   threatCidrs.length = 0; threatCidrs.push(...newCidrs); cidrIndex = null;
 
   lastFetch = Date.now();
@@ -832,9 +882,14 @@ function getStats() {
  * each start re-saved and re-broadcast about 98,900 connections (98,897 on
  * 2026-09-22, 98,614 on 2026-09-23), where the hourly re-match of the same
  * cache finds between 1 and 7.
+ *
+ * The URL is an example, not part of the verdict: URLhaus names the newest one
+ * on the host, so a shared service such as GitHub gets another every few hours.
  */
+const VERDICT_FIELDS = ['source', 'tag', 'confidence', 'port', 'matchType', 'matchValue'];
 function threatChanged(previous, next) {
-  return JSON.stringify(previous ?? null) !== JSON.stringify(next ?? null);
+  if (!previous || !next) return Boolean(previous) !== Boolean(next);
+  return VERDICT_FIELDS.some(field => previous[field] !== next[field]);
 }
 
 /**
@@ -852,10 +907,11 @@ async function reMatchConnections(entries, { match = matchThreatIntel, chunk = 5
     if (threatChanged(entry.threat, next)) {
       entry.threat = next;
       updated.push(entry);
-    } else if (entry.threat === undefined) {
-      // Record the verdict so the next pass compares like with like. Nothing
-      // changed for anyone watching, so it is neither saved nor broadcast.
-      entry.threat = null;
+    } else {
+      // Record the verdict so the next pass compares like with like, and so the
+      // example URL is the current one. Nothing changed for anyone watching, so
+      // it is neither saved nor broadcast.
+      entry.threat = next;
     }
     if (++processed % chunk === 0) {
       await new Promise(resolve => setImmediate(resolve));
@@ -888,5 +944,5 @@ module.exports = {
   _persistFeeds: persistFeeds,
   _parseFeedsOffThread: parseFeedsOffThread,
   _isFetching: () => fetching,
-  _resetForTest: () => { persistedDigest.clear(); threatIps.clear(); threatDomains.clear(); threatCidrs.length = 0; cidrIndex = null; fetching = false; lastFetch = 0; },
+  _resetForTest: () => { persistedDigest.clear(); feedEntries.clear(); threatIps.clear(); threatDomains.clear(); threatCidrs.length = 0; cidrIndex = null; fetching = false; lastFetch = 0; },
 };
