@@ -2910,6 +2910,125 @@
         }
       }
     },
+    "/api/agents/recent-traffic": {
+      "get": {
+        "summary": "GET /api/agents/recent-traffic",
+        "description": "Requires `auth.admin`. The request body is not described here.",
+        "security": [
+          {
+            "sessionCookie": [
+              "auth.admin"
+            ]
+          },
+          {
+            "apiToken": [
+              "auth.admin"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Declared by the server, and checked in CI.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "number"
+                    },
+                    "to": {
+                      "type": "number"
+                    },
+                    "totalApps": {
+                      "type": "number"
+                    },
+                    "apps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "agentId": {
+                            "type": "string"
+                          },
+                          "hostName": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "processName": {
+                            "type": "string"
+                          },
+                          "flows": {
+                            "type": "number"
+                          },
+                          "flowsWithBytes": {
+                            "type": "number"
+                          },
+                          "bytesIn": {
+                            "type": "number"
+                          },
+                          "bytesOut": {
+                            "type": "number"
+                          },
+                          "privateBytes": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "agentId",
+                          "hostName",
+                          "processName",
+                          "flows",
+                          "flowsWithBytes",
+                          "bytesIn",
+                          "bytesOut",
+                          "privateBytes"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "from",
+                    "to",
+                    "totalApps",
+                    "apps"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No usable credential."
+          },
+          "403": {
+            "description": "Authenticated, but not permitted."
+          },
+          "500": {
+            "description": "Observed under test. Shape observed under test, not a guarantee: responses are not validated on the way out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "x-observed": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/agents/transport": {
       "get": {
         "summary": "GET /api/agents/transport",
@@ -13116,6 +13235,7 @@
       "GET /api/agents/details",
       "GET /api/agents/inbound-probes",
       "GET /api/agents/outbound-candidates",
+      "GET /api/agents/recent-traffic",
       "GET /api/agents/uptime",
       "GET /api/ai/conversations",
       "GET /api/ai/conversations/:id",

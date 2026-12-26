@@ -1078,4 +1078,17 @@ function openLogFor({ mac = null, ip = null, filters = {} } = {}) {
   switchView('log');
 }
 
-export { buildConnectionExportUrl, downloadConnectionExport, updateLogView, initLog, resetAndFetch, setLogThreatFilter, openLogFor };
+/** The application the log is narrowed to, whoever narrowed it. */
+function getLogAppFilter() {
+  return logFilters.app?.value || null;
+}
+
+/** Shows only one application's connections, or all again with null. */
+function setLogAppFilter(name) {
+  if (name) logFilters.app = { mode: 'startsWith', value: name };
+  else delete logFilters.app;
+  document.querySelector('.log-search-icon[data-col="app"]')?.classList.toggle('active', Boolean(name));
+  resetAndFetch();
+}
+
+export { buildConnectionExportUrl, downloadConnectionExport, updateLogView, initLog, resetAndFetch, setLogThreatFilter, openLogFor, setLogAppFilter, getLogAppFilter };

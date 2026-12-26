@@ -2960,6 +2960,81 @@
         ]
       }
     },
+    "GET /api/agents/recent-traffic": {
+      "200": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "integer"
+          },
+          "to": {
+            "type": "integer"
+          },
+          "totalApps": {
+            "type": "integer"
+          },
+          "apps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "processName": {
+                  "type": "string"
+                },
+                "flows": {
+                  "type": "integer"
+                },
+                "flowsWithBytes": {
+                  "type": "integer"
+                },
+                "bytesIn": {
+                  "type": "integer"
+                },
+                "bytesOut": {
+                  "type": "integer"
+                },
+                "privateBytes": {
+                  "type": "integer"
+                },
+                "hostName": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "agentId",
+                "bytesIn",
+                "bytesOut",
+                "flows",
+                "flowsWithBytes",
+                "hostName",
+                "privateBytes",
+                "processName"
+              ]
+            }
+          }
+        },
+        "required": [
+          "apps",
+          "from",
+          "to",
+          "totalApps"
+        ]
+      },
+      "500": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ]
+      }
+    },
     "GET /api/agents/uptime": {
       "200": {
         "type": "object",

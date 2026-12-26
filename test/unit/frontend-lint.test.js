@@ -87,6 +87,7 @@ const APP_SCRIPT_FILES = [
   'router-settings.js',
   'agent-view.js',
   'daily-changes.js',
+  'recent-app-traffic.js',
   'main.js',
 ];
 
@@ -610,8 +611,13 @@ describe('Frontend TDZ lint', () => {
       .map(([file]) => file)
       .sort();
     assert.deepEqual(filesWithRuntimeStyles, [
-      'devices.js', 'graph-panels.js', 'log.js', 'notif-log.js', 'stats-charts.js',
+      'devices.js', 'graph-panels.js', 'log.js', 'notif-log.js', 'recent-app-traffic.js', 'stats-charts.js',
     ]);
+
+    // One bar's length, a share of the longest.
+    assert.deepEqual(moduleSources['recent-app-traffic.js'].split('\n')
+      .filter(line => /\.style(?:\.|\s*=)/.test(line)).map(line => line.trim()),
+    ['fill.style.width = `${Math.max(1, (total / largest) * 100)}%`;']);
 
     const panelStyles = moduleSources['graph-panels.js']
       .split('\n')
