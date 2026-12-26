@@ -55,6 +55,7 @@ const APP_SCRIPT_FILES = [
   'stats-helpers.js',
   'stats-charts.js',
   'stats-map.js',
+  'stats-globe-gl.js',
   'threat-popup.js',
   'beacon.js',
   'devices.js',

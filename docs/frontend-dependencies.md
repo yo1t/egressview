@@ -83,6 +83,9 @@ resolved by the ES module graph rather than script tags:
   stack/line chart-mode toggle
 - `stats-map.js` — globe and flat-map rendering; owns all map state
   (projection, rotation, spin, particles, zoom/pan, resize bookkeeping)
+- `stats-globe-gl.js` — draws the globe on the graphics card; keeps no page
+  state. Where a browser has no card for it, or takes it away,
+  `stats-map.js` draws its SVG globe instead
 
 ## Settings sections (P2-39)
 

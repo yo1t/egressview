@@ -162,3 +162,31 @@ describe('エージェントで絞った一覧の下ごしらえの共有（P3-1
     db.close();
   });
 });
+
+describe('groupLocationsForDsts', () => {
+  const history = require('../../src/history');
+  const now = Date.now();
+  const row = (dst, org, lat, src = '192.0.2.10', lastSeen = now) => ({
+    src, dst, dport: 443, proto: 'TCP', org, country: 'US', lat, lon: 10, firstSeen: lastSeen - 1000, lastSeen, ttl: 60,
+  });
+
+  it('names places as the map summary does, for the period and device asked for', () => {
+    history._initForTest(':memory:');
+    history.seedConnections([
+      row('203.0.113.1', 'Example Hosting', 1),
+      row('203.0.113.2', 'Example Hosting', 2),
+      row('203.0.113.3', '', 3, '192.0.2.11'),
+      row('203.0.113.4', 'Old', 4, '192.0.2.10', now - 10 * 86_400_000),
+    ]);
+    const from = now - 86_400_000;
+    const dsts = ['203.0.113.2', '203.0.113.3', '203.0.113.4'];
+    const places = history.groupLocationsForDsts(from, null, dsts);
+    assert.deepEqual(places.sort((a, b) => a.lat - b.lat), [
+      { key: 'Example Hosting', lat: 2, lon: 10 }, { key: '203.0.113.3', lat: 3, lon: 10 },
+    ]);
+    const drawn = history.summarizeByTimeRange(from, null).byLocation.map(p => `${p.key} ${p.lat} ${p.lon}`);
+    for (const p of places) assert.ok(drawn.includes(`${p.key} ${p.lat} ${p.lon}`));
+    assert.deepEqual(history.groupLocationsForDsts(from, null, dsts, { src: '192.0.2.11' }).map(p => p.lat), [3]);
+    assert.deepEqual(history.groupLocationsForDsts(from, null, []), []);
+  });
+});

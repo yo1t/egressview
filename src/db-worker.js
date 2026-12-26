@@ -63,6 +63,7 @@ const HISTORY_READS = new Set([
   'queryByTimeRangePaged',
   'countByTimeRange',
   'groupDstByTimeRange',
+  'groupLocationsForDsts',
   'summarizeByTimeRange',
   'countFactsByTimeRange',
   // The AI context and the AI notifications (P3-190).

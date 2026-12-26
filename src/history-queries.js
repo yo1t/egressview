@@ -244,6 +244,9 @@ const AGENT_ONLY_FLOWS_MAX_TABLES = 8;
 // without it. It exists only so the planner sees a range it can search.
 const OPEN_ENDED_LAST_SEEN = Number.MAX_SAFE_INTEGER;
 
+// What the summary calls a destination: its organisation, name or address.
+const MAP_TARGET_SQL = "COALESCE(NULLIF(org, ''), NULLIF(dstHost, ''), dst)";
+
 /**
  * The time conditions for a query, always two-sided when there is a lower
  * bound. Same rows as before; a plan that can use the time index.
@@ -489,6 +492,29 @@ function createHistoryQueries({
     ).all(...source.params, ...params);
   }
 
+  // Where the summary's map puts a given (small) set of destination IPs: the
+  // same grouping as `byLocation`, so a row of one can be found in the other.
+  function groupLocationsForDsts(from, to, dsts, { src = null, sourceScope = null } = {}) {
+    const db = getDb();
+    if (!db || !Array.isArray(dsts) || dsts.length === 0) return [];
+    const capped = dsts.slice(0, 500);
+    const time = timeRangeConditions(from, to);
+    const scoped = sourceScopeCondition(sourceScope, 'c');
+    const conditions = [
+      ...time.conditions, `dst IN (${capped.map(() => '?').join(',')})`,
+      'lat IS NOT NULL', 'lon IS NOT NULL',
+    ];
+    const params = [...time.params, ...capped];
+    if (src != null) { conditions.push('src = ?'); params.push(src); }
+    if (scoped.condition) conditions.push(scoped.condition);
+    params.push(...scoped.params);
+    const source = scopedSource(sourceScope, 'c', { from, to });
+    return db.prepare(
+      `${source.cte} SELECT DISTINCT ${MAP_TARGET_SQL} AS key, lat, lon
+       FROM ${source.from} WHERE ${conditions.join(' AND ')}`
+    ).all(...source.params, ...params);
+  }
+
   // Which source devices contacted a given (small) set of destination IPs.
   // Used by the AI context to link devices to threat destinations. Bounded by
   // both the destination list size and a hard row cap so it never scans wide.
@@ -610,7 +636,7 @@ function createHistoryQueries({
     if (scoped.condition) conditions.push(scoped.condition);
     params.push(...scoped.params);
     const where = conditions.length ? ' WHERE ' + conditions.join(' AND ') : '';
-    const targetExpr = "COALESCE(NULLIF(org, ''), NULLIF(dstHost, ''), dst)";
+    const targetExpr = MAP_TARGET_SQL;
     const countRow = timed('range', () => db.prepare(
       `${source.cte} SELECT COUNT(*) AS total, MIN(lastSeen) AS minLastSeen, MAX(lastSeen) AS maxLastSeen
        FROM ${source.from}${where}`
@@ -997,6 +1023,7 @@ function createHistoryQueries({
     createConnectionExportReader,
     groupAgentOnlyDstByTimeRange,
     groupDstByTimeRange,
+    groupLocationsForDsts,
     groupServiceByTimeRange,
     groupSrcForDstsByTimeRange,
     groupSrcByTimeRange,

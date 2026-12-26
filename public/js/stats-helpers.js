@@ -52,10 +52,34 @@ export function mapPointsFromSummary(summary) {
       country: r.country || '',
       srcs: new Map(),
       maxTtl: r.maxTtl || 0,
-      threat: false,
+      threat: r.threat === true,
       totalSessions: r.totalSessions || 0,
       freshness: Math.max(0.15, Math.min(1.0, (r.maxTtl || 0) / 300)),
     }));
+}
+
+// Points along a drawn SVG path, evenly spaced, so that moving a dot along it
+// does not ask the browser to measure the path again for every frame.
+const ROUTE_STEPS = 32;
+
+export function sampleRoute(path) {
+  const length = path.getTotalLength();
+  if (length < 5) return null;
+  return Array.from({ length: ROUTE_STEPS + 1 }, (_, i) => {
+    const { x, y } = path.getPointAtLength(length * i / ROUTE_STEPS);
+    return [x, y];
+  });
+}
+
+// `phase` runs from 0 at the start of the route to 1 at its end.
+export function routePoint(route, phase) {
+  const at = Math.max(0, Math.min(1, phase)) * (route.length - 1);
+  const i = Math.min(route.length - 2, Math.floor(at));
+  const f = at - i;
+  return [
+    route[i][0] + (route[i + 1][0] - route[i][0]) * f,
+    route[i][1] + (route[i + 1][1] - route[i][1]) * f,
+  ];
 }
 
 export function truncateLabel(s, maxLen) {
