@@ -468,6 +468,7 @@ internal static class Entry
         try
         {
             VerifyDashboardFollowsWindowHeight();
+            VerifySettingsSectionsLineUp(application);
             VerifyLogKeepsItsRows();
             VerifyFindingCardOpens();
             VerifyChangeTicker();
@@ -1820,6 +1821,77 @@ internal static class Entry
             if (faults.Count > 0) throw new InvalidOperationException($"The network dashboard does not follow the window: {string.Join("; ", faults)}");
         }
         finally { window.Close(); }
+    }
+
+    private static ScrollViewer? ScrollViewerIn(DependencyObject parent)
+    {
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(parent); index++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, index);
+            if ((child as ScrollViewer ?? ScrollViewerIn(child)) is { } found) return found;
+        }
+        return null;
+    }
+
+    /// Every settings section starts at the same place and is as wide as the
+    /// others, its cards stand apart, and the list of sections fits its column.
+    ///
+    /// The sections are shown and hidden directly rather than selected, because
+    /// selecting one is remembered in this user's settings.
+    private static void VerifySettingsSectionsLineUp(Application application)
+    {
+        var original = application.Resources.MergedDictionaries.First(dictionary => dictionary.Source?.OriginalString.Contains("Strings.", StringComparison.Ordinal) == true);
+        var strings = original;
+        var window = new MainWindow { WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000, Width = 1280, Height = 690, ShowActivated = false, ShowInTaskbar = false };
+        window.Show();
+        try
+        {
+            var faults = new List<string>();
+            ((System.Windows.Controls.TabControl)window.FindName("MainTabs")!).SelectedIndex = 5;
+            var sections = new[] { "General", "Notification", "Hub", "Enrichment", "Ai", "History", "Diagnostics", "Update", "Uninstall", "About" }
+                .Select(name => (Name: name, Panel: (StackPanel)window.FindName(name + "SettingsSection")!)).ToArray();
+            var list = (System.Windows.Controls.ListBox)window.FindName("SettingsSectionChoice")!;
+            foreach (var language in new[] { "en", "ja" })
+            {
+                application.Resources.MergedDictionaries.Remove(strings);
+                strings = new ResourceDictionary { Source = new Uri($"pack://application:,,,/EgressView.Agent.Ui;component/Resources/Strings.{language}.xaml") };
+                application.Resources.MergedDictionaries.Add(strings);
+                foreach (var width in new[] { MainWindow.MinimumWindowWidth, 1440d })
+                {
+                    window.Width = width;
+                    var places = new List<(string Name, double Left, double Width)>();
+                    foreach (var shown in sections)
+                    {
+                        foreach (var section in sections) section.Panel.Visibility = section == shown ? Visibility.Visible : Visibility.Collapsed;
+                        window.UpdateLayout();
+                        places.Add((shown.Name, shown.Panel.TranslatePoint(new System.Windows.Point(0, 0), window).X, shown.Panel.ActualWidth));
+                        var cards = shown.Panel.Children.OfType<Border>().Where(card => card.IsVisible).ToArray();
+                        foreach (var (above, below) in cards.Zip(cards.Skip(1)))
+                        {
+                            var gap = below.TranslatePoint(new System.Windows.Point(0, 0), above).Y - above.ActualHeight;
+                            if (gap < 8) faults.Add($"{language} {width:F0} {shown.Name}: {gap:F0}px between two cards");
+                        }
+                    }
+                    foreach (var place in places.Where(place => Math.Abs(place.Left - places[0].Left) > 0.5 || Math.Abs(place.Width - places[0].Width) > 0.5))
+                        faults.Add($"{language} {width:F0} {place.Name}: at {place.Left:F0}, {place.Width:F0} wide; {places[0].Name} is at {places[0].Left:F0}, {places[0].Width:F0} wide");
+                    var viewer = ScrollViewerIn(list)!;
+                    foreach (var item in list.Items.OfType<ListBoxItem>())
+                    {
+                        item.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                        if (item.DesiredSize.Width > viewer.ViewportWidth + 0.5) faults.Add($"{language} {width:F0}: \"{item.Content}\" needs {item.DesiredSize.Width:F0}px in a {viewer.ViewportWidth:F0}px list");
+                        item.InvalidateMeasure();
+                    }
+                    Console.WriteLine($"settings-{language}-{width:F0}: sections at {places[0].Left:F0}, {places[0].Width:F0} wide");
+                }
+            }
+            if (faults.Count > 0) throw new InvalidOperationException($"The settings sections do not line up: {string.Join("; ", faults)}");
+        }
+        finally
+        {
+            window.Close();
+            application.Resources.MergedDictionaries.Remove(strings);
+            application.Resources.MergedDictionaries.Add(original);
+        }
     }
 
     /// The connection log stays readable under the chart of the busiest apps:
