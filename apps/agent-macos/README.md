@@ -344,9 +344,10 @@ first-time destination is visible as one.
 
 ### The globe's frame rate is yours to choose
 
-3, 5 or 15 frames a second, starting at 5. Six degrees a second does not need
-fifteen frames to read as motion, and the difference is battery. It stops
-entirely when the window is closed or another tab is showing — a globe nobody
+3, 5, 15 or 30 frames a second, starting at 30. The graphics chip turns the
+globe, so 30 took about 3% of one core on the Mac it was measured on; choose
+fewer to use less. Where the graphics chip cannot be used it draws at most 5 a
+second. It stops entirely when the window is closed or another tab is showing — a globe nobody
 can see does not need to turn.
 
 In any period longer than an hour, the lines to places this Mac connected to in
@@ -357,7 +358,7 @@ from what happened earlier.
 
 The agent can notify you, and each kind is a separate switch: a destination on a
 threat feed, monitoring stopping, delivery to the Hub failing, the threat
-information changing, and recovery. There is a **test notification**, so you can
+information changing, recovery, and a new version being ready. There is a **test notification**, so you can
 check the path works without waiting for something to break.
 
 Two things keep notifications from becoming noise you learn to ignore:

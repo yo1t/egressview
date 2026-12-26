@@ -97,8 +97,9 @@ describe('macOS Agent idle cost', () => {
     assert.match(window, /private final class AgentGlobeDrawingView: NSView/);
     assert.match(window, /layer\?\.drawsAsynchronously = true/);
     assert.match(window, /case energySaver = 3/);
-    assert.match(window, /case standard = 5/);
+    assert.match(window, /case low = 5/);
     assert.match(window, /case smooth = 15/);
+    assert.match(window, /case standard = 30/);
     assert.match(window, /Timer\(timeInterval: interval, repeats: true\)/);
     assert.match(settings, /@AppStorage\(AgentGlobeFrameRate\.defaultsKey\)/);
     assert.match(settings, /Picker\(L\("Frame rate"\), selection: \$globeFrameRateRaw\)/);

@@ -184,7 +184,8 @@
 "Globe animation" = "Globe animation";
 "Frame rate" = "Frame rate";
 "Energy saver (3 fps)" = "Energy saver (3 fps)";
-"Standard (5 fps)" = "Standard (5 fps)";
+"Low (5 fps)" = "Low (5 fps)";
+"Standard, smoothest (30 fps)" = "Standard, smoothest (30 fps)";
 "Smooth (15 fps)" = "Smooth (15 fps)";
 "A lower frame rate uses less CPU. Rotation continues while the globe is visible." = "A lower frame rate uses less CPU. Rotation continues while the globe is visible.";
 "EgressView Agent Settings" = "EgressView Agent Settings";

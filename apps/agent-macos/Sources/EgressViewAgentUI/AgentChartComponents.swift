@@ -242,10 +242,13 @@ extension TimeScale: @retroactive Identifiable {
 /// state. The globe reads it every frame; the window only offers it in a menu.
 public enum AgentGlobeFrameRate: Int, CaseIterable, Identifiable {
     case energySaver = 3
-    case standard = 5
+    case low = 5
     case smooth = 15
+    case standard = 30
 
     public static let defaultsKey = "agentGlobeFrameRate"
+    /// Thirty since the graphics chip turns the globe: about 3% of a core,
+    /// less than five a second cost when every line was drawn again.
     public static let defaultValue = AgentGlobeFrameRate.standard
 
     public var id: Int { rawValue }
@@ -253,9 +256,15 @@ public enum AgentGlobeFrameRate: Int, CaseIterable, Identifiable {
     public var title: String {
         switch self {
         case .energySaver: return L("Energy saver (3 fps)")
-        case .standard: return L("Standard (5 fps)")
+        case .low: return L("Low (5 fps)")
         case .smooth: return L("Smooth (15 fps)")
+        case .standard: return L("Standard, smoothest (30 fps)")
         }
     }
 
+    /// Seconds between frames. Without the graphics chip every line is drawn
+    /// again each time, so no more than five a second whatever was chosen.
+    static func interval(framesPerSecond: Int, onGPU: Bool) -> TimeInterval {
+        1 / Double(max(1, onGPU ? framesPerSecond : min(framesPerSecond, low.rawValue)))
+    }
 }
