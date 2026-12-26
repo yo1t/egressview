@@ -113,7 +113,7 @@ describe('fetching some of the threat feeds', () => {
 
   beforeEach(() => {
     threatIntel._resetForTest();
-    process.env.ABUSE_CH_AUTH_KEY = 'made-up-key';
+    process.env.ABUSE_CH_AUTH_KEY = 'made-up-key'; // pragma: allowlist secret
     urls = [];
     respond = () => ({ data: '' });
     axios.get = async url => { urls.push(new URL(url).hostname); return respond(new URL(url).hostname); };
