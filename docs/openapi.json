@@ -10142,6 +10142,360 @@
         }
       }
     },
+    "/api/daily-changes": {
+      "get": {
+        "summary": "GET /api/daily-changes",
+        "description": "Requires `auth.admin`. The request body is not described here.",
+        "security": [
+          {
+            "sessionCookie": [
+              "auth.admin"
+            ]
+          },
+          {
+            "apiToken": [
+              "auth.admin"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Declared by the server, and checked in CI.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "number"
+                    },
+                    "to": {
+                      "type": "number"
+                    },
+                    "readAt": {
+                      "type": "number"
+                    },
+                    "compared": {
+                      "type": "number"
+                    },
+                    "notCompared": {
+                      "type": "object",
+                      "properties": {
+                        "shortHistory": {
+                          "type": "number"
+                        },
+                        "noMac": {
+                          "type": "number"
+                        },
+                        "sharedMac": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "shortHistory",
+                        "noMac",
+                        "sharedMac"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "devices": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "mac": {
+                            "type": "string"
+                          },
+                          "ip": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "vendor": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "notable": {
+                            "type": "boolean"
+                          },
+                          "newCountries": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "value": {
+                                  "type": "string"
+                                },
+                                "target": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "target"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "newCountryCount": {
+                            "type": "number"
+                          },
+                          "knownCountries": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "knownCountryCount": {
+                            "type": "number"
+                          },
+                          "newPorts": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "value": {
+                                  "type": "number"
+                                },
+                                "target": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "target"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "newPortCount": {
+                            "type": "number"
+                          },
+                          "knownPorts": {
+                            "type": "array",
+                            "items": {
+                              "type": "number"
+                            }
+                          },
+                          "knownPortCount": {
+                            "type": "number"
+                          },
+                          "newSites": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "newSiteCount": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "mac",
+                          "ip",
+                          "name",
+                          "vendor",
+                          "notable",
+                          "newCountries",
+                          "newCountryCount",
+                          "knownCountries",
+                          "knownCountryCount",
+                          "newPorts",
+                          "newPortCount",
+                          "knownPorts",
+                          "knownPortCount",
+                          "newSites",
+                          "newSiteCount"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "agents": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "agentId": {
+                            "type": "string"
+                          },
+                          "hostName": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "comparable": {
+                            "type": "boolean"
+                          },
+                          "historyDays": {
+                            "type": "number"
+                          },
+                          "newApps": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "appIdentity": {
+                                  "type": "string"
+                                },
+                                "processName": {
+                                  "type": "string"
+                                },
+                                "bytesOut": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "appIdentity",
+                                "processName",
+                                "bytesOut"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "newAppCount": {
+                            "type": "number"
+                          },
+                          "smallNewApps": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "appIdentity": {
+                                  "type": "string"
+                                },
+                                "processName": {
+                                  "type": "string"
+                                },
+                                "bytesOut": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "appIdentity",
+                                "processName",
+                                "bytesOut"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "smallNewAppCount": {
+                            "type": "number"
+                          },
+                          "aboveUsual": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "appIdentity": {
+                                  "type": "string"
+                                },
+                                "processName": {
+                                  "type": "string"
+                                },
+                                "bytesOut": {
+                                  "type": "number"
+                                },
+                                "usualBytesOut": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "appIdentity",
+                                "processName",
+                                "bytesOut",
+                                "usualBytesOut"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "aboveUsualCount": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "agentId",
+                          "hostName",
+                          "comparable",
+                          "historyDays",
+                          "newApps",
+                          "newAppCount",
+                          "smallNewApps",
+                          "smallNewAppCount",
+                          "aboveUsual",
+                          "aboveUsualCount"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "from",
+                    "to",
+                    "readAt",
+                    "compared",
+                    "notCompared",
+                    "devices",
+                    "agents"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Observed under test. Shape observed under test, not a guarantee: responses are not validated on the way out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "x-observed": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No usable credential."
+          },
+          "403": {
+            "description": "Authenticated, but not permitted."
+          },
+          "500": {
+            "description": "Observed under test. Shape observed under test, not a guarantee: responses are not validated on the way out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "x-observed": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/devices": {
       "get": {
         "summary": "GET /api/devices",
@@ -12899,6 +13253,7 @@
       "GET /api/connections",
       "GET /api/connections/summary",
       "GET /api/connections/threat-counts",
+      "GET /api/daily-changes",
       "GET /api/devices",
       "GET /api/notes",
       "GET /api/routers",

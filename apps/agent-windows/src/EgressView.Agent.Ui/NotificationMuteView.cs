@@ -30,8 +30,9 @@ internal static class NotificationMuteView
                 }
                 // Only what made up a good part of it: muting one that sent
                 // little would hold nothing back.
-                foreach (var pair in record.Breakdown?.Pairs?.Where(pair => pair.BytesOut >= record.BytesOut / 10) ?? [])
-                    panel.Children.Add(Control(NotificationMuteSubject.Of(pair), mutes));
+                // One name at several addresses is one destination here.
+                foreach (var pairs in (record.Breakdown?.Pairs ?? []).GroupBy(pair => NotificationMuteSubject.Of(pair)))
+                    if (pairs.Sum(pair => (double)pair.BytesOut) >= record.BytesOut / 10d) panel.Children.Add(Control(pairs.Key, mutes));
                 break;
             case NotificationMuteSubject.DecoyPort:
                 var offered = new List<NotificationMuteSubject>();

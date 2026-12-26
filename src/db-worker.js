@@ -23,6 +23,7 @@ const { findLanScans, findAdminFanouts, WINDOW_MS: LAN_SCAN_WINDOW_MS } = requir
 const { findRelayServices } = require('./relay-service-detector');
 const { findQuietDeviceChanges } = require('./quiet-device-detector');
 const { findSilentAgents } = require('./agent-silence-detector');
+const { createDailyChanges } = require('./daily-changes');
 const { findRecentAppTraffic } = require('./recent-app-traffic');
 const { createHistoryQueries } = require('./history-queries');
 const { createNotificationLogQuery } = require('./notification-log-query');
@@ -113,7 +114,7 @@ function openReader(dbPath, sourceRouterMap = {}) {
   const refreshKinds = () => {
     kinds = new Map(db.prepare('SELECT id, kind FROM routers').all().map(row => [row.id, row.kind]));
   };
-  return { db, queries: reads, refreshKinds };
+  return { db, queries: reads, refreshKinds, dailyChanges: createDailyChanges({ getDb: () => db }) };
 }
 
 function open(dbPath, options = {}) {
@@ -204,6 +205,12 @@ const operations = {
   'quietDevices.find': ({ from }) => {
     if (!reader) throw new Error('The read thread has no database open');
     return findQuietDeviceChanges(reader.db, { from });
+  },
+  // What each device did on one day that it had not done before (P3-216). A
+  // step at a time: { pending: true } means ask again.
+  'dailyChanges.find': ({ from, to }) => {
+    if (!reader) throw new Error('The read thread has no database open');
+    return reader.dailyChanges({ from, to });
   },
   'agentGeoCache.build': () => {
     if (!reader) throw new Error('The read thread has no database open');

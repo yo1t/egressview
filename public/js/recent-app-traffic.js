@@ -6,7 +6,7 @@ import { t, tVars, currentLang } from './i18n.js?v=__ASSET_VERSION__';
 import { _BASE } from './utils.js?v=__ASSET_VERSION__';
 import { apiFetch } from './auth-socket.js?v=__ASSET_VERSION__';
 import { logMode } from './view-tabs.js?v=__ASSET_VERSION__';
-import { setLogAppFilter } from './log.js?v=__ASSET_VERSION__';
+import { getLogAppFilter, setLogAppFilter } from './log.js?v=__ASSET_VERSION__';
 import { getDisplayScope, setDisplayScope } from './display-scope.js?v=__ASSET_VERSION__';
 import { selectPresetRange } from './time-filter.js?v=__ASSET_VERSION__';
 import { formatBytes } from './agent-view.js?v=__ASSET_VERSION__';
@@ -28,8 +28,10 @@ function element(tag, text = '', className = '') {
   return node;
 }
 
+// The log's filter can also be cleared or replaced from elsewhere.
 function isSelected(app) {
-  return selected?.agentId === app.agentId && selected.processName === app.processName;
+  return selected?.agentId === app.agentId && selected.processName === app.processName
+    && getLogAppFilter() === app.processName;
 }
 
 /** Shows one app's connections in the log below; the same app again undoes it. */

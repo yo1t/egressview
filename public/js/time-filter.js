@@ -81,6 +81,17 @@ function initTimeFilter() {
 
 initTimeFilter();
 
+/** Selects a custom period without redrawing; the caller opens a view next. */
+function selectCustomRange(from, to) {
+  setCurrentTimeFilter('custom');
+  document.getElementById('time-filter-select').value = 'custom';
+  document.getElementById('custom-range').classList.add('is-visible');
+  document.getElementById('custom-from').value = toLocalDatetimeStr(new Date(from));
+  document.getElementById('custom-to').value = toLocalDatetimeStr(new Date(to));
+  setCustomRangeFrom(from);
+  setCustomRangeTo(to);
+}
+
 /** Selects one of the listed periods without redrawing; the caller does that. */
 function selectPresetRange(value) {
   setCurrentTimeFilter(value);
@@ -88,4 +99,4 @@ function selectPresetRange(value) {
   document.getElementById('custom-range').classList.remove('is-visible');
 }
 
-export { selectPresetRange, applyTimeFilter, refreshCurrentTimeFilterView, initTimeFilter };
+export { selectCustomRange, applyTimeFilter, refreshCurrentTimeFilterView, initTimeFilter, selectPresetRange };

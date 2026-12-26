@@ -29,12 +29,21 @@ public sealed record NotificationMuteSubject(string Kind, string? Application, s
     private static NotificationMuteSubject? Named(string kind, string? application, string? destination)
     {
         var name = application?.Trim() ?? "";
-        var place = destination?.Trim().TrimEnd('.') ?? "";
+        var place = WithoutAddress(destination?.Trim() ?? "").TrimEnd('.');
         return name.Length == 0 || place.Length == 0
             || name.Equals("Unknown", StringComparison.OrdinalIgnoreCase)
             || name.Equals(OutboundBaselineKeys.UnknownApplication, StringComparison.OrdinalIgnoreCase)
             ? null : new(kind, name, place);
     }
+
+    /// An anomaly keeps "name (address)". The address behind a name changes,
+    /// and a mute that kept it would hold back nothing the next time.
+    private static string WithoutAddress(string destination) =>
+        destination.EndsWith(')') && destination.LastIndexOf(" (", StringComparison.Ordinal) is > 0 and var start
+            && System.Net.IPAddress.TryParse(destination[(start + 2)..^1], out _) ? destination[..start] : destination;
+
+    /// As a subject is made now: 0.1.224 kept the address with the name.
+    internal NotificationMuteSubject Current => Kind == OutboundAnomaly ? Named(Kind, Application, Destination) ?? this : this;
 
     /// Whether a mute for this subject also covers `other`. For a decoy port,
     /// a device that goes on to try another service is news again.
@@ -218,7 +227,7 @@ public sealed class NotificationMutes(string directory)
             return [.. (JsonSerializer.Deserialize<List<NotificationMute?>>(File.ReadAllText(path)) ?? []).OfType<NotificationMute>()
                 .Where(mute => !string.IsNullOrEmpty(mute.Id) && mute.Subject is { IsValid: true } && mute.Reason is not null
                     && mute.ExpiresAt > mute.MutedAt && mute.ExpiresAt - mute.MutedAt <= Longest)
-                .DistinctBy(mute => mute.Id).Take(Capacity)];
+                .Select(mute => mute with { Subject = mute.Subject.Current }).DistinctBy(mute => mute.Id).Take(Capacity)];
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException) { return []; }
     }

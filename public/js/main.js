@@ -14,6 +14,7 @@ import { refreshCurrentTimeFilterView } from './time-filter.js?v=__ASSET_VERSION
 import { loadBeacons } from './beacon.js?v=__ASSET_VERSION__';
 import './router-settings.js?v=__ASSET_VERSION__';
 import { startAiInsights, stopAiInsights, refreshAiInsights, aiInsightsLiveTick } from './ai-insights.js?v=__ASSET_VERSION__';
+import { loadDailyChanges } from './daily-changes.js?v=__ASSET_VERSION__';
 import { loadRecentTraffic } from './recent-app-traffic.js?v=__ASSET_VERSION__';
 import { getDisplayScope, initDisplayScopeSelector } from './display-scope.js?v=__ASSET_VERSION__';
 import { initAgentView, loadAgentView } from './agent-view.js?v=__ASSET_VERSION__';
@@ -35,7 +36,7 @@ setViewTabHandlers({
   onDevices: loadDevicesView,
   onNotifLog: loadNotifLog,
   onAgents: loadAgentView,
-  onAi: startAiInsights,
+  onAi: () => { startAiInsights(); loadDailyChanges(); },
   onAiRefresh: refreshAiInsights,
   onLeaveAi: stopAiInsights,
   onDeviceSearch: () => { applyFilter(lastClients); applyGraphFilter(); },

@@ -60,6 +60,15 @@ public struct SocketFlowMetadata: Equatable, Sendable {
             processName: processName, bundleID: bundleID, remoteHostname: remoteHostname
         )
     }
+
+    /// This metadata with another reading's application.
+    func withApplication(of other: SocketFlowMetadata) -> SocketFlowMetadata {
+        SocketFlowMetadata(
+            networkProtocol: networkProtocol, localAddress: localAddress, localPort: localPort,
+            remoteAddress: remoteAddress, remotePort: remotePort, processID: other.processID,
+            processName: other.processName, bundleID: other.bundleID, remoteHostname: remoteHostname
+        )
+    }
 }
 
 public struct NetworkFlowObservationMapper: Sendable {

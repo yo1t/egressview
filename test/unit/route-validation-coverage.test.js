@@ -16,6 +16,7 @@ const ENDPOINT_MODULES = [
   'beacons.js',
   'config.js',
   'connections.js',
+  'daily-changes.js',
   'recent-app-traffic.js',
   'devices.js',
   'manual-threat.js',

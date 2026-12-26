@@ -19,6 +19,35 @@ private func metadata(remotePort: UInt16 = 443, processID: Int32 = 501) -> Socke
 final class OpenFlowRegistryTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_800_000_000)
 
+    func test閉じるときに名前が分からなくなっても始まりの名前で数える() throws {
+        // `npm install` had ended by the time its connections closed
+        // (2026-12-27): "node" in the log, "pid-18215" in the top 10.
+        func flow(_ name: String, localPort: UInt16) -> SocketFlowMetadata {
+            SocketFlowMetadata(
+                networkProtocol: .tcp, localAddress: localPort == 0 ? "" : "192.0.2.10", localPort: localPort,
+                remoteAddress: "203.0.113.5", remotePort: 443, processID: 18_215, processName: name, bundleID: nil
+            )
+        }
+        var registry = OpenFlowRegistry()
+        let id = UUID()
+        registry.register(flowID: id, metadata: flow("node", localPort: 0), startedAt: start)
+        let closing = try XCTUnwrap(registry.closingMetadata(flowID: id, reported: flow("pid-18215", localPort: 50_123)))
+        XCTAssertEqual(closing.applicationName, "node")
+        XCTAssertEqual(closing.localPort, 50_123, "the packets were counted under the port the report knows")
+        // The log's row for the same close carries the same name.
+        let row = registry.complete(
+            flowID: id, kind: .flowClosed, bytesIn: 1, bytesOut: 1,
+            metadata: flow("pid-18215", localPort: 50_123), reportedAt: start
+        )
+        XCTAssertEqual(row?.processName, closing.applicationName)
+
+        // A flow that was never seen opening has only its report to go by.
+        XCTAssertEqual(
+            registry.closingMetadata(flowID: UUID(), reported: flow("curl", localPort: 50_124))?.applicationName, "curl"
+        )
+        XCTAssertNil(registry.closingMetadata(flowID: UUID(), reported: flow("curl", localPort: 0)))
+    }
+
     func test時計が巻き戻っても終わりが始まりより前にならない() throws {
         // Measured on a Mac on 2026-09-12: three flows registered at 00:32:14
         // reported their close at 00:32:12 and 00:32:13. The Hub refuses a

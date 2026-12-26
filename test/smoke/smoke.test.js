@@ -74,6 +74,7 @@ const PHASE2_JS_FILES = [
   'view-tabs.js', 'log.js', 'ai-insights.js', 'beacon.js', 'threat-popup.js',
   'devices.js', 'notif-log.js', 'main.js',
   'settings-ai.js', 'settings-security.js', 'settings-agents.js', 'agent-view.js',
+  'daily-changes.js',
   'recent-app-traffic.js',
 ];
 for (const file of PHASE2_JS_FILES) {
@@ -1080,6 +1081,108 @@ test('Agent tab fits a 320 px phone: overview, picker and the picked Agent', asy
   expect(overflow).toEqual({ page: 0, body: 0, past: 0 });
 });
 
+test('what was different from usual: cards, days, answers and the way to the log, from a phone up', async ({ page }) => {
+  if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
+
+  const agentId = '11111111-1111-4111-8111-111111111111';
+  const device = extra => ({
+    mac: '00:11:22:aa:bb:01', ip: '192.0.2.40', name: null, vendor: null, notable: true,
+    newCountries: [], newCountryCount: 0, knownCountries: ['JP', 'US'], knownCountryCount: 2,
+    newPorts: [], newPortCount: 0, knownPorts: [123, 443], knownPortCount: 2, newSites: [], newSiteCount: 0, ...extra,
+  });
+  const asked = [];
+  await page.route(/\/api\/daily-changes\?/, route => {
+    const query = new URL(route.request().url()).searchParams;
+    const from = Number(query.get('from'));
+    asked.push(from);
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({
+      from, to: Number(query.get('to')), readAt: Date.now(), compared: 62,
+      notCompared: { shortHistory: 1, noMac: 1, sharedMac: 0 },
+      devices: [
+        device({ name: 'front-door-camera-with-a-long-name.example.internal', newCountryCount: 1,
+          newCountries: [{ value: 'NL', target: 'a-very-long-host-name.for-a-phone.example.net' }],
+          newSites: ['example.net'], newSiteCount: 1 }),
+        device({ ip: '192.0.2.63', mac: '00:11:22:aa:bb:02', newPortCount: 9, knownPortCount: 12,
+          newPorts: [5223, 8883, 9000, 9001, 9002].map(value => ({ value, target: '192.0.2.1' })) }),
+        device({ ip: '192.0.2.64', mac: '00:11:22:aa:bb:03', name: 'tv', notable: false, newSites: ['video.example'], newSiteCount: 1 }),
+      ],
+      agents: [{ agentId, hostName: 'work-mac', comparable: true, historyDays: 6,
+        newApps: [{ appIdentity: 'com.example.sync', processName: 'sync-helper', bytesOut: 38_000_000 }], newAppCount: 1,
+        smallNewApps: [{ appIdentity: 'com.example.tiny', processName: 'tiny', bytesOut: 900 }], smallNewAppCount: 1,
+        aboveUsual: [], aboveUsualCount: 0 }],
+    }) });
+  });
+  const answers = [];
+  await page.route(/\/api\/agents\/outbound-candidates$/, route => {
+    const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ agents: [{
+      agentId, hostName: 'work-mac', state: 'ready', total: 1, generatedAt: 1, receivedAt: 1, notesShared: true,
+      entries: [{ candidateId: 'c'.repeat(64), kind: 'aboveUsual', application: 'backup-tool', destination: 'backup.example.net',
+        day: Date.UTC(yesterday.getFullYear(), yesterday.getMonth(), yesterday.getDate()),
+        bytesOut: 4_200_000_000, usualBytesOut: 610_000_000, answer: null, note: 'kept', answeredOn: null }],
+    }] }) });
+  });
+  await page.route(/\/api\/agents\/outbound-candidates\/[^/]+\/[^/]+\/answer$/, route => {
+    answers.push(route.request().postDataJSON());
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ version: 1, answeredAt: Date.now() }) });
+  });
+  const logQueries = [];
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (url.pathname.endsWith('/api/connections')) logQueries.push(url.searchParams);
+  });
+
+  await page.setViewportSize({ width: 320, height: 640 });
+  await authPage(page);
+  const section = page.locator('#daily-changes');
+  await expect(section.locator('.daily-changes-card')).toHaveCount(3);
+  await expect(page.locator('#daily-changes-title')).toContainText('3');
+  await expect(section).toContainText('backup-tool');
+  await expect(section).toContainText('sync-helper');
+  await expect(section.locator('details')).toHaveCount(2);
+
+  for (const viewport of [{ width: 320, height: 640 }, { width: 375, height: 812 }, { width: 667, height: 375 }, { width: 1280, height: 800 }]) {
+    await page.setViewportSize(viewport);
+    const layout = await section.evaluate(el => {
+      const right = el.getBoundingClientRect().right;
+      return {
+        page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        past: [...el.querySelectorAll('*')].filter(node => node.getBoundingClientRect().right > right + 0.5).length,
+        lowest: Math.min(...[...el.querySelectorAll('button, summary')].map(node => node.getBoundingClientRect().height)),
+      };
+    });
+    expect(layout.page, `page overflow at ${viewport.width}px`).toBeLessThanOrEqual(0);
+    expect(layout.past, `elements past the edge at ${viewport.width}px`).toBe(0);
+    expect(layout.lowest, 'buttons should be touchable').toBeGreaterThanOrEqual(38);
+    if (process.env.DAILY_CHANGES_SHOTS) {
+      await section.screenshot({ path: `${process.env.DAILY_CHANGES_SHOTS}/changes-${viewport.width}.png` });
+    }
+  }
+
+  // The answer keeps the note, and the item stays in place once answered.
+  const expected = section.locator('.daily-changes-answers button').first();
+  await expected.click();
+  await expect(expected).toHaveAttribute('aria-pressed', 'true');
+  expect(answers).toEqual([{ answer: 'expected', note: 'kept' }]);
+
+  // Yesterday first; one day back asks for the day before, and today is the end.
+  const [first] = asked;
+  await page.click('#daily-changes-prev');
+  await expect.poll(() => asked.at(-1)).toBeLessThan(first);
+  await page.click('#daily-changes-next');
+  await page.click('#daily-changes-next');
+  await expect(page.locator('#daily-changes-next')).toBeDisabled();
+  await page.click('#daily-changes-prev');
+  await expect(section.locator('.daily-changes-card')).toHaveCount(3);
+
+  // To the log: that device, that country, from the start of that day.
+  await section.locator('.daily-changes-card', { hasText: 'front-door-camera' }).locator('.daily-changes-open').click();
+  await expect(page.locator('#log-container')).toBeVisible();
+  await expect.poll(() => logQueries.some(query => query.get('fSrcMac') === '00:11:22:aa:bb:01'
+    && query.get('fCountry') === 'NL' && Number(query.get('from')) === first)).toBe(true);
+  await expect(page.locator('#time-filter-select')).toHaveValue('custom');
+});
+
 test('top 10 apps by traffic: the ranking above the log, and one app\'s connections, from a phone up', async ({ page }) => {
   if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
   const agentId = '11111111-1111-4111-8111-111111111111';
@@ -1125,7 +1228,14 @@ test('top 10 apps by traffic: the ranking above the log, and one app\'s connecti
   await expect(rows.first()).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('.log-search-icon[data-col="app"]')).not.toHaveClass(/active/);
 
-  // Closed stays closed after a reload, and the heading still names the first.
+  // Cleared from the log's own filter, the next press selects again.
+  await rows.first().click();
+  await page.click('.log-search-icon[data-col="app"]');
+  await page.click('#log-search-clear');
+  await rows.first().click();
+  await expect(rows.first()).toHaveAttribute('aria-pressed', 'true');
+
+  // Closed, the heading still names the first.
   await panel.locator('summary').click();
   await expect(rows.first()).toBeHidden();
   await expect(page.locator('#recent-traffic-lead')).toContainText('app-0');
