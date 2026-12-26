@@ -326,11 +326,14 @@ final class OutboundCandidateTriageTests: XCTestCase {
         try observe(at: window.addingTimeInterval(30), hostname: "zoom.us", process: "zoom", bytesOut: 5_000)
         try observe(at: window.addingTimeInterval(40), address: "192.168.1.20", hostname: "nas.local", bytesOut: 90_000)
         try observe(at: window.addingTimeInterval(1_000), bytesOut: 90_000)
-        let top = try XCTUnwrap(store.outboundWindowTopPair(windowStart: window))
+        let found = try store.outboundWindowPairs(windowStart: window)
+        let top = try XCTUnwrap(found.pairs.first)
+        XCTAssertEqual(found.pairs.map(\.application), ["curl", "zoom"])
         XCTAssertEqual(top.application, "curl")
         XCTAssertEqual(top.destination, "one.example")
         XCTAssertEqual(top.bytesOut, 7_000)
-        XCTAssertEqual(top.windowBytesOut, 12_000)
+        XCTAssertEqual(found.windowBytesOut, 12_000)
+        XCTAssertEqual(try store.outboundWindowPairs(windowStart: window, limit: 1).pairs, [top])
     }
 
     // MARK: - Answers given on the Hub (P3-194 stage 2)

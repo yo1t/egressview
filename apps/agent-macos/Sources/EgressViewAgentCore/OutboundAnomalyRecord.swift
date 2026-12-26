@@ -11,6 +11,20 @@ public struct OutboundContributor: Codable, Equatable, Sendable {
     }
 }
 
+/// What one application sent to one destination in an anomalous window, keyed
+/// as the baseline keys them.
+public struct OutboundPair: Codable, Equatable, Sendable {
+    public let application: String
+    public let destination: String
+    public let bytesOut: UInt64
+
+    public init(application: String, destination: String, bytesOut: UInt64) {
+        self.application = application
+        self.destination = destination
+        self.bytesOut = bytesOut
+    }
+}
+
 /// What was kept about a window the detector flagged, so it can be explained
 /// later rather than only counted.
 ///
@@ -37,15 +51,20 @@ public struct OutboundAnomalyRecord: Codable, Equatable, Sendable, Identifiable 
         public let destinations: [OutboundContributor]
         /// Destinations that sent anything, of which `destinations` is the top.
         public let sendingDestinationCount: Int
+        /// The pairs that sent most, so a mute can take its own share out.
+        /// Nil in breakdowns written before 0.5.182.
+        public let pairs: [OutboundPair]?
 
         public init(
             usualBytesOut: UInt64, applications: [OutboundContributor],
-            destinations: [OutboundContributor], sendingDestinationCount: Int
+            destinations: [OutboundContributor], sendingDestinationCount: Int,
+            pairs: [OutboundPair]? = nil
         ) {
             self.usualBytesOut = usualBytesOut
             self.applications = applications
             self.destinations = destinations
             self.sendingDestinationCount = sendingDestinationCount
+            self.pairs = pairs
         }
     }
 
