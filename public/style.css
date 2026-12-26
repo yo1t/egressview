@@ -947,6 +947,30 @@
   .notif-log-slack-cell, .notif-log-slack-sent { text-align: center; }
   .log-filter-active { box-shadow: 0 0 0 2px var(--accent); transform: scale(1.08); }
 
+  /* Top 10 apps by traffic, last 30 minutes, above the log (P3-216). It keeps
+     its height, as the beacon banner does, and the table scrolls below it. */
+  .recent-traffic { flex-shrink: 0; border-bottom: 1px solid var(--border); font-size: 12px; }
+  .recent-traffic summary { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; min-height: 36px; padding: 6px 12px; box-sizing: border-box; cursor: pointer; }
+  .recent-traffic summary::before { content: '▶'; font-size: 9px; color: var(--muted); }
+  .recent-traffic[open] summary::before { transform: rotate(90deg); }
+  .recent-traffic summary::-webkit-details-marker { display: none; }
+  .recent-traffic summary:focus-visible, .recent-traffic-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  #recent-traffic-lead { min-width: 0; color: var(--muted); overflow-wrap: anywhere; }
+  .recent-traffic[open] #recent-traffic-lead { display: none; }
+  #recent-traffic-body { max-height: 45vh; overflow-y: auto; padding: 0 12px 8px; }
+  /* Down the first column, then the second: the ranking reads in order. */
+  .recent-traffic-list { columns: 2 420px; column-gap: 16px; }
+  .recent-traffic-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; width: 100%; min-height: 44px; margin: 0; padding: 4px 8px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; break-inside: avoid; }
+  .recent-traffic-row:hover { background: rgba(255,255,255,0.04); }
+  .recent-traffic-row[aria-pressed="true"] { border-color: var(--accent); background: rgba(59,130,246,0.14); }
+  .recent-traffic-name { min-width: 0; overflow-wrap: anywhere; }
+  .recent-traffic-name small { margin-left: 8px; color: #9ca3af; font-size: 11px; }
+  .recent-traffic-total { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .recent-traffic-bar { grid-column: 1 / -1; height: 6px; border-radius: 0 4px 4px 0; background: rgba(255,255,255,0.05); }
+  .recent-traffic-bar span { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--accent); }
+  .recent-traffic-detail { grid-column: 1 / -1; color: #9ca3af; font-size: 11px; }
+  .recent-traffic-note { margin: 6px 0 0; color: #9ca3af; font-size: 11.5px; line-height: 1.6; }
+
   /* ── Beacon banner ────────────────────────────────────────────── */
   /* flex-shrink:0 — the banner keeps its natural height inside #log-container's
      flex column; the candidate list scrolls internally (max-height) so the

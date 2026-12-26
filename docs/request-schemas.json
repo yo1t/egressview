@@ -2960,6 +2960,81 @@
         ]
       }
     },
+    "GET /api/agents/recent-traffic": {
+      "200": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "integer"
+          },
+          "to": {
+            "type": "integer"
+          },
+          "totalApps": {
+            "type": "integer"
+          },
+          "apps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "processName": {
+                  "type": "string"
+                },
+                "flows": {
+                  "type": "integer"
+                },
+                "flowsWithBytes": {
+                  "type": "integer"
+                },
+                "bytesIn": {
+                  "type": "integer"
+                },
+                "bytesOut": {
+                  "type": "integer"
+                },
+                "privateBytes": {
+                  "type": "integer"
+                },
+                "hostName": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "agentId",
+                "bytesIn",
+                "bytesOut",
+                "flows",
+                "flowsWithBytes",
+                "hostName",
+                "privateBytes",
+                "processName"
+              ]
+            }
+          }
+        },
+        "required": [
+          "apps",
+          "from",
+          "to",
+          "totalApps"
+        ]
+      },
+      "500": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ]
+      }
+    },
     "GET /api/agents/uptime": {
       "200": {
         "type": "object",
@@ -4924,11 +4999,24 @@
                 },
                 "count": {
                   "type": "integer"
+                },
+                "org": {
+                  "type": "string"
+                },
+                "lat": {
+                  "type": "integer"
+                },
+                "lon": {
+                  "type": "integer"
+                },
+                "totalSessions": {
+                  "type": "integer"
+                },
+                "threat": {
+                  "type": "boolean"
                 }
               },
               "required": [
-                "count",
-                "country",
                 "key"
               ]
             }
@@ -5011,6 +5099,78 @@
           "timelineBucketMs",
           "timelineScopeFallback",
           "total"
+        ]
+      }
+    },
+    "GET /api/connections/threat-connections": {
+      "200": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "threats": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "dst": {
+                  "type": "string"
+                },
+                "host": {
+                  "type": "null"
+                },
+                "sessions": {
+                  "type": "integer"
+                },
+                "confidence": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "null"
+                },
+                "tag": {
+                  "type": "null"
+                },
+                "matchType": {
+                  "type": "null"
+                },
+                "matchValue": {
+                  "type": "null"
+                },
+                "url": {
+                  "type": "null"
+                },
+                "feed": {
+                  "type": "null"
+                },
+                "category": {
+                  "type": "null"
+                }
+              },
+              "required": [
+                "category",
+                "confidence",
+                "dst",
+                "feed",
+                "host",
+                "matchType",
+                "matchValue",
+                "sessions",
+                "source",
+                "tag",
+                "url"
+              ]
+            }
+          },
+          "serverTime": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "serverTime",
+          "threats"
         ]
       }
     },

@@ -153,6 +153,7 @@ const HTTP_ROUTE_MATRIX = Object.freeze([
   httpRoute('GET', '/api/agents/inbound-probes', ACCESS.PERMISSION, [R.AUTH_ADMIN]),
   // Names the applications on each Agent's computer, like the Agent list.
   httpRoute('GET', '/api/agents/app-bytes', ACCESS.PERMISSION, [R.AUTH_ADMIN]),
+  httpRoute('GET', '/api/agents/recent-traffic', ACCESS.PERMISSION, [R.AUTH_ADMIN]),
   httpRoute('GET', '/api/agents/details', ACCESS.PERMISSION, [R.AUTH_ADMIN]),
   httpRoute('GET', '/api/agents/uptime', ACCESS.PERMISSION, [R.AUTH_ADMIN]),
   httpRoute('POST', '/api/agents/enrollment-tokens', ACCESS.PERMISSION, [R.AUTH_ADMIN]),

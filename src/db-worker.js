@@ -23,6 +23,7 @@ const { findLanScans, findAdminFanouts, WINDOW_MS: LAN_SCAN_WINDOW_MS } = requir
 const { findRelayServices } = require('./relay-service-detector');
 const { findQuietDeviceChanges } = require('./quiet-device-detector');
 const { findSilentAgents } = require('./agent-silence-detector');
+const { findRecentAppTraffic } = require('./recent-app-traffic');
 const { createHistoryQueries } = require('./history-queries');
 const { createNotificationLogQuery } = require('./notification-log-query');
 const { createAgentAttribution } = require('./agent-attribution');
@@ -193,6 +194,11 @@ const operations = {
   'agentSilence.find': ({ now }) => {
     if (!reader) throw new Error('The read thread has no database open');
     return findSilentAgents(reader.db, { now });
+  },
+  // The apps that carried most traffic in the last half hour (P3-216).
+  'recentAppTraffic.find': ({ agentIds, now }) => {
+    if (!reader) throw new Error('The read thread has no database open');
+    return findRecentAppTraffic(reader.db, { agentIds, now });
   },
   // Normally quiet LAN devices reaching somewhere new (P3-203).
   'quietDevices.find': ({ from }) => {

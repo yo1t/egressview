@@ -81,4 +81,11 @@ function initTimeFilter() {
 
 initTimeFilter();
 
-export { applyTimeFilter, refreshCurrentTimeFilterView, initTimeFilter };
+/** Selects one of the listed periods without redrawing; the caller does that. */
+function selectPresetRange(value) {
+  setCurrentTimeFilter(value);
+  document.getElementById('time-filter-select').value = value;
+  document.getElementById('custom-range').classList.remove('is-visible');
+}
+
+export { selectPresetRange, applyTimeFilter, refreshCurrentTimeFilterView, initTimeFilter };

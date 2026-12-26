@@ -1062,4 +1062,12 @@ logSearchInput.addEventListener('keydown', (e) => {
 
 initLog();
 
-export { buildConnectionExportUrl, downloadConnectionExport, updateLogView, initLog, resetAndFetch, setLogThreatFilter };
+/** Shows only one application's connections, or all again with null. */
+function setLogAppFilter(name) {
+  if (name) logFilters.app = { mode: 'startsWith', value: name };
+  else delete logFilters.app;
+  document.querySelector('.log-search-icon[data-col="app"]')?.classList.toggle('active', Boolean(name));
+  resetAndFetch();
+}
+
+export { setLogAppFilter, buildConnectionExportUrl, downloadConnectionExport, updateLogView, initLog, resetAndFetch, setLogThreatFilter };

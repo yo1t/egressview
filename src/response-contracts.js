@@ -202,6 +202,23 @@ function createRegistry() {
     }).strict()),
   }).strict());
 
+  // GET /api/agents/recent-traffic -- at most 10 applications over all Agents.
+  registry.declare('GET /api/agents/recent-traffic', 200, z.object({
+    from: z.number(),
+    to: z.number(),
+    totalApps: z.number(),
+    apps: z.array(z.object({
+      agentId: z.string(),
+      hostName: z.string().nullable(),
+      processName: z.string(),
+      flows: z.number(),
+      flowsWithBytes: z.number(),
+      bytesIn: z.number(),
+      bytesOut: z.number(),
+      privateBytes: z.number(),
+    }).strict()),
+  }).strict());
+
   // GET /api/agents/inbound-probes -- per enrolled Agent, at most 20 senders
   // (`LIST_MAX_SENDERS`), with the total before that cut.
   registry.declare('GET /api/agents/inbound-probes', 200, z.object({

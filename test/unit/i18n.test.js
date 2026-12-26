@@ -89,8 +89,9 @@ describe('shared i18n catalog', () => {
     // Grew by 25 on 2026-12-19: ways in left open on routers (P3-207).
     // Grew by 4 on 2026-12-19: attempts on ports nobody should need (P3-208).
     // Grew by 5 on 2026-12-19: connections to a cloud credential address (P3-209).
-    assert.equal(jaKeys.size, 1217);
-    assert.equal(enKeys.size, 1217);
+    // Grew by 10 on 2026-12-27: the top 10 apps by traffic above the log (P3-216).
+    assert.equal(jaKeys.size, 1227);
+    assert.equal(enKeys.size, 1227);
     assert.deepEqual([...jaKeys].sort(), [...enKeys].sort());
   });
 

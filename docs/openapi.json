@@ -2910,6 +2910,125 @@
         }
       }
     },
+    "/api/agents/recent-traffic": {
+      "get": {
+        "summary": "GET /api/agents/recent-traffic",
+        "description": "Requires `auth.admin`. The request body is not described here.",
+        "security": [
+          {
+            "sessionCookie": [
+              "auth.admin"
+            ]
+          },
+          {
+            "apiToken": [
+              "auth.admin"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Declared by the server, and checked in CI.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "number"
+                    },
+                    "to": {
+                      "type": "number"
+                    },
+                    "totalApps": {
+                      "type": "number"
+                    },
+                    "apps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "agentId": {
+                            "type": "string"
+                          },
+                          "hostName": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "processName": {
+                            "type": "string"
+                          },
+                          "flows": {
+                            "type": "number"
+                          },
+                          "flowsWithBytes": {
+                            "type": "number"
+                          },
+                          "bytesIn": {
+                            "type": "number"
+                          },
+                          "bytesOut": {
+                            "type": "number"
+                          },
+                          "privateBytes": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "agentId",
+                          "hostName",
+                          "processName",
+                          "flows",
+                          "flowsWithBytes",
+                          "bytesIn",
+                          "bytesOut",
+                          "privateBytes"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "from",
+                    "to",
+                    "totalApps",
+                    "apps"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No usable credential."
+          },
+          "403": {
+            "description": "Authenticated, but not permitted."
+          },
+          "500": {
+            "description": "Observed under test. Shape observed under test, not a guarantee: responses are not validated on the way out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "x-observed": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/agents/transport": {
       "get": {
         "summary": "GET /api/agents/transport",
@@ -9880,7 +9999,82 @@
         ],
         "responses": {
           "200": {
-            "description": "Handled."
+            "description": "Handled. Shape observed under test, not a guarantee: responses are not validated on the way out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "count": {
+                      "type": "integer"
+                    },
+                    "threats": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "dst": {
+                            "type": "string"
+                          },
+                          "host": {
+                            "type": "null"
+                          },
+                          "sessions": {
+                            "type": "integer"
+                          },
+                          "confidence": {
+                            "type": "string"
+                          },
+                          "source": {
+                            "type": "null"
+                          },
+                          "tag": {
+                            "type": "null"
+                          },
+                          "matchType": {
+                            "type": "null"
+                          },
+                          "matchValue": {
+                            "type": "null"
+                          },
+                          "url": {
+                            "type": "null"
+                          },
+                          "feed": {
+                            "type": "null"
+                          },
+                          "category": {
+                            "type": "null"
+                          }
+                        },
+                        "required": [
+                          "category",
+                          "confidence",
+                          "dst",
+                          "feed",
+                          "host",
+                          "matchType",
+                          "matchValue",
+                          "sessions",
+                          "source",
+                          "tag",
+                          "url"
+                        ]
+                      }
+                    },
+                    "serverTime": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "count",
+                    "serverTime",
+                    "threats"
+                  ],
+                  "x-observed": true
+                }
+              }
+            }
           },
           "401": {
             "description": "No usable credential."
@@ -12687,6 +12881,7 @@
       "GET /api/agents/details",
       "GET /api/agents/inbound-probes",
       "GET /api/agents/outbound-candidates",
+      "GET /api/agents/recent-traffic",
       "GET /api/agents/uptime",
       "GET /api/ai/conversations",
       "GET /api/ai/conversations/:id",
@@ -12727,6 +12922,7 @@
       "GET /api/auth/status",
       "GET /api/backup/prune/:jobId",
       "GET /api/beacons/config",
+      "GET /api/connections/threat-connections",
       "GET /api/devices/merge-candidates",
       "GET /api/notification-log",
       "POST /api/admin/regenerate-token",
@@ -12797,7 +12993,6 @@
       "GET /api/config/manual-threat",
       "GET /api/connections/memory",
       "GET /api/connections/new-nodes",
-      "GET /api/connections/threat-connections",
       "POST /api/agents/transport",
       "POST /api/ai/notification-run-now",
       "POST /api/ai/notification-test",

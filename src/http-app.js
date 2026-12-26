@@ -20,6 +20,7 @@ const slackRoutes = require('./routes/slack');
 const notificationLogRoutes = require('./routes/notification-log');
 const detectionNotificationRoutes = require('./routes/detection-notifications');
 const vulnWatchRoutes = require('./routes/vuln-watch');
+const recentAppTrafficRoutes = require('./routes/recent-app-traffic');
 const beaconsRoutes = require('./routes/beacons');
 const routerRoutes = require('./routes/routers');
 const manualThreatRoutes = require('./routes/manual-threat');
@@ -308,6 +309,7 @@ function configureHttpApp(app, {
   app.use('/api', notificationLogRoutes(routeCtx));
   app.use('/api', detectionNotificationRoutes(routeCtx));
   if (routeCtx.vulnWatch) app.use('/api', vulnWatchRoutes(routeCtx));
+  if (routeCtx.dbReadWorker) app.use('/api', recentAppTrafficRoutes(routeCtx));
   app.use('/api', beaconsRoutes({
     requireAdmin,
     beacons,

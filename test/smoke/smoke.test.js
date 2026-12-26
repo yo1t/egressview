@@ -74,6 +74,7 @@ const PHASE2_JS_FILES = [
   'view-tabs.js', 'log.js', 'ai-insights.js', 'beacon.js', 'threat-popup.js',
   'devices.js', 'notif-log.js', 'main.js',
   'settings-ai.js', 'settings-security.js', 'settings-agents.js', 'agent-view.js',
+  'recent-app-traffic.js',
 ];
 for (const file of PHASE2_JS_FILES) {
   test(`js/${file} is served (200)`, async ({ request }) => {
@@ -1077,6 +1078,57 @@ test('Agent tab fits a 320 px phone: overview, picker and the picked Agent', asy
     };
   });
   expect(overflow).toEqual({ page: 0, body: 0, past: 0 });
+});
+
+test('top 10 apps by traffic: the ranking above the log, and one app\'s connections, from a phone up', async ({ page }) => {
+  if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
+  const agentId = '11111111-1111-4111-8111-111111111111';
+  await page.route(/\/api\/agents\/recent-traffic$/, route => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({ from: Date.now() - 1_800_000, to: Date.now(), totalApps: 14, apps: Array.from({ length: 10 }, (_, n) => ({
+      agentId, hostName: n % 2 ? 'studio-windows-computer' : 'work-mac',
+      processName: n === 1 ? 'An application with a rather long name Helper (Renderer)' : `app-${n}`,
+      flows: 20 + n, flowsWithBytes: 20, bytesIn: 900_000_000 / (n + 1) ** 2, bytesOut: 40_000_000 / (n + 1), privateBytes: n === 2 ? 60_000_000 : 0,
+    })) }),
+  }));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await authPage(page);
+  await page.click('#btn-log');
+  const panel = page.locator('#recent-traffic');
+  const rows = panel.locator('.recent-traffic-row');
+  await expect(rows).toHaveCount(10);
+  await expect(rows.first()).toBeVisible();
+
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 667, height: 375 }, { width: 375, height: 812 }, { width: 320, height: 640 }]) {
+    await page.setViewportSize(viewport);
+    const layout = await panel.evaluate(el => ({
+      page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      past: [...el.querySelectorAll('*')].filter(node => node.getBoundingClientRect().right > el.getBoundingClientRect().right + 0.5).length,
+      lowest: Math.min(...[...el.querySelectorAll('.recent-traffic-row')].map(node => node.getBoundingClientRect().height)),
+      log: document.querySelector('#log-table').getBoundingClientRect().top - el.getBoundingClientRect().bottom,
+    }));
+    expect(layout.page, `page overflow at ${viewport.width}px`).toBeLessThanOrEqual(0);
+    expect(layout.past, `elements past the edge at ${viewport.width}px`).toBe(0);
+    expect(layout.lowest).toBeGreaterThanOrEqual(43);
+    expect(layout.log, 'the log stays below the panel').toBeGreaterThanOrEqual(0);
+    if (process.env.TOP10_SHOTS) await page.screenshot({ path: `${process.env.TOP10_SHOTS}/top10-${viewport.width}.png` });
+  }
+
+  // One app's connections, from a period that would not hold them; then back.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.selectOption('#time-filter-select', 'yesterday');
+  await rows.first().click();
+  await expect(rows.first()).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#time-filter-select')).toHaveValue('1h');
+  await expect(page.locator('.log-search-icon[data-col="app"]')).toHaveClass(/active/);
+  await rows.first().click();
+  await expect(rows.first()).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('.log-search-icon[data-col="app"]')).not.toHaveClass(/active/);
+
+  // Closed stays closed after a reload, and the heading still names the first.
+  await panel.locator('summary').click();
+  await expect(rows.first()).toBeHidden();
+  await expect(page.locator('#recent-traffic-lead')).toContainText('app-0');
 });
 
 test('header fits the window from a 320 px phone to a 1400 px desktop, with the Agent tab shown', async ({ page }) => {

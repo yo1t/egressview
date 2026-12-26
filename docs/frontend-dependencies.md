@@ -51,7 +51,9 @@ entry point; imports determine evaluation order and cache-busted asset URLs.
     - `ai-insights.js` — facts, chat, and the panel's lifecycle
 19. `agent-view.js` — the Agent tab: whether each enrolled Agent is delivering,
     and the "worth a look" list its user chose to share (P3-194)
-20. `main.js`
+20. `recent-app-traffic.js` — the top 10 apps by traffic in the last 30 minutes,
+    above the connection log (P3-216)
+21. `main.js`
 
 `socket.io`, D3, and topojson are loaded before the app scripts.
 
