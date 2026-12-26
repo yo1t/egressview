@@ -57,6 +57,21 @@ public struct OpenFlowRegistry: Sendable {
     /// learned after it opened. The close report does not always carry one.
     public func metadata(flowID: UUID) -> SocketFlowMetadata? { entries[flowID]?.metadata }
 
+    /// Whose packets a closing flow's were: the close report's own endpoints
+    /// when it has them, under the application read when the flow opened.
+    ///
+    /// The report's name is read after the program may have ended. An
+    /// `npm install` that finished within a second (2026-12-27) was `node` in
+    /// the connection log and `pid-18215` in the top 10, so clicking it there
+    /// found no connection.
+    public func closingMetadata(flowID: UUID, reported: SocketFlowMetadata?) -> SocketFlowMetadata? {
+        guard let opened = metadata(flowID: flowID) else {
+            return reported?.hasLocalEndpoint == true ? reported : nil
+        }
+        guard let reported, reported.hasLocalEndpoint else { return opened }
+        return reported.withApplication(of: opened)
+    }
+
     /// Every open flow, for saying which application counted packets are of.
     public var openMetadata: [SocketFlowMetadata] { entries.values.map(\.metadata) }
 
