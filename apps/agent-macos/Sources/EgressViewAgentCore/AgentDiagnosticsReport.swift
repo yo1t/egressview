@@ -99,6 +99,11 @@ public struct AgentDiagnosticsReport: Sendable {
         public var deliveryState: String
         public var nextDeliveryRetryAt: Date?
         public var lastDeliveryFailure: AgentDeliveryFailureRecord?
+        /// Waiting beside a full queue, and dropped because that was full too.
+        public var setAsideCount: Int
+        public var queueOverflowCount: Int
+        /// Times delivery stood still for five minutes or more, oldest first.
+        public var deliveryOutages: [AgentDeliveryOutage]
         /// The schema the store is on, the copies taken before past
         /// migrations, and whether the last migration finished (P3-161).
         /// Nothing showed any of this, so a user asking why their disk is
@@ -134,6 +139,8 @@ public struct AgentDiagnosticsReport: Sendable {
             deliveryState: String = "unknown",
             nextDeliveryRetryAt: Date? = nil,
             lastDeliveryFailure: AgentDeliveryFailureRecord? = nil,
+            setAsideCount: Int = 0, queueOverflowCount: Int = 0,
+            deliveryOutages: [AgentDeliveryOutage] = [],
             schemaVersion: Int = 0,
             migrationBackups: [MigrationBackup] = [],
             interruptedMigration: MigrationProgress? = nil,
@@ -167,6 +174,9 @@ public struct AgentDiagnosticsReport: Sendable {
             self.deliveryState = deliveryState
             self.nextDeliveryRetryAt = nextDeliveryRetryAt
             self.lastDeliveryFailure = lastDeliveryFailure
+            self.setAsideCount = setAsideCount
+            self.queueOverflowCount = queueOverflowCount
+            self.deliveryOutages = deliveryOutages
             self.schemaVersion = schemaVersion
             self.migrationBackups = migrationBackups
             self.interruptedMigration = interruptedMigration
@@ -406,8 +416,18 @@ public struct AgentDiagnosticsReport: Sendable {
             lines.append(row("last failure", "none this run"))
         }
         lines.append(row("pending", "\(inputs.pendingDeliveryCount)"))
+        if inputs.setAsideCount > 0 { lines.append(row("of it set aside", "\(inputs.setAsideCount)")) }
+        if inputs.queueOverflowCount > 0 {
+            lines.append(row("lost to overflow", "\(inputs.queueOverflowCount)"))
+        }
         lines.append(row("oldest pending", "\(when(inputs.oldestPendingAt))"))
         lines.append(row("last acknowledged", "\(when(inputs.lastAcknowledgedAt))"))
+        for outage in inputs.deliveryOutages.suffix(10) {
+            let end = outage.endedAt.map { when($0) } ?? "still going on"
+            lines.append("  stopped: \(when(outage.startedAt)) to \(end): \(outage.cause.rawValue), "
+                + "up to \(outage.peakWaiting) waiting, \(outage.lost) lost"
+                + (outage.turnedOff ? ", ended by turning delivery off" : ""))
+        }
         if let reset = inputs.unreadableStateResetAt {
             lines.append(row("queue reset", "\(when(reset)) -- what it held never reached the Hub"))
         }

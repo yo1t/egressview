@@ -42,7 +42,7 @@ final class AgentDeliveryQueueTests: XCTestCase {
     }
 
     func testQueueDropsOldestNonActiveRowsAtBound() throws {
-        let queue = try AgentDeliveryQueue(fileURL: temporaryURL(), maximumPending: 2)
+        let queue = try AgentDeliveryQueue(fileURL: temporaryURL(), maximumPending: 2, spillCapacity: 0)
         try queue.enqueue([
             observation(remotePort: 1),
             observation(remotePort: 2),

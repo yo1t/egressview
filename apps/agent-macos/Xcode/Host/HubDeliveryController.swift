@@ -42,8 +42,12 @@ final class HubDeliveryController: ObservableObject {
     @Published var errorMessage: String?
     @Published private(set) var notificationState: NotificationState = .inactive
 
+    /// Times nothing reached the Hub for five minutes or more, oldest first.
+    @Published private(set) var outages: [AgentDeliveryOutage] = []
+
     private let credentialStore = KeychainAgentCredentialStore()
     private let preferences = AgentDeliveryPreferences()
+    private let outageLog = AgentDeliveryOutageLog()
     private let networkMonitor = NWPathMonitor()
     private let networkQueue = DispatchQueue(label: "com.egressview.agent.hub-connectivity")
     private var deliverySampler = ObservationPersistenceSampler(refreshInterval: 60)
@@ -167,6 +171,7 @@ final class HubDeliveryController: ObservableObject {
         )
         return AgentIngestSender(
             queue: queue,
+            outages: outageLog,
             credentialStore: credentialStore,
             metadata: metadata,
             statusHandler: { [weak self] state, queueStatus in
@@ -228,6 +233,8 @@ final class HubDeliveryController: ObservableObject {
             }
         }
         latestQueueStatus = queueStatus
+        let outages = outageLog?.outages ?? []
+        if outages != self.outages { self.outages = outages }
         pending = L(
             "Pending: %lld · invalid: %lld · overflow: %lld · prior unclassified: %lld",
             queueStatus.pendingCount,
@@ -235,6 +242,9 @@ final class HubDeliveryController: ObservableObject {
             queueStatus.queueOverflowCount,
             queueStatus.legacyUnclassifiedCount
         )
+        if queueStatus.setAsideCount > 0 {
+            pending += " · " + L("kept beside the queue: %lld", queueStatus.setAsideCount)
+        }
         // Only when it has happened. The Hub refusing an observation this
         // agent considered valid means the two disagree about the contract,
         // and that is worth its own line -- but a line reading "given up on:
@@ -1058,6 +1068,9 @@ private struct AgentSettingsView: View {
                 Button(L("Send now")) { hub.sendNow() }.disabled(!hub.deliveryEnabled)
             }
             .disabled(uninstall.isRunning || uninstall.isReadyToRemoveApplication)
+            settingsGroup(L("When delivery stopped")) {
+                AgentDeliveryOutageList(outages: hub.outages)
+            }
             candidateSharingSettings
                 .disabled(uninstall.isRunning || uninstall.isReadyToRemoveApplication)
         }
