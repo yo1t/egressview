@@ -115,8 +115,8 @@ you the destination and fields before that delivery starts.
 If the code is refused, it has probably expired — they last ten minutes. Issue
 another one.
 
-Once installed, the agent updates itself: it offers the new version and runs the
-installer for you. The System Extension does not need approving again.
+Once installed, the agent updates itself: a notification and a line across the
+window say when a new version is ready, and you open the installer from there. The System Extension does not need approving again.
 
 ## What leaves your Mac, and when
 

@@ -3,6 +3,7 @@ import AppKit
 import Combine
 import EgressViewAgentCore
 import OSLog
+@preconcurrency import UserNotifications
 
 @MainActor
 final class AgentAppDelegate: NSObject, NSApplicationDelegate {
@@ -48,7 +49,7 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
     private var activity: NSObjectProtocol?
     private lazy var hubDelivery = HubDeliveryController()
     private lazy var updateController = AgentUpdateController(
-        onUpdateReady: { [weak self] version in self?.showUpdateReady(version: version) }
+        onUpdateReady: { [weak self] version in self?.notifyUpdateReady(version: version) }
     )
     private lazy var uninstallController = AgentUninstallController(
         store: store,
@@ -284,6 +285,8 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
         // in the database it is describing, so it can be written when the
         // database cannot be opened at all. It only had to be written first.
         beginRunRecord()
+        // Set before launching ends, or a click that started the app is lost.
+        UNUserNotificationCenter.current().delegate = self
         // A progress file that is here before anything opens the database was
         // left by a run that died in the middle of a migration. The next open
         // will try the same migration again, which is right -- but the user is
@@ -471,7 +474,10 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
 
     private func observationWindowController() -> ObservationWindowController {
         if let observationWindow { return observationWindow }
-        let controller = ObservationWindowController(store: store, ollama: ollamaController) { [weak self] in
+        let controller = ObservationWindowController(
+            store: store, ollama: ollamaController, updates: updateController,
+            openInstaller: { [weak self] in self?.openInstallerFromWindow() }
+        ) { [weak self] in
             self?.observationWindow = nil
         }
         controller.updateMonitoringStatus(currentMonitoringStatus)
@@ -759,18 +765,21 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func showUpdateReady(version: String) {
-        render(currentMonitoringStatus)
-        let alert = NSAlert()
-        alert.messageText = L("EgressView Agent %@ is ready", version)
-        alert.informativeText = L(
-            "The installer passed the signed manifest, checksum, developer identity and Gatekeeper checks. You choose when to open it because installation temporarily stops monitoring."
+    /// Not a dialog: see `AgentUpdateNotice`.
+    private func notifyUpdateReady(version: String) {
+        AgentUserNotifier.shared.notify(
+            kind: .newVersion, key: "update-\(version)",
+            title: L("EgressView Agent %@ is ready", version),
+            body: notificationExplanation(
+                reason: L("A newer version was downloaded and checked. This Mac has %@.", updateController.runningVersion),
+                action: L("Open EgressView and choose Open installer when it suits you.")
+            )
         )
-        alert.addButton(withTitle: L("Open installer"))
-        alert.addButton(withTitle: L("Later"))
-        if alert.runModal() == .alertFirstButtonReturn {
-            updateController.openInstaller()
-        }
+    }
+
+    /// From the notice across the window. Settings says why when it fails.
+    private func openInstallerFromWindow() {
+        if !updateController.openInstaller() { openSettings() }
     }
 
     private func makeStorage() -> Result<StorageContext, Error> {
@@ -829,4 +838,18 @@ private final class MenuBarAttemptMark: NSView {
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+extension AgentAppDelegate: UNUserNotificationCenterDelegate {
+    /// A click on any notification opens the window. Without this the app was
+    /// only brought forward, and with no window open that showed nothing.
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
+            DispatchQueue.main.async { [weak self] in self?.openObservations() }
+        }
+        completionHandler()
+    }
 }

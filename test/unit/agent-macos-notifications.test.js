@@ -69,7 +69,8 @@ describe('macOS Agent notifications', () => {
     assert.match(policy, /case twentyFive = 25/);
     assert.match(policy, /case unlimited = 0/);
     assert.match(settings, /suppressedToday/);
-    assert.match(notifier, /countsTowardDailyLimit: kind != \.monitoring/);
+    assert.match(notifier, /countsTowardDailyLimit: kind\.countsTowardDailyLimit/);
+    assert.match(policy, /var countsTowardDailyLimit: Bool \{ self != \.monitoring && self != \.newVersion \}/);
     assert.match(policy, /dailyLimitCountToday/);
   });
 

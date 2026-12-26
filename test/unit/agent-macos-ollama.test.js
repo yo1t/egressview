@@ -60,7 +60,7 @@ describe('macOS Agent Ollama Phase 2 safety boundary', () => {
     assert.doesNotMatch(panel, /ollama\.setEndpoint/);
     assert.match(panel, /ollama\.selectCurrentModel/);
     assert.match(appDelegate, /private lazy var ollamaController = AgentOllamaController\(\)/);
-    assert.match(appDelegate, /ObservationWindowController\(store: store, ollama: ollamaController\)/);
+    assert.match(appDelegate, /ObservationWindowController\(\s*store: store, ollama: ollamaController,/);
     assert.match(appDelegate, /ollama: ollamaController/);
     assert.match(mainModel, /init\(store: ObservationStore\?, ollama: AgentOllamaController\)/);
   });
