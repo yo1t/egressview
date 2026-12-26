@@ -31,11 +31,11 @@ internal static class AiVerdictView
             AiAnswerText.Fill(text, line);
             words.Children.Add(text);
         }
-        foreach (var line in Limits(verdict)) words.Children.Add(DailyChangesView.Note(line, 3));
+        foreach (var line in Elsewhere(verdict).Concat(Limits(verdict))) words.Children.Add(DailyChangesView.Note(line, 3));
         row.Children.Add(words);
         var card = new Border { Child = row, Padding = new Thickness(12), CornerRadius = new CornerRadius(8) };
         card.SetResourceReference(Border.BackgroundProperty, ground);
-        AutomationProperties.SetName(card, string.Join(" ", [Title(verdict), .. Details(verdict), .. Limits(verdict)]));
+        AutomationProperties.SetName(card, string.Join(" ", [Title(verdict), .. Details(verdict), .. Elsewhere(verdict), .. Limits(verdict)]));
         return card;
     }
 
@@ -54,10 +54,17 @@ internal static class AiVerdictView
         if (verdict.IsPremature) return [LocalizationManager.Text("AiVerdictPremature")];
         if (!verdict.IsOverruled) return verdict.Reason.Length == 0 ? [] : [verdict.Reason];
         List<string> lines = [LocalizationManager.Text("AiVerdictOverruled")];
-        foreach (var (key, count) in new[] { ("AiVerdictListedFormat", verdict.ListedDestinations), ("AiVerdictHoneypotFormat", verdict.HoneypotAttempts), ("AiVerdictInvestigateFormat", verdict.Investigating) })
-            if (count > 0) lines.Add(string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text(key), count));
+        lines.AddRange(Counts(("AiVerdictListedFormat", verdict.ListedDestinations), ("AiVerdictHoneypotFormat", verdict.HoneypotAttempts), ("AiVerdictInvestigateFormat", verdict.Investigating)));
         return lines;
     }
+
+    /// What was recorded about something else, so that it is neither lost nor
+    /// taken for the reason of the view.
+    internal static IEnumerable<string> Elsewhere(AiVerdict verdict) => verdict.Elsewhere is not { } rest ? []
+        : Counts(("AiElsewhereListedFormat", rest.ListedDestinations), ("AiElsewhereHoneypotFormat", rest.HoneypotAttempts), ("AiElsewhereInvestigateFormat", rest.Investigating));
+
+    private static IEnumerable<string> Counts(params (string Key, int Count)[] lines) =>
+        lines.Where(line => line.Count > 0).Select(line => string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text(line.Key), line.Count));
 
     internal static IReadOnlyList<string> Limits(AiVerdict verdict) =>
         [.. new[] { verdict.ThreatsChecked ? null : "AiVerdictThreatsNotChecked", verdict.ShownLevel == AiVerdictLevel.Missing ? null : "AiVerdictNotSafe" }
@@ -65,5 +72,5 @@ internal static class AiVerdictView
 
     /// The whole answer as text, the view first.
     internal static string CopyText(AiMessageRow row) => row.Verdict is not { } verdict ? row.Body
-        : string.Join(Environment.NewLine, [Title(verdict), .. Details(verdict)]) + Environment.NewLine + Environment.NewLine + row.Body;
+        : string.Join(Environment.NewLine, [Title(verdict), .. Details(verdict), .. Elsewhere(verdict)]) + Environment.NewLine + Environment.NewLine + row.Body;
 }

@@ -84,11 +84,11 @@ public static partial class AiEvidenceReader
 
     /// The answer without its reference marks, and what they stand for. No
     /// evidence when the model named nothing, so there is nothing to show.
-    public static AiReading Read(string answer, AiInsightContext context)
+    public static AiReading Read(string answer, string question, AiInsightContext context)
     {
         var known = Records(context);
         var said = AiVerdict.Take(answer);
-        var verdict = AiVerdict.From(said.Level, Marks(Cut(said.Reason), known).Text.Trim(), context);
+        var verdict = AiVerdict.From(said.Level, Marks(Cut(said.Reason), known).Text.Trim(), question, context);
         var statements = new List<AiStatement>();
         var lines = new List<string>();
         foreach (var line in Cut(said.Text).ReplaceLineEndings("\n").Split('\n'))

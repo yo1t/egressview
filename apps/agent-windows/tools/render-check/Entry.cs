@@ -2305,6 +2305,7 @@ internal static class Entry
             new(AiVerdictLevel.Normal, "普段どおりの範囲です。") { ThreatsChecked = false },
             new(AiVerdictLevel.Normal, "問題ありません。") { ListedDestinations = 1, HoneypotAttempts = 2, Investigating = 1 },
             new(AiVerdictLevel.Normal, "目立つ点はありません。") { UsualIsKnown = false },
+            new(AiVerdictLevel.Normal, "**Example Photos** は写真を同期するアプリで、普段どおりの範囲です。") { Elsewhere = new(5, 2, 1) },
             new(AiVerdictLevel.Missing, ""),
         ];
         foreach (var (language, light) in new[] { ("ja", false), ("en", false), ("ja", true) })

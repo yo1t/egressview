@@ -8,6 +8,7 @@ using EgressView.Agent.Core;
 internal static class AiEvidenceTests
 {
     private const ulong Mebi = 1 << 20;
+    private const string Whole = "気になる点は？";
     private static readonly DateTimeOffset Day = DateTimeOffset.FromUnixTimeSeconds(1_766_448_000);
     private static readonly OutboundCandidate Photos = new(OutboundCandidateKind.AboveUsual, Day, "photos.exe", "storage.example.com", 1_434 * Mebi, 120 * Mebi);
     private static readonly OutboundCandidate Sync = new(OutboundCandidateKind.UnusualHour, Day, "sync.exe", "relay.example.net", 12 * Mebi, 100_000)
@@ -35,13 +36,14 @@ internal static class AiEvidenceTests
             AiInsightHoneypots.From(true, [new(Day, "192.0.2.93", [3389]), new(Day.AddDays(-2), "192.0.2.94", [23])], Day, Day.AddDays(1)));
     }
 
-    private static AiReading Read(string answer) => AiEvidenceReader.Read(answer, Context());
+    private static AiReading Read(string answer) => AiEvidenceReader.Read(answer, Whole, Context());
 
     internal static async Task RunAsync(string directory)
     {
         Sent();
         Marks();
         Verdicts();
+        AboutTheQuestion(directory);
         Kept(directory);
         Now(directory);
         await Asked();
@@ -119,21 +121,21 @@ internal static class AiEvidenceTests
 
     private static void Verdicts()
     {
-        AiVerdict Of(string answer, AiInsightContext? context = null) => AiEvidenceReader.Read(answer, context ?? Judged()).Verdict;
+        AiVerdict Of(string answer, AiInsightContext? context = null) => AiEvidenceReader.Read(answer, Whole, context ?? Judged()).Verdict;
 
-        var first = AiEvidenceReader.Read("[verdict:normal] 普段どおりの範囲です。 [s1]\n\n- 接続は4件です。 [a1]", Judged());
+        var first = AiEvidenceReader.Read("[verdict:normal] 普段どおりの範囲です。 [s1]\n\n- 接続は4件です。 [a1]", Whole, Judged());
         Assert(first.Verdict is { Level: AiVerdictLevel.Normal, ShownLevel: AiVerdictLevel.Normal, Reason: "普段どおりの範囲です。" }
                && first.Text == "- 接続は4件です。" && first.Evidence!.Statements.Count == 1, "the verdict line is not part of the answer");
         foreach (var line in new[] { "**[verdict: check]** 量が多めです。", "- `[Verdict:check]`: 量が多めです。", "[verdict:`check`] - 量が多めです。", "【verdict：check】量が多めです。" })
         {
-            var read = AiEvidenceReader.Read(line + "\n- 本文です。", Judged());
+            var read = AiEvidenceReader.Read(line + "\n- 本文です。", Whole, Judged());
             Assert(read.Verdict is { Level: AiVerdictLevel.Check, Reason: "量が多めです。" } && !read.Text.Contains("verdict", StringComparison.OrdinalIgnoreCase), $"read as each model writes it: {line}");
         }
-        var below = AiEvidenceReader.Read("[verdict:normal]\n普段どおりです [threats]。\n- 本文です。 [today]", Judged());
+        var below = AiEvidenceReader.Read("[verdict:normal]\n普段どおりです [threats]。\n- 本文です。 [today]", Whole, Judged());
         Assert(below.Verdict.Reason == "普段どおりです。" && below.Text == "- 本文です。", "the reason can be on the next line");
-        Assert(AiEvidenceReader.Read("[verdict:normal]\n- 本文です。 [a1]", Judged()) is { Verdict.Reason: "", Text: "- 本文です。" }, "a bullet is not the reason");
-        Assert(AiEvidenceReader.Read("[verdict:normal] 普段どおりです。", Judged()).Text == "普段どおりです。", "a message is never empty: it goes with the next question");
-        Assert(AiEvidenceReader.Read("[verdict:check] 量が多めです[o1]。\n- 本文です[z9]。\n- 型番(b2)の話です。", Judged()) is { Verdict.Reason: "量が多めです。" } odd
+        Assert(AiEvidenceReader.Read("[verdict:normal]\n- 本文です。 [a1]", Whole, Judged()) is { Verdict.Reason: "", Text: "- 本文です。" }, "a bullet is not the reason");
+        Assert(AiEvidenceReader.Read("[verdict:normal] 普段どおりです。", Whole, Judged()).Text == "普段どおりです。", "a message is never empty: it goes with the next question");
+        Assert(AiEvidenceReader.Read("[verdict:check] 量が多めです[o1]。\n- 本文です[z9]。\n- 型番(b2)の話です。", Whole, Judged()) is { Verdict.Reason: "量が多めです。" } odd
                && odd.Text == "- 本文です。\n- 型番(b2)の話です。" && odd.Evidence!.Statements.Select(item => item.NamesUnknown).SequenceEqual([true, false]), "a ref of no known kind is taken out too");
 
         Assert(Of("[verdict:normal] 目立つ点はありません。\n- 本文", Judged(learning: true)).ShownLevel == AiVerdictLevel.Unclear
@@ -148,9 +150,42 @@ internal static class AiEvidenceTests
 
         var listed = Judged([Finding("files.example.com", "low"), Finding("bad.example.net", "high")]);
         Assert(listed.Threats is { HighConfidenceDestinations: 1, LowConfidenceDestinations: 1 } && listed.Threats.Entries.Select(entry => entry.Destination).SequenceEqual(["bad.example.net", "files.example.com"])
-               && AiEvidenceReader.Read("- 一致があります。 [m1]", listed).Evidence!.Items is [{ Kind: AiEvidenceKind.Threat, Destination: "bad.example.net", Confidence: "high", OpensLog: true }]
-               && AiEvidenceReader.Read("- 一致があります。 [m2]", listed).Evidence!.Items is [{ Destination: "files.example.com", Confidence: "low" }]
+               && AiEvidenceReader.Read("- 一致があります。 [m1]", Whole, listed).Evidence!.Items is [{ Kind: AiEvidenceKind.Threat, Destination: "bad.example.net", Confidence: "high", OpensLog: true }]
+               && AiEvidenceReader.Read("- 一致があります。 [m2]", Whole, listed).Evidence!.Items is [{ Destination: "files.example.com", Confidence: "low" }]
                && !AiInsightContextBuilder.Preview(listed).Contains("192.0.2.10"), "listed destinations go with the surest first, by name");
+    }
+
+    /// "What is this program?" is not answered by what others did.
+    private static void AboutTheQuestion(string directory)
+    {
+        AiVerdict Of(string question, AiInsightContext context, string said = "normal") => AiEvidenceReader.Read($"[verdict:{said}] 普段どおりです。\n- 本文", question, context).Verdict;
+        var other = Judged([Finding("bad.example.net", "high")], attempt: true);
+        foreach (var question in new[] { "notes.exeとは？", "notesは大丈夫？", "What is Notes?", "Is NOTES.EXE safe?", "example.orgへの通信は？", "files.example.org は？" })
+            Assert(Of(question, other) is { ShownLevel: AiVerdictLevel.Normal, IsOverruled: false, Elsewhere: { ListedDestinations: 1, HoneypotAttempts: 1, Investigating: 0 } }, $"others' records do not decide, and are stated apart: {question}");
+        Assert(Of("notesとは？", other, "check").ShownLevel == AiVerdictLevel.Check, "the model's own view is never weakened");
+
+        var all = Judged([Finding("bad.example.net", "high")], attempt: true, judged: OutboundCandidateVerdict.Investigate);
+        foreach (var question in new[] { "browserは？", "browser.exeは？", "bad.example.netは？", "example.netは？", "192.0.2.10は？", "192.0.2.93は何？", "notesは？" })
+            Assert(Of(question, all) is { ShownLevel: AiVerdictLevel.Check, Elsewhere: not null }, $"its own records still decide: {question}");
+        foreach (var question in new[] { Whole, "このPCは大丈夫？", "notesbookは？", "notes.example.orgは？", "notes.jsは？", "other.exeとは？", "" })
+            Assert(Of(question, all) is { ShownLevel: AiVerdictLevel.Check, Elsewhere: null, ListedDestinations: 1, HoneypotAttempts: 1, Investigating: 1 }, $"a question that names nothing known is about the whole PC: {question}");
+
+        AiInsightContext With(string application) => Judged([Finding("bad.example.net", "high"), Finding("worse.example.net", "high") with { Application = application, Address = "192.0.2.11" }]);
+        Assert(Of("Any update today?", With("update.exe")).Elsewhere is null && Of("update.exeとは？", With("update.exe")) is { ListedDestinations: 1, Elsewhere.ListedDestinations: 1 }
+               && Of("unknownとは？", With("Unknown")).Elsewhere is null, "a name that is also an everyday word counts only when written in full");
+        Assert(Of("Photo Syncは？", With("Photo Sync.exe")) is { ListedDestinations: 1, Elsewhere.ListedDestinations: 1 }, "a name with a space is one name");
+        Assert(Of("Photo Syncは？", With("Photo Sync Helper.exe")).Elsewhere is null && Of("Photo Sync Helperは？", With("Photo Sync Helper.exe")).ListedDestinations == 1, "a longer name does not make a shorter one known");
+
+        var many = Judged([.. Enumerable.Range(0, 14).Select(index => new ThreatFinding($"192.0.2.{index}", $"192.0.2.{index}", null, index == 13 ? "notes.exe" : "other.exe", 1, 1, 0, Day, Day, "ip", "x", null, null, "high"))]);
+        Assert(Of("notesは？", many) is { ListedDestinations: 1, Elsewhere.ListedDestinations: 13 } && !AiInsightContextBuilder.Preview(many).Contains("192.0.2.13"), "matches past the list that is sent count too, and stay here");
+
+        var path = Path.Combine(directory, "ai-verdict.jsonl");
+        var store = new AiConversationStore(path);
+        var verdict = Of("notesは？", other);
+        store.Append(new(Guid.NewGuid(), Guid.NewGuid(), "assistant", "本文", Day, "Ollama", "m") { Verdict = verdict });
+        Assert(store.Read()[0].Verdict == verdict, "it is kept with the answer");
+        File.WriteAllText(path, Regex.Replace(File.ReadAllText(path), "\"Elsewhere\":\\{[^}]*\\},?", "").Replace(",}", "}"));
+        Assert(store.Read()[0].Verdict is { Elsewhere: null, Reason: "普段どおりです。" }, "an answer kept by an earlier version is still read");
     }
 
     private static void Kept(string directory)
@@ -218,7 +253,7 @@ internal static class AiEvidenceTests
             body = request;
             return """{"content":[{"type":"text","text":"[verdict:normal] ok"}]}""";
         }));
-        var earlier = new AiConversationMessage(Guid.NewGuid(), Guid.NewGuid(), "assistant", "EARLIER", Day, "Anthropic", "m") { Evidence = Read("- a [c1]").Evidence, Verdict = Judged() is var context ? AiEvidenceReader.Read("[verdict:check] REASON", context).Verdict : null };
+        var earlier = new AiConversationMessage(Guid.NewGuid(), Guid.NewGuid(), "assistant", "EARLIER", Day, "Anthropic", "m") { Evidence = Read("- a [c1]").Evidence, Verdict = Judged() is var context ? AiEvidenceReader.Read("[verdict:check] REASON", Whole, context).Verdict : null };
         await client.ChatAsync(AiProviderKind.Anthropic, AgentAiClient.AnthropicModels[0], "key", "", Context(), [earlier], "?", CancellationToken.None);
         Assert(body.Contains("EARLIER") && !body.Contains("REASON") && !body.Contains("Statements"), "what is kept with an answer is not sent with the next question");
     }

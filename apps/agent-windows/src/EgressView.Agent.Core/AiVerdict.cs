@@ -14,7 +14,11 @@ public enum AiVerdictLevel { Missing, Normal, Check, Unclear }
 /// beside a record that says otherwise.
 public sealed partial record AiVerdict(AiVerdictLevel Level, string Reason)
 {
-    /// Destinations on a threat list with high confidence.
+    /// What this PC recorded about something the question did not name.
+    public sealed record AiVerdictElsewhere(int ListedDestinations, int HoneypotAttempts, int Investigating);
+
+    /// Destinations on a threat list with high confidence. Like the two
+    /// below, of what the question names, or of the whole PC.
     public int ListedDestinations { get; init; }
     public int HoneypotAttempts { get; init; }
     /// Candidates the person answered "investigate".
@@ -26,6 +30,10 @@ public sealed partial record AiVerdict(AiVerdictLevel Level, string Reason)
     /// ordinary, because the lists of what stood out are empty.
     public bool UsualIsKnown { get; init; } = true;
 
+    /// Shown apart from the view, never as its reason. Null when there is
+    /// none, and in answers kept from before this was recorded.
+    public AiVerdictElsewhere? Elsewhere { get; init; }
+
     [JsonIgnore] public bool RecordsNeedCheck => ListedDestinations + HoneypotAttempts + Investigating > 0;
     /// The model saw nothing, and this PC's records have something.
     [JsonIgnore] public bool IsOverruled => Level != AiVerdictLevel.Check && RecordsNeedCheck;
@@ -33,16 +41,34 @@ public sealed partial record AiVerdict(AiVerdictLevel Level, string Reason)
     [JsonIgnore] public bool IsPremature => !IsOverruled && Level == AiVerdictLevel.Normal && !UsualIsKnown;
     [JsonIgnore] public AiVerdictLevel ShownLevel => IsOverruled ? AiVerdictLevel.Check : IsPremature ? AiVerdictLevel.Unclear : Level;
 
-    internal static AiVerdict From(AiVerdictLevel level, string reason, AiInsightContext context) => new(level, reason)
+    internal static AiVerdict From(AiVerdictLevel level, string reason, string question, AiInsightContext context)
     {
-        ListedDestinations = context.Threats?.HighConfidenceDestinations ?? 0,
-        HoneypotAttempts = context.Honeypots?.AttemptsInPeriod ?? 0,
-        Investigating = context.OutboundCandidates?.Entries.Count(entry => entry.Answer == OutboundCandidateJudgment.Code(OutboundCandidateVerdict.Investigate)) ?? 0,
-        ThreatsChecked = context.Threats?.Checked ?? false,
-        UsualIsKnown = context.OutboundCandidates is { State: not "learning" },
-    };
+        AiInsightCandidate[] toInvestigate = [.. (context.OutboundCandidates?.Entries ?? [])
+            .Where(entry => entry.Answer == OutboundCandidateJudgment.Code(OutboundCandidateVerdict.Investigate))];
+        var whole = new AiVerdict(level, reason)
+        {
+            ListedDestinations = context.Threats?.HighConfidenceDestinations ?? 0,
+            HoneypotAttempts = context.Honeypots?.AttemptsInPeriod ?? 0,
+            Investigating = toInvestigate.Length,
+            ThreatsChecked = context.Threats?.Checked ?? false,
+            UsualIsKnown = context.OutboundCandidates is { State: not "learning" },
+        };
+        var subject = new AiQuestionSubject(question, context);
+        if (subject.IsWholePc) return whole;
+        var asked = whole with
+        {
+            ListedDestinations = (context.Threats?.HighConfidence ?? []).Where(finding => subject.IncludesApplication(finding.Application)
+                || subject.IncludesDestination(finding.RequestedName) || subject.IncludesDestination(finding.Address))
+                .Select(finding => finding.Destination).Distinct().Count(),
+            HoneypotAttempts = (context.Honeypots?.SourceAddresses ?? []).Count(subject.IncludesDestination),
+            Investigating = toInvestigate.Count(entry => subject.IncludesApplication(entry.Application) || subject.IncludesDestination(entry.Destination)),
+        };
+        var rest = new AiVerdictElsewhere(whole.ListedDestinations - asked.ListedDestinations,
+            whole.HoneypotAttempts - asked.HoneypotAttempts, whole.Investigating - asked.Investigating);
+        return rest == new AiVerdictElsewhere(0, 0, 0) ? asked : asked with { Elsewhere = rest };
+    }
 
-    internal const string Instruction = "Begin with a line of its own, before the bullets: `[verdict:normal]`, `[verdict:check]` or `[verdict:unclear]`, then one short sentence in the user's language that says why, without refs. Always write this line, for every question; it is not a bullet and does not count toward the length. Judge the traffic the question is about from the whole context. `check`: something deserves the user's look, such as a high-confidence entry in `threats`, an attempt in `honeypots`, a candidate answered `investigate`, or an unanswered candidate far above what is usual. `normal`: nothing in the context stands out, or what does was answered `expected`. `unclear`: the context cannot tell, for example because little was monitored, or `outboundCandidates` is absent or its `state` is `learning`: empty lists then mean nobody could judge. `normal` never means that the PC is safe, so do not write that it is.";
+    internal const string Instruction = "Begin with a line of its own, before the bullets: `[verdict:normal]`, `[verdict:check]` or `[verdict:unclear]`, then one short sentence in the user's language that says why, without refs. Always write this line, for every question; it is not a bullet and does not count toward the length. Judge the traffic the question is about from the whole context. When the question is about one application or destination, judge only what the context says about that one: an entry about another is no reason for `check`. `check`: something deserves the user's look, such as a high-confidence entry in `threats`, an attempt in `honeypots`, a candidate answered `investigate`, or an unanswered candidate far above what is usual. `normal`: nothing in the context stands out, or what does was answered `expected`. `unclear`: the context cannot tell, for example because little was monitored, or `outboundCandidates` is absent or its `state` is `learning`: empty lists then mean nobody could judge. `normal` never means that the PC is safe, so do not write that it is.";
 
     [GeneratedRegex(@"(?:^\s*[-*•・]\s+)?[ \t]*[*_`]*[\[［【(（]\s*verdict\s*[:：=]?\s*`?([A-Za-z]+)`?\s*[\]］】)）][*_`]*[ \t]*[:：\-–—]*[ \t]*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Mark();
