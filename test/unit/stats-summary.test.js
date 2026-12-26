@@ -205,6 +205,13 @@ describe('mapPointsFromSummary', () => {
     assert.ok(lo[0].freshness >= 0.15);
   });
 
+  it('marks a place as a threat only when the server says so', () => {
+    const place = { lat: 1, lon: 2, key: 'x', totalSessions: 1 };
+    const [plain, marked] = mapPointsFromSummary({ byLocation: [place, { ...place, threat: true }] });
+    assert.equal(plain.threat, false);
+    assert.equal(marked.threat, true);
+  });
+
   it('uses key field when org is absent', () => {
     const summary = {
       byLocation: [{ lat: 1, lon: 2, key: 'my-org', totalSessions: 3 }],

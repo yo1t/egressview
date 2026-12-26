@@ -130,6 +130,7 @@ const summaryQuerySchema = z.object({
   ...scopedTimeQueryShape,
   buckets: unsignedIntegerQuery,
   src: boundedText(64),
+  threatPlaces: boundedText(1),
 }).strict().superRefine(validateSourceScopePair);
 const timeQuerySchema = z.object(timeQueryShape).strict();
 const threatConnectionsQuerySchema = z.object({
@@ -492,6 +493,39 @@ function connectionsRoutes(ctx) {
     res.json({ ...history.getMemoryStats(), serverTime: Date.now() });
   });
 
+  /**
+   * Marks the map's places that hold a destination on a threat list. Low
+   * confidence matches are left out, as they are from the log's red count.
+   *
+   * The grouping is the one the log's threat counts use, and its cache. The
+   * verdicts are not cached: the lists can change between two answers. A map
+   * without marks is better than no statistics, so a failure is only logged.
+   */
+  async function markThreatLocations(places, { from, to, src, sourceScope }) {
+    if (!threatIntel || !places?.length) return places;
+    try {
+      const quantum = summaryCacheQuantum(from, to);
+      const range = { from: quantiseForCache(from, quantum), to: quantiseForCache(to, quantum) };
+      const filters = src ? { src: { mode: 'exact', value: src } } : {};
+      const { body: groups } = await cachedReadAsync('threat-counts', { ...range, filters, sourceScope },
+        () => reader.read('groupDstByTimeRange', from, to, { filters, sourceScope }), { from, to });
+      const dsts = runtimeProfiler.measureSync('summaryMap.match', () => groups
+        .filter(({ dst, dstHost }) => {
+          const threat = threatIntel.matchThreatIntel(dst, dstHost || dst);
+          return threat && threat.confidence !== 'low';
+        }).map(({ dst }) => dst));
+      if (!dsts.length) return places;
+      const { body: hits } = await cachedReadAsync('threat-locations', { ...range, src, sourceScope, dsts },
+        () => reader.read('groupLocationsForDsts', from, to, dsts, { src, sourceScope }), { from, to });
+      const id = p => JSON.stringify([p.key, p.lat, p.lon]);
+      const marked = new Set(hits.map(id));
+      return places.map(p => (marked.has(id(p)) ? { ...p, threat: true } : p));
+    } catch (error) {
+      logger.warn(`[summary] threat marks on the map skipped: ${error.message}`);
+      return places;
+    }
+  }
+
   router.get('/connections/summary', requireAdmin, async (req, res) => {
     const parsed = parseRequest(summaryQuerySchema, req.query, res);
     if (!parsed.ok) return;
@@ -547,7 +581,12 @@ function connectionsRoutes(ctx) {
       ...(sourceScope ? { sourceScope } : {}),
       timelineSource,
     }), { from, to });
-    res.json({ ...summary, serverTime: Date.now(), cached });
+    // Only for the map that shows them: this is a scan of its own, and the
+    // graph and the MCP server ask for the same summary.
+    const byLocation = query.threatPlaces === '1'
+      ? await markThreatLocations(summary.byLocation, { from, to, src, sourceScope })
+      : null;
+    res.json({ ...summary, ...(byLocation ? { byLocation } : {}), serverTime: Date.now(), cached });
   });
 
   router.get('/connections/new-nodes', requireAdmin, async (req, res) => {

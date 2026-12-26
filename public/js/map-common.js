@@ -64,11 +64,21 @@ function buildMapPoints() {
   }));
 }
 
+let worldGeoWaiting = null;
+
+// Asked for twice while the file is on its way, it is still fetched once.
 function ensureWorldGeo(cb) {
   if (worldGeo) { cb(); return; }
+  if (worldGeoWaiting) { worldGeoWaiting.push(cb); return; }
+  worldGeoWaiting = [cb];
   d3.json(`${_BASE}/vendor/world-atlas-countries-110m-2.0.2.json`)
-    .then(topo => { worldGeo = topojson.feature(topo, topo.objects.countries); cb(); })
-    .catch(err => console.error('[geo] load failed', err));
+    .then(topo => {
+      worldGeo = topojson.feature(topo, topo.objects.countries);
+      const waiting = worldGeoWaiting;
+      worldGeoWaiting = null;
+      waiting.forEach(fn => fn());
+    })
+    .catch(err => { worldGeoWaiting = null; console.error('[geo] load failed', err); });
 }
 
 export { worldGeo, homeCountry, getHomeCoord, getMapRotation, buildMapPoints, ensureWorldGeo, COUNTRY_COORDS };

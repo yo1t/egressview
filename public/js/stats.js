@@ -252,6 +252,7 @@ function buildStatsSummaryParams(selIp) {
   if (to != null) params.set('to', to);
   if (selIp) params.set('src', selIp);
   params.set('buckets', '60');
+  params.set('threatPlaces', '1');
   appendDisplayScope(params);
   return params;
 }

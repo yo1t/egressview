@@ -70,7 +70,7 @@ const PHASE2_JS_FILES = [
   'utils.js', 'connections-panel.js', 'display-scope.js', 'auth-socket.js', 'graph.js',
   'graph-helpers.js', 'graph-panels.js', 'graph-render.js',
   'settings.js', 'map-common.js', 'stats.js', 'time-filter.js',
-  'stats-helpers.js', 'stats-charts.js', 'stats-map.js',
+  'stats-helpers.js', 'stats-charts.js', 'stats-map.js', 'stats-globe-gl.js',
   'view-tabs.js', 'log.js', 'ai-insights.js', 'beacon.js', 'threat-popup.js',
   'devices.js', 'notif-log.js', 'main.js',
   'settings-ai.js', 'settings-security.js', 'settings-agents.js', 'agent-view.js',
@@ -1953,7 +1953,7 @@ test('stats tab renders map canvas', async ({ page }) => {
   await page.waitForTimeout(2000);
 
   // An SVG or canvas must exist in the stats area
-  const mapEl = page.locator('#st-globe canvas, #st-globe svg, #st-flat canvas, #st-flat svg').first();
+  const mapEl = page.locator('#st-globe.is-gl canvas, #st-globe:not(.is-gl) svg').first();
   const hasMap = await mapEl.count() > 0;
   if (hasMap) {
     await expect(mapEl).toBeVisible();
@@ -2055,7 +2055,9 @@ test('stats tab renders map coverage label and chart svgs without console errors
     await expect(coverage).toHaveCount(1);
   }
 
-  await expect(page.locator('#st-globe-svg')).toBeVisible();
+  // The graphics card's globe, or the SVG one where there is no card.
+  const onCard = await page.locator('#st-globe.is-gl').count() > 0;
+  await expect(page.locator(onCard ? '#st-globe-canvas' : '#st-globe-svg')).toBeVisible();
   await expect(page.locator('#st-flat-svg')).toBeVisible();
   await expect(page.locator('#chart-bar')).toBeVisible();
   await expect(page.locator('#chart-timeline')).toBeVisible();
@@ -2071,12 +2073,52 @@ test('stats tab renders map coverage label and chart svgs without console errors
   await expect
     .poll(() => page.locator('#st-app-pie-svg *').count(), { timeout: 15_000 })
     .toBeGreaterThan(0);
-  await expect
-    .poll(() => page.locator('#st-globe-svg path').count(), { timeout: 15_000 })
-    .toBeGreaterThan(0);
+  if (!onCard) {
+    await expect
+      .poll(() => page.locator('#st-globe-svg path').count(), { timeout: 15_000 })
+      .toBeGreaterThan(0);
+  }
 
   expect(fatalErrors(errors), `Stats render errors:\n  ${fatalErrors(errors).join('\n  ')}`).toHaveLength(0);
 });
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 }, { width: 320, height: 640 }]) {
+  test(`statistics maps show places and threats, and move, at ${viewport.width}px`, async ({ page }) => {
+    if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
+    await page.setViewportSize(viewport);
+    const asked = [];
+    let outlines = 0;
+    page.on('request', request => { if (request.url().includes('/vendor/world-atlas')) outlines += 1; });
+    await page.route('**/api/connections/summary*', async route => {
+      asked.push(new URL(route.request().url()).searchParams.get('threatPlaces'));
+      const response = await route.fetch();
+      const place = (org, lat, lon, threat) => ({ key: org, org, lat, lon, totalSessions: 5, maxTtl: 60, threat });
+      await route.fulfill({
+        response,
+        json: { ...await response.json(), byLocation: [place('Example A', 1, 103), place('Example B', 37, -122, true)] },
+      });
+    });
+    const errors = collectErrors(page);
+    await authPage(page);
+    await page.locator('#time-filter-select').selectOption('14d');
+    await page.click('#btn-stats');
+
+    await expect(page.locator('#st-flat-top .sf-dots circle')).toHaveCount(2);
+    await expect(page.locator('#st-flat-top .sf-dots circle[fill="#ff2d55"]')).toHaveCount(1);
+    expect(asked).toContain('1');
+    expect(outlines).toBe(1);
+
+    for (const id of ['#st-globe', '#st-flat']) {
+      const cell = page.locator(id);
+      await cell.scrollIntoViewIfNeeded();
+      const before = await cell.screenshot();
+      await expect.poll(async () => before.equals(await cell.screenshot()), { message: `${id} should move` }).toBe(false);
+    }
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+    expect(fatalErrors(errors)).toHaveLength(0);
+  });
+}
 
 test('stats timeline uses discrete windows and compares one destination with the total', async ({ page }) => {
   if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
