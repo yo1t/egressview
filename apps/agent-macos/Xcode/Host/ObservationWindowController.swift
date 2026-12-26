@@ -59,6 +59,8 @@ extension TrafficMetric: @retroactive Identifiable {
 
 struct AgentMainView: View {
     @ObservedObject var model: AgentMainViewModel
+    @ObservedObject var updates: AgentUpdateController
+    let openInstaller: () -> Void
     @ObservedObject private var language = AgentLanguageSettings.shared
     @ObservedObject private var notifications = AgentUserNotifier.shared
     @ObservedObject private var decoyWatch = AgentDecoyWatchModel.shared
@@ -84,6 +86,14 @@ struct AgentMainView: View {
             header
                 .id(language.language.rawValue)
             Divider()
+            if let version = updates.announcedVersion {
+                AgentUpdateBanner(
+                    version: version, running: updates.runningVersion,
+                    openInstaller: openInstaller, dismiss: { updates.dismissNotice() }
+                )
+                .id(language.language.rawValue)
+                Divider()
+            }
             Group {
                 switch model.selectedTab {
                 case .network: analysisView
@@ -486,6 +496,7 @@ struct AgentMainView: View {
         case .threatIntelChange: return L("Threat information")
         case .outboundAnomaly: return L("Outbound anomaly")
         case .recovery: return L("Recovery")
+        case .newVersion: return L("New version")
         }
     }
 
@@ -497,6 +508,7 @@ struct AgentMainView: View {
         case .threatIntelChange: return "shield.lefthalf.filled"
         case .outboundAnomaly: return "arrow.up.right.circle"
         case .recovery: return "checkmark.circle"
+        case .newVersion: return "arrow.down.circle"
         }
     }
 
@@ -508,6 +520,7 @@ struct AgentMainView: View {
         case .threatIntelChange: return .teal
         case .outboundAnomaly: return .orange
         case .recovery: return .green
+        case .newVersion: return .accentColor
         }
     }
 
@@ -1328,12 +1341,16 @@ final class ObservationWindowController: NSWindowController, NSWindowDelegate {
     init(
         store: ObservationStore?,
         ollama: AgentOllamaController,
+        updates: AgentUpdateController,
+        openInstaller: @escaping () -> Void,
         onClose: @escaping () -> Void = {}
     ) {
         let model = AgentMainViewModel(store: store, ollama: ollama)
         self.model = model
         self.onClose = onClose
-        let hostingController = NSHostingController(rootView: AgentMainView(model: model))
+        let hostingController = NSHostingController(rootView: AgentMainView(
+            model: model, updates: updates, openInstaller: openInstaller
+        ))
         let window = NSWindow(contentViewController: hostingController)
         window.title = "EgressView Agent"
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable]

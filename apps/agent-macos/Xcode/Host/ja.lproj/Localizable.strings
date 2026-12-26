@@ -210,8 +210,6 @@
 "Turn off" = "無効にする";
 "Update %@ ready..." = "アップデート%@を利用できます...";
 "EgressView Agent %@ is ready" = "EgressView Agent %@を利用できます";
-"The installer passed the signed manifest, checksum, developer identity and Gatekeeper checks. You choose when to open it because installation temporarily stops monitoring." = "インストーラは署名済みmanifest、checksum、開発者ID、Gatekeeperの検証に合格しています。インストール中は監視が一時停止するため、開く時点は利用者が選べます。";
-"Later" = "あとで";
 "Re-verifying the installer before opening..." = "インストーラを開く前に再検証しています...";
 "Installer verification failed: %@" = "インストーラの検証に失敗しました：%@";
 "Hub delivery" = "Hubへの送信";
@@ -1304,3 +1302,11 @@
 "What the AI says" = "AIの説明";
 "What the AI says (%@)" = "AIの説明（%@）";
 "When you asked" = "質問した時点";
+"New version" = "新しい版";
+"New versions" = "新しい版";
+"Once for each new version of EgressView Agent that is ready to install. The daily limit does not hold it back." = "EgressView Agentの新しい版をインストールできるようになったとき、版ごとに1回知らせます。1日の上限では止めません。";
+"A newer version was downloaded and checked. This Mac has %@." = "新しい版をダウンロードし、検証しました。このMacの版は%@です。";
+"Open EgressView and choose Open installer when it suits you." = "都合のよいときにEgressViewを開き、「インストーラを開く」を選んでください。";
+"Version %1$@ of EgressView Agent is ready to install. This Mac has %2$@." = "EgressView Agentの新しい版%1$@をインストールできます。このMacの版は%2$@です。";
+"Monitoring stops briefly while it installs." = "インストール中は監視が一時停止します。";
+"Hides this until a newer version comes. The menu and Settings still offer this one." = "次の新しい版が出るまで表示しません。この版はメニューと設定からインストールできます。";
