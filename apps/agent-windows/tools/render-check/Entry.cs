@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Automation;
@@ -380,12 +381,12 @@ internal static class Entry
         }
         var globeSegmented = new System.Windows.Controls.ListBox
         {
-            Style = (Style)application.FindResource("SegmentedSelectorStyle"),
+            Style = (Style)application.FindResource("GlobeSelectorStyle"),
             SelectedIndex = 1,
         };
         globeSegmented.Items.Add(new ListBoxItem { Content = "地球儀" });
         globeSegmented.Items.Add(new ListBoxItem { Content = "アクセス先の国" });
-        Save(globeSegmented, 240, 40, Path.Combine(output, "segmented-globe.png"));
+        Save(globeSegmented, 190, 28, Path.Combine(output, "segmented-globe.png"));
 
         ThemeManager.ApplyTheme(application.Resources, false, Color.FromRgb(0xD1, 0x34, 0x38));
         var lightSegmented = new System.Windows.Controls.ListBox
@@ -429,13 +430,17 @@ internal static class Entry
         // stay a panel: it is overlaid on the globe now, and a control that
         // grows to the height of what it is laid over covers the thing it is
         // meant to sit on.
-        if (spinSpeed.ActualHeight > 41 || globeControls.ActualHeight > 64)
+        if (spinSpeed.ActualHeight > 30 || globeControls.ActualHeight > 44)
             throw new InvalidOperationException("Globe rotation controls stretched to the card they are overlaid on.");
         if (globeControls.HorizontalAlignment != System.Windows.HorizontalAlignment.Right ||
             globeControls.VerticalAlignment != VerticalAlignment.Bottom)
             throw new InvalidOperationException("Globe rotation controls must sit in a corner of the globe, not fill it.");
 
         ThemeManager.ApplyTheme(application.Resources, true, Color.FromRgb(0x4D, 0x94, 0xFF));
+        // The scrim was the light theme's white in the dark theme too, a pale
+        // slab over the map.
+        if (((SolidColorBrush)((Border)new MainWindow().FindName("GlobeControls")!).Background).Color is not { A: < 128, R: < 64 })
+            throw new InvalidOperationException("The globe's controls must lie on a dark, translucent scrim in the dark theme.");
         var darkInputSample = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, Margin = new Thickness(8) };
         var darkTextBox = new System.Windows.Controls.TextBox { Text = "質問を入力", Width = 170, Height = 36 };
         var darkChoice = new System.Windows.Controls.ComboBox { Width = 150, Height = 36, Margin = new Thickness(8, 0, 0, 0) };
@@ -1080,7 +1085,7 @@ internal static class Entry
             var changes = 0;
             header.SizeChanged += (_, _) => changes++;
             var (beside, under) = (0, 0);
-            for (var width = 300; width <= 800; width++)
+            for (var width = 200; width <= 800; width++)
             {
                 changes = 0;
                 header.Width = width;
@@ -1092,6 +1097,22 @@ internal static class Entry
             host.Close();
             if (beside == 0 || under == 0) throw new InvalidOperationException("The globe card's header was not seen both ways.");
         }
+        // The language changed while the card is open, at a width where only
+        // the Japanese title fits beside the switch.
+        var open = new MainWindow();
+        var top = (Grid)open.FindName("GlobeCardHeader")!;
+        ((Grid)top.Parent).Children.Remove(top);
+        top.VerticalAlignment = VerticalAlignment.Top;
+        top.Width = 350;
+        var shown = new Window { Content = top, Width = 900, Height = 300, Left = -20000, Top = -20000, ShowActivated = false, ShowInTaskbar = false };
+        shown.Show();
+        int Row() { shown.UpdateLayout(); return Grid.GetRow((UIElement)open.FindName("GlobeViewChoice")!); }
+        var japanese = Row();
+        Use(new ResourceDictionary { Source = new Uri("/EgressView.Agent.Ui;component/Resources/Strings.en.xaml", UriKind.Relative) });
+        var english = Row();
+        shown.Close();
+        Console.WriteLine($"globe-header language change: switch on row {japanese}, then {english}");
+        if (japanese != 0 || english != 1) throw new InvalidOperationException("The globe card's header does not settle again when the language changes.");
         Use(strings);
     }
 
@@ -1707,7 +1728,7 @@ internal static class Entry
                     if (shown is null || shown.Text != label) { faults.Add($"{language} {name} does not show \"{label}\""); continue; }
                     var whole = new TextBlock { Text = label, FontSize = shown.FontSize, FontFamily = shown.FontFamily, FontWeight = shown.FontWeight };
                     whole.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                    var room = System.Windows.Controls.Primitives.LayoutInformation.GetLayoutSlot(shown).Width;
+                    var room = LayoutInformation.GetLayoutSlot(shown).Width;
                     if (whole.DesiredSize.Width > room + 0.5) faults.Add($"{language} {name} \"{label}\" needs {whole.DesiredSize.Width:F0}px, has {room:F0}px");
                 }
             }
@@ -2312,6 +2333,23 @@ internal static class Entry
                 throw new InvalidOperationException($"The globe on the sphere does not look like the drawn one: {sphere / drawn:P0} of its ink.");
         }
         finally { WorldGlobeControl.SphereAllowed = null; }
+
+        // The whole globe in the card at the smallest the dashboard gets and
+        // at the size a 982-high window gives it. It asked for more height
+        // than there was, so its foot was cut off, and a line added under it
+        // in 0.1.218 cut off more.
+        foreach (var height in new[] { 338, 368 })
+        {
+            var window = new MainWindow();
+            var card = (Border)window.FindName("CountryGlobeCard")!;
+            var inCard = (WorldGlobeControl)window.FindName("Globe")!;
+            ((TextBlock)window.FindName("GlobeCaption")!).Text = string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("GlobeShadedCountries"), 30);
+            ((System.Windows.Documents.Run)window.FindName("GlobeRecentNote")!).Text = LocalizationManager.Text("GlobeRecentLines");
+            ((Grid)card.Parent).Children.Remove(card);
+            Save(card, height + 14, height, Path.Combine(output, $"globe-card-{height}.png"));
+            if (LayoutInformation.GetLayoutClip(inCard) is not null)
+                throw new InvalidOperationException($"The globe is cut off in a card {height} high: it takes {inCard.ActualHeight:F0}.");
+        }
     }
 
     private static void Save(FrameworkElement element, int width, int height, string path)

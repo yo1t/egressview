@@ -58,8 +58,8 @@ describe('Windows Agent globe idle state', () => {
 
   it('sets the last hour apart only in a longer period, and says so', () => {
     assert.match(windowCode, /if \(!GlobeLastHour\.Applies\(selectedMinutes\)\) return null;/);
-    assert.match(windowXaml, /x:Name="GlobeRecentNote"[^>]*Text="\{DynamicResource GlobeRecentLines\}"[^>]*Visibility="Collapsed"/);
-    assert.match(windowCode, /GlobeRecentNote\.Visibility = Globe\.MarksRecent && Globe\.HasHome/);
+    assert.match(windowXaml, /x:Name="GlobeCardSubtitle"[^>]*>(?:(?!<\/TextBlock>).)*<Run x:Name="GlobeRecentNote"\/>/);
+    assert.match(windowCode, /GlobeRecentNote\.Text = Globe\.MarksRecent && Globe\.HasHome/);
   });
 
   // P3-221: fifteen for whoever never chose, which is told apart by nothing

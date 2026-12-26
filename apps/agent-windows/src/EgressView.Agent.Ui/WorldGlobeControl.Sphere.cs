@@ -17,9 +17,9 @@ namespace EgressView.Agent.Ui;
 ///
 /// Drawing the map and every route again for each frame cost 29-32% of a core
 /// with 30 days of destinations at the 15 fps setting. Here the map is six
-/// pictures laid on a sphere and the near side of each route is a thin tube on
-/// it; a frame changes one angle. Only what keeps its size on screen while the
-/// globe turns -- the markers and the routes behind it -- is drawn again.
+/// pictures laid on a sphere, which a frame turns by changing one angle, and
+/// the near side of the routes is handed to the card as corners. Only the
+/// markers and the routes behind the globe are drawn again.
 ///
 /// The drawing in OnRender stays: it is what shows until the first pictures
 /// are ready, and on a session without a graphics card or over Remote Desktop,
@@ -46,8 +46,10 @@ public sealed partial class WorldGlobeControl
     private readonly AxisAngleRotation3D spin = new(new Vector3D(0, 1, 0), 0);
     private readonly AxisAngleRotation3D tip = new(new Vector3D(1, 0, 0), 0);
     private readonly Model3DGroup map = new();
-    private readonly GeometryModel3D olderArcs = new();
-    private readonly GeometryModel3D recentArcs = new();
+    // The older ones further back, so the recent ones cross over them.
+    private readonly GlobeRoutes olderArcs = new(1.1);
+    private readonly GlobeRoutes recentArcs = new(1.2);
+    private readonly GlobeRim rim = new();
     private readonly MovingLayer moving;
     // The window is resized by the pixel; the pictures wait until it stops.
     private readonly DispatcherTimer settle = new() { Interval = TimeSpan.FromMilliseconds(250) };
@@ -69,12 +71,12 @@ public sealed partial class WorldGlobeControl
         turn.Children.Add(new RotateTransform3D(tip));
         var world = new Model3DGroup { Transform = turn };
         world.Children.Add(map);
-        world.Children.Add(olderArcs);
-        world.Children.Add(recentArcs);
         var scene = new Model3DGroup();
         // White light from everywhere: the pictures show in their own colours.
         scene.Children.Add(new AmbientLight(Colors.White));
         scene.Children.Add(world);
+        scene.Children.Add(olderArcs.Model);
+        scene.Children.Add(recentArcs.Model);
         viewport.Camera = camera;
         viewport.Children.Add(new ModelVisual3D { Content = scene });
         AddVisualChild(viewport);
@@ -168,24 +170,36 @@ public sealed partial class WorldGlobeControl
 
     private void PlaceArcs()
     {
-        if (shown is not { } pictures) return;
-        // The older ones first and lower, so the recent ones cross over them.
         var older = arcs.Length == 0 ? 0 : arcs.Length - recentCount;
-        Place(olderArcs, arcs[..older], 0, OlderLines);
-        Place(recentArcs, arcs[older..], older, RecentLines);
-
-        void Place(GeometryModel3D model, GlobeDirection[][] lines, int above, double opacity)
-        {
-            model.Geometry = lines.Length > 0 ? GlobeTubes.Build(lines, 0.45 / pictures.Radius, above) : null;
-            model.Material = GlobeTubes.Material(Colors.Orange, opacity);
-        }
+        olderArcs.Place(arcs[..older], Colors.Orange, OlderLines);
+        recentArcs.Place(arcs[older..], Colors.Orange, RecentLines);
+        TurnSphere();
     }
 
     private void TurnSphere()
     {
         spin.Angle = -longitude;
         tip.Angle = HomeTilt;
+        if (Radius > 0 && SphereReady)
+        {
+            rim.Clear();
+            var turn = Turning();
+            olderArcs.Turn(turn, 0.45 / Radius, rim);
+            recentArcs.Turn(turn, 0.45 / Radius, rim);
+        }
         moving.InvalidateVisual();
+    }
+
+    /// A place on the globe as it is turned now: right, up and towards the reader.
+    private Func<GlobeDirection, GlobeDirection> Turning()
+    {
+        var (sinSpin, cosSpin) = Math.SinCos(longitude * Math.PI / 180);
+        var (sinTilt, cosTilt) = Math.SinCos(HomeTilt * Math.PI / 180);
+        return p =>
+        {
+            double x = p.X * cosSpin - p.Z * sinSpin, z = p.X * sinSpin + p.Z * cosSpin;
+            return new(x, p.Y * cosTilt - z * sinTilt, p.Y * sinTilt + z * cosTilt);
+        };
     }
 
     protected override Size ArrangeOverride(Size finalSize)
@@ -216,7 +230,6 @@ public sealed partial class WorldGlobeControl
     private sealed class MovingLayer : FrameworkElement
     {
         private readonly WorldGlobeControl globe;
-        private readonly GlobeRim rim = new();
         private readonly Dictionary<int, Pen> rimPens = [];
         private readonly Pen homePen = new Pen(Brushes.Orange, 1.4).Frozen();
 
@@ -229,41 +242,19 @@ public sealed partial class WorldGlobeControl
             var center = new Point(ActualWidth / 2, ActualHeight / 2);
             var accent = ((Brush)globe.GetValue(AccentProperty)).Frozen();
             var surface = ((Brush)globe.GetValue(SurfaceProperty)).Frozen();
-            var (sinSpin, cosSpin) = Math.SinCos(globe.longitude * Math.PI / 180);
-            var (sinTilt, cosTilt) = Math.SinCos(globe.HomeTilt * Math.PI / 180);
-            GlobeDirection Turn(GlobeDirection p)
-            {
-                double x = p.X * cosSpin - p.Z * sinSpin, z = p.X * sinSpin + p.Z * cosSpin;
-                return new(x, p.Y * cosTilt - z * sinTilt, p.Y * sinTilt + z * cosTilt);
-            }
+            var turn = globe.Turning();
             Point OnScreen(GlobeDirection p) => new(center.X + p.X * radius, center.Y - p.Y * radius);
 
             drawing.DrawEllipse(null, new Pen(accent, 1.5).Frozen(), center, radius, radius);
 
             // Behind the globe a route is a stretch of the rim. It is drawn
             // round the rim, never as a straight line between two points on it.
-            rim.Clear();
-            foreach (var arc in globe.arcs)
-            {
-                double start = 0, last = 0, sweep = 0;
-                var behind = false;
-                foreach (var step in arc)
-                {
-                    var p = Turn(step);
-                    if (p.Z >= 0) continue;
-                    var angle = Math.Atan2(p.Y, p.X);
-                    if (behind) sweep += Math.IEEERemainder(angle - last, 2 * Math.PI);
-                    else { behind = true; start = angle; }
-                    last = angle;
-                }
-                if (behind) rim.Add(start, sweep);
-            }
             Point AtBin(int bin)
             {
                 var (sin, cos) = Math.SinCos(bin * 2 * Math.PI / GlobeRim.Bins);
                 return new(center.X + cos * radius, center.Y - sin * radius);
             }
-            foreach (var (from, to, routes) in rim.Stretches())
+            foreach (var (from, to, routes) in globe.rim.Stretches())
             {
                 var geometry = new StreamGeometry();
                 using (var context = geometry.Open())
@@ -284,9 +275,9 @@ public sealed partial class WorldGlobeControl
             // Largest last, so the busiest place is on top of its neighbours.
             var edge = new Pen(surface, 1).Frozen();
             foreach (var (at, size) in globe.markers)
-                if (Turn(at) is { Z: >= 0 } p) drawing.DrawEllipse(accent, edge, OnScreen(p), size, size);
+                if (turn(at) is { Z: >= 0 } p) drawing.DrawEllipse(accent, edge, OnScreen(p), size, size);
 
-            if (globe.home is { } place && Turn(GlobeDirection.At(place.Latitude, place.Longitude)) is { Z: >= 0 } origin)
+            if (globe.home is { } place && turn(GlobeDirection.At(place.Latitude, place.Longitude)) is { Z: >= 0 } origin)
             {
                 drawing.DrawEllipse(null, homePen, OnScreen(origin), 6, 6);
                 drawing.DrawEllipse(Brushes.Orange, null, OnScreen(origin), 2.4, 2.4);

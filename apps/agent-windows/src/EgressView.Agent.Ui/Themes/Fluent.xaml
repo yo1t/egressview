@@ -294,6 +294,28 @@
     </Setter>
   </Style>
 
+  <!-- The globe's own controls, at the size the Mac Agent gives them: they lie
+       on the map, so what they cover is map that cannot be read. Their faces
+       are clear, for the scrim behind them to be the only thing over it. -->
+  <Style x:Key="GlobeButtonStyle" TargetType="Button" BasedOn="{StaticResource FluentButtonStyle}">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="Padding" Value="9,2"/>
+    <Setter Property="MinHeight" Value="26"/>
+  </Style>
+  <Style x:Key="GlobeSegmentStyle" TargetType="ListBoxItem" BasedOn="{StaticResource SegmentedItemStyle}">
+    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="Padding" Value="4,1"/>
+    <Setter Property="MinHeight" Value="24"/>
+    <Setter Property="Margin" Value="0"/>
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+  </Style>
+  <Style x:Key="GlobeSelectorStyle" TargetType="ListBox" BasedOn="{StaticResource SegmentedSelectorStyle}">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Padding" Value="0"/>
+    <Setter Property="ItemContainerStyle" Value="{StaticResource GlobeSegmentStyle}"/>
+  </Style>
+
   <Style TargetType="TabControl">
     <Setter Property="Background" Value="Transparent"/>
     <Setter Property="BorderThickness" Value="0"/>

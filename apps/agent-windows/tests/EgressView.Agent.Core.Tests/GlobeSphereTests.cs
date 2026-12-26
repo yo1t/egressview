@@ -60,6 +60,17 @@ internal static class GlobeSphereTests
         rim.Add(-Math.PI / 4, Math.PI / 2);
         Assert(rim.Stretches().Sum(stretch => (stretch.To - stretch.From) * stretch.Routes) is >= 44 and <= 46 && rim.Stretches().First().From == 0 && rim.Stretches().Last().To == GlobeRim.Bins,
             "a stretch across the start of the circle is kept on both sides of it");
+        // A route going out of sight to the right, a quarter turn of it behind.
+        GlobeDirection[] leaving = [GlobeDirection.At(0, 0), GlobeDirection.At(0, 60), GlobeDirection.At(0, 120), GlobeDirection.At(30, 170)];
+        rim.Clear();
+        rim.AddBehind(leaving);
+        Assert(rim.Stretches().Any(), "the part behind the globe is counted along the rim");
+        GlobeRim.HoldAtRim(leaving);
+        Assert(leaving[1] == GlobeDirection.At(0, 60) && leaving[2] == leaving[3] && Near(leaving[2].X, 1) && Near(leaving[2].Z, 0),
+            "what is behind the globe is held where the route goes out of sight, exactly on the rim");
+        GlobeDirection[] hidden = [GlobeDirection.At(0, 120), GlobeDirection.At(0, 150)];
+        GlobeRim.HoldAtRim(hidden);
+        Assert(hidden[0] == hidden[1], "a route wholly behind the globe draws nothing on this side");
         Assert(Near(GlobeRim.Opacity(1, 0.12), 0.12) && Near(GlobeRim.Opacity(2, 0.12), 1 - 0.88 * 0.88), "routes on top of each other look like that many lines did");
     }
 }

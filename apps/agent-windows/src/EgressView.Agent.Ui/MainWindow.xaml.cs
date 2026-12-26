@@ -420,17 +420,19 @@ public partial class MainWindow : Window
     /// the card is narrowed with the globe column -- the title used to be cut
     /// to "通信の行" and the line under it to half a sentence. Measured, not
     /// guessed from a breakpoint: the title's length differs by language.
+    /// Also when the switch alone changes, as it does with the language: the
+    /// header may keep its size then, and the title was cut short.
     private void GlobeCardHeader_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         GlobeCardTitle.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
         GlobeViewChoice.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
-        // The switch grows past its 240 when its labels are longer, as they
+        // The switch grows past its least width when its labels are longer, as they
         // are in English, so it is measured too. Without its margin, which a
         // desired size includes and which depends on the answer: counted, the
         // switch moved up and down without end at some widths, and the globe
         // below it grew and shrank.
         var switchWidth = GlobeViewChoice.DesiredSize.Width - GlobeViewChoice.Margin.Left - GlobeViewChoice.Margin.Right;
-        var fits = GlobeCardTitle.DesiredSize.Width + 12 + switchWidth <= e.NewSize.Width;
+        var fits = GlobeCardTitle.DesiredSize.Width + 12 + switchWidth <= GlobeCardHeader.ActualWidth;
         Grid.SetRow(GlobeViewChoice, fits ? 0 : 1);
         Grid.SetColumn(GlobeViewChoice, fits ? 1 : 0);
         Grid.SetColumnSpan(GlobeViewChoice, fits ? 1 : 2);
@@ -460,9 +462,11 @@ public partial class MainWindow : Window
     }
 
     /// Says what the brighter lines are, only while there are such lines.
+    /// In the line under the card's title: a line of its own below the globe
+    /// took the height from the globe.
     private void ReconcileGlobeRecentNote() =>
-        GlobeRecentNote.Visibility = Globe.MarksRecent && Globe.HasHome && currentGlobePoints.Count > 0 && Globe.Visibility == Visibility.Visible
-            ? Visibility.Visible : Visibility.Collapsed;
+        GlobeRecentNote.Text = Globe.MarksRecent && Globe.HasHome && currentGlobePoints.Count > 0 && Globe.Visibility == Visibility.Visible
+            ? LocalizationManager.Text("GlobeRecentLines") : string.Empty;
 
     private async Task RefreshNetworkAsync()
     {
@@ -482,7 +486,8 @@ public partial class MainWindow : Window
             GlobeCaption.Text = currentGlobePoints.Count == 0
                 ? allTimeCountryCount == 0 ? GlobeUnavailableText()
                     : string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("GlobeHistoryOnly"), allTimeCountryCount)
-                : string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("GlobeLocationsWithHistory"), currentGlobePoints.Count, allTimeCountryCount);
+                : allTimeCountryCount == 0 ? string.Empty
+                : string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("GlobeShadedCountries"), allTimeCountryCount);
             AutomationProperties.SetHelpText(Globe, GlobeCaption.Text);
             if (DateTimeOffset.UtcNow - threatReadAt >= EnrichmentRefreshInterval)
                 await RefreshThreatsAsync();

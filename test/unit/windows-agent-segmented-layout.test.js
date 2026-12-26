@@ -11,7 +11,7 @@ const renderCheck = fs.readFileSync(path.join(root, 'tools', 'render-check', 'En
 
 describe('Windows Agent segmented control layout', () => {
   it('reserves enough width for the longest Japanese globe selector label', () => {
-    assert.match(mainWindow, /x:Name="GlobeViewChoice"[^>]*Width="240"/);
-    assert.match(renderCheck, /Save\(globeSegmented, 240, 40,/);
+    assert.match(mainWindow, /x:Name="GlobeViewChoice"[^>]*MinWidth="190"/);
+    assert.match(renderCheck, /Save\(globeSegmented, 190, 28,/);
   });
 });
