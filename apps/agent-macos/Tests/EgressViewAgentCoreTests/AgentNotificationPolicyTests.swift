@@ -101,4 +101,18 @@ final class AgentNotificationPolicyTests: XCTestCase {
         XCTAssertEqual(state.dailyLimitCountToday, 3)
         XCTAssertEqual(state.suppressedToday, 0)
     }
+
+    func test脅威情報の更新は20件までにして_ほかの通知を押し出さない() {
+        let updates = (0..<150).map { (kind: AgentNotificationKind.threatIntelChange, id: $0) }
+        var entries = updates
+        entries.insert((.outboundAnomaly, 900), at: 100)
+        entries.append((.threat, 901))
+        let kept = AgentNotificationHistoryPolicy.kept(entries, kind: \.kind)
+        XCTAssertEqual(kept.map(\.id), Array(0..<20) + [900, 901])
+    }
+
+    func test通知の履歴は全体で100件まで_新しいものを残す() {
+        let entries = (0..<130).map { (kind: AgentNotificationKind.threat, id: $0) }
+        XCTAssertEqual(AgentNotificationHistoryPolicy.kept(entries, kind: \.kind).map(\.id), Array(0..<100))
+    }
 }

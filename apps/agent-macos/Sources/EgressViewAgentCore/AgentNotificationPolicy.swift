@@ -15,6 +15,25 @@ public enum AgentNotificationKind: String, CaseIterable, Codable, Sendable {
     public var countsTowardDailyLimit: Bool { self != .monitoring && self != .newVersion }
 }
 
+/// Which notices the local history keeps.
+public enum AgentNotificationHistoryPolicy {
+    public static let capacity = 100
+    /// Feed updates arrive many times a day and say the same thing. Without a
+    /// limit of their own they took 93 of the 100 places on a real Mac, and
+    /// pushed out the notices about traffic within five days.
+    public static let threatIntelChangeCapacity = 20
+
+    /// `entries` newest first, and what is kept of them in the same order.
+    public static func kept<Entry>(_ entries: [Entry], kind: (Entry) -> AgentNotificationKind) -> [Entry] {
+        var feedUpdates = 0
+        return Array(entries.filter { entry in
+            guard kind(entry) == .threatIntelChange else { return true }
+            feedUpdates += 1
+            return feedUpdates <= threatIntelChangeCapacity
+        }.prefix(capacity))
+    }
+}
+
 public enum AgentNotificationDailyLimit: Int, CaseIterable, Codable, Sendable {
     case five = 5
     case twelve = 12

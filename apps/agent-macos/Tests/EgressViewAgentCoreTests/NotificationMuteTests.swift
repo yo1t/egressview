@@ -286,4 +286,13 @@ final class NotificationMuteTests: XCTestCase {
         XCTAssertEqual(choices.map(\.subject?.destination), ["192.0.2.50", "192.0.2.51"])
         XCTAssertEqual(choices.last?.subject?.ports, [23, 5985])
     }
+
+    func test止められない通知は_行ごとに理由を言い分ける() {
+        let spread = AgentMuteChoice.obstacle(outbound: anomaly(.distributedTransfer, total: 1_300, pairs: [("Backup", "example.com", 1_000)]))
+        let old = AgentMuteChoice.obstacle(outbound: anomaly(total: 1_300, pairs: nil))
+        let unknown = AgentMuteChoice.obstacle(outbound: anomaly(total: 1_300, pairs: [("(unknown)", "example.com", 1_000)]))
+        XCTAssertEqual(Set([spread, old, unknown]).count, 3)
+        XCTAssertEqual(old, AgentMuteChoice.obstacleNotRecorded)
+        XCTAssertEqual(AgentMuteChoice.obstacle(outbound: nil), old)
+    }
 }

@@ -125,6 +125,12 @@ describe('macOS Agent notifications', () => {
     assert.match(mainWindow, /AgentMuteSheet\(/);
   });
 
+  it('says how to mute, and why a row of a mutable kind has no button', () => {
+    assert.match(mainWindow, /You can mute one from its row below/);
+    assert.match(mainWindow, /if let obstacle = entry\.muteObstacle/);
+    assert.match(notifier, /AgentNotificationHistoryPolicy\.kept\(history, kind: \\\.kind\)/);
+  });
+
   it('uses macOS notifications without adding a remote notification credential', () => {
     assert.match(notifier, /UNUserNotificationCenter/);
     assert.doesNotMatch(notifier, /Slack|webhook|SMTP|email/i);

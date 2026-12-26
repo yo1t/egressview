@@ -375,7 +375,7 @@ struct AgentMainView: View {
                         L("Muted notices"),
                         value: "\(muted.count)",
                         detail: muted.first.map { L("Next to end: %@", AgentMuteText.moment($0.expiresAt)) }
-                            ?? L("None are muted"),
+                            ?? L("You can mute one from its row below: Threat, Outbound anomaly or Honeypots"),
                         tint: .gray
                     )
                     notificationSummaryCard(
@@ -385,6 +385,8 @@ struct AgentMainView: View {
                         tint: notificationPermissionColor
                     )
                 }
+                // Cards side by side share the height of the tallest.
+                .fixedSize(horizontal: false, vertical: true)
 
                 AgentMutedNoticesPanel(
                     mutes: notifications.mutes, now: now, showsEnded: $showsEndedMutes,
@@ -399,7 +401,7 @@ struct AgentMainView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Text(L("Newest first · up to 100 local entries"))
+                    Text(L("Newest first · up to %lld local entries, %lld of them threat-information updates", AgentNotificationHistoryPolicy.capacity, AgentNotificationHistoryPolicy.threatIntelChangeCapacity))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -447,7 +449,7 @@ struct AgentMainView: View {
             Text(detail).font(.caption2).foregroundStyle(.secondary)
         }
         .padding(16)
-        .frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: 104, maxHeight: .infinity, alignment: .topLeading)
         .background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
         .overlay {
             RoundedRectangle(cornerRadius: 12)
@@ -481,7 +483,11 @@ struct AgentMainView: View {
                         .font(.caption)
                         .foregroundStyle(entry.deliveryNeedsAttention ? Color.orange : Color.secondary)
                     Spacer()
-                    if !entry.muteChoices(notifications.mutes, now: now).isEmpty {
+                    if entry.muteChoices(notifications.mutes, now: now).isEmpty {
+                        if let obstacle = entry.muteObstacle {
+                            Text(obstacle).font(.caption).foregroundStyle(.secondary)
+                        }
+                    } else {
                         Button { mutingEntry = entry } label: {
                             Label(L("Mute for a time…"), systemImage: "bell.slash")
                         }
