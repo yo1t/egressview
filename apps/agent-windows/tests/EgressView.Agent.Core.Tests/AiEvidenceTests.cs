@@ -170,9 +170,13 @@ internal static class AiEvidenceTests
         foreach (var question in new[] { Whole, "このPCは大丈夫？", "notesbookは？", "notes.example.orgは？", "notes.jsは？", "other.exeとは？", "" })
             Assert(Of(question, all) is { ShownLevel: AiVerdictLevel.Check, Elsewhere: null, ListedDestinations: 1, HoneypotAttempts: 1, Investigating: 1 }, $"a question that names nothing known is about the whole PC: {question}");
 
+        // Recorded without ".exe", as Windows names a process, and asked with it.
         AiInsightContext With(string application) => Judged([Finding("bad.example.net", "high"), Finding("worse.example.net", "high") with { Application = application, Address = "192.0.2.11" }]);
         Assert(Of("Any update today?", With("update.exe")).Elsewhere is null && Of("update.exeとは？", With("update.exe")) is { ListedDestinations: 1, Elsewhere.ListedDestinations: 1 }
                && Of("unknownとは？", With("Unknown")).Elsewhere is null, "a name that is also an everyday word counts only when written in full");
+        foreach (var (question, application) in new[] { ("chrome.exeは？", "chrome"), ("chromeは？", "chrome"), ("What is Chrome.exe?", "chrome.exe"), ("update.exeとは？", "update"), ("gh.exeは？", "gh") })
+            Assert(Of(question, With(application)) is { ListedDestinations: 1, Elsewhere.ListedDestinations: 1 }, $"with or without .exe, on either side: {question} {application}");
+        Assert(Of("ghは？", With("gh")).Elsewhere is null && Of("Any update today?", With("update")).Elsewhere is null, "a very short or everyday name alone is not taken for the application");
         Assert(Of("Photo Syncは？", With("Photo Sync.exe")) is { ListedDestinations: 1, Elsewhere.ListedDestinations: 1 }, "a name with a space is one name");
         Assert(Of("Photo Syncは？", With("Photo Sync Helper.exe")).Elsewhere is null && Of("Photo Sync Helperは？", With("Photo Sync Helper.exe")).ListedDestinations == 1, "a longer name does not make a shorter one known");
 

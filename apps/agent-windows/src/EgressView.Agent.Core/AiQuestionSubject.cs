@@ -9,12 +9,13 @@ namespace EgressView.Agent.Core;
 /// because destinations of other applications were on a threat list. The
 /// records of what was asked about decide the view; the rest is stated apart.
 ///
-/// Only names written out in full count, except that people leave ".exe"
-/// away. A question that names nothing known is about the whole PC.
+/// Only names written out in full count, with or without ".exe": Windows
+/// names a process without it, and people write both. A question that names
+/// nothing known is about the whole PC.
 internal sealed partial class AiQuestionSubject
 {
-    /// Programs whose name without ".exe" is also a word of a question. They
-    /// count when written with it.
+    /// Programs whose name is also a word of a question. They count when
+    /// written with ".exe", as those too short to tell do.
     private static readonly HashSet<string> EverydayWords = new(StringComparer.Ordinal)
     {
         "agent", "app", "code", "date", "find", "help", "host", "install", "installer", "last", "less", "make", "more", "network", "open",
@@ -32,10 +33,9 @@ internal sealed partial class AiQuestionSubject
         var listed = context.Threats?.HighConfidence ?? [];
         applications = [.. context.TopApplications.Select(item => item.Name).Concat(candidates.Select(candidate => candidate.Application))
             .Concat(context.Today?.UnusualHours.Select(entry => entry.Application) ?? []).Concat(listed.Select(finding => finding.Application))
-            .OfType<string>().Select(name => name.ToLowerInvariant()).Distinct()
-            .Where(name => name.Trim('(', ')') != "unknown" && (Program(name) != name && Names(name, question)
-                || Program(name) is { Length: >= 3 } program && !EverydayWords.Contains(program) && Names(program, question)))
-            .Select(Program)];
+            .OfType<string>().Select(name => Program(name.ToLowerInvariant())).Distinct()
+            .Where(name => name.Trim('(', ')') is { Length: > 0 } and not "unknown" && (Names(name + ".exe", question)
+                || name.Length >= 3 && !EverydayWords.Contains(name) && Names(name, question)))];
         var known = context.TopDestinations.Select(item => item.Name).Concat(candidates.Select(candidate => candidate.Destination))
             .Concat(listed.SelectMany(finding => new[] { finding.RequestedName, finding.Address }))
             .Concat(context.Honeypots?.SourceAddresses ?? []).OfType<string>().Select(name => name.ToLowerInvariant()).ToHashSet(StringComparer.Ordinal);
