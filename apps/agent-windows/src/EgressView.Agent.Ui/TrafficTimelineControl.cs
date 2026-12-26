@@ -63,7 +63,7 @@ public sealed class TrafficTimelineControl : FrameworkElement
         var pixelsPerDip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         var typeface = new Typeface("Segoe UI Variable Text");
         var axisPrototype = new FormattedText("0", CultureInfo.CurrentCulture, System.Windows.FlowDirection.LeftToRight,
-            typeface, 9.5, secondary, pixelsPerDip);
+            typeface, 10, secondary, pixelsPerDip);
         const double yAxisWidth = 58;
         const double xAxisHeight = 20;
         const double legendHeight = 22;
@@ -169,7 +169,7 @@ public sealed class TrafficTimelineControl : FrameworkElement
         {
             drawing.DrawRoundedRectangle(palette[index % palette.Length], null, new Rect(legendX, legendY - 3, 9, 9), 2, 2);
             var label = new FormattedText(LocalizationManager.Application(series[index]), CultureInfo.CurrentCulture, System.Windows.FlowDirection.LeftToRight,
-                new Typeface("Segoe UI Variable Text"), 9.5, secondary, pixelsPerDip)
+                new Typeface("Segoe UI Variable Text"), 10, secondary, pixelsPerDip)
             { MaxTextWidth = Math.Max(1, Math.Min(82, ActualWidth - legendX - 14)), Trimming = TextTrimming.CharacterEllipsis };
             drawing.DrawText(label, new Point(legendX + 13, legendY - 6));
             legendX += Math.Min(100, 20 + label.Width);
@@ -179,7 +179,7 @@ public sealed class TrafficTimelineControl : FrameworkElement
             var noteText = string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("TimelineClippedPeak"),
                 axis.Clipped.Count, FormatAxisValue(peak));
             var note = new FormattedText(noteText, CultureInfo.CurrentCulture, System.Windows.FlowDirection.LeftToRight,
-                typeface, 9.5, secondary, pixelsPerDip)
+                typeface, 10, secondary, pixelsPerDip)
             {
                 MaxTextWidth = plotWidth,
                 MaxTextHeight = clipNoteHeight,
@@ -209,7 +209,7 @@ public sealed class TrafficTimelineControl : FrameworkElement
         for (var index = 0; index < values.Length; index++)
         {
             var label = new FormattedText(FormatTime(values[index]), CultureInfo.CurrentCulture, System.Windows.FlowDirection.LeftToRight,
-                new Typeface("Segoe UI Variable Text"), 9.5, brush, pixelsPerDip);
+                new Typeface("Segoe UI Variable Text"), 10, brush, pixelsPerDip);
             var anchor = index switch { 0 => left, 1 => (left + right) / 2, _ => right };
             var x = index switch { 0 => anchor, 1 => anchor - label.Width / 2, _ => anchor - label.Width };
             drawing.DrawText(label, new Point(Math.Max(left, Math.Min(right - label.Width, x)), y));
@@ -271,7 +271,7 @@ public sealed class TrafficTimelineControl : FrameworkElement
     private static void DrawRightAligned(DrawingContext drawing, string value, double right, double centerY, Brush brush, double pixelsPerDip)
     {
         var label = new FormattedText(value, CultureInfo.CurrentCulture, System.Windows.FlowDirection.LeftToRight,
-            new Typeface("Segoe UI Variable Text"), 9.5, brush, pixelsPerDip);
+            new Typeface("Segoe UI Variable Text"), 10, brush, pixelsPerDip);
         drawing.DrawText(label, new Point(Math.Max(0, right - label.Width), centerY - label.Height / 2));
     }
 }

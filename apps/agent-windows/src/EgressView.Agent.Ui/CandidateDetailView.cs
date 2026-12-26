@@ -272,7 +272,7 @@ internal static class CandidateDetailView
             if (day.BytesOut is { } bytes) mark = Bar(bytes == 0 ? 0 : Math.Max(1.5, bytes / top * ChartHeight), day.IsCounted ? 1 : 0.4);
             else
             {
-                var cross = new TextBlock { Text = "×", FontSize = 11, VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = System.Windows.HorizontalAlignment.Center };
+                var cross = new TextBlock { Text = "×", FontSize = 12, VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = System.Windows.HorizontalAlignment.Center };
                 cross.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
                 mark = cross;
             }
