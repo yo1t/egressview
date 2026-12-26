@@ -210,9 +210,7 @@
 "Turn off" = "Turn off";
 "Update %@ ready..." = "Update %@ ready...";
 "EgressView Agent %@ is ready" = "EgressView Agent %@ is ready";
-"The installer passed the signed manifest, checksum, developer identity and Gatekeeper checks. You choose when to open it because installation temporarily stops monitoring." = "The installer passed the signed manifest, checksum, developer identity and Gatekeeper checks. You choose when to open it because installation temporarily stops monitoring.";
 "Open installer" = "Open installer";
-"Later" = "Later";
 "Re-verifying the installer before opening..." = "Re-verifying the installer before opening...";
 "Installer verification failed: %@" = "Installer verification failed: %@";
 "Hub delivery" = "Hub delivery";
@@ -1303,3 +1301,11 @@
 "What the AI says" = "What the AI says";
 "What the AI says (%@)" = "What the AI says (%@)";
 "When you asked" = "When you asked";
+"New version" = "New version";
+"New versions" = "New versions";
+"Once for each new version of EgressView Agent that is ready to install. The daily limit does not hold it back." = "Once for each new version of EgressView Agent that is ready to install. The daily limit does not hold it back.";
+"A newer version was downloaded and checked. This Mac has %@." = "A newer version was downloaded and checked. This Mac has %@.";
+"Open EgressView and choose Open installer when it suits you." = "Open EgressView and choose Open installer when it suits you.";
+"Version %1$@ of EgressView Agent is ready to install. This Mac has %2$@." = "Version %1$@ of EgressView Agent is ready to install. This Mac has %2$@.";
+"Monitoring stops briefly while it installs." = "Monitoring stops briefly while it installs.";
+"Hides this until a newer version comes. The menu and Settings still offer this one." = "Hides this until a newer version comes. The menu and Settings still offer this one.";

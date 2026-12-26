@@ -86,6 +86,7 @@ final class AgentUserNotifier: ObservableObject {
     @Published var threatIntelChangesEnabled: Bool { didSet { save(threatIntelChangesEnabled, Keys.intel) } }
     @Published var outboundAnomaliesEnabled: Bool { didSet { save(outboundAnomaliesEnabled, Keys.anomaly) } }
     @Published var recoveryEnabled: Bool { didSet { save(recoveryEnabled, Keys.recovery) } }
+    @Published var newVersionsEnabled: Bool { didSet { save(newVersionsEnabled, Keys.newVersion) } }
     @Published var dailyLimit: AgentNotificationDailyLimit {
         didSet { defaults.set(dailyLimit.rawValue, forKey: Keys.dailyLimit) }
     }
@@ -101,6 +102,7 @@ final class AgentUserNotifier: ObservableObject {
         static let intel = "agentNotifications.intel"
         static let anomaly = "agentNotifications.outboundAnomaly"
         static let recovery = "agentNotifications.recovery"
+        static let newVersion = "agentNotifications.newVersion"
         static let dailyLimit = "agentNotifications.dailyLimit"
         static let limiter = "agentNotifications.limiter"
         static let history = "agentNotifications.history"
@@ -117,6 +119,7 @@ final class AgentUserNotifier: ObservableObject {
         threatIntelChangesEnabled = Self.bool(defaults, Keys.intel, false)
         outboundAnomaliesEnabled = Self.bool(defaults, Keys.anomaly, true)
         recoveryEnabled = Self.bool(defaults, Keys.recovery, false)
+        newVersionsEnabled = Self.bool(defaults, Keys.newVersion, true)
         dailyLimit = defaults.object(forKey: Keys.dailyLimit) == nil
             ? .defaultValue
             : (AgentNotificationDailyLimit(rawValue: defaults.integer(forKey: Keys.dailyLimit)) ?? .defaultValue)
@@ -144,7 +147,7 @@ final class AgentUserNotifier: ObservableObject {
         if !bypassLimits {
             guard limiter.consume(
                 key: key, cooldown: cooldown, dailyLimit: dailyLimit,
-                countsTowardDailyLimit: kind != .monitoring
+                countsTowardDailyLimit: kind.countsTowardDailyLimit
             ) else {
                 publishLimiterState()
                 return false
@@ -232,6 +235,7 @@ final class AgentUserNotifier: ObservableObject {
         case .threatIntelChange: return threatIntelChangesEnabled
         case .outboundAnomaly: return outboundAnomaliesEnabled
         case .recovery: return recoveryEnabled
+        case .newVersion: return newVersionsEnabled
         }
     }
 

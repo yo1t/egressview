@@ -962,6 +962,11 @@ private struct AgentSettingsView: View {
                     L("Monitoring or Hub delivery returning to normal. Off by default."),
                     $notifications.recoveryEnabled
                 )
+                notificationToggle(
+                    L("New versions"),
+                    L("Once for each new version of EgressView Agent that is ready to install. The daily limit does not hold it back."),
+                    $notifications.newVersionsEnabled
+                )
             }
             settingsGroup(L("Frequency")) {
                 Picker(L("Maximum per day"), selection: $notifications.dailyLimit) {

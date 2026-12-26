@@ -12,10 +12,12 @@ final class AgentUpdateController: ObservableObject {
     @Published private(set) var status = L("Updates are checked once per day.")
     @Published private(set) var availableVersion: String?
     @Published private(set) var packageURL: URL?
+    @Published private var dismissedVersion: String?
 
     private static let readyVersionKey = "verifiedUpdateVersion"
     private static let readyPackageKey = "verifiedUpdatePackagePath"
     private static let notifiedVersionKey = "notifiedUpdateVersion"
+    private static let dismissedVersionKey = "dismissedUpdateVersion"
 
     /// How often to ask whether a check is due. Not how often a check happens:
     /// `AgentUpdatePreferences.shouldCheck` still refuses until a day has
@@ -31,7 +33,7 @@ final class AgentUpdateController: ObservableObject {
     private var lastState = AgentUpdateState.notDue
     /// The version running right now, so a package left over from before an
     /// install is not offered as an upgrade to it.
-    private var runningVersion = "0.0.0"
+    private(set) var runningVersion = "0.0.0"
 
     init(
         preferences: AgentUpdatePreferences = AgentUpdatePreferences(),
@@ -52,8 +54,23 @@ final class AgentUpdateController: ObservableObject {
             preferences: preferences
         )
         runningVersion = version
+        dismissedVersion = defaults.string(forKey: Self.dismissedVersionKey)
         restoreVerifiedPackage()
         render(.notDue)
+    }
+
+    /// What the window says across its top, if anything.
+    var announcedVersion: String? {
+        AgentUpdateNotice.versionToAnnounce(
+            available: availableVersion, running: runningVersion, dismissed: dismissedVersion
+        )
+    }
+
+    /// Closes the notice for this version only. The menu and Settings keep
+    /// offering it.
+    func dismissNotice() {
+        dismissedVersion = availableVersion
+        defaults.set(availableVersion, forKey: Self.dismissedVersionKey)
     }
 
     var shouldShowDisclosure: Bool {
@@ -131,19 +148,23 @@ final class AgentUpdateController: ObservableObject {
     /// The bytes were checked against the hash in a manifest signed with the
     /// release key. The package's own signature and notarisation are checked
     /// by macOS as it installs.
-    func openInstaller() {
+    ///
+    /// False when nothing was opened; `status` says why.
+    @discardableResult
+    func openInstaller() -> Bool {
         guard let packageURL, FileManager.default.fileExists(atPath: packageURL.path) else {
             clearVerifiedPackage(deleteFile: false)
             status = L("The installer is no longer available. Check again to download it.")
-            return
+            return false
         }
         guard NSWorkspace.shared.open(packageURL) else {
             status = L("macOS could not open the installer.")
-            return
+            return false
         }
         // No prompt to quit: the package stops the running copy and starts the
         // new one itself. That was the whole point of building one.
         status = L("The installer was opened. It stops monitoring, replaces this app, and starts it again.")
+        return true
     }
 
     func refreshLocalization() {
@@ -205,7 +226,10 @@ final class AgentUpdateController: ObservableObject {
         packageURL = package
         defaults.set(version, forKey: Self.readyVersionKey)
         defaults.set(package.path, forKey: Self.readyPackageKey)
-        if defaults.string(forKey: Self.notifiedVersionKey) != version {
+        if let version = AgentUpdateNotice.versionToNotify(
+            available: version, running: runningVersion, dismissed: dismissedVersion,
+            notified: defaults.string(forKey: Self.notifiedVersionKey)
+        ) {
             defaults.set(version, forKey: Self.notifiedVersionKey)
             onUpdateReady(version)
         }

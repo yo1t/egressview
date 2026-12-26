@@ -7,6 +7,12 @@ public enum AgentNotificationKind: String, CaseIterable, Codable, Sendable {
     case threatIntelChange
     case outboundAnomaly
     case recovery
+    case newVersion
+
+    /// The daily limit is for traffic that keeps producing notices. Losing
+    /// sight of monitoring is told regardless, and so is a new version, which
+    /// comes once and would otherwise never be told on a busy day.
+    public var countsTowardDailyLimit: Bool { self != .monitoring && self != .newVersion }
 }
 
 public enum AgentNotificationDailyLimit: Int, CaseIterable, Codable, Sendable {
