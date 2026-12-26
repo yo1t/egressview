@@ -2,8 +2,8 @@
 import { t, tVars, currentLang } from './i18n.js?v=__ASSET_VERSION__';
 import { _BASE, guessApp } from './utils.js?v=__ASSET_VERSION__';
 import { getTimeRange, setFetching, setServerTimeOffset } from './connections-panel.js?v=__ASSET_VERSION__';
-import { logMode } from './view-tabs.js?v=__ASSET_VERSION__';
-import { selectedMac, selectedIp, updateSideHighlight, clearSelection, showToast } from './graph.js?v=__ASSET_VERSION__';
+import { logMode, switchView } from './view-tabs.js?v=__ASSET_VERSION__';
+import { selectedMac, selectedIp, updateSideHighlight, clearSelection, setSelection, showToast } from './graph.js?v=__ASSET_VERSION__';
 import { apiFetch } from './auth-socket.js?v=__ASSET_VERSION__';
 import { showThreatDetail } from './threat-popup.js?v=__ASSET_VERSION__';
 import { appendDisplayScope } from './display-scope.js?v=__ASSET_VERSION__';
@@ -1062,4 +1062,20 @@ logSearchInput.addEventListener('keydown', (e) => {
 
 initLog();
 
-export { buildConnectionExportUrl, downloadConnectionExport, updateLogView, initLog, resetAndFetch, setLogThreatFilter };
+/**
+ * Opens the log on one device, or on none, with only these column filters.
+ * Filters left from earlier would hide the very rows the reader asked for.
+ */
+function openLogFor({ mac = null, ip = null, filters = {} } = {}) {
+  for (const col of Object.keys(logFilters)) delete logFilters[col];
+  Object.assign(logFilters, filters);
+  document.querySelectorAll('.log-search-icon[data-col]:not([data-table])').forEach(icon => {
+    icon.classList.toggle('active', Boolean(logFilters[icon.dataset.col]));
+  });
+  logThreatFilter = null;
+  if (mac || ip) setSelection(mac, ip); else clearSelection();
+  updateSideHighlight();
+  switchView('log');
+}
+
+export { buildConnectionExportUrl, downloadConnectionExport, updateLogView, initLog, resetAndFetch, setLogThreatFilter, openLogFor };

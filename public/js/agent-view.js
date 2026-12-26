@@ -1013,4 +1013,4 @@ function initAgentView({ onHidden } = {}) {
   });
 }
 
-export { initAgentView, loadAgentView, setAgentTabAgents };
+export { formatBytes, initAgentView, loadAgentView, setAgentTabAgents };

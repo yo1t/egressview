@@ -4924,11 +4924,24 @@
                 },
                 "count": {
                   "type": "integer"
+                },
+                "org": {
+                  "type": "string"
+                },
+                "lat": {
+                  "type": "integer"
+                },
+                "lon": {
+                  "type": "integer"
+                },
+                "totalSessions": {
+                  "type": "integer"
+                },
+                "threat": {
+                  "type": "boolean"
                 }
               },
               "required": [
-                "count",
-                "country",
                 "key"
               ]
             }
@@ -5014,6 +5027,78 @@
         ]
       }
     },
+    "GET /api/connections/threat-connections": {
+      "200": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "threats": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "dst": {
+                  "type": "string"
+                },
+                "host": {
+                  "type": "null"
+                },
+                "sessions": {
+                  "type": "integer"
+                },
+                "confidence": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "null"
+                },
+                "tag": {
+                  "type": "null"
+                },
+                "matchType": {
+                  "type": "null"
+                },
+                "matchValue": {
+                  "type": "null"
+                },
+                "url": {
+                  "type": "null"
+                },
+                "feed": {
+                  "type": "null"
+                },
+                "category": {
+                  "type": "null"
+                }
+              },
+              "required": [
+                "category",
+                "confidence",
+                "dst",
+                "feed",
+                "host",
+                "matchType",
+                "matchValue",
+                "sessions",
+                "source",
+                "tag",
+                "url"
+              ]
+            }
+          },
+          "serverTime": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "serverTime",
+          "threats"
+        ]
+      }
+    },
     "GET /api/connections/threat-counts": {
       "200": {
         "type": "object",
@@ -5036,6 +5121,295 @@
           "safe",
           "serverTime",
           "warn"
+        ]
+      }
+    },
+    "GET /api/daily-changes": {
+      "200": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "integer"
+          },
+          "to": {
+            "type": "integer"
+          },
+          "readAt": {
+            "type": "integer"
+          },
+          "compared": {
+            "type": "integer"
+          },
+          "notCompared": {
+            "type": "object",
+            "properties": {
+              "shortHistory": {
+                "type": "integer"
+              },
+              "noMac": {
+                "type": "integer"
+              },
+              "sharedMac": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "noMac",
+              "sharedMac",
+              "shortHistory"
+            ]
+          },
+          "devices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "mac": {
+                  "type": "string"
+                },
+                "ip": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "notable": {
+                  "type": "boolean"
+                },
+                "newCountries": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "value": {
+                        "type": "string"
+                      },
+                      "target": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "target",
+                      "value"
+                    ]
+                  }
+                },
+                "newCountryCount": {
+                  "type": "integer"
+                },
+                "knownCountries": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "knownCountryCount": {
+                  "type": "integer"
+                },
+                "newPorts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "value": {
+                        "type": "integer"
+                      },
+                      "target": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "target",
+                      "value"
+                    ]
+                  }
+                },
+                "newPortCount": {
+                  "type": "integer"
+                },
+                "knownPorts": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                "knownPortCount": {
+                  "type": "integer"
+                },
+                "newSites": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "newSiteCount": {
+                  "type": "integer"
+                },
+                "vendor": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "ip",
+                "knownCountries",
+                "knownCountryCount",
+                "knownPortCount",
+                "knownPorts",
+                "mac",
+                "name",
+                "newCountries",
+                "newCountryCount",
+                "newPortCount",
+                "newPorts",
+                "newSiteCount",
+                "newSites",
+                "notable",
+                "vendor"
+              ]
+            }
+          },
+          "agents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "comparable": {
+                  "type": "boolean"
+                },
+                "historyDays": {
+                  "type": "integer"
+                },
+                "newApps": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "appIdentity": {
+                        "type": "string"
+                      },
+                      "processName": {
+                        "type": "string"
+                      },
+                      "bytesOut": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "appIdentity",
+                      "bytesOut",
+                      "processName"
+                    ]
+                  }
+                },
+                "newAppCount": {
+                  "type": "integer"
+                },
+                "smallNewApps": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "appIdentity": {
+                        "type": "string"
+                      },
+                      "processName": {
+                        "type": "string"
+                      },
+                      "bytesOut": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "appIdentity",
+                      "bytesOut",
+                      "processName"
+                    ]
+                  }
+                },
+                "smallNewAppCount": {
+                  "type": "integer"
+                },
+                "aboveUsual": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "appIdentity": {
+                        "type": "string"
+                      },
+                      "processName": {
+                        "type": "string"
+                      },
+                      "bytesOut": {
+                        "type": "integer"
+                      },
+                      "usualBytesOut": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "appIdentity",
+                      "bytesOut",
+                      "processName",
+                      "usualBytesOut"
+                    ]
+                  }
+                },
+                "aboveUsualCount": {
+                  "type": "integer"
+                },
+                "hostName": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "aboveUsual",
+                "aboveUsualCount",
+                "agentId",
+                "comparable",
+                "historyDays",
+                "hostName",
+                "newAppCount",
+                "newApps",
+                "smallNewAppCount",
+                "smallNewApps"
+              ]
+            }
+          }
+        },
+        "required": [
+          "agents",
+          "compared",
+          "devices",
+          "from",
+          "notCompared",
+          "readAt",
+          "to"
+        ]
+      },
+      "400": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "500": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
         ]
       }
     },

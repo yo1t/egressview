@@ -176,6 +176,48 @@ function createRegistry() {
     }).strict()),
   }).strict());
 
+  // GET /api/daily-changes -- one day against each device's own records.
+  // Values are listed up to 5 (`MAX_VALUES`) beside their count. `devices` is
+  // the devices on the network that changed, which nothing caps.
+  const freshValue = value => z.object({ value, target: z.string() }).strict();
+  const dayApp = { appIdentity: z.string(), processName: z.string(), bytesOut: z.number() };
+  registry.declare('GET /api/daily-changes', 200, z.object({
+    from: z.number(),
+    to: z.number(),
+    readAt: z.number(),
+    compared: z.number(),
+    notCompared: z.object({ shortHistory: z.number(), noMac: z.number(), sharedMac: z.number() }).strict(),
+    devices: z.array(z.object({
+      mac: z.string(),
+      ip: z.string(),
+      name: z.string().nullable(),
+      vendor: z.string().nullable(),
+      notable: z.boolean(),
+      newCountries: z.array(freshValue(z.string())),
+      newCountryCount: z.number(),
+      knownCountries: z.array(z.string()),
+      knownCountryCount: z.number(),
+      newPorts: z.array(freshValue(z.number())),
+      newPortCount: z.number(),
+      knownPorts: z.array(z.number()),
+      knownPortCount: z.number(),
+      newSites: z.array(z.string()),
+      newSiteCount: z.number(),
+    }).strict()),
+    agents: z.array(z.object({
+      agentId: z.string(),
+      hostName: z.string().nullable(),
+      comparable: z.boolean(),
+      historyDays: z.number(),
+      newApps: z.array(z.object(dayApp).strict()),
+      newAppCount: z.number(),
+      smallNewApps: z.array(z.object(dayApp).strict()),
+      smallNewAppCount: z.number(),
+      aboveUsual: z.array(z.object({ ...dayApp, usualBytesOut: z.number() }).strict()),
+      aboveUsualCount: z.number(),
+    }).strict()),
+  }).strict(), { bounded: false });
+
   // GET /api/agents/app-bytes -- per enrolled Agent, at most 10 applications
   // (`LIST_MAX_APPS`) beyond private addresses, and the private-address total.
   registry.declare('GET /api/agents/app-bytes', 200, z.object({
