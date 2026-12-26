@@ -27,23 +27,39 @@ public sealed class ThreatNotificationPlanner
 
     private readonly Dictionary<string, DateTimeOffset> seen = new(StringComparer.OrdinalIgnoreCase);
 
-    public ThreatNotice? Plan(ThreatReport report, DateTimeOffset since, DateTimeOffset now, bool hubDeliveryHealthy)
+    /// `muteOf` is the mute that covers a match, if there is one (P3-216
+    /// C2-A). It leaves out that match, not its address: another application
+    /// reaching the same place is told.
+    public ThreatNotice? Plan(ThreatReport report, DateTimeOffset since, DateTimeOffset now, bool hubDeliveryHealthy,
+        Func<ThreatFinding, NotificationMute?>? muteOf = null)
     {
         foreach (var stale in seen.Where(item => now - item.Value >= RepeatAfter).Select(item => item.Key).ToArray())
             seen.Remove(stale);
         if (hubDeliveryHealthy || report.Availability != "available") return null;
-        var addresses = report.Findings
-            .Where(finding => finding.Confidence == "high" && finding.LastSeen >= since && !seen.ContainsKey(finding.Address))
+        var findings = muteOf is null ? report.Findings : [.. report.Findings.Where(finding => muteOf(finding) is null)];
+        var addresses = findings
+            .Where(finding => IsNews(finding, since))
             .Select(finding => finding.Address)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (addresses.Count == 0) return null;
         // Newest first, as the Threats tab would show them the moment the
         // notice arrived.
-        var matched = report.Findings.Where(finding => addresses.Contains(finding.Address))
+        var matched = findings.Where(finding => addresses.Contains(finding.Address))
             .OrderByDescending(finding => finding.LastSeen).ToArray();
         var kept = matched.Take(DetailLimit).ToArray();
         return new(addresses, kept, matched.Length - kept.Length);
     }
+
+    /// The matches that would have been told, had they not been muted.
+    public IReadOnlyList<(ThreatFinding Finding, NotificationMute Mute)> Held(ThreatReport report, DateTimeOffset since,
+        bool hubDeliveryHealthy, Func<ThreatFinding, NotificationMute?> muteOf) =>
+        hubDeliveryHealthy || report.Availability != "available" ? []
+        : [.. report.Findings.Where(finding => IsNews(finding, since))
+            .Select(finding => (Finding: finding, Mute: muteOf(finding))).Where(item => item.Mute is not null)
+            .Select(item => (item.Finding, item.Mute!))];
+
+    private bool IsNews(ThreatFinding finding, DateTimeOffset since) =>
+        finding.Confidence == "high" && finding.LastSeen >= since && !seen.ContainsKey(finding.Address);
 
     /// Called once the notice was shown, so a refused one is tried again.
     public void Accept(ThreatNotice notice, DateTimeOffset now)
