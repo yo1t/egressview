@@ -80,6 +80,9 @@ struct AgentMainView: View {
     @State private var flashesTimeline = false
     /// Rows chosen in the connection log, to copy.
     @State private var logSelection = Set<AgentObservationRow.ID>()
+    /// The notice whose contents are being muted.
+    @State private var mutingEntry: AgentNotificationHistoryEntry?
+    @State private var showsEndedMutes = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -339,8 +342,21 @@ struct AgentMainView: View {
         }
     }
 
+    /// Drawn again each minute, so a mute that ran out leaves the list.
     private var notificationHistoryView: some View {
-        ScrollView {
+        TimelineView(.everyMinute) { _ in notificationHistory(now: Date()) }
+            .sheet(item: $mutingEntry) { entry in
+                AgentMuteSheet(
+                    choices: entry.muteChoices(notifications.mutes, now: Date()),
+                    mute: { notifications.mute($0, days: $1, note: $2) },
+                    close: { mutingEntry = nil }
+                )
+            }
+    }
+
+    private func notificationHistory(now: Date) -> some View {
+        let muted = notifications.mutes.active(at: now)
+        return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(alignment: .top, spacing: 14) {
                     notificationSummaryCard(
@@ -356,12 +372,24 @@ struct AgentMainView: View {
                         tint: notifications.suppressedToday > 0 ? .orange : .teal
                     )
                     notificationSummaryCard(
+                        L("Muted notices"),
+                        value: "\(muted.count)",
+                        detail: muted.first.map { L("Next to end: %@", AgentMuteText.moment($0.expiresAt)) }
+                            ?? L("None are muted"),
+                        tint: .gray
+                    )
+                    notificationSummaryCard(
                         L("macOS permission"),
                         value: notificationPermissionTitle,
                         detail: notificationPermissionDetail,
                         tint: notificationPermissionColor
                     )
                 }
+
+                AgentMutedNoticesPanel(
+                    mutes: notifications.mutes, now: now, showsEnded: $showsEndedMutes,
+                    restore: { notifications.unmute($0) }
+                )
 
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 4) {
@@ -396,7 +424,7 @@ struct AgentMainView: View {
                 } else {
                     LazyVStack(spacing: 10) {
                         ForEach(notifications.history) { entry in
-                            notificationHistoryRow(entry)
+                            notificationHistoryRow(entry, now: now)
                                 .agentHoverPopover {
                                     AgentNotificationDetailView(
                                         entry: entry, kindTitle: notificationKindTitle(entry.kind)
@@ -427,7 +455,7 @@ struct AgentMainView: View {
         }
     }
 
-    private func notificationHistoryRow(_ entry: AgentNotificationHistoryEntry) -> some View {
+    private func notificationHistoryRow(_ entry: AgentNotificationHistoryEntry, now: Date) -> some View {
         HStack(alignment: .top, spacing: 14) {
             Image(systemName: notificationSymbol(entry.kind))
                 .font(.title3)
@@ -448,12 +476,18 @@ struct AgentMainView: View {
                     .foregroundStyle(.secondary)
                 }
                 Text(entry.body).font(.callout).textSelection(.enabled)
-                Label(
-                    entry.delivered ? L("Sent to macOS") : L("Not sent to macOS"),
-                    systemImage: entry.delivered ? "checkmark.circle" : "exclamationmark.circle"
-                )
-                .font(.caption)
-                .foregroundStyle(entry.delivered ? Color.secondary : Color.orange)
+                HStack {
+                    Label(entry.deliveryText, systemImage: entry.deliverySymbol)
+                        .font(.caption)
+                        .foregroundStyle(entry.deliveryNeedsAttention ? Color.orange : Color.secondary)
+                    Spacer()
+                    if !entry.muteChoices(notifications.mutes, now: now).isEmpty {
+                        Button { mutingEntry = entry } label: {
+                            Label(L("Mute for a time…"), systemImage: "bell.slash")
+                        }
+                        .controlSize(.small)
+                    }
+                }
             }
         }
         .padding(15)

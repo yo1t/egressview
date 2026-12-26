@@ -23,6 +23,43 @@ struct AgentNotificationHistoryEntry: Codable, Identifiable, Equatable {
     /// What the notice was about, beyond what fits in it. Absent in entries
     /// written before 0.5.97 and for kinds that have nothing more to say.
     let details: AgentNotificationDetails?
+    /// Kept from macOS by a mute the person made. Absent before 0.5.182.
+    var heldByMute: Bool? = nil
+
+    var deliveryText: String {
+        if heldByMute == true { return L("Muted, so it was not sent to macOS") }
+        return delivered ? L("Sent to macOS") : L("Not sent to macOS")
+    }
+
+    var deliverySymbol: String {
+        if heldByMute == true { return "bell.slash" }
+        return delivered ? "checkmark.circle" : "exclamationmark.circle"
+    }
+
+    /// Held back on request is not a problem; refused by macOS may be one.
+    var deliveryNeedsAttention: Bool { !delivered && heldByMute != true }
+
+    /// What of this notice can be muted (P3-216 C2-A). Empty when nothing can:
+    /// the Agent's own trouble, a notice kept before its details were, and
+    /// traffic spread over many destinations, which a mute never holds back.
+    func muteChoices(_ mutes: NotificationMuteList, now: Date) -> [AgentMuteChoice] {
+        guard heldByMute != true, let details else { return [] }
+        var choices = details.outboundAnomaly.map { AgentMuteChoice.outbound($0, mutes: mutes, now: now) } ?? []
+        choices += AgentMuteChoice.decoys(details.decoyAttempts ?? [], mutes: mutes, now: now)
+        for threat in details.threats ?? [] {
+            let subject = NotificationMuteSubject(
+                threatFrom: threat.application, hostname: threat.hostname, address: threat.address
+            )
+            let title = "\(subject?.who ?? L("Unknown")) → \(subject?.place ?? threat.hostname ?? threat.address)"
+            guard !choices.contains(where: { $0.id == title }) else { continue }
+            choices.append(AgentMuteChoice(
+                id: title, subject: subject, title: title,
+                detail: L("On %1$@ · %2$lld connections", threat.feed ?? L("Unknown"), threat.connections),
+                isMuted: mutes.mute(for: subject, at: now) != nil
+            ))
+        }
+        return choices.contains { $0.subject != nil } ? choices : []
+    }
 }
 
 /// Kept with a notice so the history can answer "which one, and how much?"
@@ -94,6 +131,8 @@ final class AgentUserNotifier: ObservableObject {
     @Published private(set) var permissionState: PermissionState = .unknown
     @Published private(set) var sentToday = 0
     @Published private(set) var suppressedToday = 0
+    /// What the person muted for a time (P3-216 C2-A).
+    @Published private(set) var mutes: NotificationMuteList
 
     private enum Keys {
         static let threat = "agentNotifications.threat"
@@ -106,6 +145,7 @@ final class AgentUserNotifier: ObservableObject {
         static let dailyLimit = "agentNotifications.dailyLimit"
         static let limiter = "agentNotifications.limiter"
         static let history = "agentNotifications.history"
+        static let mutes = "agentNotifications.mutes"
     }
 
     private let defaults: UserDefaults
@@ -130,6 +170,9 @@ final class AgentUserNotifier: ObservableObject {
         limiter = AgentNotificationLimiter(state: limiterState)
         history = defaults.data(forKey: Keys.history)
             .flatMap { try? decoder.decode([AgentNotificationHistoryEntry].self, from: $0) } ?? []
+        // What cannot be read is not a mute: the notices then come back.
+        mutes = defaults.data(forKey: Keys.mutes)
+            .flatMap { try? decoder.decode(NotificationMuteList.self, from: $0) } ?? NotificationMuteList()
         sentToday = limiterState.sentToday
         suppressedToday = limiterState.suppressedToday
         refreshAuthorizationStatus()
@@ -208,6 +251,34 @@ final class AgentUserNotifier: ObservableObject {
         )
     }
 
+    /// False when there are already as many as are kept.
+    func mute(_ subject: NotificationMuteSubject, days: Int, note: String) -> Bool {
+        guard mutes.add(subject, days: days, note: note, now: Date()) != nil else { return false }
+        saveMutes()
+        return true
+    }
+
+    func unmute(_ mute: NotificationMute) {
+        if mutes.remove(id: mute.id, now: Date()) { saveMutes() }
+    }
+
+    /// Keeps a notice that a mute held back in the history, once a day for
+    /// each thing it was about. It uses none of the daily limit.
+    func hold(
+        kind: AgentNotificationKind, title: String, body: String, details: AgentNotificationDetails,
+        by holding: [(mute: NotificationMute, about: String)]
+    ) {
+        guard isEnabled(kind) else { return }
+        let now = Date()
+        var isNews = false
+        for item in holding where mutes.countHeld(item.mute, about: item.about, now: now) { isNews = true }
+        guard isNews else { return }
+        saveMutes()
+        appendHistory(kind, title, body, false, details, heldByMute: true)
+    }
+
+    private func saveMutes() { defaults.set(try? JSONEncoder().encode(mutes), forKey: Keys.mutes) }
+
     func clearHistory() {
         history = []
         defaults.removeObject(forKey: Keys.history)
@@ -249,11 +320,11 @@ final class AgentUserNotifier: ObservableObject {
 
     private func appendHistory(
         _ kind: AgentNotificationKind, _ title: String, _ body: String, _ delivered: Bool,
-        _ details: AgentNotificationDetails?
+        _ details: AgentNotificationDetails?, heldByMute: Bool? = nil
     ) {
         history.insert(AgentNotificationHistoryEntry(
             id: UUID(), date: Date(), kind: kind, title: title, body: body,
-            delivered: delivered, details: details
+            delivered: delivered, details: details, heldByMute: heldByMute
         ), at: 0)
         history = Array(history.prefix(100))
         defaults.set(try? JSONEncoder().encode(history), forKey: Keys.history)
@@ -308,7 +379,7 @@ final class AgentNotificationCoordinator {
     /// it. `removeDuplicates()` tells this object about a problem once; if the
     /// cooldown refuses that one attempt, nothing else would ever try (P3-88).
     private var hubProblems = AgentHubProblemTracker()
-    private var seenThreats: [String: Date] = [:]
+    private var threatPlanner = ThreatNotificationPlanner()
     /// Matches kept with one threat notice; the rest are counted.
     static let threatDetailLimit = 10
 
@@ -529,36 +600,50 @@ final class AgentNotificationCoordinator {
     /// arrive, and each minute for one the daily limit refused.
     func announceDecoyAttempts() {
         let watch = AgentDecoyWatchModel.shared
-        guard !watch.due(now: Date()).isEmpty else { return }
+        let mutes = notifier.mutes
+        guard !watch.due(now: Date(), mutes: mutes).isEmpty
+            || !watch.newlyHeld(now: Date(), mutes: mutes).isEmpty else { return }
         Task { @MainActor [weak self] in
             guard let self else { return }
             let hubTellsThem = await self.hub.hubAcceptsDecoyReports()
             // Read again after the wait: another run may have settled them.
             let now = Date()
-            let due = watch.due(now: now)
-            guard !due.isEmpty else { return }
+            let due = watch.due(now: now, mutes: self.notifier.mutes)
             if hubTellsThem {
                 watch.settle(due, now: now)
                 return
             }
-            guard now >= self.nextDecoyNoticeAt else { return }
-            let devices = Set(due.map(\.sourceAddress)).count
-            let services = DecoyService.allCases
-                .filter { service in due.contains { !$0.ports.filter(service.ports.contains).isEmpty } }
-                .map(AgentDecoyDetail.name).joined(separator: ", ")
+            let held = watch.newlyHeld(now: now, mutes: self.notifier.mutes)
+            if !held.isEmpty {
+                self.notifier.hold(
+                    kind: .threat, title: L("A device tried a honeypot port on this Mac"),
+                    body: Self.decoyBody(held.map(\.attempt)),
+                    details: AgentNotificationDetails(decoyAttempts: held.map(\.attempt)),
+                    by: held.map { ($0.mute, $0.attempt.sourceAddress) }
+                )
+            }
+            guard !due.isEmpty, now >= self.nextDecoyNoticeAt else { return }
             let accepted = self.notifier.notify(
                 kind: .threat, key: "decoy-\(Int(now.timeIntervalSince1970 / 60))",
                 title: L("A device tried a honeypot port on this Mac"),
-                body: notificationExplanation(
-                    reason: L("%lld device(s) on your LAN tried to connect to %@ on this Mac.", devices, services),
-                    action: L("Point at \"Honeypots\" at the top of the EgressView window to see which. If you did this yourself, nothing is wrong.")
-                ),
+                body: Self.decoyBody(due),
                 cooldown: 0,
                 details: AgentNotificationDetails(decoyAttempts: due)
             )
             self.nextDecoyNoticeAt = accepted ? .distantPast : now.addingTimeInterval(600)
             if accepted { watch.settle(due, now: now) }
         }
+    }
+
+    private static func decoyBody(_ attempts: [DecoyAttempt]) -> String {
+        let devices = Set(attempts.map(\.sourceAddress)).count
+        let services = DecoyService.allCases
+            .filter { service in attempts.contains { !$0.ports.filter(service.ports.contains).isEmpty } }
+            .map(AgentDecoyDetail.name).joined(separator: ", ")
+        return notificationExplanation(
+            reason: L("%lld device(s) on your LAN tried to connect to %@ on this Mac.", devices, services),
+            action: L("Point at \"Honeypots\" at the top of the EgressView window to see which. If you did this yourself, nothing is wrong.")
+        )
     }
 
     private func scanForNewThreats() {
@@ -667,15 +752,24 @@ final class AgentNotificationCoordinator {
         }
         let culprits = OutboundAnomalyWording.contributorLine(report)
             .joinedLine(OutboundAnomalyWording.previousAnswerLine(report))
+        let title = L("Unusual outbound traffic detected")
+        let body = notificationExplanation(
+            reason: culprits.isEmpty ? reason : reason + "\n" + culprits,
+            action: L("Open Network status or Connection log to review the applications and destinations involved.")
+        )
+        let details = AgentNotificationDetails(outboundAnomaly: report.record)
+        let holding = notifier.mutes.explaining(report.record, at: Date())
+        guard holding.isEmpty else {
+            notifier.hold(
+                kind: .outboundAnomaly, title: title, body: body, details: details,
+                by: holding.map { ($0, "outbound") }
+            )
+            return
+        }
         _ = notifier.notify(
             kind: .outboundAnomaly,
             key: "outbound-anomaly-\(finding.kind.rawValue)",
-            title: L("Unusual outbound traffic detected"),
-            body: notificationExplanation(
-                reason: culprits.isEmpty ? reason : reason + "\n" + culprits,
-                action: L("Open Network status or Connection log to review the applications and destinations involved.")
-            ),
-            details: AgentNotificationDetails(outboundAnomaly: report.record)
+            title: title, body: body, details: details
         )
     }
 
@@ -683,44 +777,40 @@ final class AgentNotificationCoordinator {
         _ result: Result<ThreatReport, Error>, since: Date, now: Date
     ) {
         guard case .success(let report) = result else { return }
-        seenThreats = seenThreats.filter { now.timeIntervalSince($0.value) < 86_400 }
-        // High confidence only (P3-19).
-        //
-        // URLhaus lists where malware was served from, so a match on
-        // github.com or s3.amazonaws.com says a file sat there -- not that the
-        // destination is hostile. Notifying on those means telling someone
-        // their normal use of Google Drive is a threat, every day, until they
-        // stop reading the notifications. The low-confidence matches are still
-        // recorded and still shown in the Threats tab; they just do not
-        // interrupt anyone.
-        let notifiable = report.highConfidenceAddresses
-        let addresses = Set(report.findings.compactMap { finding -> String? in
-            guard finding.candidate.lastObservedAt >= since,
-                  notifiable.contains(finding.candidate.address),
-                  seenThreats[finding.candidate.address] == nil else { return nil }
-            return finding.candidate.address
-        })
-        guard !addresses.isEmpty else { return }
-        // Newest first, as the Threats tab would show them the moment the
-        // notice arrived.
-        let matched = report.findings
-            .filter { addresses.contains($0.candidate.address) }
-            .sorted { $0.candidate.lastObservedAt > $1.candidate.lastObservedAt }
-        let kept = Array(matched.prefix(Self.threatDetailLimit))
+        let mutes = notifier.mutes
+        let held = threatPlanner.held(report, since: since, now: now, mutes: mutes)
+        if !held.isEmpty {
+            let findings = held.map(\.finding)
+            notifier.hold(
+                kind: .threat, title: L("New threat match detected"),
+                body: Self.threatBody(Set(findings.map(\.candidate.address)).count),
+                details: Self.threatDetails(findings),
+                by: held.map { ($0.mute, $0.finding.candidate.address) }
+            )
+        }
+        guard let notice = threatPlanner.notice(report, since: since, now: now, mutes: mutes) else { return }
         let accepted = notifier.notify(
             kind: .threat, key: "threat-scan-\(Int(now.timeIntervalSince1970 / 60))",
             title: L("New threat match detected"),
-            body: notificationExplanation(
-                reason: L("The latest scan found %lld previously unnotified destinations that matched threat information.", addresses.count),
-                action: L("Open the Threats tab to review them. Addresses and host names stay inside EgressView.")
-            ),
+            body: Self.threatBody(notice.addresses.count),
             cooldown: 0,
-            details: AgentNotificationDetails(
-                threats: kept.map(AgentThreatNotificationDetail.init),
-                moreThreats: matched.count > kept.count ? matched.count - kept.count : nil
-            )
+            details: Self.threatDetails(notice.findings)
         )
-        if accepted { for address in addresses { seenThreats[address] = now } }
+        if accepted { threatPlanner.told(notice, now: now) }
+    }
+
+    private static func threatBody(_ destinations: Int) -> String {
+        notificationExplanation(
+            reason: L("The latest scan found %lld previously unnotified destinations that matched threat information.", destinations),
+            action: L("Open the Threats tab to review them. Addresses and host names stay inside EgressView.")
+        )
+    }
+
+    private static func threatDetails(_ findings: [ThreatFinding]) -> AgentNotificationDetails {
+        AgentNotificationDetails(
+            threats: findings.prefix(threatDetailLimit).map(AgentThreatNotificationDetail.init),
+            moreThreats: findings.count > threatDetailLimit ? findings.count - threatDetailLimit : nil
+        )
     }
 }
 

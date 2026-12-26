@@ -180,15 +180,25 @@ public struct NotificationMuteList: Equatable, Sendable {
         return mutes.first { $0.state(at: now) == .active && $0.subject.covers(subject) }
     }
 
-    /// Counts a notice that was held back, and says whether it was news. The
-    /// same match is met again at every scan; `about` tells it apart, and it
-    /// counts once a day, as often as the notice itself would have come.
+    /// Whether a notice held back now would count. The same match is met again
+    /// at every scan; `about` tells it apart, and it counts once a day, as
+    /// often as the notice itself would have come.
+    public func isNewlyHeld(_ mute: NotificationMute, about: String, now: Date) -> Bool {
+        guard mutes.contains(where: { $0.id == mute.id }) else { return false }
+        guard let last = counted[Self.key(mute, about)] else { return true }
+        return abs(now.timeIntervalSince(last)) >= Self.countedAgainAfter
+    }
+
+    private static func key(_ mute: NotificationMute, _ about: String) -> String {
+        "\(mute.id) \(about.lowercased())"
+    }
+
+    /// Counts a notice that was held back, and says whether it was news.
     public mutating func countHeld(_ mute: NotificationMute, about: String, now: Date) -> Bool {
         counted = counted.filter { abs(now.timeIntervalSince($0.value)) < Self.countedAgainAfter }
-        let key = "\(mute.id) \(about.lowercased())"
-        guard let index = mutes.firstIndex(where: { $0.id == mute.id }),
-              counted[key] == nil, counted.count < Self.countedCapacity else { return false }
-        counted[key] = now
+        guard isNewlyHeld(mute, about: about, now: now), counted.count < Self.countedCapacity,
+              let index = mutes.firstIndex(where: { $0.id == mute.id }) else { return false }
+        counted[Self.key(mute, about)] = now
         mutes[index].held += 1
         mutes[index].lastHeldAt = now
         return true

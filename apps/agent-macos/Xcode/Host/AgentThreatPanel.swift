@@ -308,10 +308,7 @@ struct AgentNotificationDetailView: View {
                 }
             }
 
-            Label(
-                entry.delivered ? L("Sent to macOS") : L("Not sent to macOS"),
-                systemImage: entry.delivered ? "checkmark.circle" : "exclamationmark.circle"
-            )
+            Label(entry.deliveryText, systemImage: entry.deliverySymbol)
             .font(.caption)
             .foregroundStyle(.secondary)
         }

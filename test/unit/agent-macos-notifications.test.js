@@ -10,6 +10,10 @@ const notifier = fs.readFileSync(
   path.join(root, 'apps/agent-macos/Xcode/Host/AgentUserNotifier.swift'),
   'utf8'
 );
+const planner = fs.readFileSync(
+  path.join(root, 'apps/agent-macos/Sources/EgressViewAgentCore/ThreatNotificationPlanner.swift'),
+  'utf8'
+);
 const settings = fs.readFileSync(
   path.join(root, 'apps/agent-macos/Xcode/Host/HubDeliveryController.swift'),
   'utf8'
@@ -44,7 +48,8 @@ describe('macOS Agent notifications', () => {
     assert.match(mainWindow, /case \.notifications: return L\("Notification history"\)/);
     assert.match(mainWindow, /case \.notifications: notificationHistoryView/);
     assert.match(mainWindow, /ForEach\(notifications\.history\)/);
-    assert.match(mainWindow, /Sent to macOS/);
+    assert.match(mainWindow, /entry\.deliveryText/);
+    assert.match(notifier, /delivered \? L\("Sent to macOS"\) : L\("Not sent to macOS"\)/);
     assert.match(mainWindow, /L\("Notifications today"\)/);
   });
 
@@ -77,7 +82,7 @@ describe('macOS Agent notifications', () => {
   it('does not notify historical threats or duplicate Hub notifications', () => {
     assert.match(notifier, /lastThreatScanAt = Date\(\)/);
     assert.match(notifier, /guard hub\.notificationState != \.healthy/);
-    assert.match(notifier, /lastObservedAt >= since/);
+    assert.match(planner, /lastObservedAt >= since/);
   });
 
   it('keeps lock-screen threat notifications aggregate-only', () => {
@@ -96,6 +101,28 @@ describe('macOS Agent notifications', () => {
       notifier.slice(notifier.indexOf('private func handleOutboundAnomaly')),
       /remoteAddress|remoteHostname/
     );
+  });
+
+  it('asks the mutes before every notice that can be muted, and before no other', () => {
+    const body = (name, next) => notifier.slice(notifier.indexOf(name), notifier.indexOf(next));
+    const threats = body('private func handleThreatReport', 'private static func threatBody');
+    assert.match(threats, /threatPlanner\.notice\(report, since: since, now: now, mutes: mutes\)/);
+    assert.match(threats, /if accepted \{ threatPlanner\.told\(notice, now: now\) \}/);
+    const anomaly = body('private func handleOutboundAnomaly', 'private func handleThreatReport');
+    assert.ok(anomaly.indexOf('mutes.explaining') < anomaly.indexOf('notifier.notify('));
+    const decoys = body('func announceDecoyAttempts', 'private static func decoyBody');
+    assert.match(decoys, /watch\.due\(now: now, mutes: self\.notifier\.mutes\)/);
+    const own = body('func handleMonitoringStatus', 'func announceDecoyAttempts');
+    assert.doesNotMatch(own, /mutes|\.hold\(/);
+  });
+
+  it('keeps a held notice in the history without spending the daily limit', () => {
+    const hold = notifier.slice(notifier.indexOf('func hold('), notifier.indexOf('private func saveMutes'));
+    assert.match(hold, /guard isEnabled\(kind\)/);
+    assert.match(hold, /heldByMute: true/);
+    assert.doesNotMatch(hold, /limiter/);
+    assert.match(mainWindow, /AgentMutedNoticesPanel\(/);
+    assert.match(mainWindow, /AgentMuteSheet\(/);
   });
 
   it('uses macOS notifications without adding a remote notification credential', () => {
