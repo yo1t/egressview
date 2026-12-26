@@ -171,6 +171,7 @@ internal static class Entry
                     $"the globe strokes {vertices:N0} vertices a frame; drop points closer than a pixel to the last one kept");
             Console.WriteLine($"globe: {instructions} drawing instructions, {vertices:N0} vertices a frame");
         }
+        VerifyGlobeOnSphere(output);
 
         var countryMap = new WorldCountryMapControl();
         VerifyAutomationPeer(countryMap, "All-time destination countries");
@@ -2246,6 +2247,58 @@ internal static class Entry
           </Grid>
         </ControlTemplate>
         """;
+
+    /// The globe turned by the graphics card against the one drawn each frame
+    /// (P3-221): the same picture, without drawing the map again.
+    private static void VerifyGlobeOnSphere(string output)
+    {
+        static WorldGlobeControl Globe()
+        {
+            var globe = new WorldGlobeControl { IsRotating = false };
+            globe.SetVisitedCountries(["JP", "US", "AU", "GB", "BR"]);
+            globe.SetPoints([new(37.77, -122.42, "US", "San Francisco", 640, 0), new(-33.87, 151.21, "AU", "Sydney", 90, 0), new(51.50, -0.12, "GB", "London", 260, 0)]);
+            return globe;
+        }
+        // How far the globe is from its own ground colour, added up: the ink.
+        static double Ink(string path)
+        {
+            using var stream = File.OpenRead(path);
+            var frame = new FormatConvertedBitmap(BitmapDecoder.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames[0], PixelFormats.Bgr32, null, 0);
+            int width = frame.PixelWidth, height = frame.PixelHeight;
+            var pixels = new byte[width * height * 4];
+            frame.CopyPixels(pixels, width * 4, 0);
+            var ground = ((SolidColorBrush)Application.Current.FindResource("SurfaceSecondaryBrush")).Color;
+            double total = 0;
+            for (var y = 0; y < height; y++)
+                for (var x = 0; x < width; x++)
+                {
+                    if (Math.Pow(x - width / 2d, 2) + Math.Pow(y - height / 2d, 2) > 150 * 150) continue;
+                    var at = (y * width + x) * 4;
+                    total += Math.Abs(pixels[at] - ground.B) + Math.Abs(pixels[at + 1] - ground.G) + Math.Abs(pixels[at + 2] - ground.R);
+                }
+            return total;
+        }
+        try
+        {
+            string drawnPath = Path.Combine(output, "globe-drawn.png"), spherePath = Path.Combine(output, "globe-sphere.png");
+            WorldGlobeControl.SphereAllowed = false;
+            Save(Globe(), 330, 330, drawnPath);
+            WorldGlobeControl.SphereAllowed = true;
+            var globe = Globe();
+            globe.Width = globe.Height = 330;
+            globe.Measure(new Size(330, 330));
+            globe.Arrange(new Rect(0, 0, 330, 330));
+            globe.PaintMapNow();
+            Save(globe, 330, 330, spherePath);
+            if (VisualTreeHelper.GetDrawing(globe) is { Children.Count: > 1 })
+                throw new InvalidOperationException("The globe on the sphere draws its map again.");
+            double drawn = Ink(drawnPath), sphere = Ink(spherePath);
+            Console.WriteLine($"globe on the sphere: {sphere / drawn:P0} of the drawn globe's ink");
+            if (sphere < drawn * 0.75 || sphere > drawn * 1.35)
+                throw new InvalidOperationException($"The globe on the sphere does not look like the drawn one: {sphere / drawn:P0} of its ink.");
+        }
+        finally { WorldGlobeControl.SphereAllowed = null; }
+    }
 
     private static void Save(FrameworkElement element, int width, int height, string path)
     {

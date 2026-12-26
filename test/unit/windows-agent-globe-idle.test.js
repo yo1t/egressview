@@ -7,6 +7,7 @@ const { describe, it } = require('node:test');
 
 const uiRoot = path.join(__dirname, '..', '..', 'apps', 'agent-windows', 'src', 'EgressView.Agent.Ui');
 const globe = fs.readFileSync(path.join(uiRoot, 'WorldGlobeControl.cs'), 'utf8');
+const sphere = fs.readFileSync(path.join(uiRoot, 'WorldGlobeControl.Sphere.cs'), 'utf8');
 const windowXaml = fs.readFileSync(path.join(uiRoot, 'MainWindow.xaml'), 'utf8');
 const windowCode = fs.readFileSync(path.join(uiRoot, 'MainWindow.xaml.cs'), 'utf8');
 
@@ -38,5 +39,20 @@ describe('Windows Agent globe idle state', () => {
   it('turns by default, and says so on the button that stops it', () => {
     assert.match(globe, /private bool rotating = true;/);
     assert.match(windowXaml, /x:Name="RotateButton"[^>]*Content="\{DynamicResource Stop\}"/);
+  });
+
+  // P3-221: the map is pictures on a sphere, painted off the window's thread.
+  // The wait before painting is asked for on every frame until they are ready,
+  // so starting it over each time meant they never came while the globe turned.
+  it('paints the map once things settle, off the window thread, and only while shown', () => {
+    assert.match(sphere, /if \(settle\.IsEnabled && wanted == awaited\) return;/);
+    assert.match(sphere, /new Thread\(/);
+    assert.match(sphere, /if \(!IsVisible \|\| !CanUseSphere/);
+    assert.match(globe, /if \(SphereReady\) TurnSphere\(\);\s+else InvalidateVisual\(\);/);
+  });
+
+  it('keeps the drawing without a graphics card and over Remote Desktop', () => {
+    assert.match(sphere, /RenderCapability\.Tier >> 16 >= 1 && !SystemParameters\.IsRemoteSession/);
+    assert.ok(globe.includes('if (RenderSphere(drawing, center, radius)) return;'));
   });
 });
