@@ -55,4 +55,20 @@ describe('Windows Agent globe idle state', () => {
     assert.match(sphere, /RenderCapability\.Tier >> 16 >= 1 && !SystemParameters\.IsRemoteSession/);
     assert.ok(globe.includes('if (RenderSphere(drawing, center, radius)) return;'));
   });
+
+  it('sets the last hour apart only in a longer period, and says so', () => {
+    assert.match(windowCode, /if \(!GlobeLastHour\.Applies\(selectedMinutes\)\) return null;/);
+    assert.match(windowXaml, /x:Name="GlobeRecentNote"[^>]*Text="\{DynamicResource GlobeRecentLines\}"[^>]*Visibility="Collapsed"/);
+    assert.match(windowCode, /GlobeRecentNote\.Visibility = Globe\.MarksRecent && Globe\.HasHome/);
+  });
+
+  // P3-221: fifteen for whoever never chose, which is told apart by nothing
+  // being saved. So nothing may save a rate while the settings are loading.
+  it('turns at fifteen unless a rate was chosen, and five while drawn', () => {
+    const settings = fs.readFileSync(path.join(uiRoot, 'AgentSettings.cs'), 'utf8');
+    assert.match(settings, /value is 3 or 5 or 15 \? value : 15;/);
+    assert.match(windowCode, /FrameRateChoice_SelectionChanged\([^)]*\)\s+\{\s+if \(loadingSettings \|\|/);
+    assert.match(windowCode, /GlobeFrameRate switch \{ 3 => 0, 5 => 1, _ => 2 \}/);
+    assert.match(globe, /SphereReady \? framesPerSecond : Math\.Min\(framesPerSecond, DrawnFramesPerSecond\)/);
+  });
 });

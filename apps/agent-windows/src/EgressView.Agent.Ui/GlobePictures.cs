@@ -126,7 +126,8 @@ internal static class GlobeTubes
         return material;
     }
 
-    internal static MeshGeometry3D Build(IReadOnlyList<GlobeDirection[]> arcs, double halfWidth)
+    /// <param name="above">How many routes already lie below these.</param>
+    internal static MeshGeometry3D Build(IReadOnlyList<GlobeDirection[]> arcs, double halfWidth, int above = 0)
     {
         var count = arcs.Sum(arc => arc.Length);
         var positions = new List<Point3D>(count * 3);
@@ -140,7 +141,7 @@ internal static class GlobeTubes
             across.Normalize();
             // Each a hair above the last. At one height, whichever was drawn
             // first would hide the others where they cross instead of blending.
-            var height = 1 + 2 * halfWidth + number * 1e-5;
+            var height = 1 + 2 * halfWidth + (above + number) * 1e-5;
             var start = positions.Count;
             foreach (var point in arc)
                 for (var side = 0; side < 3; side++)

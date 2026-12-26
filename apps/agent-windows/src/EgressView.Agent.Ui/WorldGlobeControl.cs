@@ -77,7 +77,7 @@ public sealed partial class WorldGlobeControl : FrameworkElement
 
     public int FramesPerSecond
     {
-        set { timer.Interval = TimeSpan.FromSeconds(1d / Math.Clamp(value, 1, 30)); ReconcileTimer(); }
+        set { framesPerSecond = Math.Clamp(value, 1, 30); ReconcileRate(); ReconcileTimer(); }
     }
 
     public double DegreesPerSecond
@@ -86,12 +86,19 @@ public sealed partial class WorldGlobeControl : FrameworkElement
         set { degreesPerSecond = Math.Clamp(value, 0.5, 30); }
     }
 
-    public void SetPoints(IReadOnlyList<EgressView.Agent.Core.GlobePoint> value)
+    /// <param name="lastHour">The places reached in the last hour, to set their
+    /// lines apart; null where the difference says nothing.</param>
+    public void SetPoints(IReadOnlyList<EgressView.Agent.Core.GlobePoint> value,
+        IReadOnlyList<EgressView.Agent.Core.GlobePoint>? lastHour = null)
     {
+        var recent = value.Count;
+        if (lastHour is not null) (value, recent) = EgressView.Agent.Core.GlobeLastHour.Order(value, lastHour);
         // Read again every refresh and usually the same, and the routes are
         // placed on the sphere once for as long as they stay the same.
-        var moved = !points.SequenceEqual(value);
+        var moved = !points.SequenceEqual(value) || recent != recentCount || MarksRecent != lastHour is not null;
         points = value;
+        recentCount = recent;
+        MarksRecent = lastHour is not null;
         if (moved) PlacePoints();
         InvalidateVisual();
     }
@@ -103,6 +110,33 @@ public sealed partial class WorldGlobeControl : FrameworkElement
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         visitedKey = string.Join(' ', visitedCountryCodes.Select(code => code.ToUpperInvariant()).Order(StringComparer.Ordinal));
         InvalidateVisual();
+    }
+
+    /// Whether the lines of the last hour are set apart from the rest.
+    public bool MarksRecent { get; private set; }
+
+    /// How many of the places, at the end of the list, are recent. All of
+    /// them when none is set apart.
+    private int recentCount;
+    /// For render-check.
+    internal (double Recent, double Older) LineStrengths => (RecentLines, OlderLines);
+    private double RecentLines => MarksRecent ? 0.95 : 0.5;
+    // Orange that faint is all but gone on the light theme's near-white globe.
+    private double OlderLines => !MarksRecent ? 0.5 : ThemeManager.IsDark ? 0.28 : 0.40;
+
+    private int framesPerSecond = 5;
+
+    /// The most the drawing is redrawn, whatever rate is asked for. Without a
+    /// graphics card fifteen frames a second of it took a whole core.
+    internal const int DrawnFramesPerSecond = 5;
+
+    /// How often a frame is drawn now.
+    internal double CurrentFramesPerSecond => 1 / timer.Interval.TotalSeconds;
+
+    private void ReconcileRate()
+    {
+        var interval = TimeSpan.FromSeconds(1d / (SphereReady ? framesPerSecond : Math.Min(framesPerSecond, DrawnFramesPerSecond)));
+        if (timer.Interval != interval) timer.Interval = interval;
     }
 
     private void ReconcileTimer()
@@ -186,13 +220,14 @@ public sealed partial class WorldGlobeControl : FrameworkElement
         // No home, no lines: every destination is still drawn, and the
         // window says why nothing leaves from here (P3-178).
         var from = home ?? default;
+        var older = points.Count - recentCount;
         foreach (var item in home is null ? [] : points)
         {
             var arc = EgressView.Agent.Core.GreatCircle.Path(from, (item.Latitude, item.Longitude));
             // The half of the route running behind the globe is drawn faintly
             // against the rim rather than dropped, so an arc to the far side
             // still reads as one journey instead of stopping at the edge.
-            drawing.PushOpacity(0.5);
+            drawing.PushOpacity(older-- > 0 ? OlderLines : RecentLines);
             DrawArc(drawing, arcPen, arc, center, radius, visible: true);
             drawing.Pop();
             drawing.PushOpacity(0.12);

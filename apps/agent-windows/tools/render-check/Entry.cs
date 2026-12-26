@@ -2252,11 +2252,12 @@ internal static class Entry
     /// (P3-221): the same picture, without drawing the map again.
     private static void VerifyGlobeOnSphere(string output)
     {
-        static WorldGlobeControl Globe()
+        GlobePoint[] places = [new(37.77, -122.42, "US", "San Francisco", 640, 0), new(-33.87, 151.21, "AU", "Sydney", 90, 0), new(51.50, -0.12, "GB", "London", 260, 0)];
+        WorldGlobeControl Globe()
         {
             var globe = new WorldGlobeControl { IsRotating = false };
             globe.SetVisitedCountries(["JP", "US", "AU", "GB", "BR"]);
-            globe.SetPoints([new(37.77, -122.42, "US", "San Francisco", 640, 0), new(-33.87, 151.21, "AU", "Sydney", 90, 0), new(51.50, -0.12, "GB", "London", 260, 0)]);
+            globe.SetPoints(places);
             return globe;
         }
         // How far the globe is from its own ground colour, added up: the ink.
@@ -2288,12 +2289,25 @@ internal static class Entry
             globe.Width = globe.Height = 330;
             globe.Measure(new Size(330, 330));
             globe.Arrange(new Rect(0, 0, 330, 330));
+            globe.FramesPerSecond = 15;
+            if (Math.Round(globe.CurrentFramesPerSecond) != WorldGlobeControl.DrawnFramesPerSecond)
+                throw new InvalidOperationException($"The drawn globe turns at {globe.CurrentFramesPerSecond:F0} frames a second.");
             globe.PaintMapNow();
             Save(globe, 330, 330, spherePath);
+            if (Math.Round(globe.CurrentFramesPerSecond) != 15)
+                throw new InvalidOperationException($"The globe on the sphere turns at {globe.CurrentFramesPerSecond:F0} frames a second.");
             if (VisualTreeHelper.GetDrawing(globe) is { Children.Count: > 1 })
                 throw new InvalidOperationException("The globe on the sphere draws its map again.");
             double drawn = Ink(drawnPath), sphere = Ink(spherePath);
             Console.WriteLine($"globe on the sphere: {sphere / drawn:P0} of the drawn globe's ink");
+            // The last hour set apart: the one line that is recent is stronger
+            // than it was and the other two fainter, both ways of drawing.
+            globe.SetPoints(places, places[..1]);
+            if (!globe.MarksRecent) throw new InvalidOperationException("The globe does not set the last hour apart.");
+            var strengths = globe.LineStrengths;
+            if (strengths is not (> 0.9, > 0.2 and < 0.5)) throw new InvalidOperationException($"The last hour's lines are not set apart: {strengths}.");
+            globe.SetPoints(places);
+            if (globe.MarksRecent || globe.LineStrengths.Recent != globe.LineStrengths.Older) throw new InvalidOperationException("Lines are set apart with nothing to say.");
             if (sphere < drawn * 0.75 || sphere > drawn * 1.35)
                 throw new InvalidOperationException($"The globe on the sphere does not look like the drawn one: {sphere / drawn:P0} of its ink.");
         }

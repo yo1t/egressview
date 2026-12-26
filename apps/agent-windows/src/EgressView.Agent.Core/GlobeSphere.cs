@@ -81,6 +81,25 @@ public readonly record struct GlobeFace(GlobeDirection Out, GlobeDirection Right
     }
 }
 
+/// Which destinations were reached in the last hour, when the globe shows a
+/// longer period (P3-221). Over a month every place is on it, and nothing said
+/// which of them this PC is talking to now.
+public static class GlobeLastHour
+{
+    public const int Minutes = 60;
+
+    /// With an hour or less chosen every place is as recent as the next.
+    public static bool Applies(int selectedMinutes) => selectedMinutes > Minutes;
+
+    /// The recent ones last, so that their lines lie on top, and how many.
+    public static (IReadOnlyList<GlobePoint> Points, int Recent) Order(IReadOnlyList<GlobePoint> points, IReadOnlyList<GlobePoint> lastHour)
+    {
+        var recent = lastHour.Select(point => (point.Latitude, point.Longitude)).ToHashSet();
+        var ordered = points.OrderBy(point => recent.Contains((point.Latitude, point.Longitude))).ToArray();
+        return (ordered, ordered.Count(point => recent.Contains((point.Latitude, point.Longitude))));
+    }
+}
+
 public static class GlobeOutline
 {
     /// A line on the map with no step longer than a few degrees, so that it

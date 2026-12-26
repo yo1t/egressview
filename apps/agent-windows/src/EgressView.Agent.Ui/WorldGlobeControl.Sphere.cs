@@ -46,7 +46,8 @@ public sealed partial class WorldGlobeControl
     private readonly AxisAngleRotation3D spin = new(new Vector3D(0, 1, 0), 0);
     private readonly AxisAngleRotation3D tip = new(new Vector3D(1, 0, 0), 0);
     private readonly Model3DGroup map = new();
-    private readonly GeometryModel3D nearArcs = new();
+    private readonly GeometryModel3D olderArcs = new();
+    private readonly GeometryModel3D recentArcs = new();
     private readonly MovingLayer moving;
     // The window is resized by the pixel; the pictures wait until it stops.
     private readonly DispatcherTimer settle = new() { Interval = TimeSpan.FromMilliseconds(250) };
@@ -68,7 +69,8 @@ public sealed partial class WorldGlobeControl
         turn.Children.Add(new RotateTransform3D(tip));
         var world = new Model3DGroup { Transform = turn };
         world.Children.Add(map);
-        world.Children.Add(nearArcs);
+        world.Children.Add(olderArcs);
+        world.Children.Add(recentArcs);
         var scene = new Model3DGroup();
         // White light from everywhere: the pictures show in their own colours.
         scene.Children.Add(new AmbientLight(Colors.White));
@@ -166,8 +168,17 @@ public sealed partial class WorldGlobeControl
 
     private void PlaceArcs()
     {
-        nearArcs.Geometry = shown is { } pictures && arcs.Length > 0 ? GlobeTubes.Build(arcs, 0.45 / pictures.Radius) : null;
-        nearArcs.Material ??= GlobeTubes.Material(Colors.Orange, 0.5);
+        if (shown is not { } pictures) return;
+        // The older ones first and lower, so the recent ones cross over them.
+        var older = arcs.Length == 0 ? 0 : arcs.Length - recentCount;
+        Place(olderArcs, arcs[..older], 0, OlderLines);
+        Place(recentArcs, arcs[older..], older, RecentLines);
+
+        void Place(GeometryModel3D model, GlobeDirection[][] lines, int above, double opacity)
+        {
+            model.Geometry = lines.Length > 0 ? GlobeTubes.Build(lines, 0.45 / pictures.Radius, above) : null;
+            model.Material = GlobeTubes.Material(Colors.Orange, opacity);
+        }
     }
 
     private void TurnSphere()
@@ -191,6 +202,7 @@ public sealed partial class WorldGlobeControl
         ReconcileMap();
         var ready = SphereReady;
         viewport.Visibility = ready ? Visibility.Visible : Visibility.Hidden;
+        ReconcileRate();
         if (ready)
         {
             camera.Width = ActualWidth / radius;
