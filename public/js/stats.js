@@ -1,7 +1,7 @@
 // ─── Statistics view ─────────────────────────────────────────────────────────
 import { t, tVars } from './i18n.js?v=__ASSET_VERSION__';
 import { _BASE, _buildAppSlices, guessApp } from './utils.js?v=__ASSET_VERSION__';
-import { getFilteredConnections, setFetching, serverTimeOffset, setServerTimeOffset, getTimeRange } from './connections-panel.js?v=__ASSET_VERSION__';
+import { getFilteredConnections, setFetching, serverTimeOffset, setServerTimeOffset, getTimeRange, currentTimeFilter } from './connections-panel.js?v=__ASSET_VERSION__';
 import { statsMode } from './view-tabs.js?v=__ASSET_VERSION__';
 import { updateStatsMaps, scheduleStatsMapResize } from './stats-map.js?v=__ASSET_VERSION__';
 export { initStatsMaps, updateStatsMaps, scheduleStatsMapResize, stStopSpin, stStopFlatAnim, resetStatsMaps } from './stats-map.js?v=__ASSET_VERSION__';
@@ -172,7 +172,7 @@ function renderStatsSummary(summary, selIp) {
     arr[bucket] += row.count || 0;
   }
   drawTimeline(series, fromT, toT, buckets, bw, topTargets,
-    { monitoringGaps: summary.monitoringGaps || [] });
+    { monitoringGaps: summary.monitoringGaps || [], smooth: currentTimeFilter === '1h' });
   showTimelineGap(summary, summary.from ?? fromT);
   drawAppPieChart(null, appSlicesFromSummary(summary.appGroups, 8, {
     unknownLabel: t('stats.app.unknown'),
@@ -229,7 +229,7 @@ function renderStatsFromLocalConnections(selIp) {
     arr[bi]++;
   }
 
-  drawTimeline(series, fromT, toT, buckets, bw, topOrgs);
+  drawTimeline(series, fromT, toT, buckets, bw, topOrgs, { smooth: currentTimeFilter === '1h' });
   drawAppPieChart(conns);
   updateStatsMaps(selIp);
 }

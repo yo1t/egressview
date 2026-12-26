@@ -2168,6 +2168,50 @@ test('stats timeline uses discrete windows and compares one destination with the
   expect(fatalErrors(errors), `Timeline errors:\n  ${fatalErrors(errors).join('\n  ')}`).toHaveLength(0);
 });
 
+for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 }, { width: 320, height: 640 }]) {
+  test(`stats timeline is a smooth area for one hour only, at ${viewport.width}px`, async ({ page }) => {
+    if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
+    await page.setViewportSize(viewport);
+    const errors = collectErrors(page);
+    const width = 300_000;
+    await page.route('**/api/connections/summary*', async route => {
+      const response = await route.fetch();
+      const from = Math.floor(Date.now() / width) * width - 12 * width;
+      const targets = ['Example A', 'Example B'];
+      await route.fulfill({ response, json: {
+        ...await response.json(), total: 99, buckets: 12, timelineBucketMs: width, timelineBasis: 'observed',
+        byTarget: targets.map((key, i) => ({ key, count: 60 - i })),
+        timelineRange: { from, to: from + 11 * width },
+        monitoringGaps: [{ from: from + 5 * width, to: from + 7 * width }],
+        timeline: targets.flatMap((key, i) => [0, 1, 2, 3, 4, 7, 8, 9, 10, 11].map(bucket => ({ key, bucket, count: 3 + (bucket * (i + 2)) % 5 }))),
+      } });
+    });
+    await authPage(page);
+    await page.locator('#time-filter-select').selectOption('1h');
+    await page.click('#btn-stats');
+
+    // Two destinations, each in two pieces around the gap.
+    await expect(page.locator('#chart-timeline .timeline-area')).toHaveCount(4);
+    await expect(page.locator('#chart-timeline .timeline-counted')).toHaveCount(10);
+    await page.locator('#chart-timeline .timeline-hit-target').nth(3).focus();
+    await expect(page.locator('#chart-timeline .timeline-window')).toHaveAttribute('visibility', 'visible');
+    await expect(page.locator('#chart-timeline .stats-timeline-tooltip')).toHaveAttribute('visibility', 'visible');
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+
+    await page.locator('.chart-mode-btn[data-mode="compare"]').click();
+    await expect(page.locator('#chart-timeline .timeline-area')).toHaveCount(0);
+    await expect(page.locator('#chart-timeline .timeline-total')).toHaveCount(12);
+    await page.locator('.chart-mode-btn[data-mode="composition"]').click();
+    await expect(page.locator('#chart-timeline .timeline-area')).toHaveCount(4);
+
+    await page.locator('#time-filter-select').selectOption('3h');
+    await expect(page.locator('#chart-timeline .timeline-area')).toHaveCount(0);
+    await expect(page.locator('#chart-timeline rect[fill-opacity="0.85"]')).toHaveCount(24);
+    expect(fatalErrors(errors)).toHaveLength(0);
+  });
+}
+
 test('graph map uses summary without full-history requests or console errors', async ({ page }) => {
   if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
 

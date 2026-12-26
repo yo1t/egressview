@@ -3,7 +3,7 @@
 // destination bar chart. Owns the stack/line chart-mode toggle state.
 import { t } from './i18n.js?v=__ASSET_VERSION__';
 import { _buildAppSlices } from './utils.js?v=__ASSET_VERSION__';
-import { truncateLabel, chartInnerWidth, barLabelLayout } from './stats-helpers.js?v=__ASSET_VERSION__';
+import { truncateLabel, chartInnerWidth, barLabelLayout, timelineRuns } from './stats-helpers.js?v=__ASSET_VERSION__';
 
 const STATS_COLORS = ['#3b82f6','#10b981','#f59e0b','#ef4444','#8b5cf6','#06b6d4','#ec4899','#84cc16','#f97316','#a78bfa'];
 
@@ -232,7 +232,34 @@ function drawMonitoringGaps(g, gaps, xScale, fromT, toT, ih) {
   return drawn;
 }
 
-export function drawTimeline(series, fromT, toT, buckets, bw, topOrgs, { monitoringGaps = [] } = {}) {
+// More windows than this and the counted points would run into each other.
+const MAX_MARKED_WINDOWS = 20;
+
+// The composition as a smooth stacked area. The curve passes through every
+// counted value, at the middle of its window, and never above or below the
+// two it joins; dots mark what was counted.
+function drawTimelineArea(g, { layers, totals, runs, xScale, yScale, fromT, bw, colorFor }) {
+  const area = d3.area().curve(d3.curveMonotoneX)
+    .x(p => xScale(p.at)).y0(p => yScale(p.low)).y1(p => yScale(p.high));
+  for (const [first, last] of runs) {
+    for (const layer of layers) {
+      const point = (at, i) => ({ at, low: layer[i][0], high: layer[i][1] });
+      const points = [point(fromT + first * bw, first)];
+      for (let i = first; i <= last; i += 1) points.push(point(fromT + (i + 0.5) * bw, i));
+      points.push(point(fromT + (last + 1) * bw, last));
+      g.append('path').attr('class', 'timeline-area')
+        .attr('d', area(points))
+        .attr('fill', colorFor(layer.key)).attr('fill-opacity', 0.85);
+    }
+    if (totals.length > MAX_MARKED_WINDOWS) continue;
+    g.append('g').selectAll('circle').data(d3.range(first, last + 1)).join('circle')
+      .attr('class', 'timeline-counted')
+      .attr('cx', i => xScale(fromT + (i + 0.5) * bw)).attr('cy', i => yScale(totals[i]))
+      .attr('r', 2.6).attr('fill', '#e2e8f0');
+  }
+}
+
+export function drawTimeline(series, fromT, toT, buckets, bw, topOrgs, { monitoringGaps = [], smooth = false } = {}) {
   const svg = d3.select('#chart-timeline');
   const node = svg.node();
   const w = node.clientWidth || 600;
@@ -276,10 +303,17 @@ export function drawTimeline(series, fromT, toT, buckets, bw, topOrgs, { monitor
 
   if (chartMode === 'composition') {
     // Every rectangle is one recorded time window. Curves and filled areas
-    // imply values between observations, which this record does not contain.
+    // imply values between observations, which this record does not contain:
+    // only the one-hour view draws them, as the user asked, with the counted
+    // values marked.
     const stack = d3.stack().keys(visibleLabels);
     const layers = stack(stackData);
-    for (const layer of layers) {
+    if (smooth) {
+      drawTimelineArea(g, {
+        layers, totals, xScale, yScale, fromT, bw, colorFor,
+        runs: timelineRuns(totals, monitoringGaps, fromT, bw),
+      });
+    } else for (const layer of layers) {
       g.append('g').selectAll('rect').data(layer).join('rect')
         .attr('x', (_, i) => xScale(fromT + i * bw) + 0.5)
         .attr('y', d => yScale(d[1]))
@@ -325,11 +359,18 @@ export function drawTimeline(series, fromT, toT, buckets, bw, topOrgs, { monitor
   const tipLine2 = tip.append('text').attr('x', 8).attr('y', 35);
   const tipDetails = detailLabels.map((label, index) => tip.append('text')
     .attr('x', 8).attr('y', 52 + index * 14));
+  // An area has no edges to say which window the numbers belong to.
+  const highlight = smooth && chartMode === 'composition'
+    ? g.insert('rect', '.stats-timeline-tooltip').attr('class', 'timeline-window')
+      .attr('width', columnWidth).attr('height', ih)
+      .attr('fill', '#fff').attr('fill-opacity', 0.12).attr('visibility', 'hidden')
+    : null;
   const showTip = (index) => {
     const start = fromT + index * bw;
     const end = Math.min(toT, start + bw);
     const x = Math.min(Math.max(0, xScale(start) + 5), Math.max(0, iw - tipWidth));
     tip.attr('transform', `translate(${x},4)`).attr('visibility', 'visible');
+    highlight?.attr('x', xScale(start) + 0.5).attr('visibility', 'visible');
     tipLine1.text(`${t('stats.timeline.tooltip.interval')}: ${formatTime.format(start)}–${formatTime.format(end)}`);
     tipLine2.text(`${t('stats.timeline.tooltip.total')}: ${totals[index].toLocaleString()}`);
     detailLabels.forEach((label, detailIndex) => {
@@ -340,7 +381,10 @@ export function drawTimeline(series, fromT, toT, buckets, bw, topOrgs, { monitor
       tipDetails[detailIndex].text(`${prefix}${name}: ${value.toLocaleString()} (${percent}%)`);
     });
   };
-  const hideTip = () => tip.attr('visibility', 'hidden');
+  const hideTip = () => {
+    tip.attr('visibility', 'hidden');
+    highlight?.attr('visibility', 'hidden');
+  };
   g.append('g').selectAll('rect').data(totals).join('rect')
     .attr('class', 'timeline-hit-target')
     .attr('x', (_, i) => xScale(fromT + i * bw))

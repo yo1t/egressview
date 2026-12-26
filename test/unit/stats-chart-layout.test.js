@@ -56,13 +56,28 @@ describe('stats chart layout', () => {
     assert.deepEqual({ ...barLabelLayout(337, true) }, { left: 110, labelMax: 14 });
   });
 
-  it('draws discrete windows without interpolating unobserved values', () => {
+  it('interpolates between windows only for the one-hour view', () => {
     const charts = fs.readFileSync(path.join(root, 'public/js/stats-charts.js'), 'utf8');
+    const stats = fs.readFileSync(path.join(root, 'public/js/stats.js'), 'utf8');
 
-    assert.doesNotMatch(charts, /curveMonotoneX|d3\.area\(|d3\.line\(/);
+    assert.match(charts, /smooth = false/);
+    assert.equal((charts.match(/d3\.area\(|d3\.line\(/g) || []).length, 1);
+    assert.deepEqual(stats.match(/smooth: [^})]+/g).map(s => s.trim()), Array(2).fill("smooth: currentTimeFilter === '1h'"));
     assert.match(charts, /chartMode = 'composition'/);
     assert.match(charts, /timeline-total/);
     assert.match(charts, /timeline-selected/);
+  });
+
+  it('breaks the area where nothing was recorded, not where nothing was sent', () => {
+    const { timelineRuns } = loadStatsLayoutHelpers();
+    const runs = (totals, gaps = []) => JSON.parse(JSON.stringify(timelineRuns(totals, gaps, 1000, 100)));
+
+    assert.deepEqual(runs([5, 0, 5]), [[0, 2]]);
+    assert.deepEqual(runs([5, 0, 0, 5], [{ from: 1100, to: 1300 }]), [[0, 0], [3, 3]]);
+    // An Agent can have a record where no router answered.
+    assert.deepEqual(runs([5, 4, 5], [{ from: 1100, to: 1200 }]), [[0, 2]]);
+    assert.deepEqual(runs([0, 5, 0], [{ from: 0, to: 1100 }, { from: 1200, to: 9000 }]), [[1, 1]]);
+    assert.deepEqual(runs([]), []);
   });
 
   it('keeps the timeline to ten named destinations plus Other', () => {
