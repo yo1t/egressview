@@ -182,6 +182,7 @@ function loadFromDisk() {
       else if (row.kind === 'domain') threatDomains.set(row.value, { ...meta, source: row.source });
       else if (row.kind === 'cidr' && Number.isFinite(meta.network) && Number.isFinite(meta.prefix)) {
         threatCidrs.push({ ...meta, source: row.source });
+        cidrIndex = null;
       } else continue;
       const state = perSource.get(row.source) || { count: 0, fetchedAt: row.fetchedAt };
       state.count += 1;
@@ -230,6 +231,7 @@ function recordFeed(name, { count = null, error = null } = {}) {
 
 // CIDR ranges: Spamhaus DROP
 const threatCidrs = []; // [{ network, mask, source, tag }]
+let cidrIndex = null;   // built from threatCidrs on the next match; null after it changes
 
 // Domain set: URLhaus, ThreatFox
 const threatDomains = new Map(); // domain → { source, tag, url?, confidence? }
@@ -540,7 +542,7 @@ function _applyFeedResults(results, { deferCache = false, parsed = {} } = {}) {
   // Atomic swap
   threatIps.clear();     for (const [k, v] of newIps)     threatIps.set(k, v);
   threatDomains.clear(); for (const [k, v] of newDomains) threatDomains.set(k, v);
-  threatCidrs.length = 0; threatCidrs.push(...newCidrs);
+  threatCidrs.length = 0; threatCidrs.push(...newCidrs); cidrIndex = null;
 
   lastFetch = Date.now();
   // Totals, then what is missing from them.
@@ -661,6 +663,30 @@ function missingAbuseChKey() {
 
 // ─── Match a connection against threat intel ──────────────────────────────────
 
+/**
+ * The first range in the list that holds the address, found with one lookup
+ * per prefix length (about a dozen) instead of a comparison with every range.
+ * Matching a period's destinations one range at a time (about 1,600 ranges)
+ * held the main thread for up to 0.4 s on production.
+ */
+function matchCidr(num) {
+  if (!cidrIndex) {
+    cidrIndex = new Map(); // mask -> Map(network -> position in threatCidrs)
+    threatCidrs.forEach(({ network, mask }, position) => {
+      const key = mask | 0;
+      let networks = cidrIndex.get(key);
+      if (!networks) cidrIndex.set(key, networks = new Map());
+      if (!networks.has(network)) networks.set(network, position);
+    });
+  }
+  let first = Infinity;
+  for (const [mask, networks] of cidrIndex) {
+    const position = networks.get(num & mask);
+    if (position < first) first = position;
+  }
+  return first === Infinity ? null : threatCidrs[first];
+}
+
 function matchThreatIntel(dstIp, dstHost) {
   // Not a server on the internet, whatever a feed says (cloud-metadata.js).
   if (isCloudMetadataAddress(dstIp)) return null;
@@ -685,10 +711,9 @@ function matchThreatIntel(dstIp, dstHost) {
   // 3. CIDR match (Spamhaus DROP — IPv4 only; IPv6 skipped)
   if (threatCidrs.length > 0) {
     const num = ipToNum(dstIp);
-    for (const cidr of threatCidrs) {
-      if (num !== null && (num & cidr.mask) === cidr.network) {
-        return { source: cidr.source, tag: cidr.tag, matchType: 'cidr', matchValue: `${numToIp(cidr.network)}/${cidr.prefix}` };
-      }
+    const cidr = num === null ? null : matchCidr(num);
+    if (cidr) {
+      return { source: cidr.source, tag: cidr.tag, matchType: 'cidr', matchValue: `${numToIp(cidr.network)}/${cidr.prefix}` };
     }
   }
 
@@ -840,5 +865,5 @@ module.exports = {
   _persistFeeds: persistFeeds,
   _parseFeedsOffThread: parseFeedsOffThread,
   _isFetching: () => fetching,
-  _resetForTest: () => { persistedDigest.clear(); threatIps.clear(); threatDomains.clear(); threatCidrs.length = 0; fetching = false; lastFetch = 0; },
+  _resetForTest: () => { persistedDigest.clear(); threatIps.clear(); threatDomains.clear(); threatCidrs.length = 0; cidrIndex = null; fetching = false; lastFetch = 0; },
 };
