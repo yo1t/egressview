@@ -88,6 +88,9 @@
     <Setter Property="Margin" Value="0,0,0,6"/>
   </Style>
 
+  <!-- For an option whose words may need more than one line. The words stay
+       the control's Content, so a screen reader still reads them. -->
+  <DataTemplate x:Key="WrappedOptionText"><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate>
   <Style x:Key="CardStyle" TargetType="Border">
     <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource StrokeBrush}"/>
