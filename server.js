@@ -27,6 +27,7 @@ const enrichment      = require('./src/enrichment');
 const history         = require('./src/history');
 const deviceId        = require('./src/device-identify');
 const threatIntel     = require('./src/threat-intel');
+const { createThreatFeedRefresh } = require('./src/threat-feed-refresh');
 const kevCatalog      = require('./src/kev-catalog');
 const { createFirmwareWatch } = require('./src/router-firmware');
 const { createExposureWatch } = require('./src/router-exposure');
@@ -421,7 +422,8 @@ const {
 // P2-26, keeping server.js focused on bootstrap and dependency wiring.
 
 // ─── Threat intel re-match + client notification ──────────────────────────────
-// Called after fetchThreatIntel() completes (startup + hourly refresh).
+// Called after the threat feeds are fetched (startup, hourly, and a retry
+// that brought something new).
 // Re-evaluates threat field for all in-memory connections, then pushes a
 // partial connections-update so connected clients see updated threat badges
 // without needing to manually trigger an API fetch.
@@ -469,6 +471,12 @@ async function reMatchAndNotify() {
   }
   runtimeProfiler.recordWall('threatIntel.reMatch', Date.now() - startedAt);
 }
+
+const threatFeedRefresh = createThreatFeedRefresh({
+  fetchFeeds: options => threatIntel.fetchThreatIntel(options),
+  onUpdated: reMatchAndNotify,
+  logger,
+});
 
 // ─── Beacon detection scan ────────────────────────────────────────────────────
 
@@ -1199,14 +1207,7 @@ startStartupListener({ port: PORT, host: HOST, tlsOptions, subpath: SUBPATH }).t
   };
   setTimeout(prunePass, PRUNE_CATCHUP_MS).unref?.();
 
-  threatIntel.fetchThreatIntel()
-    .then(() => reMatchAndNotify())
-    .catch(err => logger.error('[threat] initial fetch failed:', err.message));
-  setInterval(() => {
-    threatIntel.fetchThreatIntel()
-      .then(() => reMatchAndNotify())
-      .catch(err => logger.error('[threat] periodic fetch failed:', err.message));
-  }, 60 * 60 * 1000);
+  threatFeedRefresh.start();
 
   if (!DEMO_MODE) beaconScanRunner.scheduleBeaconScan();
   if (!DEMO_MODE) vulnWatch.start();
@@ -1315,7 +1316,7 @@ function finishShutdown(exitCode) {
     ['agentIdentities', () => agentIdentities.closeDb()],
     ['agentIngest', () => agentIngest.closeDb()],
     ['enrichment', () => enrichment.closeDb()],
-    ['threatIntel', () => threatIntel.closeDb()],
+    ['threatIntel', () => { threatFeedRefresh.stop(); threatIntel.closeDb(); }],
     ['kevCatalog', () => { vulnWatch.stop(); kevCatalog.closeDb(); exposureWatch.closeDb(); }],
     ['devices', () => devices.closeDb()],
     ['beacons', () => beacons.closeDb()],

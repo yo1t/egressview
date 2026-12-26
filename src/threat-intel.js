@@ -443,6 +443,7 @@ function ipToNum(ip) {
  * results: [feodoResult, threatfoxResult, urlhausResult, spamhausResult]
  * Each element is { status: 'fulfilled', value: { data: string } }
  *                or { status: 'rejected', reason: Error }
+ *                or { status: 'skipped' }: not asked this time, left as it was
  */
 function _applyFeedResults(results, { deferCache = false, parsed = {} } = {}) {
   const cacheJobs = [];
@@ -460,7 +461,7 @@ function _applyFeedResults(results, { deferCache = false, parsed = {} } = {}) {
     cacheJobs.push({ source: 'feodo', rows: entries.map(e => ({
       kind: 'ip', value: e.ip, meta: { tag: e.tag, port: e.port },
     })) });
-  } else {
+  } else if (results[0].status === 'rejected') {
     logger.error('[threat-intel] Feodo fetch failed:', results[0].reason?.message);
     recordFeed('feodo', { error: results[0].reason?.message || 'unknown error' });
   }
@@ -495,7 +496,7 @@ function _applyFeedResults(results, { deferCache = false, parsed = {} } = {}) {
     logger.info(`[threat-intel] ThreatFox: ${entries.length} IOCs (${rows.length - domainCount} IPs, ${domainCount} domains)`);
     recordFeed('threatfox', { count: rows.length });
     cacheJobs.push({ source: 'threatfox', rows });
-  } else {
+  } else if (results[1].status === 'rejected') {
     logger.error('[threat-intel] ThreatFox fetch failed:', results[1].reason?.message);
     recordFeed('threatfox', { error: results[1].reason?.message || 'unknown error' });
   }
@@ -516,7 +517,7 @@ function _applyFeedResults(results, { deferCache = false, parsed = {} } = {}) {
       value: e.value,
       meta: { tag: e.tag, url: e.url, confidence: e.confidence },
     })) });
-  } else {
+  } else if (results[2].status === 'rejected') {
     // Keep existing URLhaus data rather than wiping it on transient failure
     logger.error('[threat-intel] URLhaus fetch failed (keeping previous data):', results[2].reason?.message);
     recordFeed('urlhaus', { error: results[2].reason?.message || 'unknown error' });
@@ -534,7 +535,7 @@ function _applyFeedResults(results, { deferCache = false, parsed = {} } = {}) {
       value: `${numToIp(e.network)}/${e.prefix}`,
       meta: { network: e.network, mask: e.mask, prefix: e.prefix, tag: e.tag },
     })) });
-  } else {
+  } else if (results[3].status === 'rejected') {
     logger.error('[threat-intel] Spamhaus DROP fetch failed (keeping previous data):', results[3].reason?.message);
     recordFeed('spamhaus', { error: results[3].reason?.message || 'unknown error' });
   }
@@ -612,29 +613,51 @@ function parseFeedsOffThread(results) {
   });
 }
 
-async function fetchThreatIntel() {
+/**
+ * Whether asking again in a few minutes could help. Not without a key, and not
+ * when the server answered that the request itself is at fault (a refused key,
+ * a feed that moved, or asking too often).
+ */
+function worthRetrying(result) {
+  if (result.status !== 'rejected' || result.reason?.noKey) return false;
+  const status = result.reason?.response?.status;
+  return !(status >= 400 && status < 500);
+}
+
+/**
+ * Fetch every feed, or only the named ones. Resolves to the names worth asking
+ * again soon, or undefined when another fetch was still running.
+ */
+async function fetchThreatIntel({ only = FEED_NAMES } = {}) {
   if (_offline?.allows && !_offline.allows('threat-intel')) {
     // Decided before any feed URL is touched, so nothing leaves the host.
     logger.info('[threat-intel] Offline mode: feeds are disabled');
-    return;
+    return [];
   }
-  if (fetching) return;
+  if (fetching) return undefined;
   fetching = true;
-  logger.info('[threat-intel] Fetching feeds...');
+  logger.info(`[threat-intel] Fetching ${only === FEED_NAMES ? 'feeds' : only.join(', ')}...`);
 
   try {
     const key = abuseChAuthKey();
-    const results = await Promise.allSettled([
-      axios.get('https://feodotracker.abuse.ch/downloads/ipblocklist.csv', { timeout: 30000, responseType: 'text' }),
-      key ? axios.get(abuseChExportUrl('threatfox', key), { timeout: 30000, responseType: 'text' }) : missingAbuseChKey(),
-      key ? axios.get(abuseChExportUrl('urlhaus', key), { timeout: 30000, responseType: 'text' }) : missingAbuseChKey(),
-      axios.get('https://www.spamhaus.org/drop/drop.txt', { timeout: 30000, responseType: 'text' }),
-    ]);
+    const get = url => axios.get(url, { timeout: 30000, responseType: 'text' });
+    const requests = {
+      feodo: () => get('https://feodotracker.abuse.ch/downloads/ipblocklist.csv'),
+      threatfox: () => (key ? get(abuseChExportUrl('threatfox', key)) : missingAbuseChKey()),
+      urlhaus: () => (key ? get(abuseChExportUrl('urlhaus', key)) : missingAbuseChKey()),
+      spamhaus: () => get('https://www.spamhaus.org/drop/drop.txt'),
+    };
+    const settled = await Promise.allSettled(
+      FEED_NAMES.map(name => (only.includes(name) ? requests[name]() : null)));
+    const results = settled.map((result, index) => (
+      only.includes(FEED_NAMES[index]) ? result : { status: 'skipped' }));
     const parsed = await parseFeedsOffThread(results);
     const cacheJobs = measured('threatIntel.apply', () => _applyFeedResults(results, { deferCache: true, parsed }));
     await persistFeeds(cacheJobs, { sliced: true });
+    return FEED_NAMES.filter((_, index) => worthRetrying(results[index]));
   } catch (err) {
     logger.error('[threat-intel] Unexpected error during fetch/parse (existing data preserved):', err.message);
+    return [];
   } finally {
     fetching = false;
   }
@@ -656,9 +679,9 @@ function abuseChExportUrl(feed, key) {
 }
 
 function missingAbuseChKey() {
-  return Promise.reject(new Error(
+  return Promise.reject(Object.assign(new Error(
     'ABUSE_CH_AUTH_KEY is not set (abuse.ch requires a free Auth-Key since 2026-10-22: https://auth.abuse.ch/)'
-  ));
+  ), { noKey: true }));
 }
 
 // ─── Match a connection against threat intel ──────────────────────────────────
