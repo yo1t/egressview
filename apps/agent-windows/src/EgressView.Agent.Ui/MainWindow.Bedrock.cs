@@ -261,9 +261,22 @@ public partial class MainWindow
             }
             catch (OperationCanceledException) { }
             catch (AwsException error) { AiStatus.Text = DescribeAwsFailure(error); }
+            catch (Exception error) when (IsNoConnection(error)) { AiStatus.Text = LocalizationManager.Text("AwsNotReached"); }
         }
-        RefreshBedrockSteps();
         RefreshAiSurface();
+        await ShowSignedInInSettingsAsync();
+    }
+
+    /// Settings still says that the sign-in ended, and has no account or role
+    /// if it ended before they were listed. An empty text is filled in with
+    /// the portal by RefreshBedrockSteps.
+    private async Task ShowSignedInInSettingsAsync()
+    {
+        BedrockSignInStatus.Text = string.Empty;
+        RefreshBedrockSteps();
+        await LoadBedrockAccountsAsync();
+        // Lists that were already filled stay chosen and fetch nothing.
+        if (SelectedBedrockRole() is not null) await LoadBedrockModelsAsync();
     }
 
     /// Bedrock was set up and agreed to, but the sign-in has ended (or an
@@ -313,6 +326,7 @@ public partial class MainWindow
     private void MarkBedrockSignInEnded()
     {
         bedrockSignInEnded = true;
+        BedrockSignInStatus.Text = LocalizationManager.Text("AwsSignInRequired");
         AwsSession.DropCachedCredentials();
         RefreshBedrockSteps();
         RefreshAiSurface();
@@ -413,6 +427,7 @@ public partial class MainWindow
         }
         catch (OperationCanceledException) { }
         catch (AwsException error) { HandleBedrockSetupFailure(error); }
+        catch (Exception error) when (IsNoConnection(error)) { BedrockSignInStatus.Text = LocalizationManager.Text("AwsNotReached"); }
         RefreshBedrockSteps();
     }
 
@@ -437,6 +452,7 @@ public partial class MainWindow
         }
         catch (OperationCanceledException) { }
         catch (AwsException error) { HandleBedrockSetupFailure(error); }
+        catch (Exception error) when (IsNoConnection(error)) { BedrockSignInStatus.Text = LocalizationManager.Text("AwsNotReached"); }
         RefreshBedrockSteps();
     }
 
@@ -509,8 +525,17 @@ public partial class MainWindow
             BedrockModelStatus.Text = DescribeAwsFailure(error) + " " + LocalizationManager.Text("BedrockModelHint");
             if (error.Kind == AwsFailureKind.SignInRequired) HandleBedrockSetupFailure(error);
         }
+        catch (Exception error) when (IsNoConnection(error))
+        {
+            if (generation != bedrockModelGeneration) return;
+            BedrockModelStatus.Text = LocalizationManager.Text("AwsNotReached");
+        }
         RefreshBedrockSteps();
     }
+
+    /// AWS could not be reached at all. These lists are filled from event
+    /// handlers, where an exception nobody catches closes the app.
+    private static bool IsNoConnection(Exception error) => error is System.Net.Http.HttpRequestException or IOException;
 
     /// The sign-in has ended (revoked, or the refresh token expired): say so
     /// where the sign-in is, and show step 1 again. Bedrock stays on and the
@@ -565,6 +590,11 @@ public partial class MainWindow
             AgentSettings.SetAiEnabled(provider, false);
             AiSettingsStatus.Text = DescribeAwsFailure(error);
             if (error.Kind == AwsFailureKind.SignInRequired) HandleBedrockSetupFailure(error);
+        }
+        catch (Exception error) when (IsNoConnection(error))
+        {
+            AgentSettings.SetAiEnabled(provider, false);
+            AiSettingsStatus.Text = LocalizationManager.Text("AwsNotReached");
         }
         RefreshBedrockSteps();
         RefreshAiSurface();
