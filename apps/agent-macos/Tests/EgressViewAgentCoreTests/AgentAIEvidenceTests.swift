@@ -44,7 +44,7 @@ final class AgentAIEvidenceTests: XCTestCase {
     }
 
     private func read(_ answer: String) throws -> (text: String, evidence: AgentAIAnswerEvidence?) {
-        let answer = AgentAIEvidenceReader.read(answer, context: try context())
+        let answer = AgentAIEvidenceReader.read(answer, question: "気になる点は？", context: try context())
         return (answer.text, answer.evidence)
     }
 

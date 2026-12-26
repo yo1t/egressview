@@ -1367,3 +1367,6 @@
 "Newest first · up to %lld local entries, %lld of them threat-information updates" = "Newest first · up to %lld local entries, %lld of them threat-information updates";
 "Cannot be muted: the traffic was spread over many destinations" = "Cannot be muted: the traffic was spread over many destinations";
 "Cannot be muted: this notice did not record which application and destination it was about" = "Cannot be muted: this notice did not record which application and destination it was about";
+"Apart from this question, destinations on a threat list: %lld" = "Apart from this question, destinations on a threat list: %lld";
+"Apart from this question, attempts on the honeypot ports: %lld" = "Apart from this question, attempts on the honeypot ports: %lld";
+"Apart from this question, candidates you answered \"Look into it\": %lld" = "Apart from this question, candidates you answered \"Look into it\": %lld";
