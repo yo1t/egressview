@@ -1542,10 +1542,8 @@ public partial class MainWindow : Window
 
     /// The chosen frame rate while the window is in front, at most five while
     /// it is behind another, and none while minimized (P3-130, decided
-    /// 2026-09-26). At 15 frames a second the rotating globe cost 16.3% of a
-    /// core, at five 8.0%: a resident window left open behind others should
-    /// cost the default, and the smoothness someone chose is for when they
-    /// are looking.
+    /// 2026-09-26): a resident window left open behind others should cost
+    /// little, and smoothness is for when someone is looking.
     private void ReconcileGlobeRate()
     {
         var chosen = AgentSettings.GlobeFrameRate;
@@ -2508,7 +2506,7 @@ public partial class MainWindow : Window
         NotifyOutboundAnomaly.IsChecked = AgentSettings.NotificationCategoryEnabled("OutboundAnomaly");
         NotifyUpdate.IsChecked = AgentSettings.NotificationCategoryEnabled("Update");
         DailyLimitChoice.SelectedIndex = AgentSettings.NotificationDailyLimit switch { 5 => 0, 25 => 2, 0 => 3, _ => 1 };
-        FrameRateChoice.SelectedIndex = AgentSettings.GlobeFrameRate switch { 3 => 0, 15 => 2, _ => 1 };
+        FrameRateChoice.SelectedIndex = AgentSettings.GlobeFrameRate switch { 3 => 0, 5 => 1, _ => 2 };
         PopulateHomeCountryChoice();
         AutomaticUpdateChecks.IsChecked = AgentSettings.AutomaticUpdateChecks;
         StartupUiEnabled.IsChecked = AgentStartupRegistration.IsEnabled;

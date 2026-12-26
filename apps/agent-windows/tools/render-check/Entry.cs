@@ -2289,8 +2289,13 @@ internal static class Entry
             globe.Width = globe.Height = 330;
             globe.Measure(new Size(330, 330));
             globe.Arrange(new Rect(0, 0, 330, 330));
+            globe.FramesPerSecond = 15;
+            if (Math.Round(globe.CurrentFramesPerSecond) != WorldGlobeControl.DrawnFramesPerSecond)
+                throw new InvalidOperationException($"The drawn globe turns at {globe.CurrentFramesPerSecond:F0} frames a second.");
             globe.PaintMapNow();
             Save(globe, 330, 330, spherePath);
+            if (Math.Round(globe.CurrentFramesPerSecond) != 15)
+                throw new InvalidOperationException($"The globe on the sphere turns at {globe.CurrentFramesPerSecond:F0} frames a second.");
             if (VisualTreeHelper.GetDrawing(globe) is { Children.Count: > 1 })
                 throw new InvalidOperationException("The globe on the sphere draws its map again.");
             double drawn = Ink(drawnPath), sphere = Ink(spherePath);

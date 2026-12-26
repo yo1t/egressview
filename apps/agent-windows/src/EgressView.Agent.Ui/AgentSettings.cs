@@ -72,9 +72,13 @@ internal static class AgentSettings
     internal static void SetNotificationCategory(string kind, bool enabled) =>
         Write(kind switch { "Threat" => "NotifyThreat", "Monitoring" => "NotifyMonitoring", "HubDelivery" => "NotifyHubDelivery", "ThreatIntel" => "NotifyThreatIntel", "Recovery" => "NotifyRecovery", "OutboundAnomaly" => "NotifyOutboundAnomaly", "Update" => "NotifyUpdate", _ => throw new ArgumentOutOfRangeException(nameof(kind)) }, enabled ? "1" : "0");
 
+    /// Fifteen unless someone chose otherwise (P3-221): the globe turned by
+    /// the graphics card costs less at fifteen than the drawn one did at five,
+    /// which was the default until then. A rate is only ever written when it is
+    /// chosen or read from a settings file, so a five here is somebody's five.
     internal static int GlobeFrameRate
     {
-        get => int.TryParse(Read("GlobeFrameRate"), out var value) && value is 3 or 5 or 15 ? value : 5;
+        get => int.TryParse(Read("GlobeFrameRate"), out var value) && value is 3 or 5 or 15 ? value : 15;
         set => Write("GlobeFrameRate", value.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 

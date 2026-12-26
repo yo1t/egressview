@@ -77,7 +77,7 @@ public sealed partial class WorldGlobeControl : FrameworkElement
 
     public int FramesPerSecond
     {
-        set { timer.Interval = TimeSpan.FromSeconds(1d / Math.Clamp(value, 1, 30)); ReconcileTimer(); }
+        set { framesPerSecond = Math.Clamp(value, 1, 30); ReconcileRate(); ReconcileTimer(); }
     }
 
     public double DegreesPerSecond
@@ -123,6 +123,21 @@ public sealed partial class WorldGlobeControl : FrameworkElement
     private double RecentLines => MarksRecent ? 0.95 : 0.5;
     // Orange that faint is all but gone on the light theme's near-white globe.
     private double OlderLines => !MarksRecent ? 0.5 : ThemeManager.IsDark ? 0.28 : 0.40;
+
+    private int framesPerSecond = 5;
+
+    /// The most the drawing is redrawn, whatever rate is asked for. Without a
+    /// graphics card fifteen frames a second of it took a whole core.
+    internal const int DrawnFramesPerSecond = 5;
+
+    /// How often a frame is drawn now.
+    internal double CurrentFramesPerSecond => 1 / timer.Interval.TotalSeconds;
+
+    private void ReconcileRate()
+    {
+        var interval = TimeSpan.FromSeconds(1d / (SphereReady ? framesPerSecond : Math.Min(framesPerSecond, DrawnFramesPerSecond)));
+        if (timer.Interval != interval) timer.Interval = interval;
+    }
 
     private void ReconcileTimer()
     {

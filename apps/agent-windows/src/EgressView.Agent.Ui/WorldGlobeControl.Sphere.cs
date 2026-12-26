@@ -202,6 +202,7 @@ public sealed partial class WorldGlobeControl
         ReconcileMap();
         var ready = SphereReady;
         viewport.Visibility = ready ? Visibility.Visible : Visibility.Hidden;
+        ReconcileRate();
         if (ready)
         {
             camera.Width = ActualWidth / radius;
