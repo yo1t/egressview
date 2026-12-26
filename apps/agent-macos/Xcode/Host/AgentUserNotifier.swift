@@ -60,6 +60,21 @@ struct AgentNotificationHistoryEntry: Codable, Identifiable, Equatable {
         }
         return choices.contains { $0.subject != nil } ? choices : []
     }
+
+    /// Why a notice of a kind that can be muted has nothing to mute. Nil for
+    /// the other kinds, and for one that was held back already.
+    var muteObstacle: String? {
+        guard heldByMute != true else { return nil }
+        switch kind {
+        case .outboundAnomaly:
+            return AgentMuteChoice.obstacle(outbound: details?.outboundAnomaly)
+        case .threat:
+            return details?.threats?.isEmpty == false
+                ? L("Traffic whose application is not known cannot be muted") : AgentMuteChoice.obstacleNotRecorded
+        case .monitoring, .hubDelivery, .threatIntelChange, .recovery, .newVersion:
+            return nil
+        }
+    }
 }
 
 /// Kept with a notice so the history can answer "which one, and how much?"
@@ -326,7 +341,7 @@ final class AgentUserNotifier: ObservableObject {
             id: UUID(), date: Date(), kind: kind, title: title, body: body,
             delivered: delivered, details: details, heldByMute: heldByMute
         ), at: 0)
-        history = Array(history.prefix(100))
+        history = AgentNotificationHistoryPolicy.kept(history, kind: \.kind)
         defaults.set(try? JSONEncoder().encode(history), forKey: Keys.history)
     }
 

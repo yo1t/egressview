@@ -48,6 +48,20 @@ public struct AgentMuteChoice: Identifiable, Equatable {
         }
     }
 
+    /// Why nothing in this notice can be muted, for the row to say. Without
+    /// it a row that merely lacks the button looks like a mistake.
+    public static func obstacle(outbound record: OutboundAnomalyRecord?) -> String {
+        if record?.kind == .distributedTransfer {
+            return L("Cannot be muted: the traffic was spread over many destinations")
+        }
+        guard record?.breakdown?.pairs?.isEmpty == false else { return obstacleNotRecorded }
+        return L("Traffic whose application is not known cannot be muted")
+    }
+
+    public static var obstacleNotRecorded: String {
+        L("Cannot be muted: this notice did not record which application and destination it was about")
+    }
+
     /// One for each device, with every port it tried in that notice.
     public static func decoys(
         _ attempts: [DecoyAttempt], mutes: NotificationMuteList, now: Date

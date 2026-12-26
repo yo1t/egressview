@@ -62,7 +62,6 @@
 "After category and cooldown checks" = "カテゴリ設定とクールダウン適用後";
 "Daily limit only; duplicates are not counted" = "日次上限のみ。重複抑制は含みません";
 "Notification choices and the daily limit can be changed in Settings > Notifications." = "通知する内容と日次上限は「設定 > 通知」で変更できます。";
-"Newest first · up to 100 local entries" = "新しい順・ローカルに最大100件";
 "Events disabled in Settings and events suppressed by cooldown are not added here." = "設定で無効なイベントと、クールダウンで重複抑制されたイベントは履歴に追加されません。";
 "Sent to macOS" = "macOSへ送信済み";
 "Not sent to macOS" = "macOSへ未送信";
@@ -1334,7 +1333,6 @@
 "Mute for a time" = "しばらく知らせない";
 "Mute" = "止める";
 "Muted notices" = "止めている通知";
-"None are muted" = "止めている通知はありません";
 "Next to end: %@" = "次に終わるのは %@";
 "Only the macOS notice is held back. Detection and recording go on." = "macOSの通知だけを止めています。検出と記録は続いています。";
 "Show %lld that ended" = "終わったもの %lld件を見る";
@@ -1365,3 +1363,7 @@
 "%@ in these 15 minutes" = "この15分間に %@";
 "On %1$@ · %2$lld connections" = "%1$@に掲載・接続%2$lld回";
 "Muted, so it was not sent to macOS" = "止めている間なので、macOSには送っていません";
+"You can mute one from its row below: Threat, Outbound anomaly or Honeypots" = "下の履歴の行から止められます（脅威・外向き通信の異常・おとりポート）";
+"Newest first · up to %lld local entries, %lld of them threat-information updates" = "新しい順・ローカルに最大%lld件（脅威情報は%lld件まで）";
+"Cannot be muted: the traffic was spread over many destinations" = "多くの宛先へ分散した送信は止められません";
+"Cannot be muted: this notice did not record which application and destination it was about" = "アプリと宛先の組が記録されていないため、止められません";

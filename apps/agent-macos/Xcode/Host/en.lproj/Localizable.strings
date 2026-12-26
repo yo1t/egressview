@@ -63,7 +63,6 @@
 "After category and cooldown checks" = "After category and cooldown checks";
 "Daily limit only; duplicates are not counted" = "Daily limit only; duplicates are not counted";
 "Notification choices and the daily limit can be changed in Settings > Notifications." = "Notification choices and the daily limit can be changed in Settings > Notifications.";
-"Newest first · up to 100 local entries" = "Newest first · up to 100 local entries";
 "Events disabled in Settings and events suppressed by cooldown are not added here." = "Events disabled in Settings and events suppressed by cooldown are not added here.";
 "Sent to macOS" = "Sent to macOS";
 "Not sent to macOS" = "Not sent to macOS";
@@ -1334,7 +1333,6 @@
 "Mute for a time" = "Mute for a time";
 "Mute" = "Mute";
 "Muted notices" = "Muted notices";
-"None are muted" = "None are muted";
 "Next to end: %@" = "Next to end: %@";
 "Only the macOS notice is held back. Detection and recording go on." = "Only the macOS notice is held back. Detection and recording go on.";
 "Show %lld that ended" = "Show %lld that ended";
@@ -1365,3 +1363,7 @@
 "%@ in these 15 minutes" = "%@ in these 15 minutes";
 "On %1$@ · %2$lld connections" = "On %1$@ · %2$lld connections";
 "Muted, so it was not sent to macOS" = "Muted, so it was not sent to macOS";
+"You can mute one from its row below: Threat, Outbound anomaly or Honeypots" = "You can mute one from its row below: Threat, Outbound anomaly or Honeypots";
+"Newest first · up to %lld local entries, %lld of them threat-information updates" = "Newest first · up to %lld local entries, %lld of them threat-information updates";
+"Cannot be muted: the traffic was spread over many destinations" = "Cannot be muted: the traffic was spread over many destinations";
+"Cannot be muted: this notice did not record which application and destination it was about" = "Cannot be muted: this notice did not record which application and destination it was about";
