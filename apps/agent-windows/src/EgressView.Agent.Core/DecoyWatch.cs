@@ -113,16 +113,36 @@ public sealed class DecoyNoticePlanner
 
     public string State => JsonSerializer.Serialize(settled);
 
-    public IReadOnlyList<DecoyAttempt> Due(IReadOnlyList<DecoyAttempt> attempts, DateTimeOffset now) =>
+    /// What a mute covers is left out (P3-216 C2-A). A notice is muted after
+    /// it was read, so by then its device was told: from there on, that device
+    /// is news again for a port that was not itself told.
+    public IReadOnlyList<DecoyAttempt> Due(IReadOnlyList<DecoyAttempt> attempts, DateTimeOffset now, NotificationMutes? mutes = null) =>
         [.. attempts.Where(attempt => now - attempt.At < AnnounceWithin
-            && (!settled.TryGetValue(attempt.SourceAddress, out var last) || now - last >= RepeatAfter))];
+            && mutes?.For(NotificationMuteSubject.Of(attempt), now) is null
+            && (!Told(attempt.SourceAddress, now)
+                || (mutes?.AnyAbout(NotificationMuteSubject.DecoyPort, attempt.SourceAddress, now) == true
+                    && attempt.Ports.Any(port => !Told(PortKey(attempt.SourceAddress, port), now)))))];
+
+    /// The attempts that would have been told, had they not been muted.
+    public IReadOnlyList<(DecoyAttempt Attempt, NotificationMute Mute)> Held(IReadOnlyList<DecoyAttempt> attempts, DateTimeOffset now, NotificationMutes mutes) =>
+        [.. attempts.Where(attempt => now - attempt.At < AnnounceWithin && !Told(attempt.SourceAddress, now))
+            .Select(attempt => (Attempt: attempt, Mute: mutes.For(NotificationMuteSubject.Of(attempt), now)))
+            .Where(item => item.Mute is not null).Select(item => (item.Attempt, item.Mute!))];
+
+    private bool Told(string key, DateTimeOffset now) => settled.TryGetValue(key, out var last) && now - last < RepeatAfter;
+
+    private static string PortKey(string address, int port) => $"{address}|{port}";
 
     /// Called once the person was told, here or by the Hub. A refused notice
     /// is not settled, so it is tried again.
     public void Settle(IReadOnlyList<DecoyAttempt> told, DateTimeOffset now)
     {
         foreach (var old in settled.Where(item => now - item.Value >= RepeatAfter).Select(item => item.Key).ToArray()) settled.Remove(old);
-        foreach (var attempt in told) settled[attempt.SourceAddress] = now;
+        foreach (var attempt in told)
+        {
+            settled[attempt.SourceAddress] = now;
+            foreach (var port in attempt.Ports) settled[PortKey(attempt.SourceAddress, port)] = now;
+        }
     }
 }
 

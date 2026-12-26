@@ -1,0 +1,212 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using EgressView.Agent.Core;
+
+namespace EgressView.Agent.Ui;
+
+/// Holding back one kind of notice for a time (P3-216 C2-A): the control
+/// under a notice in the history, and the list in Settings.
+///
+/// Offered from a notice and nowhere else, so what is muted is always
+/// something that was told, and its application and destination are filled in
+/// rather than typed.
+internal static class NotificationMuteView
+{
+    private const int ShownDecoys = 10;
+
+    /// What can be muted from this notice, below its breakdown. Null when
+    /// there is nothing to say.
+    internal static FrameworkElement? For(NotificationHistoryEntry entry, NotificationMutes mutes)
+    {
+        var panel = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
+        switch (entry.Kind)
+        {
+            case NotificationMuteSubject.OutboundAnomaly when entry.Anomaly is { } record:
+                if (record.Kind != OutboundAnomalyKind.LargeTransfer)
+                {
+                    panel.Children.Add(Note(Text("MuteNotDistributed"), 0));
+                    break;
+                }
+                // Only what made up a good part of it: muting one that sent
+                // little would hold nothing back.
+                foreach (var pair in record.Breakdown?.Pairs?.Where(pair => pair.BytesOut >= record.BytesOut / 10) ?? [])
+                    panel.Children.Add(Control(NotificationMuteSubject.Of(pair), mutes));
+                break;
+            case NotificationMuteSubject.DecoyPort:
+                var offered = new List<NotificationMuteSubject>();
+                foreach (var subject in (entry.Decoys ?? []).Select(NotificationMuteSubject.Of).OfType<NotificationMuteSubject>())
+                    if (offered.Count < ShownDecoys && !offered.Any(known => known.Covers(subject))) offered.Add(subject);
+                foreach (var subject in offered) panel.Children.Add(Control(subject, mutes));
+                break;
+        }
+        return panel.Children.Count == 0 ? null : panel;
+    }
+
+    /// One subject: a link that opens the question, or how long it is muted.
+    /// Redraws only itself, so a row being read stays as it is.
+    internal static FrameworkElement Control(NotificationMuteSubject? subject, NotificationMutes mutes)
+    {
+        var host = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
+        if (subject is null) host.Children.Add(Note(Text("MuteUnknownApplication"), 0));
+        else Show(false);
+        return host;
+
+        void Show(bool asking)
+        {
+            host.Children.Clear();
+            var now = DateTimeOffset.Now;
+            if (mutes.For(subject, now) is { } mute)
+            {
+                host.Children.Add(Note(Format("MuteActiveFormat", Name(subject), Until(mute, now)), 0, true));
+                host.Children.Add(DailyChangesView.Link(Text("MuteRemove"), () => { mutes.Remove(mute.Id, DateTimeOffset.Now); Show(false); }, 2,
+                    Format("MuteRemoveSaysFormat", Name(subject))));
+            }
+            else if (asking) host.Children.Add(Question(subject, mutes, () => Show(false)));
+            else host.Children.Add(DailyChangesView.Link(Format("MuteOpenFormat", Name(subject)), () => Show(true), 0));
+        }
+    }
+
+    private static Border Question(NotificationMuteSubject subject, NotificationMutes mutes, Action done)
+    {
+        var form = new StackPanel();
+        form.Children.Add(new TextBlock { Text = Text("MuteTitle"), FontWeight = FontWeights.SemiBold });
+        form.Children.Add(Body(subject.Kind == NotificationMuteSubject.DecoyPort
+            ? Format("MuteScopeDecoyFormat", subject.Destination, Services(subject))
+            : Format("MuteScopeFormat", Name(subject), KindName(subject)), 6));
+        form.Children.Add(Note(Text(subject.Kind switch
+        {
+            NotificationMuteSubject.OutboundAnomaly => "MuteHintAnomaly",
+            NotificationMuteSubject.DecoyPort => "MuteHintDecoy",
+            _ => "MuteHintThreat",
+        }), 4));
+        form.Children.Add(Note(Text("MuteKeeps"), 4));
+
+        var days = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
+        var group = Guid.NewGuid().ToString();
+        foreach (var choice in NotificationMutes.DayChoices)
+        {
+            var option = new System.Windows.Controls.RadioButton
+            {
+                Content = Text($"MuteDays{choice}"), Tag = choice, GroupName = group, IsChecked = choice == NotificationMutes.DayChoices[0],
+                Margin = new Thickness(0, 0, 18, 0), VerticalAlignment = VerticalAlignment.Center,
+            };
+            option.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "TextPrimaryBrush");
+            days.Children.Add(option);
+        }
+        form.Children.Add(days);
+        form.Children.Add(Note(Text("MuteReasonLabel"), 10));
+        var reason = new System.Windows.Controls.TextBox { MaxLength = OutboundCandidateJudgment.NoteLimit, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
+        System.Windows.Automation.AutomationProperties.SetName(reason, Text("MuteReasonLabel"));
+        form.Children.Add(reason);
+        var refused = Note(Format("MuteFullFormat", NotificationMutes.Capacity), 6);
+        refused.Visibility = Visibility.Collapsed;
+        form.Children.Add(refused);
+
+        var buttons = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
+        var confirm = OutboundCandidatesView.SmallButton(Text("MuteConfirm"));
+        confirm.Click += (_, _) =>
+        {
+            var chosen = days.Children.OfType<System.Windows.Controls.RadioButton>().First(option => option.IsChecked == true);
+            if (mutes.Add(subject, (int)chosen.Tag, reason.Text, DateTimeOffset.Now) is null) refused.Visibility = Visibility.Visible;
+            else done();
+        };
+        buttons.Children.Add(confirm);
+        var cancel = OutboundCandidatesView.SmallButton(Text("MuteCancel"));
+        cancel.Click += (_, _) => done();
+        buttons.Children.Add(cancel);
+        form.Children.Add(buttons);
+
+        var card = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12), Child = form };
+        card.SetResourceReference(Border.BorderBrushProperty, "StrokeBrush");
+        return card;
+    }
+
+    /// The list in Settings: what is muted, for how long, and what it held
+    /// back; those that ended are folded below.
+    internal static StackPanel List(NotificationMutes mutes, Action changed)
+    {
+        var panel = new StackPanel();
+        var now = DateTimeOffset.Now;
+        var all = mutes.List(now);
+        var active = all.Where(mute => mute.State(now) == NotificationMuteState.Active).ToList();
+        if (active.Count == 0) panel.Children.Add(Note(Text("MuteNone"), 0));
+        for (var index = 0; index < active.Count; index++)
+        {
+            if (index > 0) panel.Children.Add(new Separator { Margin = new Thickness(0, 10, 0, 10) });
+            var mute = active[index];
+            var row = new DockPanel();
+            var remove = OutboundCandidatesView.SmallButton(Text("MuteRemove"));
+            remove.Margin = new Thickness(12, 0, 0, 0);
+            remove.VerticalAlignment = VerticalAlignment.Top;
+            System.Windows.Automation.AutomationProperties.SetName(remove, Format("MuteRemoveSaysFormat", Name(mute.Subject)));
+            remove.Click += (_, _) => { mutes.Remove(mute.Id, DateTimeOffset.Now); changed(); };
+            DockPanel.SetDock(remove, Dock.Right);
+            row.Children.Add(remove);
+            row.Children.Add(Facts(mute, Until(mute, now)));
+            panel.Children.Add(row);
+        }
+        var ended = all.Skip(active.Count).ToList();
+        if (ended.Count > 0)
+        {
+            var rows = new StackPanel();
+            foreach (var mute in ended)
+            {
+                var facts = Facts(mute, mute.RemovedAt is { } removed
+                    ? Format("MuteRemovedFormat", Date(removed)) : Format("MuteExpiredFormat", Date(mute.ExpiresAt)));
+                facts.Margin = new Thickness(0, 8, 0, 0);
+                rows.Children.Add(facts);
+            }
+            var title = Format("MuteEndedFormat", ended.Count);
+            var fold = new Expander { Header = title, Content = rows, Margin = new Thickness(0, 14, 0, 0) };
+            fold.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "TextPrimaryBrush");
+            System.Windows.Automation.AutomationProperties.SetName(fold, title);
+            panel.Children.Add(fold);
+        }
+        return panel;
+    }
+
+    private static StackPanel Facts(NotificationMute mute, string when)
+    {
+        var facts = new StackPanel();
+        facts.Children.Add(new TextBlock { Text = Name(mute.Subject), FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+        facts.Children.Add(Note($"{KindName(mute.Subject)} · {when}", 2));
+        facts.Children.Add(Note(mute.LastHeldAt is { } last ? Format("MuteHeldFormat", mute.Held, Date(last)) : Text("MuteHeldNone"), 2));
+        if (mute.Reason.Length > 0) facts.Children.Add(Note(Format("MuteReasonFormat", mute.Reason), 2));
+        return facts;
+    }
+
+    private static string Name(NotificationMuteSubject subject) =>
+        subject.Application is { } application ? $"{application} → {subject.Destination}" : $"{subject.Destination} ({Services(subject)})";
+
+    private static string KindName(NotificationMuteSubject subject) => Text(subject.Kind switch
+    {
+        NotificationMuteSubject.OutboundAnomaly => "NotificationKindOutboundAnomaly",
+        NotificationMuteSubject.DecoyPort => "DecoyPorts",
+        _ => "NotificationKindThreat",
+    });
+
+    private static string Services(NotificationMuteSubject subject) => string.Join(", ",
+        DecoyService.All.Where(service => service.Ports.Any((subject.Ports ?? []).Contains)).Select(service => Text(service.Key)));
+
+    private static string Until(NotificationMute mute, DateTimeOffset now)
+    {
+        var left = mute.ExpiresAt - now;
+        return Format("MuteUntilFormat", Date(mute.ExpiresAt), left.TotalHours >= 36
+            ? Format("MuteLeftDaysFormat", Math.Round(left.TotalDays)) : Format("MuteLeftHoursFormat", Math.Ceiling(left.TotalHours)));
+    }
+
+    private static string Date(DateTimeOffset at) => at.LocalDateTime.ToString("g", CultureInfo.CurrentCulture);
+    private static string Text(string key) => LocalizationManager.Text(key);
+    private static string Format(string key, params object[] values) => string.Format(CultureInfo.CurrentCulture, Text(key), values);
+
+    private static TextBlock Body(string text, double top) => new() { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, top, 0, 0) };
+
+    private static TextBlock Note(string text, double top, bool live = false)
+    {
+        var block = new TextBlock { Text = text, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, top, 0, 0) };
+        block.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+        if (live) System.Windows.Automation.AutomationProperties.SetLiveSetting(block, System.Windows.Automation.AutomationLiveSetting.Polite);
+        return block;
+    }
+}

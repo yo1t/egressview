@@ -119,5 +119,27 @@ internal static class NotificationMuteTests
         NotificationMute? Decoy(string address, params int[] ports) => decoys.For(NotificationMuteSubject.Of(new DecoyAttempt(now, address, ports)), now);
         Assert(Decoy("192.0.2.50", 23) is not null && Decoy("192.0.2.50", 3389, 23) is not null && Decoy("192.0.2.50", 23, 5985) is null
             && Decoy("192.0.2.51", 23) is null, "a device that tries another service, or another device, is told");
+
+        // Told first, muted afterwards, as with threats.
+        var devices = new NotificationMutes(Path.Combine(parent, "mutes-devices"));
+        DecoyAttempt Try(params int[] ports) => new(now.AddMinutes(-2), "192.0.2.50", ports);
+        var notices = new DecoyNoticePlanner();
+        notices.Settle(notices.Due([Try(23)], now, devices), now);
+        Assert(notices.Due([Try(5985)], now, devices).Count == 0, "with nothing muted, a device is told once a day");
+        var device = devices.Add(NotificationMuteSubject.Of(Try(23))!, 7, "", now)!;
+        Assert(notices.Due([Try(23)], now, devices).Count == 0 && notices.Held([Try(23)], now, devices).Count == 0, "what was told today and then muted is neither told nor counted");
+        Assert(notices.Due([Try(23), Try(23, 5985)], now, devices) is [{ Ports.Count: 2 }] , "after the mute, another service tried the same day is told");
+        notices.Settle([Try(23, 5985)], now);
+        notices = new DecoyNoticePlanner(notices.State);
+        Assert(notices.Due([Try(23, 5985)], now, devices).Count == 0 && notices.Due([Try(3389)], now, devices).Count == 1, "once a day each, across a restart");
+        var next = now.AddDays(1);
+        var tomorrow = Try(23) with { At = next };
+        Assert(notices.Due([tomorrow], next, devices).Count == 0 && notices.Held([tomorrow], next, devices) is [{ Mute.Id: var by }] && by == device.Id, "the next day the muted one is held back, and known");
+        devices.Remove(device.Id, next);
+        Assert(notices.Due([tomorrow], next, devices).Count == 1, "and told once the mute is gone");
+        devices.ForgetEnded(next);
+        devices.Add(NotificationMuteSubject.Of(Try(23))!, 1, "", next);
+        devices.ForgetEnded(next);
+        Assert(devices.List(next) is [{ RemovedAt: null }], "clearing the history forgets what ended and keeps what is active");
     }
 }

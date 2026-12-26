@@ -1779,6 +1779,13 @@ public partial class MainWindow : Window
             body += " " + string.Format(CultureInfo.CurrentCulture,
                 LocalizationManager.Text(previous.Verdict == "expected" ? "NoticePreviousExpectedFormat" : "NoticePreviousInvestigateFormat"),
                 previous.JudgedAt.ToLocalTime().ToString("d", CultureInfo.CurrentCulture));
+        if (record is not null && app.Notifications.MutesFor("OutboundAnomaly") is { } mutes
+            && mutes.Explaining(record, DateTimeOffset.Now) is { Count: > 0 } explaining)
+        {
+            foreach (var mute in explaining) mutes.CountHeld(mute, $"{windowStart:O}", DateTimeOffset.Now);
+            app.Notifications.RecordMuted("OutboundAnomaly", "EgressView Agent", body, anomaly: record);
+            return;
+        }
         app.Notifications.Notify("OutboundAnomaly", $"outbound-anomaly-{windowStart:O}", "EgressView Agent", body, app.ShowAnomalyNotification,
             anomaly: record);
     }
@@ -2571,6 +2578,8 @@ public partial class MainWindow : Window
             PublicThreatFeedsEnabled.IsChecked = publicThreatFeeds;
         GeneralSettingsSection.Visibility = section == "general" ? Visibility.Visible : Visibility.Collapsed;
         NotificationSettingsSection.Visibility = section == "notifications" ? Visibility.Visible : Visibility.Collapsed;
+        // Read when it is opened: a notice in the history may have added one.
+        if (section == "notifications") ShowMutes();
         EnrichmentSettingsSection.Visibility = section == "enrichment" ? Visibility.Visible : Visibility.Collapsed;
         AiSettingsSection.Visibility = section == "ai" ? Visibility.Visible : Visibility.Collapsed;
         HistorySettingsSection.Visibility = section == "history" ? Visibility.Visible : Visibility.Collapsed;
@@ -3238,9 +3247,15 @@ public partial class MainWindow : Window
     }
 
     private void ClearNotifications_Click(object sender, RoutedEventArgs e) { if (System.Windows.Application.Current is App app) app.Notifications.Clear(); RefreshNotifications(); }
+    private void ShowMutes()
+    {
+        if (System.Windows.Application.Current is App app) NotificationMuteList.Content = NotificationMuteView.List(app.Notifications.Mutes, ShowMutes);
+    }
+
     private void RefreshNotifications()
     {
         if (System.Windows.Application.Current is not App app) return;
+        ShowMutes();
         notificationsShownFor = DateTime.Today;
         NotificationPermission.Text = AgentSettings.NotificationsEnabled ? LocalizationManager.Text("NotificationPermissionOn") : LocalizationManager.Text("NotificationPermissionOff");
         NotificationSummary.Text = $"{LocalizationManager.Text("AttemptsToday")}: {app.Notifications.AttemptsToday:N0} · {LocalizationManager.Text("NotificationsToday")}: {app.Notifications.SentToday:N0} · {LocalizationManager.Text("SuppressedToday")}: {app.Notifications.SuppressedToday:N0}";
@@ -3255,7 +3270,7 @@ public partial class MainWindow : Window
                 // Its breakdown is open again on the way back.
                 openedNotice = item;
                 OpenInvestigation(new(Anomaly: record));
-            }) { OpensExpanded = openedNotice is not null && ReferenceEquals(item, openedNotice) }).ToArray();
+            }, app.Notifications.Mutes) { OpensExpanded = openedNotice is not null && ReferenceEquals(item, openedNotice) }).ToArray();
         NotificationList.ItemsSource = rows;
         var opened = Array.FindIndex(rows, row => row.OpensExpanded);
         if (opened >= 0)
@@ -4063,7 +4078,7 @@ public sealed class ThreatRow(ThreatFinding value)
     public string LastSeen => value.LastSeen.LocalDateTime.ToString("g");
 }
 
-internal sealed class NotificationRow(NotificationHistoryEntry value, Action<OutboundAnomalyRecord>? openDetail = null)
+internal sealed class NotificationRow(NotificationHistoryEntry value, Action<OutboundAnomalyRecord>? openDetail = null, NotificationMutes? mutes = null)
 {
     public string DateText => value.Date.LocalDateTime.ToString("g");
     public string Kind => value.Kind switch
@@ -4083,7 +4098,7 @@ internal sealed class NotificationRow(NotificationHistoryEntry value, Action<Out
     public System.Windows.Controls.ToolTip Detail => AnomalyDetailView.Wrap(AnomalyDetailView.Notice(value));
     /// The same, opened by a press, so a keyboard or a touch screen reaches it
     /// and the row says it is there.
-    public FrameworkElement? Explanation => AnomalyDetailView.Explanation(value, openDetail);
+    public FrameworkElement? Explanation => AnomalyDetailView.Explanation(value, openDetail, mutes);
     public Visibility DetailVisibility => AnomalyDetailView.HasExplanation(value) ? Visibility.Visible : Visibility.Collapsed;
     public bool OpensExpanded { get; set; }
     public string Outcome => LocalizationManager.Text(value.Outcome switch
@@ -4094,6 +4109,7 @@ internal sealed class NotificationRow(NotificationHistoryEntry value, Action<Out
         "suppressed-category" => "NotificationSuppressedCategory",
         "suppressed-cooldown" => "NotificationSuppressedCooldown",
         "suppressed-daily-limit" => "NotificationSuppressedDailyLimit",
+        "suppressed-muted" => "NotificationSuppressedMuted",
         _ => "Suppressed",
     });
 }

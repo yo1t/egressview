@@ -859,6 +859,7 @@ internal static class Entry
                     if (Row(2).Detail.Visibility != Visibility.Collapsed)
                         throw new InvalidOperationException("A notice with nothing more to say must not offer details.");
                 }
+                VerifyNotificationMutes(output, suffix);
                 foreach (var state in new[] { DecoyWatch.Watching, DecoyWatch.SwitchedOff, DecoyWatch.MonitoringOff, DecoyWatch.NotRunning, "checking" })
                     SaveDetail(DecoyWatchView.Detail(new(state, [new(at, "192.0.2.93", [3389]), new(at.AddDays(-1), "192.0.2.50", [23, 5985])],
                             state == DecoyWatch.Watching ? [new(at, "192.0.2.93", [3389])] : [])),
@@ -1822,6 +1823,91 @@ internal static class Entry
             if (faults.Count > 0) throw new InvalidOperationException($"The network dashboard does not follow the window: {string.Join("; ", faults)}");
         }
         finally { window.Close(); }
+    }
+
+    /// Muting from a notice and unmuting from Settings (P3-216 C2-A), on a
+    /// file of its own: never the one the installed Agent keeps.
+    private static void VerifyNotificationMutes(string output, string suffix)
+    {
+        void Must(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
+        void Press(System.Windows.Controls.Button button) => button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        IEnumerable<System.Windows.Documents.Hyperlink> Links(DependencyObject root) => Descendants<TextBlock>(root).SelectMany(text => text.Inlines).OfType<System.Windows.Documents.Hyperlink>();
+        void Follow(System.Windows.Documents.Hyperlink link) => link.RaiseEvent(new RoutedEventArgs(System.Windows.Documents.Hyperlink.ClickEvent));
+        string Said(DependencyObject root) => string.Join("\n", Descendants<TextBlock>(root).Select(text => text.Text));
+        void Snap(FrameworkElement element, string name) { var frame = new Border { Width = 720, Child = element }; SaveDetail(frame, Path.Combine(output, name)); frame.Child = null; }
+        T Shown<T>(T element) where T : FrameworkElement { element.Measure(new Size(720, 4000)); element.Arrange(new Rect(element.DesiredSize)); element.UpdateLayout(); return element; }
+
+        var directory = Path.Combine(Path.GetTempPath(), "egressview-render-mutes-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var mutes = new NotificationMutes(directory);
+            var now = DateTimeOffset.Now;
+            ThreatFinding Match(string app, string name) => new(name, "192.0.2.1", name, app, 3, 2048, 0, now, now, "domain", name, "abuse.ch ThreatFox", "botnet C2", "high");
+            var threat = new NotificationHistoryEntry(now, "Threat", "EgressView Agent", "-", true, Threats: [Match("sync.exe", "files.example.com"), Match("Unknown", "other.example.com")]);
+            var asked = Shown(AnomalyDetailView.Explanation(threat, null, mutes)!);
+            Must(!Links(AnomalyDetailView.Explanation(threat)!).Any(), "A tooltip must not offer to mute: nothing in it can be pressed.");
+            Must(Links(asked).Count() == 1 && Said(asked).Contains(LocalizationManager.Text("MuteUnknownApplication")), "A match with an unknown application must say it cannot be muted.");
+            Follow(Links(asked).Single());
+            Shown(asked);
+            Must(Descendants<System.Windows.Controls.RadioButton>(asked).Count() == 3 && Descendants<System.Windows.Controls.RadioButton>(asked).Single(option => option.IsChecked == true).Tag is 1, "The question must offer three periods and start at the shortest.");
+            Must(Descendants<System.Windows.Controls.RadioButton>(asked).All(option => Equals(option.Foreground, System.Windows.Application.Current.FindResource("TextPrimaryBrush"))), "The periods must be readable in both themes.");
+            Must(mutes.List(now).Count == 0, "Opening the question must not mute anything.");
+            Snap(asked, $"mute-question-{suffix}.png");
+            Descendants<System.Windows.Controls.RadioButton>(asked).Last(option => option.Tag is 7).IsChecked = true;
+            Descendants<System.Windows.Controls.TextBox>(asked).Single().Text = "社内の同期サーバー";
+            Press(Descendants<System.Windows.Controls.Button>(asked).First());
+            var made = mutes.List(DateTimeOffset.Now).Single();
+            Must(made.Subject is { Kind: "Threat", Application: "sync.exe", Destination: "files.example.com" } && made.Reason == "社内の同期サーバー"
+                && made.ExpiresAt - made.MutedAt == TimeSpan.FromDays(7), "The mute must be what was asked for.");
+            Shown(asked);
+            Must(!Descendants<System.Windows.Controls.RadioButton>(asked).Any() && Links(asked).Count() == 1, "A muted match must say so and offer to unmute.");
+            Snap(asked, $"mute-active-{suffix}.png");
+            Follow(Links(asked).Single());
+            Must(mutes.List(DateTimeOffset.Now).Single().RemovedAt is not null, "The link must unmute.");
+
+            var pairs = new[] { new OutboundPair("backup.exe", "store.example.com", 900), new OutboundPair("chat.exe", "small.example.com", 5) };
+            NotificationHistoryEntry Sent(OutboundAnomalyKind kind) => new(now, "OutboundAnomaly", "EgressView Agent", "-", true, Anomaly: new(kind, now, 1000, 2, 2, new(10, [], [], 2, pairs)));
+            Must(Links(NotificationMuteView.For(Sent(OutboundAnomalyKind.LargeTransfer), mutes)!).Count() == 1, "Only what made up a good part of an anomaly is offered.");
+            Must(!Links(NotificationMuteView.For(Sent(OutboundAnomalyKind.DistributedTransfer), mutes)!).Any(), "One spread over many destinations must not offer a mute.");
+            var tries = new NotificationHistoryEntry(now, "DecoyPort", "EgressView Agent", "-", true, Decoys: [new(now, "192.0.2.50", [23, 3389]), new(now, "192.0.2.50", [23])]);
+            var decoy = Shown((StackPanel)NotificationMuteView.For(tries, mutes)!);
+            Must(Links(decoy).Count() == 1, "One device is offered once.");
+            Follow(Links(decoy).Single());
+            Snap(decoy, $"mute-question-decoy-{suffix}.png");
+            Must(NotificationMuteView.For(new(now, "HubDelivery", "EgressView Agent", "-", true), mutes) is null, "Trouble with the Hub must not offer a mute.");
+
+            var backup = mutes.Add(NotificationMuteSubject.Of(pairs[0])!, 30, "毎週のバックアップ", now)!;
+            mutes.CountHeld(backup, "a", now); mutes.CountHeld(backup, "b", now);
+            mutes.Add(NotificationMuteSubject.Of(tries.Decoys![0])!, 1, "", now);
+            var changed = 0;
+            var list = Shown(NotificationMuteView.List(mutes, () => changed++));
+            Must(Descendants<System.Windows.Controls.Button>(list).Count(button => Equals(button.Content, LocalizationManager.Text("MuteRemove"))) == 2, "Each active mute must have its own button.");
+            var window = new MainWindow();
+            var section = (StackPanel)window.FindName("NotificationSettingsSection")!;
+            ((ContentControl)window.FindName("NotificationMuteList")!).Content = NotificationMuteView.List(mutes, () => { });
+            section.Visibility = Visibility.Visible;
+            ((System.Windows.Controls.Panel)section.Parent).Children.Remove(section);
+            section.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "TextPrimaryBrush");
+            var page = new Border { Padding = new Thickness(20), Child = section };
+            page.SetResourceReference(Border.BackgroundProperty, "AppBackgroundBrush");
+            Save(page, 800, 1000, Path.Combine(output, $"mute-settings-{suffix}.png"));
+            Press(Descendants<System.Windows.Controls.Button>(list).First());
+            Must(changed == 1 && mutes.List(DateTimeOffset.Now).Count(mute => mute.RemovedAt is null) == 1, "The button must unmute that one and redraw the list.");
+
+            var historyWindow = new MainWindow();
+            var tab = (TabItem)historyWindow.MainTabs.Items[4];
+            var history = (ScrollViewer)tab.Content;
+            ((ItemsControl)historyWindow.FindName("NotificationList")!).ItemsSource = new[]
+            {
+                new NotificationRow(threat with { Title = LocalizationManager.Text("ThreatNoticeTitle"), Body = string.Format(LocalizationManager.Text("ThreatNoticeFormat"), 2) }, null, mutes) { OpensExpanded = true },
+                new NotificationRow(threat with { Title = LocalizationManager.Text("ThreatNoticeTitle"), Body = string.Format(LocalizationManager.Text("MutedThreatFormat"), 1), Delivered = false, Outcome = "suppressed-muted" }, null, mutes),
+            };
+            tab.Content = null;
+            history.SetResourceReference(Control.ForegroundProperty, "TextPrimaryBrush");
+            history.SetResourceReference(Control.BackgroundProperty, "AppBackgroundBrush");
+            Save(history, 1100, 1000, Path.Combine(output, $"mute-history-{suffix}.png"));
+        }
+        finally { try { Directory.Delete(directory, true); } catch (IOException) { } }
     }
 
     private static IEnumerable<T> Descendants<T>(DependencyObject parent) where T : DependencyObject

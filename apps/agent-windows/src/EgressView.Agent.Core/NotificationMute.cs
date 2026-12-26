@@ -142,6 +142,20 @@ public sealed class NotificationMutes(string directory)
         lock (gate) return mutes.FirstOrDefault(mute => mute.State(now) == NotificationMuteState.Active && mute.Subject.Covers(subject));
     }
 
+    /// Whether anything of this kind about this destination is muted.
+    public bool AnyAbout(string kind, string destination, DateTimeOffset now)
+    {
+        lock (gate) return mutes.Any(mute => mute.State(now) == NotificationMuteState.Active && mute.Subject.Kind == kind
+            && string.Equals(mute.Subject.Destination, destination, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// With the notification history: what ended is history too. What is
+    /// active stays, because it still decides something.
+    public void ForgetEnded(DateTimeOffset now)
+    {
+        lock (gate) if (mutes.RemoveAll(mute => mute.State(now) != NotificationMuteState.Active) > 0) Save();
+    }
+
     /// Counts a notice that was held back, and says whether it was news. The
     /// same match is met again at every scan; `about` tells it apart, and it
     /// counts once a day, as often as the notice itself would have come.
