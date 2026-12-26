@@ -14,6 +14,7 @@ const {
   sourceScopeShape, validateSourceScopePair, requireKnownSourceScope,
 } = require('../source-scope');
 const { createHistoryReader } = require('../history-reader');
+const { forEachInSlices } = require('../threat-verdicts');
 
 // Send helper for compatibility consumers that request an unpaged response
 // (up to 50k rows, 20MB+). The graph uses the bounded summary endpoint.
@@ -509,11 +510,11 @@ function connectionsRoutes(ctx) {
       const filters = src ? { src: { mode: 'exact', value: src } } : {};
       const { body: groups } = await cachedReadAsync('threat-counts', { ...range, filters, sourceScope },
         () => reader.read('groupDstByTimeRange', from, to, { filters, sourceScope }), { from, to });
-      const dsts = runtimeProfiler.measureSync('summaryMap.match', () => groups
-        .filter(({ dst, dstHost }) => {
-          const threat = threatIntel.matchThreatIntel(dst, dstHost || dst);
-          return threat && threat.confidence !== 'low';
-        }).map(({ dst }) => dst));
+      const dsts = [];
+      await forEachInSlices(groups, ({ dst, dstHost }) => {
+        const threat = threatIntel.matchThreatIntel(dst, dstHost || dst);
+        if (threat && threat.confidence !== 'low') dsts.push(dst);
+      }, { measure: fn => runtimeProfiler.measureSync('summaryMap.match', fn) });
       if (!dsts.length) return places;
       const { body: hits } = await cachedReadAsync('threat-locations', { ...range, src, sourceScope, dsts },
         () => reader.read('groupLocationsForDsts', from, to, dsts, { src, sourceScope }), { from, to });
@@ -615,31 +616,28 @@ function connectionsRoutes(ctx) {
     const confidence = ['low', 'high', 'all'].includes(query.confidence) ? query.confidence : 'all';
     const limit = Math.min(parseInt(query.limit, 10) || 50, 200);
     const groups = await reader.read('groupDstByTimeRange', from, to, { sourceScope: scoped.scope });
-    // Matched on this thread, one destination at a time; measured so a stall
-    // it causes names itself (P3-190).
-    const hits = runtimeProfiler.measureSync('threatConnections.match', () => {
-      const found = [];
-      for (const { dst, dstHost, cnt } of groups) {
-        const t = threatIntel?.matchThreatIntel(dst, dstHost || dst);
-        if (!t) continue;
-        if (confidence === 'low'  && t.confidence !== 'low')  continue;
-        if (confidence === 'high' && t.confidence !== 'high') continue;
-        found.push({
-          dst,
-          host: dstHost || null,
-          sessions: cnt,
-          confidence: t.confidence,
-          source: t.source || null,
-          tag: t.tag || null,
-          matchType: t.matchType || null,
-          matchValue: t.matchValue || null,
-          url: t.url || null,
-          feed: t.feed || t.source || null,
-          category: t.category || t.tag || null,
-        });
-      }
-      return found;
-    });
+    // Matched on this thread, a slice at a time so that other requests are
+    // answered in between; measured so a stall it causes names itself (P3-190).
+    const hits = [];
+    await forEachInSlices(groups, ({ dst, dstHost, cnt }) => {
+      const t = threatIntel?.matchThreatIntel(dst, dstHost || dst);
+      if (!t) return;
+      if (confidence === 'low'  && t.confidence !== 'low')  return;
+      if (confidence === 'high' && t.confidence !== 'high') return;
+      hits.push({
+        dst,
+        host: dstHost || null,
+        sessions: cnt,
+        confidence: t.confidence,
+        source: t.source || null,
+        tag: t.tag || null,
+        matchType: t.matchType || null,
+        matchValue: t.matchValue || null,
+        url: t.url || null,
+        feed: t.feed || t.source || null,
+        category: t.category || t.tag || null,
+      });
+    }, { measure: fn => runtimeProfiler.measureSync('threatConnections.match', fn) });
     hits.sort((a, b) => b.sessions - a.sessions);
     const paged = hits.slice(0, limit);
     res.json({ count: paged.length, threats: paged, serverTime: Date.now() });
@@ -667,17 +665,14 @@ function connectionsRoutes(ctx) {
       sourceScope: scoped.scope,
     }, () => reader.read('groupDstByTimeRange', from, to, { filters, sourceScope: scoped.scope }),
     { from, to });
-    // Measured for the same reason as the threat list's matching (P3-190).
-    const { safe, warn, danger } = runtimeProfiler.measureSync('threatCounts.match', () => {
-      let safe = 0, warn = 0, danger = 0;
-      for (const { dst, dstHost, cnt } of groups) {
-        const threat = threatIntel?.matchThreatIntel(dst, dstHost || dst);
-        if (!threat)                          safe   += cnt;
-        else if (threat.confidence === 'low') warn   += cnt;
-        else                                  danger += cnt;
-      }
-      return { safe, warn, danger };
-    });
+    // In slices and measured, as the threat list's matching is (P3-190).
+    let safe = 0, warn = 0, danger = 0;
+    await forEachInSlices(groups, ({ dst, dstHost, cnt }) => {
+      const threat = threatIntel?.matchThreatIntel(dst, dstHost || dst);
+      if (!threat)                          safe   += cnt;
+      else if (threat.confidence === 'low') warn   += cnt;
+      else                                  danger += cnt;
+    }, { measure: fn => runtimeProfiler.measureSync('threatCounts.match', fn) });
     res.json({ safe, warn, danger, serverTime: Date.now() });
   });
 

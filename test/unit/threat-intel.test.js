@@ -508,3 +508,42 @@ describe('re-matching connections already in memory', () => {
     assert.equal(yielded, 2, 'did not yield every 5 entries');
   });
 });
+
+describe('matchThreatIntel address ranges', () => {
+  const failed = { status: 'rejected', reason: new Error('not fetched') };
+  const load = text => _applyFeedResults([failed, failed, failed, { status: 'fulfilled', value: { data: text } }]);
+  const rangeOf = ip => matchThreatIntel(ip, ip)?.matchValue ?? null;
+
+  it('finds the same range as comparing with every one in turn', () => {
+    _resetForTest();
+    let seed = 7;
+    const random = n => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+    const address = () => [1 + random(222), random(256), random(256), random(256)].join('.');
+    const text = Array.from({ length: 400 }, (_, i) => `${address()}/${9 + random(24)} ; SBL${i}`).join('\n');
+    const ranges = parseSpamhausDrop(text);
+    load(text);
+    let found = 0;
+    const edges = ranges.flatMap(({ network, prefix }) => [network >>> 0, (network >>> 0) + 2 ** (32 - prefix) - 1])
+      .map(n => [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.'));
+    for (const ip of [...edges, ...Array.from({ length: 2000 }, address)]) {
+      const range = ranges.find(({ network, mask }) => (ipToNum(ip) & mask) === network);
+      const expected = range ? `${[24, 16, 8, 0].map(bits => (range.network >>> bits) & 255).join('.')}/${range.prefix}` : null;
+      assert.equal(rangeOf(ip), expected, ip);
+      if (range) found += 1;
+    }
+    assert.ok(found > 800 && found < 2800, `${found} addresses were in a range`);
+    _resetForTest();
+  });
+
+  it('follows the list when it is fetched again', () => {
+    _resetForTest();
+    load('203.0.113.0/24 ; SBL1');
+    assert.equal(rangeOf('203.0.113.9'), '203.0.113.0/24');
+    load('198.51.100.0/24 ; SBL2');
+    assert.equal(rangeOf('203.0.113.9'), null);
+    assert.equal(rangeOf('198.51.100.9'), '198.51.100.0/24');
+    assert.equal(matchThreatIntel('2001:db8::1', '2001:db8::1'), null);
+    _resetForTest();
+    assert.equal(rangeOf('198.51.100.9'), null);
+  });
+});

@@ -186,3 +186,51 @@ describe('GET /api/connections/summary marks threats on the map', () => {
     assert.equal(body.byLocation.length, 3);
   });
 });
+
+describe('matching a long list of destinations lets other requests in', () => {
+  const groups = Array.from({ length: 1700 }, (_, i) => ({ dst: `198.51.${i >> 8}.${i & 255}`, dstHost: null, cnt: 2 }));
+
+  for (const [path, check] of [
+    ['summary?threatPlaces=1&', body => assert.equal(body.total, 0)],
+    ['threat-counts?', body => assert.deepEqual([body.safe, body.warn, body.danger], [3396, 2, 2])],
+    ['threat-connections?', body => assert.deepEqual(body.threats.map(t => t.dst), ['198.51.0.0', '198.51.6.163'])],
+  ]) {
+    it(`GET /api/connections/${path.split('?')[0]}`, async () => {
+      let matched = 0;
+      let matchedWhenOthersRan = null;
+      const app = express();
+      app.use('/api', connectionsRoutes({
+        requireAdmin: (_req, _res, next) => next(),
+        threatIntel: {
+          matchThreatIntel(dst) {
+            if (++matched === 1) setImmediate(() => { matchedWhenOthersRan = matched; });
+            if (dst === '198.51.0.0') return { confidence: 'high' };
+            return dst === '198.51.6.163' ? { confidence: 'low' } : null;
+          },
+        },
+        history: {
+          ...historyStub(),
+          summarizeByTimeRange: () => ({
+            ...historyStub().summarizeByTimeRange(), total: 0, byLocation: [{ key: 'A', lat: 1, lon: 1 }],
+          }),
+          groupDstByTimeRange: () => groups,
+          groupLocationsForDsts: () => [],
+        },
+      }));
+      const server = http.createServer(app);
+      await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+      try {
+        // A period no other case here uses: the read cache is shared.
+        const from = 1_500_000_000_000 + path.length * 7 * 86_400_000;
+        const res = await fetch(`http://127.0.0.1:${server.address().port}/api/connections/${path}from=${from}&to=${from + 3_600_000}`);
+        assert.equal(res.status, 200);
+        check(await res.json());
+        assert.equal(matched, groups.length);
+        assert.equal(matchedWhenOthersRan, 500);
+      } finally {
+        server.closeAllConnections?.();
+        await new Promise(resolve => server.close(resolve));
+      }
+    });
+  }
+});
