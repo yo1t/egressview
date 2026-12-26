@@ -76,10 +76,10 @@ describe('脅威の確信度をHubとAgentで揃える (P3-19)', () => {
 
   it('通知は高確信のみ。低確信は記録して割り込まない', () => {
     const notifier = fs.readFileSync(
-      path.join(root, 'apps/agent-macos/Xcode/Host/AgentUserNotifier.swift'),
+      path.join(root, 'apps/agent-macos/Sources/EgressViewAgentCore/ThreatNotificationPlanner.swift'),
       'utf8'
     );
-    assert.match(notifier, /let notifiable = report\.highConfidenceAddresses/);
-    assert.match(notifier, /notifiable\.contains\(finding\.candidate\.address\)/);
+    assert.match(notifier, /let notifiable = open\.highConfidenceAddresses/);
+    assert.match(notifier, /notifiable\.contains\(\$0\.candidate\.address\)/);
   });
 });

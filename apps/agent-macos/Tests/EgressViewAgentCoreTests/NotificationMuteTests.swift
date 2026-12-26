@@ -1,5 +1,6 @@
 import XCTest
 @testable import EgressViewAgentCore
+@testable import EgressViewAgentUI
 
 /// Holding back one kind of notice about one application and destination, for
 /// a time (P3-216 C2-A). The Windows Agent keeps the same rules.
@@ -258,5 +259,31 @@ final class NotificationMuteTests: XCTestCase {
         XCTAssertEqual(next.map(\.ports), [[3389]])
         log.settle(next, now: now)
         XCTAssertTrue(log.due(now: now, mutes: mutes).isEmpty)
+    }
+
+    // MARK: - What the screen offers
+
+    func testこれだけ止めても足りない組は_そう伝える() throws {
+        let record = anomaly(total: 1_300, pairs: [("Backup", "example.com", 1_000), ("Sync", "example.org", 250), ("(unknown)", "example.net", 50)])
+        var mutes = NotificationMuteList()
+        var choices = AgentMuteChoice.outbound(record, mutes: mutes, now: now)
+        XCTAssertEqual(choices.map(\.restIsUnusual), [true, true, true])
+        XCTAssertEqual(choices.map(\.obstacle), [nil, nil, .unknownApplication])
+        _ = mutes.add(try XCTUnwrap(choices[1].subject), days: 1, now: now)
+        choices = AgentMuteChoice.outbound(record, mutes: mutes, now: now)
+        XCTAssertEqual(choices.map(\.restIsUnusual), [false, true, true], "with the other muted, this one is enough")
+        XCTAssertEqual(choices.map(\.obstacle), [nil, .alreadyMuted, .unknownApplication])
+        XCTAssertTrue(AgentMuteChoice.outbound(
+            anomaly(.distributedTransfer, total: 1_300, pairs: [("Backup", "example.com", 1_000)]), mutes: mutes, now: now
+        ).isEmpty, "a mute never holds back spread traffic, so none is offered")
+    }
+
+    func testおとりポートは機器ごとに_試したポートをまとめて出す() {
+        let log = decoys(("192.0.2.51", [23]), ("192.0.2.50", [3389]))
+        let choices = AgentMuteChoice.decoys(log.attempts + [
+            DecoyAttempt(at: now, sourceAddress: "192.0.2.51", ports: [5985]),
+        ], mutes: NotificationMuteList(), now: now)
+        XCTAssertEqual(choices.map(\.subject?.destination), ["192.0.2.50", "192.0.2.51"])
+        XCTAssertEqual(choices.last?.subject?.ports, [23, 5985])
     }
 }

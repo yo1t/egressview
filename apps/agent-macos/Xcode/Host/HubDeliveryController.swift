@@ -743,9 +743,9 @@ private struct AgentNotificationHistoryRow: View {
             HStack {
                 Text(entry.title).font(.callout.bold())
                 Spacer()
-                Text(entry.delivered ? L("Sent to macOS") : L("Not sent to macOS"))
+                Text(entry.deliveryText)
                     .font(.caption)
-                    .foregroundStyle(entry.delivered ? Color.secondary : Color.orange)
+                    .foregroundStyle(entry.deliveryNeedsAttention ? Color.orange : Color.secondary)
             }
             Text(entry.body).font(.caption).foregroundStyle(.secondary)
             Text(DateFormatter.localizedString(

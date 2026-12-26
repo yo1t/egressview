@@ -69,7 +69,17 @@ public final class AgentDecoyWatchModel: ObservableObject {
 
     public var unseen: [DecoyAttempt] { isEnabled ? log.unseen : [] }
 
-    public func due(now: Date) -> [DecoyAttempt] { isEnabled ? log.due(now: now) : [] }
+    public func due(now: Date, mutes: NotificationMuteList = NotificationMuteList()) -> [DecoyAttempt] {
+        isEnabled ? log.due(now: now, mutes: mutes) : []
+    }
+
+    /// The attempts a mute held back, not counted yet today.
+    public func newlyHeld(now: Date, mutes: NotificationMuteList) -> [(attempt: DecoyAttempt, mute: NotificationMute)] {
+        guard isEnabled else { return [] }
+        return log.held(now: now, mutes: mutes).filter {
+            mutes.isNewlyHeld($0.mute, about: $0.attempt.sourceAddress, now: now)
+        }
+    }
 
     public func settle(_ told: [DecoyAttempt], now: Date = Date()) {
         guard !told.isEmpty else { return }
