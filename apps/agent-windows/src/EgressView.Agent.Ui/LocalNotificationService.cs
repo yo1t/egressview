@@ -38,8 +38,17 @@ internal sealed class LocalNotificationService
     private readonly Dictionary<string, DateTimeOffset> cooldowns = [];
     private readonly DeliveryNotificationTracker deliveryNotifications;
 
+    /// What the person asked not to be told about for a time.
+    internal NotificationMutes Mutes { get; }
+
+    /// The mutes that decide about this kind, or null while its notices are
+    /// switched off: then the setting holds them back, not the mute.
+    internal NotificationMutes? MutesFor(string kind) =>
+        AgentSettings.NotificationsEnabled && AgentSettings.NotificationCategoryEnabled(kind) ? Mutes : null;
+
     internal LocalNotificationService()
     {
+        Mutes = new(Path.GetDirectoryName(path)!);
         try { history = JsonSerializer.Deserialize<List<NotificationHistoryEntry>>(File.ReadAllText(path)) ?? []; }
         catch { history = []; }
         try
@@ -88,6 +97,13 @@ internal sealed class LocalNotificationService
         return delivered;
     }
 
+    /// Records a notice a mute held back. Never folded into the one before: it
+    /// says which match it was, and each comes once a day at most.
+    internal void RecordMuted(string kind, string title, string body, OutboundAnomalyRecord? anomaly = null,
+        IReadOnlyList<ThreatFinding>? threats = null, int moreThreats = 0, IReadOnlyList<DecoyAttempt>? decoys = null) =>
+        Insert(new NotificationHistoryEntry(DateTimeOffset.Now, kind, title, Redact(body), false, "suppressed-muted",
+            Anomaly: anomaly, Threats: threats, MoreThreats: moreThreats, Decoys: decoys));
+
     internal void ObserveHubDelivery(DeliveryNotificationSample sample, Action<string, string> show)
     {
         var action = deliveryNotifications.Evaluate(sample);
@@ -120,6 +136,11 @@ internal sealed class LocalNotificationService
             Save();
             return;
         }
+        Insert(item);
+    }
+
+    private void Insert(NotificationHistoryEntry item)
+    {
         history.Insert(0, item);
         if (history.Count > NotificationHistoryPolicy.Capacity)
             history.RemoveRange(NotificationHistoryPolicy.Capacity, history.Count - NotificationHistoryPolicy.Capacity);
@@ -137,7 +158,7 @@ internal sealed class LocalNotificationService
         _ => "unknown",
     };
 
-    internal void Clear() { history.Clear(); Save(); }
+    internal void Clear() { history.Clear(); Save(); Mutes.ForgetEnded(DateTimeOffset.Now); }
 
     private void Save()
     {

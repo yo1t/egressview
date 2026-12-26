@@ -482,24 +482,36 @@ public partial class App : System.Windows.Application
     private void AnnounceDecoyAttempts()
     {
         var now = DateTimeOffset.UtcNow;
-        if (decoyNotices.Due(decoyAttempts, now) is not { Count: > 0 } due) return;
-        if (!(hubDeliveryHealthy && hubAcceptsDecoyReports))
+        // The Hub tells about every device; a mute is about this PC's notice.
+        var hubTells = hubDeliveryHealthy && hubAcceptsDecoyReports;
+        var mutes = hubTells ? null : Notifications.MutesFor("DecoyPort");
+        if (mutes is not null)
+        {
+            var held = decoyNotices.Held(decoyAttempts, now, mutes)
+                .Where(item => mutes.CountHeld(item.Mute, $"{item.Attempt.SourceAddress} {string.Join(',', item.Attempt.Ports.Order())}", now))
+                .Select(item => item.Attempt).ToArray();
+            if (held.Length > 0)
+                Notifications.RecordMuted("DecoyPort", LocalizationManager.Text("DecoyNoticeTitle"), DecoyNoticeBody(held), decoys: held);
+        }
+        if (decoyNotices.Due(decoyAttempts, now, mutes) is not { Count: > 0 } due) return;
+        if (!hubTells)
         {
             // One the settings or the daily limit refused is tried again, but
             // not every few seconds.
             if (now < nextDecoyNoticeAt) return;
             nextDecoyNoticeAt = now + TimeSpan.FromMinutes(10);
-            var services = DecoyService.All.Where(service => due.Any(attempt => attempt.Ports.Any(service.Ports.Contains)))
-                .Select(service => LocalizationManager.Text(service.Key));
-            var body = string.Format(System.Globalization.CultureInfo.CurrentCulture, LocalizationManager.Text("DecoyNoticeFormat"),
-                due.Select(attempt => attempt.SourceAddress).Distinct().Count(), string.Join(", ", services));
             if (!Notifications.Notify("DecoyPort", $"decoy-{now.ToUnixTimeSeconds() / 60}",
-                    LocalizationManager.Text("DecoyNoticeTitle"), body, ShowNotification, decoys: due)) return;
+                    LocalizationManager.Text("DecoyNoticeTitle"), DecoyNoticeBody(due), ShowNotification, decoys: due)) return;
             nextDecoyNoticeAt = DateTimeOffset.MinValue;
         }
         decoyNotices.Settle(due, now);
         AgentSettings.DecoyNotices = decoyNotices.State;
     }
+
+    private static string DecoyNoticeBody(IReadOnlyList<DecoyAttempt> attempts) => string.Format(System.Globalization.CultureInfo.CurrentCulture,
+        LocalizationManager.Text("DecoyNoticeFormat"), attempts.Select(attempt => attempt.SourceAddress).Distinct().Count(),
+        string.Join(", ", DecoyService.All.Where(service => attempts.Any(attempt => attempt.Ports.Any(service.Ports.Contains)))
+            .Select(service => LocalizationManager.Text(service.Key))));
 
     /// Tells the person about destinations that newly matched threat
     /// information, as the Mac Agent does (P3-180). Until this, the setting
@@ -522,7 +534,18 @@ public partial class App : System.Windows.Application
             // failed leaves its matches for the next one.
             var since = threatScanFrom;
             threatScanFrom = now;
-            if (threatNotices.Plan(report, since, now, hubDeliveryHealthy) is not { } notice) return;
+            Func<ThreatFinding, NotificationMute?>? muteOf = null;
+            if (Notifications.MutesFor("Threat") is { } mutes)
+            {
+                muteOf = finding => mutes.For(NotificationMuteSubject.Of(finding), now);
+                var held = threatNotices.Held(report, since, hubDeliveryHealthy, muteOf)
+                    .Where(item => mutes.CountHeld(item.Mute, item.Finding.Address, now)).Select(item => item.Finding).ToArray();
+                if (held.Length > 0)
+                    Notifications.RecordMuted("Threat", LocalizationManager.Text("ThreatNoticeTitle"),
+                        string.Format(System.Globalization.CultureInfo.CurrentCulture, LocalizationManager.Text("MutedThreatFormat"), held.Length),
+                        threats: [.. held.Take(ThreatNotificationPlanner.DetailLimit)], moreThreats: Math.Max(0, held.Length - ThreatNotificationPlanner.DetailLimit));
+            }
+            if (threatNotices.Plan(report, since, now, hubDeliveryHealthy, muteOf) is not { } notice) return;
             var body = string.Format(System.Globalization.CultureInfo.CurrentCulture,
                 LocalizationManager.Text("ThreatNoticeFormat"), notice.Addresses.Count);
             if (Notifications.Notify("Threat", $"threat-scan-{now.ToUnixTimeSeconds() / 60}",

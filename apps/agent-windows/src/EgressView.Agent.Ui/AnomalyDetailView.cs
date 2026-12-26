@@ -211,7 +211,8 @@ internal static class AnomalyDetailView
 
     /// What a notice was about, without the text its row already shows.
     /// <param name="openDetail">Opens the anomaly on its own page; left out of a tooltip, where nothing can be pressed.</param>
-    internal static FrameworkElement? Explanation(NotificationHistoryEntry entry, Action<OutboundAnomalyRecord>? openDetail = null)
+    /// <param name="mutes">Offers to hold back the next one; left out of a tooltip for the same reason.</param>
+    internal static FrameworkElement? Explanation(NotificationHistoryEntry entry, Action<OutboundAnomalyRecord>? openDetail = null, NotificationMutes? mutes = null)
     {
         if (!HasExplanation(entry)) return null;
         var panel = new StackPanel { MaxWidth = 720, HorizontalAlignment = System.Windows.HorizontalAlignment.Left };
@@ -241,12 +242,14 @@ internal static class AnomalyDetailView
                 {
                     if (index > 0) panel.Children.Add(Rule());
                     panel.Children.Add(Threat(threats[index]));
+                    if (mutes is not null) panel.Children.Add(NotificationMuteView.Control(NotificationMuteSubject.Of(threats[index]), mutes));
                 }
                 if (entry.MoreThreats > 0)
                     panel.Children.Add(Secondary(string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("MoreThreatsFormat"), entry.MoreThreats), 10));
             }
             panel.Children.Add(Secondary(LocalizationManager.Text("FeedNotProof"), 10));
         }
+        if (mutes is not null && NotificationMuteView.For(entry, mutes) is { } mute) panel.Children.Add(mute);
         return panel;
     }
 
