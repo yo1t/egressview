@@ -16,7 +16,7 @@ public struct AgentAIVerdictView: View {
                 ForEach(Self.details(verdict), id: \.self) {
                     Text(AgentInlineFormat.attributed($0)).font(.callout)
                 }
-                ForEach(Self.limits(verdict), id: \.self) {
+                ForEach(Self.elsewhere(verdict) + Self.limits(verdict), id: \.self) {
                     Text($0).font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -73,6 +73,17 @@ public struct AgentAIVerdictView: View {
         return lines
     }
 
+    /// What was recorded about something else, so that it is neither lost nor
+    /// taken for the reason of the view.
+    static func elsewhere(_ verdict: AgentAIVerdict) -> [String] {
+        guard let rest = verdict.elsewhere else { return [] }
+        return [
+            (rest.listedDestinations, L("Apart from this question, destinations on a threat list: %lld", rest.listedDestinations)),
+            (rest.honeypotAttempts, L("Apart from this question, attempts on the honeypot ports: %lld", rest.honeypotAttempts)),
+            (rest.investigating, L("Apart from this question, candidates you answered \"Look into it\": %lld", rest.investigating)),
+        ].filter { $0.0 > 0 }.map(\.1)
+    }
+
     static func limits(_ verdict: AgentAIVerdict) -> [String] {
         (verdict.threatsChecked ? [] : [L("Threat lists were not checked, so this view does not cover them.")])
             + (verdict.shownLevel == .missing
@@ -82,6 +93,6 @@ public struct AgentAIVerdictView: View {
     /// The whole answer as text, the view first.
     public static func copyText(_ message: AgentAIConversationMessage) -> String {
         guard let verdict = message.verdict else { return message.body }
-        return ([title(verdict)] + details(verdict)).joined(separator: "\n") + "\n\n" + message.body
+        return ([title(verdict)] + details(verdict) + elsewhere(verdict)).joined(separator: "\n") + "\n\n" + message.body
     }
 }

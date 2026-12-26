@@ -100,13 +100,14 @@ public enum AgentAIEvidenceReader {
     /// The answer without its reference marks, and what they stand for. Nil
     /// evidence when the model named nothing, so there is nothing to show.
     public static func read(
-        _ answer: String, context: AgentLocalInsightContext
+        _ answer: String, question: String, context: AgentLocalInsightContext
     ) -> (text: String, evidence: AgentAIAnswerEvidence?, verdict: AgentAIVerdict) {
         let known = context.evidence()
         let said = AgentAIVerdict.take(from: answer)
         let verdict = AgentAIVerdict(
             level: said.level,
-            reason: marks(in: cut(said.reason), known: known).text.trimmingCharacters(in: .whitespaces), context: context
+            reason: marks(in: cut(said.reason), known: known).text.trimmingCharacters(in: .whitespaces),
+            question: question, context: context
         )
         var statements: [AgentAIAnswerEvidence.Statement] = []
         var lines: [String] = []

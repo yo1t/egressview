@@ -15,7 +15,15 @@ public struct AgentAIVerdict: Codable, Equatable, Sendable {
 
     public var level: Level
     public var reason: String
-    /// Destinations on a threat list with high confidence.
+    /// What this Mac recorded about something the question did not name.
+    public struct Elsewhere: Codable, Equatable, Sendable {
+        public var listedDestinations = 0
+        public var honeypotAttempts = 0
+        public var investigating = 0
+    }
+
+    /// Destinations on a threat list with high confidence. Like the two
+    /// below, of what the question names, or of the whole Mac.
     public var listedDestinations = 0
     public var honeypotAttempts = 0
     /// Candidates the person answered "investigate".
@@ -26,17 +34,41 @@ public struct AgentAIVerdict: Codable, Equatable, Sendable {
     /// False while this Mac's usual level is not known yet. Models call that
     /// ordinary, because the lists of what stood out are empty.
     public var usualIsKnown = true
+    /// Shown apart from the view, never as its reason. Nil when there is
+    /// none, and in answers kept from before this was recorded.
+    public var elsewhere: Elsewhere?
 
     public init(level: Level, reason: String = "") {
         self.level = level
         self.reason = reason
     }
 
-    init(level: Level, reason: String, context: AgentLocalInsightContext) {
+    init(level: Level, reason: String, question: String, context: AgentLocalInsightContext) {
         self.init(level: level, reason: reason)
         listedDestinations = context.threats?.highConfidenceDestinations ?? 0
         honeypotAttempts = context.honeypots?.attemptsInPeriod ?? 0
-        investigating = context.outboundCandidates?.entries.filter { $0.answer == "investigate" }.count ?? 0
+        let toInvestigate = context.outboundCandidates?.entries.filter { $0.answer == "investigate" } ?? []
+        investigating = toInvestigate.count
+        let subject = AgentAIQuestionSubject(question: question, context: context)
+        if !subject.isWholeMac {
+            let all = Elsewhere(
+                listedDestinations: listedDestinations, honeypotAttempts: honeypotAttempts, investigating: investigating
+            )
+            listedDestinations = Set((context.threats?.highConfidence ?? []).filter {
+                subject.includes(application: $0.application) || subject.includes(destination: $0.hostname)
+                    || subject.includes(destination: $0.address)
+            }.map(\.address)).count
+            honeypotAttempts = (context.honeypots?.attempts ?? []).filter { subject.includes(destination: $0.sourceAddress) }.count
+            investigating = toInvestigate.filter {
+                subject.includes(application: $0.application) || subject.includes(destination: $0.destination)
+                    || subject.includes(application: $0.source?.unusualHours?.process)
+            }.count
+            let rest = Elsewhere(
+                listedDestinations: all.listedDestinations - listedDestinations,
+                honeypotAttempts: all.honeypotAttempts - honeypotAttempts, investigating: all.investigating - investigating
+            )
+            elsewhere = rest == Elsewhere() ? nil : rest
+        }
         threatsChecked = context.threats?.checked ?? false
         usualIsKnown = context.outboundCandidates.map { $0.state != "learning" } ?? false
     }
@@ -53,7 +85,7 @@ public struct AgentAIVerdict: Codable, Equatable, Sendable {
 
     // MARK: Reading
 
-    static let instruction = "Begin with a line of its own, before the bullets: `[verdict:normal]`, `[verdict:check]` or `[verdict:unclear]`, then one short sentence in the user's language that says why, without refs. Always write this line, for every question; it is not a bullet and does not count toward the length. Judge the traffic the question is about from the whole context. `check`: something deserves the user's look, such as a high-confidence entry in `threats`, an attempt in `honeypots`, a candidate answered `investigate`, or an unanswered candidate far above what is usual. `normal`: nothing in the context stands out, or what does was answered `expected`. `unclear`: the context cannot tell, for example because little was monitored, or `outboundCandidates` is absent or its `state` is `learning`: empty lists then mean nobody could judge. `normal` never means that the Mac is safe, so do not write that it is."
+    static let instruction = "Begin with a line of its own, before the bullets: `[verdict:normal]`, `[verdict:check]` or `[verdict:unclear]`, then one short sentence in the user's language that says why, without refs. Always write this line, for every question; it is not a bullet and does not count toward the length. Judge the traffic the question is about from the whole context. When the question is about one application or destination, judge only what the context says about that one: an entry about another is no reason for `check`. `check`: something deserves the user's look, such as a high-confidence entry in `threats`, an attempt in `honeypots`, a candidate answered `investigate`, or an unanswered candidate far above what is usual. `normal`: nothing in the context stands out, or what does was answered `expected`. `unclear`: the context cannot tell, for example because little was monitored, or `outboundCandidates` is absent or its `state` is `learning`: empty lists then mean nobody could judge. `normal` never means that the Mac is safe, so do not write that it is."
 
     private static let mark = try! NSRegularExpression(
         pattern: #"(?:^\s*[-*•・]\s+)?[ \t]*[*_`]*[\[［【(（]\s*verdict\s*[:：=]?\s*`?([A-Za-z]+)`?\s*[\]］】)）][*_`]*[ \t]*[:：\-–—]*[ \t]*"#,
@@ -124,11 +156,25 @@ public struct AgentLocalInsightThreats: Codable, Equatable, Sendable {
     public let highConfidenceDestinations: Int
     public let lowConfidenceDestinations: Int
     public let entries: [Entry]
+    /// Every high-confidence match, for this Mac's own view. Not sent.
+    struct Listed: Equatable, Sendable {
+        let application: String
+        let hostname: String?
+        let address: String
+    }
+    var highConfidence: [Listed] = []
+
+    private enum CodingKeys: String, CodingKey {
+        case checked, highConfidenceDestinations, lowConfidenceDestinations, entries
+    }
 
     public init(report: ThreatReport) {
         checked = report.wasChecked
         highConfidenceDestinations = report.highConfidenceDestinationCount
         lowConfidenceDestinations = report.lowConfidenceDestinationCount
+        highConfidence = report.findings.filter { $0.confidence == .high }.map {
+            Listed(application: $0.candidate.processName, hostname: $0.candidate.hostname, address: $0.candidate.address)
+        }
         let findings = report.findings.filter { $0.confidence == .high } + report.findings.filter { $0.confidence != .high }
         entries = findings.prefix(Self.entryLimit).enumerated().map {
             let candidate = $1.candidate, limit = AgentLocalInsightBuilder.nameCharacterLimit
