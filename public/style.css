@@ -1209,7 +1209,7 @@
   /* ── Stats charts row (bar + timeline) ──────────────── */
   .stats-charts {
     flex: 1; min-height: 0; display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.618fr); gap: 8px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: 8px;
   }
   .stats-charts.is-hidden { display: none; }
   /* Wider than a phone, the view fits the window. On a short window (a phone
