@@ -1126,6 +1126,18 @@
         <span class="ai-delta" id="ai-delta-danger">—</span>
       </button>
     </div>
+    <section id="daily-changes" class="daily-changes" aria-labelledby="daily-changes-title">
+      <div class="daily-changes-head">
+        <h3 id="daily-changes-title"></h3>
+        <div class="daily-changes-day">
+          <button id="daily-changes-prev" type="button" data-i18n-title="changes.previousDay" title="前の日">‹</button>
+          <span id="daily-changes-date"></span>
+          <button id="daily-changes-next" type="button" data-i18n-title="changes.nextDay" title="次の日">›</button>
+        </div>
+      </div>
+      <p class="daily-changes-sub" data-i18n="changes.about">その日の通信を、それまでの記録と比べています。新しいというだけで、危険とは限りません。</p>
+      <div id="daily-changes-body" aria-live="polite"></div>
+    </section>
     <div id="ai-error" class="ai-error"></div>
     <section class="ai-analysis">
       <div class="ai-placeholder-mark">✦</div>

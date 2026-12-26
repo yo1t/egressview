@@ -51,7 +51,9 @@ entry point; imports determine evaluation order and cache-busted asset URLs.
     - `ai-insights.js` — facts, chat, and the panel's lifecycle
 19. `agent-view.js` — the Agent tab: whether each enrolled Agent is delivering,
     and the "worth a look" list its user chose to share (P3-194)
-20. `main.js`
+20. `daily-changes.js` — what each device did that day that it had not done
+    before, above the AI analysis (P3-216)
+21. `main.js`
 
 `socket.io`, D3, and topojson are loaded before the app scripts.
 

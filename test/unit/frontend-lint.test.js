@@ -86,6 +86,7 @@ const APP_SCRIPT_FILES = [
   'time-filter.js',
   'router-settings.js',
   'agent-view.js',
+  'daily-changes.js',
   'main.js',
 ];
 
