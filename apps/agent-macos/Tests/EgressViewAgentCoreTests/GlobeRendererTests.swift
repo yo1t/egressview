@@ -202,4 +202,17 @@ final class GlobeRendererTests: XCTestCase {
         XCTAssertNotEqual(key(palette), key(light))
         XCTAssertLessThanOrEqual(key(palette, 5_000).faceSize, 1_536, "memory stays bounded")
     }
+
+    func testThirtyFramesASecondOnlyOnTheGraphicsChip() {
+        XCTAssertEqual(AgentGlobeFrameRate.defaultValue.rawValue, 30)
+        // What someone chose before is still a choice.
+        for raw in [3, 5, 15] { XCTAssertNotNil(AgentGlobeFrameRate(rawValue: raw)) }
+        func interval(_ rate: Int, _ onGPU: Bool) -> Double {
+            AgentGlobeFrameRate.interval(framesPerSecond: rate, onGPU: onGPU)
+        }
+        XCTAssertEqual(interval(30, true), 1.0 / 30, accuracy: 1e-9)
+        XCTAssertEqual(interval(30, false), 1.0 / 5, accuracy: 1e-9)
+        XCTAssertEqual(interval(15, false), 1.0 / 5, accuracy: 1e-9)
+        XCTAssertEqual(interval(3, false), 1.0 / 3, accuracy: 1e-9)
+    }
 }

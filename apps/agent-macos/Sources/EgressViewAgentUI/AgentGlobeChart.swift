@@ -525,6 +525,7 @@ private final class AgentGlobeDrawingView: NSView {
         scene = nil
         metalLayer.isHidden = true
         needsDisplay = true
+        reconcileTimer()
     }
 
     private func redraw() {
@@ -567,6 +568,7 @@ private final class AgentGlobeDrawingView: NSView {
             CATransaction.commit()
             // Clears the picture Core Graphics left underneath.
             needsDisplay = true
+            reconcileTimer()
         }
     }
 
@@ -577,7 +579,7 @@ private final class AgentGlobeDrawingView: NSView {
             timer = nil
             return
         }
-        let interval = 1.0 / Double(max(1, framesPerSecond))
+        let interval = AgentGlobeFrameRate.interval(framesPerSecond: framesPerSecond, onGPU: !metalLayer.isHidden)
         if let timer, abs(timer.timeInterval - interval) < 0.0001 { return }
         timer?.invalidate()
         let next = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
