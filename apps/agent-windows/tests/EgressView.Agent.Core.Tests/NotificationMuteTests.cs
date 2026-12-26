@@ -81,6 +81,24 @@ internal static class NotificationMuteTests
             && planner.Held(Report(mutedMatch with { Confidence = "low" }), since, false, MuteOf).Count == 0
             && planner.Held(both, now.AddMinutes(1), false, MuteOf).Count == 0, "only what would have been told counts as held back");
 
+        // The usual order: told first, muted from that notice afterwards. The
+        // address was told today, but the other application never was.
+        var later = new NotificationMutes(Path.Combine(parent, "mutes-later"));
+        NotificationMute? LaterMuteOf(ThreatFinding finding) => later.For(NotificationMuteSubject.Of(finding), now);
+        var ordered = new ThreatNotificationPlanner();
+        ordered.Accept(ordered.Plan(Report(mutedMatch), since, now, false, LaterMuteOf)!, now);
+        var other = Match("other.exe", "files.example.com", "192.0.2.1");
+        Assert(ordered.Plan(Report(other), since, now, false, LaterMuteOf) is null, "with nothing muted, an address is told once a day, whichever application");
+        later.Add(subject, 7, "", now);
+        Assert(ordered.Plan(Report(mutedMatch), since, now, false, LaterMuteOf) is null
+            && ordered.Held(Report(mutedMatch), since, false, LaterMuteOf).Count == 0, "what was told today and then muted is neither told nor counted again today");
+        var second = ordered.Plan(Report(other), since, now, false, LaterMuteOf);
+        Assert(second is { Kept.Count: 1 } && second.Kept[0] == other, "after the mute, another application reaching the same address is told, though the muted one is gone from the report");
+        Assert(ordered.Plan(Report(Match("sync.exe", "other.example.com", "192.0.2.1")), since, now, false, LaterMuteOf) is not null, "and so is the same application under another name there");
+        ordered.Accept(second!, now);
+        Assert(ordered.Plan(Report(mutedMatch, other), since, now, false, LaterMuteOf) is null, "but only once a day");
+        Assert(ordered.Plan(Report(other), since, now.AddDays(1), false, LaterMuteOf) is not null, "and again the next day");
+
         // Anomalies: only when the rest would not have been unusual.
         const ulong MiB = 1024 * 1024;
         var upload = new OutboundPair("backup.exe", "store.example.com", 900 * MiB);
