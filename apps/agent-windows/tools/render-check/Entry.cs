@@ -1823,18 +1823,19 @@ internal static class Entry
         finally { window.Close(); }
     }
 
-    private static ScrollViewer? ScrollViewerIn(DependencyObject parent)
+    private static IEnumerable<T> Descendants<T>(DependencyObject parent) where T : DependencyObject
     {
         for (var index = 0; index < VisualTreeHelper.GetChildrenCount(parent); index++)
         {
             var child = VisualTreeHelper.GetChild(parent, index);
-            if ((child as ScrollViewer ?? ScrollViewerIn(child)) is { } found) return found;
+            if (child is T match) yield return match;
+            foreach (var below in Descendants<T>(child)) yield return below;
         }
-        return null;
     }
 
     /// Every settings section starts at the same place and is as wide as the
-    /// others, its cards stand apart, and the list of sections fits its column.
+    /// others, its cards stand apart, no option or consent text is cut off, and the list
+    /// of sections fits its column.
     ///
     /// The sections are shown and hidden directly rather than selected, because
     /// selecting one is remembered in this user's settings.
@@ -1847,6 +1848,7 @@ internal static class Entry
         try
         {
             var faults = new List<string>();
+            var toggles = new HashSet<string>();
             ((System.Windows.Controls.TabControl)window.FindName("MainTabs")!).SelectedIndex = 5;
             var sections = new[] { "General", "Notification", "Hub", "Enrichment", "Ai", "History", "Diagnostics", "Update", "Uninstall", "About" }
                 .Select(name => (Name: name, Panel: (StackPanel)window.FindName(name + "SettingsSection")!)).ToArray();
@@ -1865,6 +1867,17 @@ internal static class Entry
                         foreach (var section in sections) section.Panel.Visibility = section == shown ? Visibility.Visible : Visibility.Collapsed;
                         window.UpdateLayout();
                         places.Add((shown.Name, shown.Panel.TranslatePoint(new System.Windows.Point(0, 0), window).X, shown.Panel.ActualWidth));
+                        foreach (var toggle in Descendants<System.Windows.Controls.Primitives.ToggleButton>(shown.Panel).Where(toggle => toggle.IsVisible && toggle is System.Windows.Controls.CheckBox or System.Windows.Controls.RadioButton))
+                            foreach (var text in Descendants<TextBlock>(toggle).Where(text => text.IsVisible && text.Text.Length > 0))
+                            {
+                                // The words are measured afresh: a cut line reports only the room it was given.
+                                var words = new TextBlock { Text = text.Text, FontFamily = text.FontFamily, FontSize = text.FontSize, FontWeight = text.FontWeight, TextWrapping = text.TextWrapping };
+                                var room = toggle.ActualWidth - text.TranslatePoint(new System.Windows.Point(0, 0), toggle).X;
+                                words.Measure(new Size(text.TextWrapping == TextWrapping.NoWrap ? double.PositiveInfinity : room, double.PositiveInfinity));
+                                if (words.DesiredSize.Width > room + 1 || words.DesiredSize.Height > toggle.ActualHeight + 1)
+                                    faults.Add($"{language} {width:F0} {shown.Name}: {toggle.Name} is cut, {words.DesiredSize.Width:F0}px of words in {room:F0}px");
+                                toggles.Add(toggle.Name);
+                            }
                         var cards = shown.Panel.Children.OfType<Border>().Where(card => card.IsVisible).ToArray();
                         foreach (var (above, below) in cards.Zip(cards.Skip(1)))
                         {
@@ -1874,7 +1887,7 @@ internal static class Entry
                     }
                     foreach (var place in places.Where(place => Math.Abs(place.Left - places[0].Left) > 0.5 || Math.Abs(place.Width - places[0].Width) > 0.5))
                         faults.Add($"{language} {width:F0} {place.Name}: at {place.Left:F0}, {place.Width:F0} wide; {places[0].Name} is at {places[0].Left:F0}, {places[0].Width:F0} wide");
-                    var viewer = ScrollViewerIn(list)!;
+                    var viewer = Descendants<ScrollViewer>(list).First();
                     foreach (var item in list.Items.OfType<ListBoxItem>())
                     {
                         item.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
@@ -1884,6 +1897,8 @@ internal static class Entry
                     Console.WriteLine($"settings-{language}-{width:F0}: sections at {places[0].Left:F0}, {places[0].Width:F0} wide");
                 }
             }
+            Console.WriteLine($"settings-options: {toggles.Count} read");
+            if (!toggles.IsSupersetOf(["AiCloudConsent", "HubConsent"])) faults.Add("the consent texts were not checked");
             if (faults.Count > 0) throw new InvalidOperationException($"The settings sections do not line up: {string.Join("; ", faults)}");
         }
         finally
