@@ -1367,3 +1367,6 @@
 "Newest first · up to %lld local entries, %lld of them threat-information updates" = "新しい順・ローカルに最大%lld件（脅威情報は%lld件まで）";
 "Cannot be muted: the traffic was spread over many destinations" = "多くの宛先へ分散した送信は止められません";
 "Cannot be muted: this notice did not record which application and destination it was about" = "アプリと宛先の組が記録されていないため、止められません";
+"Apart from this question, destinations on a threat list: %lld" = "この質問とは別に、脅威リストに載っている通信先が%lld件あります";
+"Apart from this question, attempts on the honeypot ports: %lld" = "この質問とは別に、おとりポートへの接続の試みが%lld件あります";
+"Apart from this question, candidates you answered \"Look into it\": %lld" = "この質問とは別に、「要調査」と回答した候補が%lld件あります";

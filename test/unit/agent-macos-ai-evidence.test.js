@@ -28,7 +28,7 @@ describe('macOS Agent: AIの回答から記録を開く', () => {
 
   it('4つのAIすべての回答を、番号を外して記録と一緒に保存する', () => {
     const controller = read('Xcode/Host/AgentOllamaController.swift');
-    assert.equal(controller.match(/AgentAIEvidenceReader\.read\(reply\.text, context: snapshot\.context\)/g)?.length, 4);
+    assert.equal(controller.match(/AgentAIEvidenceReader\.read\(reply\.text, question: cleanQuestion, context: snapshot\.context\)/g)?.length, 4);
     assert.equal(controller.match(/evidence: answer\.evidence/g)?.length, 4);
     assert.doesNotMatch(controller, /body: reply\.text/);
   });

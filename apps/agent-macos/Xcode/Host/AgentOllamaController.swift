@@ -585,7 +585,7 @@ final class AgentOllamaController: ObservableObject {
                     question: cleanQuestion
                 )
                 try Task.checkCancellation()
-                let answer = AgentAIEvidenceReader.read(reply.text, context: snapshot.context)
+                let answer = AgentAIEvidenceReader.read(reply.text, question: cleanQuestion, context: snapshot.context)
                 try append(AgentAIConversationMessage(
                     conversationID: conversationID, requestID: requestID,
                     role: .assistant, body: answer.text, model: configuration.model,
@@ -679,7 +679,7 @@ final class AgentOllamaController: ObservableObject {
                     question: cleanQuestion
                 )
                 try Task.checkCancellation()
-                let answer = AgentAIEvidenceReader.read(reply.text, context: snapshot.context)
+                let answer = AgentAIEvidenceReader.read(reply.text, question: cleanQuestion, context: snapshot.context)
                 try append(AgentAIConversationMessage(
                     conversationID: conversationID,
                     requestID: requestID,
@@ -781,7 +781,7 @@ final class AgentOllamaController: ObservableObject {
                     context: snapshot.context, history: prior, question: cleanQuestion
                 )
                 try Task.checkCancellation()
-                let answer = AgentAIEvidenceReader.read(reply.text, context: snapshot.context)
+                let answer = AgentAIEvidenceReader.read(reply.text, question: cleanQuestion, context: snapshot.context)
                 try append(AgentAIConversationMessage(
                     conversationID: conversationID, requestID: requestID, role: .assistant,
                     body: answer.text, provider: AgentAIProvider.openAI.rawValue, model: configuration.model,
@@ -1253,7 +1253,7 @@ final class AgentOllamaController: ObservableObject {
                     )
                 }
                 try Task.checkCancellation()
-                let answer = AgentAIEvidenceReader.read(reply.text, context: snapshot.context)
+                let answer = AgentAIEvidenceReader.read(reply.text, question: cleanQuestion, context: snapshot.context)
                 try append(AgentAIConversationMessage(
                     conversationID: conversationID, requestID: requestID, role: .assistant,
                     body: answer.text, provider: AgentAIProvider.bedrock.rawValue, model: configuration.model,
