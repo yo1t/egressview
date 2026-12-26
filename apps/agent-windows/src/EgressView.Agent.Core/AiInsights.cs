@@ -78,6 +78,9 @@ public sealed record AiInsightHoneypots(bool Watching, int AttemptsInPeriod, boo
 {
     public sealed record Entry(DateTimeOffset At, string SourceAddress, IReadOnlyList<int> Ports, string Ref);
 
+    /// Of every attempt in the period, for this PC's own view. Not sent.
+    [JsonIgnore] public IReadOnlyList<string> SourceAddresses { get; init; } = [];
+
     public const int EntryLimit = 10;
 
     public static AiInsightHoneypots From(bool watching, IReadOnlyList<DecoyAttempt> kept, DateTimeOffset from, DateTimeOffset to)
@@ -85,7 +88,8 @@ public sealed record AiInsightHoneypots(bool Watching, int AttemptsInPeriod, boo
         var attempts = DecoyAttemptLog.InPeriod(kept, from, to);
         return new(watching, attempts.Count, DecoyAttemptLog.MayHaveDropped(kept, from),
             [.. attempts.OrderByDescending(attempt => attempt.At).Take(EntryLimit)
-                .Select((attempt, index) => new Entry(attempt.At, attempt.SourceAddress, attempt.Ports, $"h{index + 1}"))]);
+                .Select((attempt, index) => new Entry(attempt.At, attempt.SourceAddress, attempt.Ports, $"h{index + 1}"))])
+            { SourceAddresses = [.. attempts.Select(attempt => attempt.SourceAddress)] };
     }
 }
 
@@ -105,6 +109,9 @@ public sealed record AiInsightThreats(bool Checked, int HighConfidenceDestinatio
         [JsonIgnore] public string? Address { get; init; }
     }
 
+    /// Every high-confidence match, for this PC's own view. Not sent.
+    [JsonIgnore] public IReadOnlyList<ThreatFinding> HighConfidence { get; init; } = [];
+
     public const int EntryLimit = 10;
 
     public static AiInsightThreats From(ThreatReport report)
@@ -115,7 +122,8 @@ public sealed record AiInsightThreats(bool Checked, int HighConfidenceDestinatio
             [.. report.Findings.OrderByDescending(High).Take(EntryLimit).Select((finding, index) => new Entry(
                 AiInsightContextBuilder.Clip(finding.Application)!, AiInsightContextBuilder.Clip(finding.RequestedName ?? finding.Address)!,
                 AiInsightContextBuilder.Clip(finding.Tag), finding.Confidence, finding.Connections, finding.Bytes, $"m{index + 1}")
-                { ConnectionsWithoutBytes = finding.ConnectionsWithoutBytes, Address = finding.Address })]);
+                { ConnectionsWithoutBytes = finding.ConnectionsWithoutBytes, Address = finding.Address })])
+            { HighConfidence = [.. report.Findings.Where(High)] };
     }
 }
 

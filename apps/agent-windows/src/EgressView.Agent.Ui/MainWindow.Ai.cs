@@ -75,7 +75,7 @@ public partial class MainWindow
             var reply = provider == AiProviderKind.Bedrock
                 ? await AskBedrockAsync(model, context, prior, question, aiRequest.Token)
                 : await aiClient.ChatAsync(provider, model, key, AgentSettings.OllamaEndpoint, context, prior, question, aiRequest.Token);
-            var read = AiEvidenceReader.Read(reply.Text, context);
+            var read = AiEvidenceReader.Read(reply.Text, question, context);
             aiHistory.Append(new AiConversationMessage(Guid.NewGuid(), activeConversationId, "user", question, DateTimeOffset.UtcNow, provider.ToString(), model));
             aiHistory.Append(new AiConversationMessage(Guid.NewGuid(), activeConversationId, "assistant", read.Text, DateTimeOffset.UtcNow,
                 provider.ToString(), model, reply.InputTokens, reply.OutputTokens, reply.EstimatedCostUsd) { Evidence = read.Evidence, Verdict = read.Verdict });
