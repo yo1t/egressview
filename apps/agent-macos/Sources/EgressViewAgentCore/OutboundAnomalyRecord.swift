@@ -81,4 +81,23 @@ public struct OutboundAnomalyRecord: Codable, Equatable, Sendable, Identifiable 
         self.destinationCount = destinationCount
         self.breakdown = breakdown
     }
+
+    /// Whether what the detector called spread was mostly one to three large
+    /// transfers. Two uploads of the same size at once are enough for that,
+    /// because it counts every application that sent anything at all.
+    ///
+    /// Worked out from what was kept, never stored, so it holds for earlier
+    /// records too. The Windows Agent has the same rule.
+    public var isFewLargeTransfers: Bool {
+        guard kind == .distributedTransfer, bytesOut > 0, let pairs = breakdown?.pairs else { return false }
+        let sent = Dictionary(grouping: pairs) {
+            [$0.application.lowercased(), $0.destination.lowercased()]
+        }.values.map { $0.reduce(0.0) { $0 + Double($1.bytesOut) } }
+        let total = Double(bytesOut)
+        let large = sent.filter { $0 * 10 >= total }
+        return (1...3).contains(large.count) && large.reduce(0, +) * 10 >= total * 8
+    }
+
+    /// Traffic truly spread over many destinations is always told.
+    public var canBeMuted: Bool { kind == .largeTransfer || isFewLargeTransfers }
 }

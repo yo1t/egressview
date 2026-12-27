@@ -1378,3 +1378,5 @@
 "The windows are closed" = "ウィンドウを閉じました";
 "Recording continues. To quit, choose Quit EgressView Agent from this icon's menu." = "記録は続いています。終了するときは、このアイコンのメニューから「EgressView Agentを終了」を選びます。";
 "EgressView Agent is still running. To quit, choose Quit EgressView Agent from this icon's menu." = "EgressView Agentは動いたままです。終了するときは、このアイコンのメニューから「EgressView Agentを終了」を選びます。";
+"A few large transfers" = "少数の大きな送信";
+"Outbound traffic was %@ in 15 minutes, compared with a usual %@. Most of it was a few large transfers. This is a behavioural anomaly, not a malware verdict." = "15分間の送信量は%1$@で、通常の%2$@を大きく上回りました。大半は少数の大きな送信です。これは動作の変化であり、マルウェアと断定するものではありません。";

@@ -201,6 +201,47 @@ final class NotificationMuteTests: XCTestCase {
         )
     }
 
+    private let spread: [(String, String, UInt64)] = [("A", "a.example", 260), ("B", "b.example", 260), ("C", "c.example", 260), ("D", "d.example", 260)]
+
+    func test少数の大きな送信と_本当に分散した送信を分ける() {
+        func isFew(_ total: UInt64, _ pairs: [(String, String, UInt64)]?, kind: OutboundAnomalyKind = .distributedTransfer) -> Bool {
+            anomaly(kind, total: total, pairs: pairs).isFewLargeTransfers
+        }
+        XCTAssertTrue(isFew(1_000, [("A", "a.example", 500), ("B", "b.example", 450)]))
+        XCTAssertTrue(isFew(1_000, [("A", "a.example", 300), ("B", "b.example", 300), ("C", "c.example", 300)]))
+        XCTAssertFalse(isFew(1_040, spread), "four are spread")
+        XCTAssertTrue(isFew(1_000, [("A", "a.example", 400), ("B", "b.example", 400)]), "exactly 80%")
+        XCTAssertFalse(isFew(1_000, [("A", "a.example", 400), ("B", "b.example", 399)]), "79.9%")
+        XCTAssertFalse(isFew(1_000, [("A", "a.example", 750), ("B", "b.example", 99)]), "less than a tenth is not large")
+        XCTAssertTrue(isFew(1_000, [("A", "a.example", 750), ("B", "b.example", 100)]), "exactly a tenth is")
+        XCTAssertTrue(isFew(1_000, [("A", "a.example", 90), ("a", "A.example", 90), ("B", "b.example", 700)]), "one pair in two spellings")
+        XCTAssertFalse(isFew(1_000, nil), "kept before the pairs were")
+        XCTAssertFalse(isFew(1_000, []))
+        XCTAssertFalse(isFew(1_000, [("A", "a.example", 1_000)], kind: .largeTransfer), "already told as one")
+        XCTAssertFalse(anomaly(.distributedTransfer, total: 1_000, pairs: nil).canBeMuted)
+    }
+
+    func test少数の大きな送信は_全部を止めたときだけ控える() throws {
+        let uploads: [(String, String, UInt64)] = [("gh", "github.example", 147), ("aws", "s3.example", 147)]
+        let record = anomaly(.distributedTransfer, total: 300, pairs: uploads)
+        let subjects = try uploads.map {
+            try XCTUnwrap(NotificationMuteSubject(kind: .outboundAnomaly, application: $0.0, destination: $0.1))
+        }
+        var mutes = try list(subjects[0])
+        XCTAssertTrue(mutes.explaining(record, at: now).isEmpty, "the other upload is still a lot")
+        XCTAssertEqual(AgentMuteChoice.outbound(record, mutes: mutes, now: now).map(\.obstacle), [.alreadyMuted, nil])
+        XCTAssertNotNil(mutes.add(subjects[1], days: 1, now: now))
+        XCTAssertEqual(mutes.explaining(record, at: now).count, 2)
+        let third = anomaly(.distributedTransfer, total: 450, pairs: uploads + [("wermgr", "reports.example", 150)])
+        XCTAssertTrue(third.isFewLargeTransfers)
+        XCTAssertTrue(mutes.explaining(third, at: now).isEmpty, "another large transfer is news")
+        let small = anomaly(.distributedTransfer, total: 700, pairs: uploads.map { ($0.0, $0.1, 300) })
+        XCTAssertTrue(small.isFewLargeTransfers)
+        XCTAssertTrue(mutes.explaining(small, at: now).isEmpty, "100 MiB of small ones is news")
+        let muted = NotificationMuteSubject(kind: .outboundAnomaly, application: "A", destination: "a.example")
+        XCTAssertTrue(try list(XCTUnwrap(muted)).explaining(anomaly(.distributedTransfer, total: 1_040, pairs: spread), at: now).isEmpty)
+    }
+
     func test残りだけで多ければ_止めていても知らせる() throws {
         let backup = try XCTUnwrap(NotificationMuteSubject(
             kind: .outboundAnomaly, application: "Backup", destination: "example.com"
@@ -213,7 +254,7 @@ final class NotificationMuteTests: XCTestCase {
         XCTAssertFalse(isHeld(anomaly(total: 1_150, usual: 50, pairs: [("Backup", "example.com", 1_000)])))
         XCTAssertFalse(isHeld(anomaly(total: 1_050, pairs: [("Other", "example.com", 1_000)])))
         XCTAssertFalse(isHeld(anomaly(total: 60, pairs: [("Other", "example.com", 60)])), "nothing muted took part")
-        XCTAssertFalse(isHeld(anomaly(.distributedTransfer, total: 1_010, pairs: [("Backup", "example.com", 1_000)])))
+        XCTAssertTrue(isHeld(anomaly(.distributedTransfer, total: 1_010, pairs: [("Backup", "example.com", 1_000)])), "one large transfer, not spread")
         XCTAssertFalse(isHeld(anomaly(total: 1_010, pairs: nil)), "kept before the pairs were")
     }
 
@@ -274,7 +315,7 @@ final class NotificationMuteTests: XCTestCase {
         XCTAssertEqual(choices.map(\.restIsUnusual), [false, true, true], "with the other muted, this one is enough")
         XCTAssertEqual(choices.map(\.obstacle), [nil, .alreadyMuted, .unknownApplication])
         XCTAssertTrue(AgentMuteChoice.outbound(
-            anomaly(.distributedTransfer, total: 1_300, pairs: [("Backup", "example.com", 1_000)]), mutes: mutes, now: now
+            anomaly(.distributedTransfer, total: 1_040, pairs: spread), mutes: mutes, now: now
         ).isEmpty, "a mute never holds back spread traffic, so none is offered")
     }
 
@@ -288,7 +329,7 @@ final class NotificationMuteTests: XCTestCase {
     }
 
     func test止められない通知は_行ごとに理由を言い分ける() {
-        let spread = AgentMuteChoice.obstacle(outbound: anomaly(.distributedTransfer, total: 1_300, pairs: [("Backup", "example.com", 1_000)]))
+        let spread = AgentMuteChoice.obstacle(outbound: anomaly(.distributedTransfer, total: 1_040, pairs: spread))
         let old = AgentMuteChoice.obstacle(outbound: anomaly(total: 1_300, pairs: nil))
         let unknown = AgentMuteChoice.obstacle(outbound: anomaly(total: 1_300, pairs: [("(unknown)", "example.com", 1_000)]))
         XCTAssertEqual(Set([spread, old, unknown]).count, 3)

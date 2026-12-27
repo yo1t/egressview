@@ -1378,3 +1378,5 @@
 "The windows are closed" = "The windows are closed";
 "Recording continues. To quit, choose Quit EgressView Agent from this icon's menu." = "Recording continues. To quit, choose Quit EgressView Agent from this icon's menu.";
 "EgressView Agent is still running. To quit, choose Quit EgressView Agent from this icon's menu." = "EgressView Agent is still running. To quit, choose Quit EgressView Agent from this icon's menu.";
+"A few large transfers" = "A few large transfers";
+"Outbound traffic was %@ in 15 minutes, compared with a usual %@. Most of it was a few large transfers. This is a behavioural anomaly, not a malware verdict." = "Outbound traffic was %@ in 15 minutes, compared with a usual %@. Most of it was a few large transfers. This is a behavioural anomaly, not a malware verdict.";

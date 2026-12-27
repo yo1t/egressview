@@ -213,7 +213,7 @@ public struct NotificationMuteList: Equatable, Sendable {
     /// own threshold is never lower than that. One spread over many
     /// destinations is always told, and so is one kept before the pairs were.
     public func explaining(_ record: OutboundAnomalyRecord, at now: Date) -> [NotificationMute] {
-        guard record.kind == .largeTransfer, let breakdown = record.breakdown,
+        guard record.canBeMuted, let breakdown = record.breakdown,
               let pairs = breakdown.pairs else { return [] }
         var rest = record.bytesOut
         var found: [NotificationMute] = []

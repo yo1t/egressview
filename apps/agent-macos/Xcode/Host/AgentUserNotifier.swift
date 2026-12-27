@@ -752,8 +752,14 @@ final class AgentNotificationCoordinator {
         let finding = report.finding
         let bytes = AgentByteText.string(finding.window.bytesOut)
         let baseline = AgentByteText.string(finding.baselineMedianBytesOut)
+        let record = report.record
         let reason: String
         switch finding.kind {
+        case .distributedTransfer where record.isFewLargeTransfers:
+            reason = L(
+                "Outbound traffic was %@ in 15 minutes, compared with a usual %@. Most of it was a few large transfers. This is a behavioural anomaly, not a malware verdict.",
+                bytes, baseline
+            )
         case .largeTransfer:
             reason = L(
                 "Outbound traffic was %@ in 15 minutes, compared with a usual %@. This is a behavioural anomaly, not a malware verdict.",
@@ -772,8 +778,8 @@ final class AgentNotificationCoordinator {
             reason: culprits.isEmpty ? reason : reason + "\n" + culprits,
             action: L("Open Network status or Connection log to review the applications and destinations involved.")
         )
-        let details = AgentNotificationDetails(outboundAnomaly: report.record)
-        let holding = notifier.mutes.explaining(report.record, at: Date())
+        let details = AgentNotificationDetails(outboundAnomaly: record)
+        let holding = notifier.mutes.explaining(record, at: Date())
         guard holding.isEmpty else {
             notifier.hold(
                 kind: .outboundAnomaly, title: title, body: body, details: details,
@@ -783,7 +789,9 @@ final class AgentNotificationCoordinator {
         }
         _ = notifier.notify(
             kind: .outboundAnomaly,
-            key: "outbound-anomaly-\(finding.kind.rawValue)",
+            // Its own key, so that a few large transfers do not use up the
+            // notice of traffic that is truly spread.
+            key: "outbound-anomaly-\(record.isFewLargeTransfers ? "fewLargeTransfers" : finding.kind.rawValue)",
             title: title, body: body, details: details
         )
     }

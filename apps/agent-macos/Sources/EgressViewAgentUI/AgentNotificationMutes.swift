@@ -33,7 +33,7 @@ public struct AgentMuteChoice: Identifiable, Equatable {
     public static func outbound(
         _ record: OutboundAnomalyRecord, mutes: NotificationMuteList, now: Date
     ) -> [AgentMuteChoice] {
-        guard record.kind == .largeTransfer else { return [] }
+        guard record.canBeMuted else { return [] }
         return (record.breakdown?.pairs ?? []).map { pair in
             let subject = NotificationMuteSubject(pair)
             var after = mutes
@@ -51,7 +51,7 @@ public struct AgentMuteChoice: Identifiable, Equatable {
     /// Why nothing in this notice can be muted, for the row to say. Without
     /// it a row that merely lacks the button looks like a mistake.
     public static func obstacle(outbound record: OutboundAnomalyRecord?) -> String {
-        if record?.kind == .distributedTransfer {
+        if let record, !record.canBeMuted {
             return L("Cannot be muted: the traffic was spread over many destinations")
         }
         guard record?.breakdown?.pairs?.isEmpty == false else { return obstacleNotRecorded }
