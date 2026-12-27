@@ -67,7 +67,7 @@ How the sign-in is kept:
 - Each Bedrock call uses role credentials that expire within hours and live only in memory; they are never written to disk.
 - **Sign out of AWS** deletes the file. Revoking the session in Identity Center also stops the Agent.
 - Requests go only to `oidc.<region>.amazonaws.com`, `portal.sso.<region>.amazonaws.com`, `bedrock.<region>.amazonaws.com` and `bedrock-runtime.<region>.amazonaws.com`, and redirects are refused.
-- Only the bounded preview shown in Insights is sent, after you confirm each question. No cost estimate is shown.
+- Only the bounded preview shown in Insights is sent, and only when you ask. Once allowed in Settings, there is no confirmation at each question (from 0.1.226). No cost estimate is shown.
 
 What has been checked: request signing matches AWS's published test vectors and the AWS CLI's signature for the same Converse request; the sign-in and error paths are covered by tests against recorded responses. A sign-in against a live Identity Center instance and a real Bedrock call are not yet part of the automated tests.
 
