@@ -124,6 +124,8 @@
   <system:String x:Key="AnomalyBreakdownNotRecorded">この異常では、送信したアプリと宛先は記録されていません。記録を始めたEgressView Agent 0.1.140より前に見つかった異常です。</system:String>
   <system:String x:Key="AnomalyLargeTransfer">大量の送信</system:String>
   <system:String x:Key="AnomalyDistributedTransfer">多数のアプリ・宛先に分散した送信</system:String>
+  <system:String x:Key="OutboundAnomalyFewLargeFormat">{0} に通常と異なる外向き通信がありました。送信 {1}。大半は少数の大きな送信です。送ったアプリと宛先は、Agentの「通知履歴」で確認できます。</system:String>
+  <system:String x:Key="AnomalyFewLargeTransfers">少数の大きな送信</system:String>
   <system:String x:Key="AnomaliesInPeriod">この期間の送信異常</system:String>
   <system:String x:Key="NoAnomaliesInPeriod">この期間には、このPCの普段の送信量と比べて多すぎる15分間はありませんでした。</system:String>
   <system:String x:Key="AnomalyBaselineNotReady">このPCの普段の送信量を学習中です。1日分の計測がそろうと、多すぎる15分間を見つけられるようになります。</system:String>

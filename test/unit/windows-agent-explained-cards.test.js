@@ -86,7 +86,8 @@ describe('Windows Agent cards and notices explain themselves', () => {
 
     it('every new phrase exists in both languages, and a missing breakdown names the version that began keeping it', () => {
     for (const name of ['UsualFor15Minutes', 'AppsSentMost', 'DestinationsSentMost', 'OtherDestinationsFormat',
-      'AnomalyBreakdownNotRecorded', 'AnomalyLargeTransfer', 'AnomalyDistributedTransfer', 'AnomaliesInPeriod',
+      'AnomalyBreakdownNotRecorded', 'AnomalyLargeTransfer', 'AnomalyDistributedTransfer', 'AnomalyFewLargeTransfers',
+      'OutboundAnomalyFewLargeFormat', 'AnomaliesInPeriod',
       'NoAnomaliesInPeriod', 'AnomalyBaselineNotReady', 'ShowingNewestFormat', 'AnomalyNotMalware',
       'NoticeDetailsNotRecorded', 'OpenThreatsTab', 'NotificationKindOutboundAnomaly', 'ThreatNoticeTitle',
       'ThreatNoticeFormat', 'MoreThreatsFormat', 'FeedNotProof', 'PairsSentMost']) {

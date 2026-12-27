@@ -143,8 +143,8 @@ internal static class AnomalyDetailView
         DockPanel.SetDock(window, Dock.Right);
         window.Margin = new Thickness(12, 0, 0, 0);
         header.Children.Add(window);
-        header.Children.Add(Heading(LocalizationManager.Text(record.Kind == OutboundAnomalyKind.DistributedTransfer
-            ? "AnomalyDistributedTransfer" : "AnomalyLargeTransfer"), 13));
+        header.Children.Add(Heading(LocalizationManager.Text(record.IsFewLarge ? "AnomalyFewLargeTransfers"
+            : record.IsSpread ? "AnomalyDistributedTransfer" : "AnomalyLargeTransfer"), 13));
         panel.Children.Add(header);
 
         var facts = new Grid { Margin = new Thickness(0, 6, 0, 0) };

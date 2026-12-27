@@ -1763,16 +1763,17 @@ public partial class MainWindow : Window
         if (windowStart <= AgentSettings.LastAnnouncedAnomalyAt) return;
         AgentSettings.LastAnnouncedAnomalyAt = windowStart;
 
-        var distributed = anomaly.TryGetProperty("kind", out var kind) && kind.GetString() == "distributed-transfer";
-        var bytes = anomaly.TryGetProperty("bytesOut", out var value) && value.TryGetUInt64(out var sent) ? sent : 0;
-        var body = string.Format(CultureInfo.CurrentCulture,
-            LocalizationManager.Text(distributed ? "OutboundAnomalyDistributedFormat" : "OutboundAnomalyLargeFormat"),
-            windowStart.ToLocalTime().ToString("t", CultureInfo.CurrentCulture), FlowRow.FormatBytes((long)Math.Min(bytes, long.MaxValue)));
         // Kept with the history entry, not put in the notice: the notice can
         // show on the lock screen, and names stay inside the Agent (P3-180).
         OutboundAnomalyRecord? record = null;
         try { if (anomaly.TryGetProperty("details", out var details)) record = details.Deserialize<OutboundAnomalyRecord>(); }
         catch (JsonException) { }
+        var distributed = anomaly.TryGetProperty("kind", out var kind) && kind.GetString() == "distributed-transfer";
+        var bytes = anomaly.TryGetProperty("bytesOut", out var value) && value.TryGetUInt64(out var sent) ? sent : 0;
+        var body = string.Format(CultureInfo.CurrentCulture,
+            LocalizationManager.Text(record is { IsFewLarge: true } ? "OutboundAnomalyFewLargeFormat"
+                : distributed ? "OutboundAnomalyDistributedFormat" : "OutboundAnomalyLargeFormat"),
+            windowStart.ToLocalTime().ToString("t", CultureInfo.CurrentCulture), FlowRow.FormatBytes((long)Math.Min(bytes, long.MaxValue)));
         // The earlier answer goes in without the names, as the rest of the
         // notice does (P3-194).
         if (record?.Breakdown?.PreviousAnswer is { } previous)
