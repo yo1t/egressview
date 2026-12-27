@@ -1210,7 +1210,7 @@ private struct AgentSettingsView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(L("Not for you if your AWS account uses only IAM users or access keys: ask your administrator to enable IAM Identity Center, or use Anthropic or OpenAI instead."))
                     Text(L("You sign in on AWS's own page; EgressView stores no access keys or API keys. The sign-in stays in Keychain on this Mac, and the temporary role credentials are kept only in memory."))
-                    Text(L("Off by default. What the Insights tab shows is sent, and only after you confirm each request. Amazon Bedrock receives application names, destination names or addresses, times, counts and amounts, what was unusual with your answers and notes, the addresses that tried the honeypot ports, and destinations found on a threat list. AWS charges may apply."))
+                    Text(L("Off by default. What the Insights tab shows is sent as soon as you ask a question. Amazon Bedrock receives application names, destination names or addresses, times, counts and amounts, what was unusual with your answers and notes, the addresses that tried the honeypot ports, and destinations found on a threat list. AWS charges may apply."))
                     Text(L("The role needs bedrock:InvokeModel. Listing models also needs bedrock:ListFoundationModels and bedrock:ListInferenceProfiles."))
                 }
                 .font(.caption)
@@ -1515,7 +1515,7 @@ private struct AgentSettingsView: View {
 
     private var anthropicSettings: some View {
         settingsGroup(L("Anthropic API")) {
-            Text(L("Off by default. What the Insights tab shows is sent, and only after you confirm each request. Anthropic receives application names, destination names or addresses, times, counts and amounts, what was unusual with your answers and notes, the addresses that tried the honeypot ports, and destinations found on a threat list. API charges may apply."))
+            Text(L("Off by default. What the Insights tab shows is sent as soon as you ask a question. Anthropic receives application names, destination names or addresses, times, counts and amounts, what was unusual with your answers and notes, the addresses that tried the honeypot ports, and destinations found on a threat list. API charges may apply."))
                 .font(.callout)
                 .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 4) {
@@ -1566,7 +1566,7 @@ private struct AgentSettingsView: View {
 
     private var openAISettings: some View {
         settingsGroup(L("OpenAI API")) {
-            Text(L("Off by default. What the Insights tab shows is sent, and only after you confirm each request. OpenAI receives application names, destination names or addresses, times, counts and amounts, what was unusual with your answers and notes, the addresses that tried the honeypot ports, and destinations found on a threat list. API charges may apply."))
+            Text(L("Off by default. What the Insights tab shows is sent as soon as you ask a question. OpenAI receives application names, destination names or addresses, times, counts and amounts, what was unusual with your answers and notes, the addresses that tried the honeypot ports, and destinations found on a threat list. API charges may apply."))
                 .font(.callout)
                 .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 4) {

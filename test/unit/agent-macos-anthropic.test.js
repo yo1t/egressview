@@ -9,7 +9,6 @@ const root = path.join(__dirname, '..', '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 const client = read('apps/agent-macos/Sources/EgressViewAgentCore/AgentAnthropicClient.swift');
 const controller = read('apps/agent-macos/Xcode/Host/AgentOllamaController.swift');
-const panel = read('apps/agent-macos/Xcode/Host/AgentInsightPanel.swift');
 const settings = read('apps/agent-macos/Xcode/Host/HubDeliveryController.swift');
 
 describe('macOS Agent Anthropic provider safety boundary', () => {
@@ -38,15 +37,14 @@ describe('macOS Agent Anthropic provider safety boundary', () => {
     assert.match(client, /Do not claim packet contents, causality, identity, or that the Mac is safe/);
   });
 
-  it('keeps credentials in Keychain and requires consent at setup and execution', () => {
+  it('keeps credentials in Keychain and requires consent at setup', () => {
     assert.match(controller, /saveAndTestAnthropic\(apiKey: String, consent: Bool\)/);
     assert.match(controller, /saveDetached\(candidate, provider: AgentAIProvider\.anthropic\.rawValue\)/);
     assert.match(controller, /loadDetached\([\s\S]*provider: AgentAIProvider\.anthropic\.rawValue/);
     assert.match(controller, /defaults\.bool\(forKey: Keys\.anthropicConsent\)/);
     assert.match(settings, /SecureField\([\s\S]*Anthropic API key/);
     assert.match(settings, /ollama\.saveAndTestAnthropic/);
-    assert.match(panel, /if ollama\.cloudExecutionRequiresConsent/);
-    assert.match(panel, /Send bounded network metadata to %@\?/);
+    assert.match(controller, /guard consent else \{\s*anthropicEnabled = false/);
   });
 
   it('records provider, model, usage, cost, and pricing version', () => {
