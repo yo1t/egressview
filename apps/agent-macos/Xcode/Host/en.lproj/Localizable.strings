@@ -29,7 +29,6 @@
 "Lightweight monitoring is unavailable in this sandboxed build. The current monitoring mode was not changed; use network monitoring." = "Lightweight monitoring is unavailable in this sandboxed build. The current monitoring mode was not changed; use network monitoring.";
 "Network" = "Network";
 "Pause" = "Pause";
-"Quit EgressView Agent" = "Quit EgressView Agent";
 "Local history is unavailable because App Group access failed." = "Local history is unavailable because App Group access failed.";
 "Outbound connections observed on this Mac" = "Outbound connections observed on this Mac";
 "View" = "View";
@@ -1364,3 +1363,18 @@
 "Apart from this question, destinations on a threat list: %lld" = "Apart from this question, destinations on a threat list: %lld";
 "Apart from this question, attempts on the honeypot ports: %lld" = "Apart from this question, attempts on the honeypot ports: %lld";
 "Apart from this question, candidates you answered \"Look into it\": %lld" = "Apart from this question, candidates you answered \"Look into it\": %lld";
+
+/* The Dock while a window is open, and Command-Q (P3-220) */
+"Quit EgressView Agent..." = "Quit EgressView Agent...";
+"Quit EgressView Agent?" = "Quit EgressView Agent?";
+"Recording, notifications and sending to the Hub stop until you open it again." = "Recording, notifications and sending to the Hub stop until you open it again.";
+"Quit" = "Quit";
+"Close All Windows (Recording Continues)" = "Close All Windows (Recording Continues)";
+"Close All Windows (Keep Running)" = "Close All Windows (Keep Running)";
+"Window" = "Window";
+"Minimize" = "Minimize";
+"Zoom" = "Zoom";
+"Bring All to Front" = "Bring All to Front";
+"The windows are closed" = "The windows are closed";
+"Recording continues. To quit, choose Quit EgressView Agent from this icon's menu." = "Recording continues. To quit, choose Quit EgressView Agent from this icon's menu.";
+"EgressView Agent is still running. To quit, choose Quit EgressView Agent from this icon's menu." = "EgressView Agent is still running. To quit, choose Quit EgressView Agent from this icon's menu.";

@@ -21,6 +21,8 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
     private var lastRetentionRun: Date?
     private let historyMaintenanceQueue = DispatchQueue(label: "com.egressview.agent.history-maintenance")
     private var currentMonitoringStatus = AgentMonitoringStatus.paused
+    /// Its title follows the monitoring status.
+    private var closeWindowsItem: NSMenuItem?
     private var currentQUICDiagnostics: QUICFeasibilityDiagnostics?
     private var currentFlowDiagnostics: FlowCaptureDiagnostics?
     private var currentFlowPersistenceDiagnostics: FlowPersistenceDiagnostics?
@@ -83,7 +85,9 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
         store: store, hub: hubDelivery, threats: threatIntelController,
         notifier: AgentUserNotifier.shared
     )
-    private let approvalGuide = ExtensionApprovalGuideWindow()
+    private let dockPresence = AgentDockPresence()
+    private let stillRunningHint = AgentStillRunningHint()
+    private lazy var approvalGuide = ExtensionApprovalGuideWindow(dockPresence: dockPresence)
     private lazy var controller = AgentMonitoringController(
         store: store,
         statusHandler: { [weak self] status in
@@ -296,6 +300,7 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
         let interruptedMigration = readInterruptedMigration()
         applyMenuBarIcon(for: .paused)
         _ = hubDelivery
+        dockPresence.onLastWindowClosedByUser = { [weak self] in self?.explainStillRunning() }
         installApplicationMenu()
         render(.paused)
         // Only now, with the store opened, is there an outcome to report: the
@@ -417,8 +422,11 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
         }
         menu.addItem(monitoringItem(L("Pause"), action: #selector(selectPaused), mode: .paused))
         menu.addItem(.separator())
-        menu.addItem(item(L("Quit EgressView Agent"), action: #selector(quit), key: "q"))
+        // No Command-Q here: it closes the windows, and with this menu open it
+        // would have quit instead.
+        menu.addItem(item(L("Quit EgressView Agent..."), action: #selector(quit)))
         statusItem.menu = menu
+        closeWindowsItem?.title = closeWindowsTitle
         applyMenuBarIcon(for: status)
     }
 
@@ -601,7 +609,9 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func openObservations() {
-        observationWindowController().show()
+        let controller = observationWindowController()
+        if let window = controller.window { dockPresence.windowWillOpen(window) }
+        controller.show()
     }
 
     @objc private func openApprovalGuide() {
@@ -609,7 +619,9 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func openSettings() {
-        settingsWindowController().show()
+        let controller = settingsWindowController()
+        if let window = controller.window { dockPresence.windowWillOpen(window) }
+        controller.show()
     }
 
     /// Deliberately in the menu rather than behind a settings screen. It is
@@ -641,7 +653,17 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
         controller.pause()
     }
 
+    /// The only way to quit from inside the app, so it says what stops. A quit
+    /// asked for by macOS, the installer or Homebrew does not come through
+    /// here and is not held up.
     @objc private func quit() {
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = L("Quit EgressView Agent?")
+        alert.informativeText = L("Recording, notifications and sending to the Hub stop until you open it again.")
+        alert.addButton(withTitle: L("Quit"))
+        alert.addButton(withTitle: L("Cancel"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
         // Stops monitoring -- an agent that is not running has no business
         // leaving a filter inspecting traffic with nothing to show for it --
         // but deliberately does not touch the setting. The next launch reads
@@ -708,6 +730,28 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Command-Q. Quitting would stop the recording, and the key is easy to
+    /// press by habit now that the app is in the Dock.
+    @objc private func closeAllWindows() {
+        dockPresence.closeAllWindows()
+    }
+
+    private var isRecording: Bool {
+        switch currentMonitoringStatus {
+        case .fullActive, .lightweight: return true
+        default: return false
+        }
+    }
+
+    /// Promises that recording continues only while something is recorded.
+    private var closeWindowsTitle: String {
+        isRecording ? L("Close All Windows (Recording Continues)") : L("Close All Windows (Keep Running)")
+    }
+
+    private func explainStillRunning() {
+        stillRunningHint.showOnce(from: statusItem.button, isRecording: isRecording)
+    }
+
     private func installApplicationMenu() {
         let mainMenu = NSMenu()
         let applicationItem = NSMenuItem()
@@ -716,11 +760,33 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
         applicationMenu.addItem(.separator())
         applicationMenu.addItem(item(L("Settings..."), action: #selector(openSettings), key: ","))
         applicationMenu.addItem(.separator())
-        applicationMenu.addItem(item(L("Quit EgressView Agent"), action: #selector(quit), key: "q"))
+        let closeWindows = item(closeWindowsTitle, action: #selector(closeAllWindows), key: "q")
+        applicationMenu.addItem(closeWindows)
+        closeWindowsItem = closeWindows
         applicationItem.submenu = applicationMenu
         mainMenu.addItem(applicationItem)
         mainMenu.addItem(editMenuItem())
+        let windowItem = windowMenuItem()
+        mainMenu.addItem(windowItem)
         NSApplication.shared.mainMenu = mainMenu
+        // macOS adds the open windows to it.
+        NSApplication.shared.windowsMenu = windowItem.submenu
+    }
+
+    /// No target, so each goes to the window in front.
+    private func windowMenuItem() -> NSMenuItem {
+        let menu = NSMenu(title: L("Window"))
+        func add(_ title: String, _ action: Selector, _ key: String = "") {
+            menu.addItem(NSMenuItem(title: title, action: action, keyEquivalent: key))
+        }
+        add(L("Close"), #selector(NSWindow.performClose(_:)), "w")
+        add(L("Minimize"), #selector(NSWindow.performMiniaturize(_:)), "m")
+        add(L("Zoom"), #selector(NSWindow.performZoom(_:)))
+        menu.addItem(.separator())
+        add(L("Bring All to Front"), #selector(NSApplication.arrangeInFront(_:)))
+        let item = NSMenuItem(title: menu.title, action: nil, keyEquivalent: "")
+        item.submenu = menu
+        return item
     }
 
     /// Without this menu no key for copy, paste, cut, undo or select all

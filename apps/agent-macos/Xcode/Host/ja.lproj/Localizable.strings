@@ -29,7 +29,6 @@
 "Lightweight monitoring is unavailable in this sandboxed build. The current monitoring mode was not changed; use network monitoring." = "このSandbox版では軽量監視を利用できません。現在の監視モードは変更していません。ネットワーク監視を使用してください。";
 "Network" = "ネットワーク監視";
 "Pause" = "一時停止";
-"Quit EgressView Agent" = "EgressView Agentを終了";
 "Local history is unavailable because App Group access failed." = "App Groupへアクセスできないため、ローカル履歴を利用できません。";
 "Outbound connections observed on this Mac" = "このMacで観測した外向き通信";
 "View" = "表示";
@@ -1364,3 +1363,18 @@
 "Apart from this question, destinations on a threat list: %lld" = "この質問とは別に、脅威リストに載っている通信先が%lld件あります";
 "Apart from this question, attempts on the honeypot ports: %lld" = "この質問とは別に、おとりポートへの接続の試みが%lld件あります";
 "Apart from this question, candidates you answered \"Look into it\": %lld" = "この質問とは別に、「要調査」と回答した候補が%lld件あります";
+
+/* The Dock while a window is open, and Command-Q (P3-220) */
+"Quit EgressView Agent..." = "EgressView Agentを終了...";
+"Quit EgressView Agent?" = "EgressView Agentを終了しますか？";
+"Recording, notifications and sending to the Hub stop until you open it again." = "次に開くまで、通信の記録・通知・Hubへの送信が止まります。";
+"Quit" = "終了";
+"Close All Windows (Recording Continues)" = "ウィンドウをすべて閉じる（記録は続く）";
+"Close All Windows (Keep Running)" = "ウィンドウをすべて閉じる（終了しない）";
+"Window" = "ウィンドウ";
+"Minimize" = "しまう";
+"Zoom" = "拡大／縮小";
+"Bring All to Front" = "すべてを手前に移動";
+"The windows are closed" = "ウィンドウを閉じました";
+"Recording continues. To quit, choose Quit EgressView Agent from this icon's menu." = "記録は続いています。終了するときは、このアイコンのメニューから「EgressView Agentを終了」を選びます。";
+"EgressView Agent is still running. To quit, choose Quit EgressView Agent from this icon's menu." = "EgressView Agentは動いたままです。終了するときは、このアイコンのメニューから「EgressView Agentを終了」を選びます。";

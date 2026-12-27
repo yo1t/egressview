@@ -9,9 +9,15 @@ import EgressViewAgentUI
 /// menu. It closes itself when monitoring starts, so the last thing on screen
 /// is not an instruction that no longer applies. Not modal: the user needs
 /// System Settings in front while it is open.
+@MainActor
 final class ExtensionApprovalGuideWindow: NSObject, NSWindowDelegate {
+    private let dockPresence: AgentDockPresence
     private var panel: NSPanel?
     private var shownForCurrentWait = false
+
+    init(dockPresence: AgentDockPresence) {
+        self.dockPresence = dockPresence
+    }
 
     /// Called on every monitoring status. Opens the guide the first time macOS
     /// is found waiting, and closes it once that wait is over.
@@ -33,14 +39,17 @@ final class ExtensionApprovalGuideWindow: NSObject, NSWindowDelegate {
     func show() {
         let panel = self.panel ?? makePanel()
         self.panel = panel
+        dockPresence.windowWillOpen(panel)
         NSApp.activate(ignoringOtherApps: true)
         panel.center()
         panel.makeKeyAndOrderFront(nil)
     }
 
     func close() {
-        panel?.orderOut(nil)
-        panel = nil
+        guard let panel else { return }
+        panel.orderOut(nil)
+        dockPresence.windowWasRemoved(panel)
+        self.panel = nil
     }
 
     func windowWillClose(_ notification: Notification) {
