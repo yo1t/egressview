@@ -1075,7 +1075,6 @@
 "The honeypot ports cannot be watched" = "The honeypot ports cannot be watched";
 "Honeypots on this Mac" = "Honeypots on this Mac";
 "EgressView opens no port and sends no answer. It only notices attempts by devices on your LAN, from the packet headers." = "EgressView opens no port and sends no answer. It only notices attempts by devices on your LAN, from the packet headers.";
-"Recent attempts" = "Recent attempts";
 "None in the last 30 days." = "None in the last 30 days.";
 "Nobody should need these ports on this Mac, so a device that tries one is worth a look. Green means the watch is working, not that the network is safe." = "Nobody should need these ports on this Mac, so a device that tries one is worth a look. Green means the watch is working, not that the network is safe.";
 "Waiting for the network extension to answer." = "Waiting for the network extension to answer.";
@@ -1133,7 +1132,6 @@
 "Cannot watch" = "Cannot watch";
 "New: %lld device(s)" = "New: %lld device(s)";
 "Click to see the ports and the recent attempts." = "Click to see the ports and every recent attempt.";
-"This card is not part of what is sent to AI." = "This card is not part of what is sent to AI.";
 "%lld older attempt(s) are not listed." = "%lld older attempt(s) are not listed.";
 "Show the unwatched times on the timeline" = "Show the unwatched times on the timeline";
 "Open the honeypot card in the Insights tab" = "Open the honeypot card in the Insights tab";
@@ -1386,3 +1384,26 @@
 "License" = "License";
 "A commercial license is available separately" = "A commercial license is available separately";
 "Licenses of the included components" = "Licenses of the included components";
+
+/* Requests from the internet (P3-225) */
+"Recent attempts from your LAN" = "Recent attempts from your LAN";
+"The attempts from your LAN in the period go along with a question to AI. The counts from the internet do not." = "The attempts from your LAN in the period go along with a question to AI. The counts from the internet do not.";
+"It also tells you, once on each network, when connection requests reach this Mac from the internet. Those are only counted: the count stays on this Mac and is not sent to your Hub or to AI." = "It also tells you, once on each network, when connection requests reach this Mac from the internet. Those are only counted: the count stays on this Mac and is not sent to your Hub or to AI.";
+"Connection requests are arriving from the internet" = "Connection requests are arriving from the internet";
+"This Mac is directly on the internet" = "This Mac is directly on the internet";
+"An internet address belongs to this Mac itself." = "An internet address belongs to this Mac itself.";
+"No connection request from outside has arrived in the last hour." = "No connection request from outside has arrived in the last hour.";
+"Whether anything arrives from outside is not being counted." = "Whether anything arrives from outside is not being counted.";
+"A device directly on the internet is often tried at random." = "A device directly on the internet is often tried at random.";
+"They got as far as this Mac, past any router." = "They got as far as this Mac, past any router.";
+"%@ in the last hour, from %@ address(es)." = "%@ in the last hour, from %@ address(es).";
+"%@ in the last hour, from %@ address(es), the last at %@." = "%@ in the last hour, from %@ address(es), the last at %@.";
+"These are requests that arrived. The count does not say whether anything answered, or was broken into. An app you opened to the outside gets them too." = "These are requests that arrived. The count does not say whether anything answered, or was broken into. An app you opened to the outside gets them too.";
+"What you can do: turn on the macOS firewall, and turn off the sharing you do not use (screen sharing, file sharing, remote login) in System Settings." = "What you can do: turn on the macOS firewall, and turn off the sharing you do not use (screen sharing, file sharing, remote login) in System Settings.";
+"Counted, not listed one by one, and never sent to your Hub or to AI." = "Counted, not listed one by one, and never sent to your Hub or to AI.";
+"Honeypot ports" = "Honeypot ports";
+"Other ports" = "Other ports";
+"This is told once on each network, so there is nothing to mute" = "This is told once on each network, so there is nothing to mute";
+"This Mac can be tried from outside on this network." = "This Mac can be tried from outside on this network.";
+"Check the macOS firewall and the sharing settings. The \"Honeypots\" card in the Insights tab has the details." = "Check the macOS firewall and the sharing settings. The \"Honeypots\" card in the Insights tab has the details.";
+"two.sentences" = "%@ %@";

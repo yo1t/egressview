@@ -1075,7 +1075,6 @@
 "The honeypot ports cannot be watched" = "おとりポートを見張れない状態です";
 "Honeypots on this Mac" = "このMacのおとり";
 "EgressView opens no port and sends no answer. It only notices attempts by devices on your LAN, from the packet headers." = "EgressViewはポートを開けず、応答もしません。LAN内の機器からの接続の試みを、パケットのヘッダーから見つけるだけです。";
-"Recent attempts" = "最近の接続の試み";
 "None in the last 30 days." = "直近30日間はありません。";
 "Nobody should need these ports on this Mac, so a device that tries one is worth a look. Green means the watch is working, not that the network is safe." = "このMacでは誰も使うはずのないポートなので、接続を試みた機器は確かめる価値があります。緑は見張りが動いているという意味で、ネットワークが安全という意味ではありません。";
 "Waiting for the network extension to answer." = "ネットワーク拡張の返事を待っています。";
@@ -1133,7 +1132,6 @@
 "Cannot watch" = "見張れません";
 "New: %lld device(s)" = "未確認 %lld台";
 "Click to see the ports and the recent attempts." = "クリックすると、対象のポートと最近の試みの一覧が見られます。";
-"This card is not part of what is sent to AI." = "このカードの内容は、AIには送りません。";
 "%lld older attempt(s) are not listed." = "古い%lld件は、ここには出していません。";
 "Show the unwatched times on the timeline" = "監視していなかった時間を時系列グラフで示す";
 "Open the honeypot card in the Insights tab" = "「インサイト」タブのおとりポートのカードを開く";
@@ -1386,3 +1384,26 @@
 "License" = "ライセンス";
 "A commercial license is available separately" = "商用ライセンスは別途提供しています";
 "Licenses of the included components" = "同梱部品のライセンス";
+
+/* Requests from the internet (P3-225) */
+"Recent attempts from your LAN" = "最近の接続の試み（LAN内の機器）";
+"The attempts from your LAN in the period go along with a question to AI. The counts from the internet do not." = "期間内のLANからの試みは、AIへの質問と一緒に送ります。インターネットからの件数は送りません。";
+"It also tells you, once on each network, when connection requests reach this Mac from the internet. Those are only counted: the count stays on this Mac and is not sent to your Hub or to AI." = "インターネットからの接続の要求がこのMacに届いたときも、ネットワークごとに1回だけお知らせします。こちらは件数を数えるだけで、このMacの外（HubやAI）には送りません。";
+"Connection requests are arriving from the internet" = "インターネットから接続の要求が届いています";
+"This Mac is directly on the internet" = "このMacはインターネットに直接つながっています";
+"An internet address belongs to this Mac itself." = "インターネットのアドレスが、このMacに直接付いています。";
+"No connection request from outside has arrived in the last hour." = "この1時間、外からの接続の要求は届いていません。";
+"Whether anything arrives from outside is not being counted." = "外から何か届いているかは、いま数えていません。";
+"A device directly on the internet is often tried at random." = "直接つながった機器には、無差別な接続がよく来ます。";
+"They got as far as this Mac, past any router." = "ルーターなどで止められず、このMacまで届きました。";
+"%@ in the last hour, from %@ address(es)." = "この1時間で%@件（送り元 %@か所）。";
+"%@ in the last hour, from %@ address(es), the last at %@." = "この1時間で%@件（送り元 %@か所、最後は%@）。";
+"These are requests that arrived. The count does not say whether anything answered, or was broken into. An app you opened to the outside gets them too." = "接続の要求が届いた数です。応答したか、侵入されたかは、この数では分かりません。外に公開しているアプリへの接続も含みます。";
+"What you can do: turn on the macOS firewall, and turn off the sharing you do not use (screen sharing, file sharing, remote login) in System Settings." = "できること: システム設定で、macOSのファイアウォールをオンにする。使っていない共有（画面共有、ファイル共有、リモートログイン）をオフにする。";
+"Counted, not listed one by one, and never sent to your Hub or to AI." = "件数だけを数え、1件ずつは並べません。HubにもAIにも送りません。";
+"Honeypot ports" = "おとりポートへ";
+"Other ports" = "ほかのポートへ";
+"This is told once on each network, so there is nothing to mute" = "ネットワークごとに1回だけのお知らせなので、止めるものはありません";
+"This Mac can be tried from outside on this network." = "このネットワークでは、外からこのMacに接続を試せる状態です。";
+"Check the macOS firewall and the sharing settings. The \"Honeypots\" card in the Insights tab has the details." = "macOSのファイアウォールと共有の設定を確認してください。詳しくは「インサイト」タブの「おとりポート」のカードにあります。";
+"two.sentences" = "%@%@";

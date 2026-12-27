@@ -69,6 +69,7 @@ struct AgentNotificationHistoryEntry: Codable, Identifiable, Equatable {
         case .outboundAnomaly:
             return AgentMuteChoice.obstacle(outbound: details?.outboundAnomaly)
         case .threat:
+            if details?.internetArrivals != nil { return L("This is told once on each network, so there is nothing to mute") }
             return details?.threats?.isEmpty == false
                 ? L("Traffic whose application is not known cannot be muted") : AgentMuteChoice.obstacleNotRecorded
         case .monitoring, .hubDelivery, .threatIntelChange, .recovery, .newVersion:
@@ -90,6 +91,8 @@ struct AgentNotificationDetails: Codable, Equatable {
     var moreThreats: Int?
     /// The devices a decoy-port notice was about. The notice names none.
     var decoyAttempts: [DecoyAttempt]?
+    /// The hour a notice about requests from the internet was sent in.
+    var internetArrivals: InternetArrivals?
 }
 
 /// One match, as it stood when the notice went out.
@@ -375,6 +378,7 @@ final class AgentNotificationCoordinator {
     private let decoyTimer = PeriodicWork()
     /// One the daily limit refused is tried again, but not every minute.
     private var nextDecoyNoticeAt = Date.distantPast
+    private var nextInternetNoticeAt = Date.distantPast
     /// Says whether an outage was announced or refused, and whether the retry
     /// is running.
     ///
@@ -648,6 +652,25 @@ final class AgentNotificationCoordinator {
             self.nextDecoyNoticeAt = accepted ? .distantPast : now.addingTimeInterval(600)
             if accepted { watch.settle(due, now: now) }
         }
+    }
+
+    /// Tells the person once on each network that requests from the internet
+    /// reach this Mac. The Hub is not told of them, so it cannot say it instead.
+    func announceInternetArrivals() {
+        let now = Date()
+        guard now >= nextInternetNoticeAt, let due = AgentDecoyWatchModel.shared.dueInternetNotice() else { return }
+        let accepted = notifier.notify(
+            kind: .threat, key: "internet-\(due.network)",
+            title: L("Connection requests are arriving from the internet"),
+            body: notificationExplanation(
+                reason: L("This Mac can be tried from outside on this network."),
+                action: L("Check the macOS firewall and the sharing settings. The \"Honeypots\" card in the Insights tab has the details.")
+            ),
+            cooldown: 0,
+            details: AgentNotificationDetails(internetArrivals: due.arrivals)
+        )
+        nextInternetNoticeAt = accepted ? .distantPast : now.addingTimeInterval(600)
+        if accepted { AgentDecoyWatchModel.shared.settleInternetNotice(due.network) }
     }
 
     private static func decoyBody(_ attempts: [DecoyAttempt]) -> String {

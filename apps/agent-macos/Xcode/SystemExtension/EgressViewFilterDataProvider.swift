@@ -39,6 +39,7 @@ final class OpenFlowSource: @unchecked Sendable {
 final class InboundProbeRecorder: @unchecked Sendable {
     private let lock = NSLock()
     private var counter = InboundProbeCounter()
+    private var internet = InternetArrivalCounter()
     private var filterRunning = false
 
     /// Told by the packet filter itself, so the app can say whether the decoy
@@ -65,6 +66,11 @@ final class InboundProbeRecorder: @unchecked Sendable {
                 destinationAddress: tuple.destinationAddress, destinationPort: tuple.destinationPort,
                 tcpFlags: header.tcpFlags, at: now
             )
+            internet.record(
+                networkProtocol: tuple.networkProtocol, sourceAddress: tuple.sourceAddress,
+                sourcePort: tuple.sourcePort,
+                destinationAddress: tuple.destinationAddress, destinationPort: tuple.destinationPort, at: now
+            )
         }
     }
 
@@ -86,6 +92,12 @@ final class InboundProbeRecorder: @unchecked Sendable {
 
     func takeCompleted(now: Date = Date()) -> [InboundProbeSummary] {
         lock.withLock { counter.takeCompleted(now: now) }
+    }
+
+    /// Nil while the packet filter is not running: zero would say that nothing
+    /// arrived.
+    func internetArrivals(now: Date = Date()) -> InternetArrivals? {
+        lock.withLock { filterRunning ? internet.lastHour(now: now) : nil }
     }
 
     func stats() -> InboundProbeCounter.Stats {

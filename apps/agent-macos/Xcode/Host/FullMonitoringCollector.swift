@@ -12,6 +12,7 @@ final class FullMonitoringCollector {
     private let diagnosticsHandler: (QUICFeasibilityDiagnostics) -> Void
     private let flowDiagnosticsHandler: (FlowCaptureDiagnostics, FlowPersistenceDiagnostics) -> Void
     private let inboundProbeHandler: ([InboundProbeSummary]) -> Void
+    private let internetArrivalHandler: (InternetArrivals) -> Void
     private let appTrafficHandler: (AppTrafficReport) -> Void
     /// Polls since the last time inbound-probe summaries were collected.
     private var pollsSinceProbeDrain = 0
@@ -59,10 +60,12 @@ final class FullMonitoringCollector {
         diagnosticsHandler: @escaping (QUICFeasibilityDiagnostics) -> Void = { _ in },
         flowDiagnosticsHandler: @escaping (FlowCaptureDiagnostics, FlowPersistenceDiagnostics) -> Void = { _, _ in },
         inboundProbeHandler: @escaping ([InboundProbeSummary]) -> Void = { _ in },
+        internetArrivalHandler: @escaping (InternetArrivals) -> Void = { _ in },
         appTrafficHandler: @escaping (AppTrafficReport) -> Void = { _ in }
     ) {
         self.appTrafficHandler = appTrafficHandler
         self.inboundProbeHandler = inboundProbeHandler
+        self.internetArrivalHandler = internetArrivalHandler
         self.store = store
         self.observationHandler = observationHandler
         self.statusHandler = statusHandler
@@ -169,6 +172,11 @@ final class FullMonitoringCollector {
                       let probes = try? FullMonitoringXPC.decoder().decode([InboundProbeSummary].self, from: data),
                       !probes.isEmpty else { return }
                 self?.inboundProbeHandler(probes)
+            }
+            proxy.readInternetArrivals? { [weak self] data in
+                guard !data.isEmpty,
+                      let arrivals = try? FullMonitoringXPC.decoder().decode(InternetArrivals.self, from: data) else { return }
+                self?.internetArrivalHandler(arrivals)
             }
         }
         // On every poll, unlike the connections: the chart above the log is live.

@@ -9,12 +9,16 @@ public final class AgentDecoyWatchModel: ObservableObject {
     public static let shared = AgentDecoyWatchModel(defaults: .standard)
     static let logKey = "decoyAttemptLog"
     static let disabledKey = "decoyWatchDisabled"
+    static let internetNoticesKey = "internetArrivalNotices"
     /// The extension is asked once a minute while the window is open. An
     /// answer older than this no longer says what is running now.
     static let answerStaleAfter: TimeInterval = 180
 
     @Published public private(set) var state: DecoyWatchState = .monitoringOff
     @Published public private(set) var log: DecoyAttemptLog
+    /// Whether this Mac's own IPv4 address is one of the internet's (P3-225).
+    @Published public private(set) var isDirectlyOnInternet = false
+    @Published private var arrivals: InternetArrivals?
     /// On unless the person turned it off. Off, an attempt is not kept, told
     /// or sent; what was kept before stays in the list.
     @Published public var isEnabled: Bool {
@@ -28,12 +32,16 @@ public final class AgentDecoyWatchModel: ObservableObject {
     private var monitoringActive = false
     private var countingEnabled = false
     private var answer: (running: Bool, at: Date)?
+    private var arrivalsAt = Date.distantPast
+    private var internetNotices: InternetArrivalNotices
 
     public init(defaults: UserDefaults) {
         self.defaults = defaults
         isEnabled = !defaults.bool(forKey: Self.disabledKey)
         log = defaults.data(forKey: Self.logKey)
             .flatMap { try? JSONDecoder().decode(DecoyAttemptLog.self, from: $0) } ?? DecoyAttemptLog()
+        internetNotices = defaults.data(forKey: Self.internetNoticesKey)
+            .flatMap { try? JSONDecoder().decode(InternetArrivalNotices.self, from: $0) } ?? InternetArrivalNotices()
     }
 
     public func update(monitoringActive: Bool, countingEnabled: Bool, now: Date = Date()) {
@@ -57,10 +65,42 @@ public final class AgentDecoyWatchModel: ObservableObject {
             packetFilterRunning: current
         )
         if next != state { state = next }
+        if arrivals != nil, now.timeIntervalSince(arrivalsAt) >= Self.answerStaleAfter { arrivals = nil }
     }
 
     public func record(_ summaries: [InboundProbeSummary], now: Date = Date()) {
         if isEnabled, log.record(summaries, now: now) { save() }
+    }
+
+    /// The extension's count for the hour up to now.
+    public func record(_ internet: InternetArrivals, now: Date = Date()) {
+        arrivalsAt = now
+        if arrivals != internet { arrivals = internet }
+    }
+
+    public func checkAddresses(_ addresses: [InternetReach.LocalAddress] = InternetReach.localAddresses()) {
+        let direct = InternetReach.isDirect(addresses)
+        if direct != isDirectlyOnInternet { isDirectlyOnInternet = direct }
+    }
+
+    /// What to say about the internet beside the LAN attempts, or nil on an
+    /// ordinary network with nothing to say.
+    public var internet: AgentInternetGlance? {
+        guard isEnabled else { return nil }
+        return AgentInternetGlance(isDirect: isDirectlyOnInternet, arrivals: arrivals)
+    }
+
+    /// The arrivals to tell the person about, once on each network.
+    public func dueInternetNotice(
+        current: [InternetReach.LocalAddress] = InternetReach.localAddresses()
+    ) -> (network: String, arrivals: InternetArrivals)? {
+        guard isEnabled, let arrivals, let network = internetNotices.due(arrivals, current: current) else { return nil }
+        return (network, arrivals)
+    }
+
+    public func settleInternetNotice(_ network: String) {
+        internetNotices.settle(network)
+        defaults.set(try? JSONEncoder().encode(internetNotices), forKey: Self.internetNoticesKey)
     }
 
     public func forHub(_ summaries: [InboundProbeSummary]) -> [InboundProbeSummary] {
@@ -97,7 +137,9 @@ public final class AgentDecoyWatchModel: ObservableObject {
             counted = inPeriod == 0 && state != .watching ? "—"
                 : log.mayHaveDropped(from: start) ? "≥ \(inPeriod)" : inPeriod.formatted()
         }
-        return AgentDecoyGlance(state: state, count: counted, attempts: log.attempts, unseen: unseen)
+        return AgentDecoyGlance(
+            state: state, count: counted, attempts: log.attempts, unseen: unseen, internet: internet
+        )
     }
 
     /// The same period for an AI question, with who tried and where.
@@ -122,16 +164,19 @@ public struct AgentDecoyBadge: View {
     let state: DecoyWatchState
     let attempts: [DecoyAttempt]
     let unseen: [DecoyAttempt]
+    let internet: AgentInternetGlance?
     let onSeen: ([DecoyAttempt]) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(
         state: DecoyWatchState, attempts: [DecoyAttempt], unseen: [DecoyAttempt] = [],
+        internet: AgentInternetGlance? = nil,
         onSeen: @escaping ([DecoyAttempt]) -> Void = { _ in }
     ) {
         self.state = state
         self.attempts = attempts
         self.unseen = unseen
+        self.internet = internet
         self.onSeen = onSeen
     }
 
@@ -146,7 +191,7 @@ public struct AgentDecoyBadge: View {
             }
             .contentShape(Capsule())
             .agentHoverPopover(onRead: { onSeen(unseen) }) {
-                AgentDecoyDetail(state: state, attempts: attempts, unseen: unseen)
+                AgentDecoyDetail(state: state, attempts: attempts, unseen: unseen, internet: internet)
             }
             .accessibilityLabel(title)
             .accessibilityValue(AgentDecoyDetail.title(state))
@@ -291,18 +336,23 @@ public struct AgentDecoyDetail: View {
     let state: DecoyWatchState
     let attempts: [DecoyAttempt]
     let unseen: [DecoyAttempt]
-    /// The card on the Insights tab lists more, says what it left out, and
-    /// that none of it goes to AI like the rest of that tab can.
+    let internet: AgentInternetGlance?
+    /// The card on the Insights tab lists more, and says what it left out and
+    /// what of it goes along with a question to AI.
     var onInsights = false
 
-    public init(state: DecoyWatchState, attempts: [DecoyAttempt], unseen: [DecoyAttempt] = []) {
+    public init(
+        state: DecoyWatchState, attempts: [DecoyAttempt], unseen: [DecoyAttempt] = [],
+        internet: AgentInternetGlance? = nil
+    ) {
         self.state = state
         self.attempts = attempts
         self.unseen = unseen
+        self.internet = internet
     }
 
     init(onInsights glance: AgentDecoyGlance) {
-        self.init(state: glance.state, attempts: glance.attempts, unseen: glance.unseen)
+        self.init(state: glance.state, attempts: glance.attempts, unseen: glance.unseen, internet: glance.internet)
         onInsights = true
     }
 
@@ -337,8 +387,12 @@ public struct AgentDecoyDetail: View {
             }
             .font(.callout)
             note(L("EgressView opens no port and sends no answer. It only notices attempts by devices on your LAN, from the packet headers."))
+            if let internet {
+                Divider()
+                AgentInternetDetail(internet: internet, isWatching: state == .watching)
+            }
             Divider()
-            Text(L("Recent attempts")).font(.callout.weight(.semibold))
+            Text(L("Recent attempts from your LAN")).font(.callout.weight(.semibold))
             AgentDecoyAttemptList(attempts: listed)
             if onInsights, attempts.count > listed.count {
                 note(L("%lld older attempt(s) are not listed.", attempts.count - listed.count))
@@ -346,7 +400,9 @@ public struct AgentDecoyDetail: View {
             if !attempts.isEmpty {
                 note(L("An attempt does not mean anything was broken into. Apps that look for devices on the network can cause one too."))
             }
-            if onInsights { note(L("This card is not part of what is sent to AI.")) }
+            if onInsights {
+                note(L("The attempts from your LAN in the period go along with a question to AI. The counts from the internet do not."))
+            }
         }
     }
 
@@ -398,8 +454,13 @@ public struct AgentDecoyGlance {
     public let count: String?
     let attempts: [DecoyAttempt]
     let unseen: [DecoyAttempt]
+    let internet: AgentInternetGlance?
 
-    public init(state: DecoyWatchState, count: String?, attempts: [DecoyAttempt], unseen: [DecoyAttempt]) {
+    public init(
+        state: DecoyWatchState, count: String?, attempts: [DecoyAttempt], unseen: [DecoyAttempt],
+        internet: AgentInternetGlance? = nil
+    ) {
+        self.internet = internet
         self.state = state
         self.count = count
         self.attempts = attempts
@@ -423,22 +484,29 @@ struct AgentDecoyCard: View {
 
     var body: some View {
         Button { isOpen = true } label: {
-            HStack(alignment: .top, spacing: 14) {
-                VStack(alignment: .leading, spacing: 7) {
-                    Label(L("Honeypots"), systemImage: "shield.lefthalf.filled")
-                        .font(.caption).foregroundStyle(.secondary)
-                    if let count = glance.count {
-                        Text(verbatim: count).font(.system(size: 24, weight: .semibold, design: .rounded))
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 7) {
+                        Label(L("Honeypots"), systemImage: "shield.lefthalf.filled")
+                            .font(.caption).foregroundStyle(.secondary)
+                        if let count = glance.count {
+                            Text(verbatim: count).font(.system(size: 24, weight: .semibold, design: .rounded))
+                        }
+                        status
                     }
-                    status
+                    .fixedSize()
+                    Divider()
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text(L("Recent attempts from your LAN")).font(.caption).foregroundStyle(.secondary)
+                        newest
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .fixedSize()
-                Divider()
-                VStack(alignment: .leading, spacing: 7) {
-                    Text(L("Recent attempts")).font(.caption).foregroundStyle(.secondary)
-                    newest
+                .fixedSize(horizontal: false, vertical: true)
+                if let internet = glance.internet {
+                    Divider()
+                    AgentInternetLine(internet: internet, isWatching: glance.state == .watching)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(14)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -452,7 +520,7 @@ struct AgentDecoyCard: View {
         .onHover { isHovered = $0 }
         .help(L("Click to see the ports and the recent attempts."))
         .agentCopyMenu {
-            AgentClipboard.lines([L("Honeypots"), glance.count] + glance.attempts.prefix(Self.newest).map {
+            AgentClipboard.lines([L("Honeypots"), glance.count, glance.internet?.title] + glance.attempts.prefix(Self.newest).map {
                 "\(Self.time($0.at)) \($0.sourceAddress) \(Self.services($0))"
             })
         }
@@ -590,6 +658,10 @@ public struct AgentDecoyWatchSettings: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            Text(L("It also tells you, once on each network, when connection requests reach this Mac from the internet. Those are only counted: the count stays on this Mac and is not sent to your Hub or to AI."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             if watch.isEnabled, !countsPackets {
                 Text(L("Not working now: it needs \"Count them from packet headers\" above."))
                     .font(.caption)
