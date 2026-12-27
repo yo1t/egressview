@@ -242,6 +242,20 @@ describe('parseUrlhaus', () => {
     ]);
   });
 
+  it('rates shared package, file and community services low in both lists', () => {
+    const shared = ['registry.npmjs.org', 'cdn.jsdelivr.net', 'huggingface.co', 'discord.com', 'steamcommunity.com'];
+    const lookalikes = ['npmjs.example.net', 'discord.com.example.net'];
+    const hosts = [...shared, ...lookalikes];
+    const expected = hosts.map(host => [host, shared.includes(host) ? 'low' : 'high']);
+    const urlhaus = parseUrlhaus(hosts.map((host, i) => `"${i}","2026-12-27","https://${host}/a/b","online"`).join('\n'));
+    assert.deepEqual(urlhaus.map(e => [e.value, e.confidence]), expected);
+    const threatfox = parseThreatFox([
+      '"first_seen_utc","ioc_id","ioc_value","ioc_type","threat_type","fk_malware","malware_alias","malware_printable","last_seen_utc","confidence_level","is_compromised"',
+      ...hosts.map(host => `"2026-12-27","1","https://${host}/a/b","url","x","y","None","Family","","100","False"`),
+    ].join('\n'));
+    assert.deepEqual(threatfox.map(e => [e.domain, e.confidence]), expected);
+  });
+
   it('parses URLs containing commas in the query string', () => {
     const csv = [
       '"id","dateadded","url","url_status","last_online","threat","tags","urlhaus_link","reporter"',

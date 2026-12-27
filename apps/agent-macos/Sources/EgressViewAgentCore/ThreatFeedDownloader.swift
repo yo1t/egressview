@@ -330,6 +330,10 @@ public struct ThreatFeedDownloader: Sendable {
         "amazonaws.com", "s3.amazonaws.com",
         "cloudfront.net", "azureedge.net", "blob.core.windows.net",
         "archive.org",
+        // Package registries, CDNs and communities. The npm update check
+        // was a "high" match on a Windows PC on 2026-12-27.
+        "registry.npmjs.org", "cdn.jsdelivr.net", "huggingface.co",
+        "discord.com", "steamcommunity.com",
     ]
 
     /// Matches the Hub: the host itself, or its last two labels.
