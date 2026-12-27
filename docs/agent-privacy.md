@@ -140,10 +140,13 @@ hour". It and its answer are **not** sent to the Hub.
 
 ### What an AI question carries
 
-Only when you ask, and for a cloud provider only after you confirm that
-question. **See what is sent** beside the question shows the very text (up to
-macOS agent 0.5.171 and Windows agent 0.1.214, **AI context preview** on the
-same tab).
+Only when you ask. For a cloud provider, up to macOS agent 0.5.184 and on
+Windows, the app also asks you to confirm each question. From macOS agent
+0.5.185 it does not: the question goes as soon as you ask it, and the line
+under the question box names where it goes. Cloud providers stay off until you
+turn one on in Settings. **See what is sent** beside the question shows the
+very text (up to macOS agent 0.5.171 and Windows agent 0.1.214, **AI context
+preview** on the same tab).
 
 - Totals for the period and the one before: connections, applications, destinations, bytes.
 - The ten applications and ten destinations with the most connections, by name (a destination without a name is its address).

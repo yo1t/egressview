@@ -68,15 +68,19 @@ describe('macOS Agent local insights Phase 1', () => {
     );
   });
 
-  it('requires two explicit cloud consent steps and keeps the API key in Keychain', () => {
+  it('requires consent in settings, names the destination by the question, and keeps the API key in Keychain', () => {
     const controller = read('apps/agent-macos/Xcode/Host/AgentOllamaController.swift');
     const settings = read('apps/agent-macos/Xcode/Host/HubDeliveryController.swift');
     const keyStore = read('apps/agent-macos/Sources/EgressViewAgentCore/AgentAPIKeyStore.swift');
     assert.match(settings, /Toggle\(isOn: \$openAICloudConsent\)/);
     assert.match(settings, /Toggle\(isOn: \$anthropicCloudConsent\)/);
     assert.match(settings, /SecureField\(/);
-    assert.match(panel, /Send bounded network metadata to %@\?/);
-    assert.match(panel, /pendingCloudQuestion/);
+    // No dialog per question: the person asked for it to go. What replaces it
+    // is a line by the buttons, shown for every cloud provider that is on.
+    assert.match(panel, /if ollama\.sendsToCloud, ollama\.isCurrentProviderEnabled \{\s*Label\(\s*L\("Asking sends what this tab shows to %@ right away\. API charges may apply\."/);
+    assert.match(controller, /var sendsToCloud: Bool \{ provider != \.ollama \}/);
+    assert.doesNotMatch(panel, /pendingCloudQuestion|\.alert\(cloud/);
+    for (const source of [panel, settings]) assert.doesNotMatch(source, /after you confirm each/);
     assert.match(controller, /KeychainAgentAPIKeyStore/);
     assert.match(keyStore, /kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly/);
     assert.doesNotMatch(controller, /defaults\.set\([^\n]*APIKey/);
@@ -139,10 +143,15 @@ describe('macOS Agent local insights Phase 1', () => {
     assert.match(panel, /copyPreview/);
   });
 
-  it('names everything a question carries before a cloud send', () => {
+  it('sends nothing after Stop while the period a question named is being read', () => {
+    assert.match(panel, /Button\(L\("Stop"\), role: \.destructive\) \{ stop\(\) \}/);
+    assert.match(panel, /private func stop\(\) \{\s*askedPeriodTask\?\.cancel\(\)/);
+    assert.match(panel, /await askedPeriodSnapshot\([^)]*\)\s*guard !Task\.isCancelled else \{ return \}/);
+  });
+
+  it('names everything a question carries where a cloud provider is turned on', () => {
     const settings = read('apps/agent-macos/Xcode/Host/HubDeliveryController.swift');
-    for (const source of [panel, settings]) {
-      assert.match(source, /what was unusual with your answers and notes, the addresses that tried the honeypot ports, and destinations found on a threat list/);
-    }
+    assert.equal(settings.match(/sent as soon as you ask a question/g)?.length, 3);
+    assert.match(settings, /what was unusual with your answers and notes, the addresses that tried the honeypot ports, and destinations found on a threat list/);
   });
 });

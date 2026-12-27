@@ -225,7 +225,7 @@ final class AgentOllamaController: ObservableObject {
 
     var currentProviderTitle: String { provider.title }
 
-    var cloudExecutionRequiresConsent: Bool { provider != .ollama }
+    var sendsToCloud: Bool { provider != .ollama }
 
     var monthlyUsage: (input: Int, output: Int, cost: Double?) {
         let calendar = Calendar.current

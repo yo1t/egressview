@@ -37,12 +37,11 @@ struct AgentInsightPanel: View {
     @State private var confirmsClearAll = false
     @State private var showsPreview = false
     @State private var copied = false
-    @State private var pendingCloudQuestion: String?
-    /// What the pending or last question is analyzed with: the window's
-    /// snapshot, or the one for the period the question named.
-    @State private var pendingSnapshot: AgentLocalInsightSnapshot?
     @State private var askedPeriodNote: String?
     @State private var preparingAskedPeriod = false
+    /// Reads the period a question named, before the question is sent. Kept so
+    /// that Stop, pressed while it reads, also keeps the question from going.
+    @State private var askedPeriodTask: Task<Void, Never>?
     @ObservedObject private var language = AgentLanguageSettings.shared
 
     var body: some View {
@@ -203,7 +202,7 @@ struct AgentInsightPanel: View {
             }
             .labelsHidden()
             .frame(width: 110)
-            .disabled(ollama.isRunning)
+            .disabled(ollama.isRunning || preparingAskedPeriod)
 
             Picker(L("Model"), selection: modelBinding) {
                 if ollama.currentModelChoices.isEmpty {
@@ -215,7 +214,7 @@ struct AgentInsightPanel: View {
             }
             .labelsHidden()
             .frame(width: 190)
-            .disabled(ollama.isRunning)
+            .disabled(ollama.isRunning || preparingAskedPeriod)
 
             // The list is fetched when this screen appears, so a model pulled
             // while it stayed open was invisible until the screen was closed
@@ -270,6 +269,17 @@ struct AgentInsightPanel: View {
                 .textFieldStyle(.roundedBorder)
                 .lineLimit(2...5)
                 .disabled(ollama.isRunning || !ollama.isCurrentProviderEnabled)
+            // Nothing asks again before a question goes, so where it goes is
+            // said next to the buttons that send it.
+            if ollama.sendsToCloud, ollama.isCurrentProviderEnabled {
+                Label(
+                    L("Asking sends what this tab shows to %@ right away. API charges may apply.", ollama.currentProviderTitle),
+                    systemImage: "paperplane"
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            }
             HStack {
                 Button(L("Analyze current period")) {
                     askedPeriodNote = nil
@@ -296,7 +306,7 @@ struct AgentInsightPanel: View {
                 .disabled(!canAsk || question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 if ollama.isRunning || preparingAskedPeriod {
                     ProgressView().controlSize(.small)
-                    Button(L("Stop"), role: .destructive) { ollama.stop() }
+                    Button(L("Stop"), role: .destructive) { stop() }
                 }
                 Button(L("See what is sent")) {
                     copied = false
@@ -358,24 +368,6 @@ struct AgentInsightPanel: View {
         } message: {
             Text(L("%lld messages will be deleted. This cannot be undone.", ollama.messages.count))
         }
-        .alert(cloudConfirmationTitle, isPresented: cloudConfirmationPresented) {
-            Button(L("Cancel"), role: .cancel) { pendingCloudQuestion = nil }
-            Button(cloudSendButtonTitle) {
-                guard let pendingCloudQuestion else { return }
-                question = ""
-                ollama.analyze(snapshot: pendingSnapshot ?? snapshot, question: pendingCloudQuestion)
-                self.pendingCloudQuestion = nil
-            }
-        } message: {
-            let sent = pendingSnapshot ?? snapshot
-            Text(L(
-                "Period: %@ – %@.", previewDate(sent.context.periodStart), previewDate(sent.context.periodEnd)
-            ) + " " + L(
-                "What this tab shows will be sent to %@: totals, up to %lld application names, up to %lld destination names or addresses, what was unusual with your answers and notes, the addresses that tried the honeypot ports, and destinations found on a threat list. API charges may apply. No API key or raw connection rows are included.",
-                ollama.currentProviderTitle,
-                sent.context.topApplications.count, sent.context.topDestinations.count
-            ))
-        }
     }
 
     private var canAsk: Bool {
@@ -432,8 +424,9 @@ struct AgentInsightPanel: View {
             return
         }
         preparingAskedPeriod = true
-        Task { @MainActor in
+        askedPeriodTask = Task { @MainActor in
             let built = await askedPeriodSnapshot(asked.from, asked.to)
+            guard !Task.isCancelled else { return }
             preparingAskedPeriod = false
             guard let built else {
                 askedPeriodNote = L("The period in the question could not be read, so the window's period was used.")
@@ -447,21 +440,16 @@ struct AgentInsightPanel: View {
         }
     }
 
-    private func send(_ clean: String, with snapshot: AgentLocalInsightSnapshot) {
-        pendingSnapshot = snapshot
-        if ollama.cloudExecutionRequiresConsent {
-            pendingCloudQuestion = clean
-        } else {
-            question = ""
-            ollama.analyze(snapshot: snapshot, question: clean)
-        }
+    private func stop() {
+        askedPeriodTask?.cancel()
+        askedPeriodTask = nil
+        preparingAskedPeriod = false
+        ollama.stop()
     }
 
-    private var cloudConfirmationPresented: Binding<Bool> {
-        Binding(
-            get: { pendingCloudQuestion != nil },
-            set: { if !$0 { pendingCloudQuestion = nil } }
-        )
+    private func send(_ clean: String, with snapshot: AgentLocalInsightSnapshot) {
+        question = ""
+        ollama.analyze(snapshot: snapshot, question: clean)
     }
 
     private var usageSummary: some View {
@@ -634,7 +622,7 @@ struct AgentInsightPanel: View {
             Text(L("What an AI question carries")).font(.headline)
             Text(ollama.provider == .ollama
                  ? L("Everything below goes to your local Ollama model with a question you ask, and nowhere else.")
-                 : L("Everything below goes to %@ with your question, only after you confirm each one.", ollama.currentProviderTitle))
+                 : L("Everything below goes to %@ with your question, as soon as you ask.", ollama.currentProviderTitle))
                 .font(.callout).foregroundStyle(.secondary)
             Text(L("Period: %@ – %@", previewDate(snapshot.context.periodStart), previewDate(snapshot.context.periodEnd))
                  + " · " + L("%lld bytes", snapshot.previewSizeBytes))
@@ -668,14 +656,6 @@ struct AgentInsightPanel: View {
         case .openAI: L("OpenAI ready · Manual cloud send")
         case .bedrock: L("Amazon Bedrock ready · Manual cloud send")
         }
-    }
-
-    private var cloudConfirmationTitle: String {
-        L("Send bounded network metadata to %@?", ollama.currentProviderTitle)
-    }
-
-    private var cloudSendButtonTitle: String {
-        L("Send to %@", ollama.currentProviderTitle)
     }
 
     private var cardBackground: some View {
