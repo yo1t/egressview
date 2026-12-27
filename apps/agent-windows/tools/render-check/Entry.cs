@@ -1838,6 +1838,8 @@ internal static class Entry
             throw new InvalidOperationException("About must name the copyright holder.");
         if (!LocalizationManager.Text("AboutProductFormat").Contains('\n'))
             throw new InvalidOperationException("Product, publisher and architecture must each be on a line of their own.");
+        if (!LocalizationManager.Text("SettingsImportPreviewFormat").Contains("\n\n{0}", StringComparison.Ordinal))
+            throw new InvalidOperationException("The settings to import must start below the question, not run on from it.");
         var page = (FrameworkElement)window.Content;
         window.Content = null;
         page.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "TextPrimaryBrush");
