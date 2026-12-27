@@ -859,6 +859,7 @@ internal static class Entry
                     if (Row(2).Detail.Visibility != Visibility.Collapsed)
                         throw new InvalidOperationException("A notice with nothing more to say must not offer details.");
                 }
+                VerifyAbout(output, suffix);
                 VerifyNotificationMutes(output, suffix);
                 foreach (var state in new[] { DecoyWatch.Watching, DecoyWatch.SwitchedOff, DecoyWatch.MonitoringOff, DecoyWatch.NotRunning, "checking" })
                     SaveDetail(DecoyWatchView.Detail(new(state, [new(at, "192.0.2.93", [3389]), new(at.AddDays(-1), "192.0.2.50", [23, 5985])],
@@ -1823,6 +1824,25 @@ internal static class Entry
             if (faults.Count > 0) throw new InvalidOperationException($"The network dashboard does not follow the window: {string.Join("; ", faults)}");
         }
         finally { window.Close(); }
+    }
+
+    /// Who made it and how it is licensed, with links that lead somewhere.
+    private static void VerifyAbout(string output, string suffix)
+    {
+        var window = new AboutWindow(new("0.0.0", "0.0.0+render-check"), new("0.0.0", "0.0.0+render-check"));
+        var details = (TextBlock)window.FindName("ProductDetails")!;
+        var links = details.Inlines.OfType<System.Windows.Documents.Hyperlink>().Select(link => link.NavigateUri.AbsoluteUri).ToArray();
+        if (links.Length != 3 || !links.All(link => link.StartsWith("https://www.egressview.com/", StringComparison.Ordinal) || link.StartsWith("https://github.com/yo1t/egressview", StringComparison.Ordinal)))
+            throw new InvalidOperationException($"About must link to the website, the source and the license: {string.Join(", ", links)}");
+        if (!string.Concat(details.Inlines.OfType<System.Windows.Documents.Run>().Select(run => run.Text)).Contains(AboutWindow.Copyright, StringComparison.Ordinal))
+            throw new InvalidOperationException("About must name the copyright holder.");
+        if (!LocalizationManager.Text("AboutProductFormat").Contains('\n'))
+            throw new InvalidOperationException("Product, publisher and architecture must each be on a line of their own.");
+        var page = (FrameworkElement)window.Content;
+        window.Content = null;
+        page.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "TextPrimaryBrush");
+        Save(page, 712, 630, Path.Combine(output, $"about-{suffix}.png"));
+        window.Close();
     }
 
     /// Muting from a notice and unmuting from Settings (P3-216 C2-A), on a
