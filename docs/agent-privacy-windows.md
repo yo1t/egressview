@@ -45,7 +45,7 @@ centre of this page.
 | **`feodotracker.abuse.ch` / `threatfox-api.abuse.ch` / `urlhaus-api.abuse.ch` / `www.spamhaus.org`** | **Only if you enable public feed downloads**. ThreatFox and URLhaus are requested only if you have saved an abuse.ch Auth-Key | An ordinary HTTPS GET for the whole public list. For ThreatFox and URLhaus, the abuse.ch Auth-Key you saved (kept in Windows Credential Manager) is part of the address. **None of your observations are sent** | The published indicator lists |
 | **`download.maxmind.com`** | **Only if you enable the country table** | Your MaxMind account ID and licence key. **No observed destination is sent** | The GeoLite2-Country database |
 | **`ipwho.is`** | **Only if you choose "Ask the Hub, then ipwho.is"** | **The IP addresses of destinations you observed**, at most 500 a day | The country and coordinates for that address |
-| **`api.openai.com` / `api.anthropic.com`** | **Only if you enable a cloud AI provider and confirm each question** | The bounded preview shown on screen, your question, and conversation context | The answer |
+| **`api.openai.com` / `api.anthropic.com`** | **Only if you allow a cloud AI provider in Settings, and only when you ask (up to 0.1.225, only after you also confirm each question)** | The bounded preview shown on screen, your question, and conversation context | The answer |
 
 These are service categories, not an allowlist of every network hostname:
 downloads can redirect to a CDN. Report an unexpected connection so its
@@ -55,7 +55,7 @@ purpose can be checked.
 
 **First.** The `ipwho.is` row sends observed destination IPs to a location
 service. Cloud AI can also receive destination aggregates included in the
-preview you confirm. Neither is enabled by default. The location setting
+context sent when you ask. Neither is enabled by default. The location setting
 settings screen offers it as one of three choices, in a warning colour, with
 the sentence saying so and the remaining daily allowance beside it. Unless you
 choose it, no destination IP is sent to that location service.

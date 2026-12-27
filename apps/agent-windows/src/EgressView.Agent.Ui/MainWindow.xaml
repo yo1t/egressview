@@ -105,7 +105,7 @@
         </StackPanel></Border>
         <Border x:Name="OutboundAnomaliesInsight" Style="{StaticResource CardStyle}" Padding="16" Margin="0,14,0,0" Visibility="Collapsed"/>
         <Border x:Name="AskCard" Style="{StaticResource CardStyle}" Padding="16" Margin="0,14,0,0"><StackPanel>
-          <StackPanel><TextBlock Text="{DynamicResource AskAboutPeriod}" FontSize="16" FontWeight="SemiBold"/><TextBlock Text="{DynamicResource AiConversationHint}" Style="{StaticResource BodySecondaryStyle}" TextWrapping="Wrap" Margin="0,3,0,0"/></StackPanel>
+          <StackPanel><TextBlock Text="{DynamicResource AskAboutPeriod}" FontSize="16" FontWeight="SemiBold"/><TextBlock x:Name="AiAskHint" Text="{DynamicResource AiConversationHint}" Style="{StaticResource BodySecondaryStyle}" TextWrapping="Wrap" Margin="0,3,0,0"/></StackPanel>
           <WrapPanel Margin="0,4,0,0"><ComboBox x:Name="AiConversationChoice" AutomationProperties.Name="{DynamicResource AiConversation}" Width="210" SelectionChanged="AiConversationChoice_SelectionChanged" Margin="0,6,8,0"/><Button Content="{DynamicResource NewConversation}" Click="NewConversation_Click" Margin="0,6,8,0"/><Button Content="{DynamicResource DeleteConversation}" Click="DeleteConversation_Click" Margin="0,6,8,0"/><Button Content="{DynamicResource DeleteAllConversations}" Click="DeleteAllConversations_Click" Margin="0,6,8,0"/></WrapPanel>
           <Border x:Name="AiBedrockSignInPanel" Visibility="Collapsed" Background="{DynamicResource WarningSoftBrush}" CornerRadius="8" Padding="12" Margin="0,12,0,0"><StackPanel>
             <TextBlock Text="{DynamicResource AiBedrockSignInEnded}" FontWeight="SemiBold" TextWrapping="Wrap"/>

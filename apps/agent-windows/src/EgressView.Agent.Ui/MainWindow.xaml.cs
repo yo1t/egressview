@@ -3652,6 +3652,9 @@ public partial class MainWindow : Window
             : AgentSettings.AiEnabled(provider.ToString())
             ? string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("AiReady"), ProviderName(provider), AgentSettings.AiModel(provider.ToString()))
             : LocalizationManager.Text("AiOffNotSent");
+        // Asking sends at once, so who gets it is said where it is asked.
+        AiAskHint.Text = provider == AiProviderKind.Ollama || !AgentSettings.AiEnabled(provider.ToString()) ? LocalizationManager.Text("AiConversationHint")
+            : string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("AiConversationHintCloudFormat"), ProviderName(provider));
         var all = aiHistory.Read();
         var choices = all.GroupBy(item => item.ConversationId).Select(group => new AiConversationRow(
             group.Key, group.OrderBy(item => item.CreatedAt).First().Body, group.Max(item => item.CreatedAt)))

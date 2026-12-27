@@ -63,10 +63,6 @@ public partial class MainWindow
             // Refused before the question is, not after.
             aiClient.BuildPreview(provider, model, context, prior, question);
             aiRequest.Token.ThrowIfCancellationRequested();
-            if (provider != AiProviderKind.Ollama && System.Windows.MessageBox.Show(this,
-                    string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("ConfirmCloudSend"), ProviderName(provider), AiInsightContextBuilder.ItemLimit),
-                    LocalizationManager.Text("AiConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
-            { AiStatus.Text = ""; return; }
             var key = provider is AiProviderKind.Ollama or AiProviderKind.Bedrock ? null : WindowsCredentialVault.Load(provider.ToString());
             // Said here rather than left to the provider to refuse: a missing
             // key and a rejected one need different actions from the reader.

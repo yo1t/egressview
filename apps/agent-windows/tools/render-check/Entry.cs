@@ -2319,6 +2319,8 @@ internal static class Entry
                 var window = new MainWindow();
                 window.ShowConversation([Answer(verdicts[0], evidence), new(new(Guid.NewGuid(), Guid.Empty, "user", "この期間の目立つ変化を要約して", day, "Bedrock", "example.model"))]);
                 window.AiConversation.Visibility = Visibility.Visible;
+                // The longer of the two: a cloud provider is named here.
+                window.AiAskHint.Text = string.Format(LocalizationManager.Text("AiConversationHintCloudFormat"), "Amazon Bedrock");
                 var card = window.AskCard;
                 ((System.Windows.Controls.Panel)card.Parent).Children.Remove(card);
                 card.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "TextPrimaryBrush");
