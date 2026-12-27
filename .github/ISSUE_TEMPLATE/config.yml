@@ -3,3 +3,6 @@ contact_links:
   - name: Security vulnerability
     url: https://github.com/yo1t/egressview/security/advisories/new
     about: Please report security vulnerabilities privately.
+  - name: Commercial license (private)
+    url: https://x.com/yo1t
+    about: Send a direct message to @yo1t on X.

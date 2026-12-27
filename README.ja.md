@@ -91,6 +91,8 @@ EgressViewはデュアルライセンスです。
 
 AGPL-3.0の下で使用・改変・配布できます。EgressViewまたはその派生物をプロプライエタリ製品に組み込む場合、ソースコードなしで配布する場合、改変版をネットワークサービスとして提供する場合は、AGPL-3.0のソースコード提供義務に従う必要があります。対応するソースを公開せずにプロプライエタリ製品で使用するには、著作権者からの商用ライセンスが必要です。
 
+商用ライセンスの問い合わせは、[Xの@yo1t](https://x.com/yo1t)へDMでお送りください。Xを使っていない場合は、[Issue](https://github.com/yo1t/egressview/issues/new?template=commercial_license.yml)でも受け付けます。Issueは公開されるため、会社名や契約の詳細は書かないでください。
+
 ```
 EgressView — Real-time network connection visualizer
 Copyright (C) 2024-2026 Yoichi Takizawa

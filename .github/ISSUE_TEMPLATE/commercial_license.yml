@@ -1,0 +1,29 @@
+name: Commercial license inquiry / 商用ライセンスの問い合わせ
+description: Ask about using EgressView under a commercial license instead of the AGPL-3.0.
+title: "[License]: "
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This issue is public.** Do not write your company name, contract details or contact details here. To ask in private, send a direct message to [@yo1t on X](https://x.com/yo1t) instead.
+
+        **このIssueは公開されます。** 会社名・契約の詳細・連絡先は書かないでください。非公開で問い合わせる場合は、[Xの@yo1t](https://x.com/yo1t)へDMをお送りください。
+  - type: textarea
+    id: use
+    attributes:
+      label: How you want to use EgressView / 使い方
+      description: In general terms, for example "bundled in a closed-source product" or "offered as a hosted service". 差し支えない範囲で書いてください。
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part / 対象
+      options:
+        - Hub
+        - Mac Agent
+        - Windows Agent
+        - Several of them / 複数
+    validations:
+      required: true
