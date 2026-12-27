@@ -643,12 +643,11 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func openAbout() {
         NSApplication.shared.activate(ignoringOtherApps: true)
-        var options: [NSApplication.AboutPanelOptionKey: Any] = [:]
-        if let url = Bundle.main.url(forResource: "ThirdPartyNotices", withExtension: "txt"),
-           let notices = try? String(contentsOf: url, encoding: .utf8) {
-            options[.credits] = NSAttributedString(string: notices)
-        }
-        NSApplication.shared.orderFrontStandardAboutPanel(options: options)
+        let notices = Bundle.main.url(forResource: "ThirdPartyNotices", withExtension: "txt")
+            .flatMap { try? String(contentsOf: $0, encoding: .utf8) }
+        NSApplication.shared.orderFrontStandardAboutPanel(options: [
+            .credits: AgentAboutText.credits(thirdPartyNotices: notices),
+        ])
     }
 
     @objc private func selectLightweight() {

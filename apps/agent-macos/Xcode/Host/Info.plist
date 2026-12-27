@@ -28,5 +28,7 @@
 	<true/>
 	<key>NSSystemExtensionUsageDescription</key>
 	<string>This development build monitors outbound connection metadata and temporarily reads nscurl test traffic to measure byte counts. It does not store packet contents or block traffic.</string>
+	<key>NSHumanReadableCopyright</key>
+	<string>Copyright © 2024-2026 Yoichi Takizawa</string>
 </dict>
 </plist>

@@ -55,6 +55,8 @@ public enum AgentStrings {
         return String(format: format, locale: effectiveLocale, arguments: arguments)
     }
 
+    static var isJapanese: Bool { effectiveLanguageCode == "ja" }
+
     private static var effectiveLanguageCode: String {
         selectedLanguage.effectiveLanguageCode
     }
