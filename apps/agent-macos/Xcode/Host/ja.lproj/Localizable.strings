@@ -757,6 +757,7 @@
 "Sent" = "送信量";
 "Unusual outbound traffic detected" = "通常と異なる外向き通信を検出しました";
 "Outbound traffic was %@ in 15 minutes, compared with a usual %@. This is a behavioural anomaly, not a malware verdict." = "15分間の送信量は%1$@で、通常の%2$@を大きく上回りました。これは動作の変化であり、マルウェアと断定するものではありません。";
+"Outbound traffic was %@ in 15 minutes, compared with a usual %@. Most of it was a few large transfers. This is a behavioural anomaly, not a malware verdict." = "15分間の送信量は%1$@で、通常の%2$@を大きく上回りました。大半は少数の大きな送信です。これは動作の変化であり、マルウェアと断定するものではありません。";
 "Outbound traffic was %@ across %lld applications and %lld destinations in 15 minutes, compared with a usual %@. No single application dominated it. This is a behavioural anomaly, not a malware verdict." = "15分間に%2$lld個のアプリから%3$lld件の宛先へ%1$@を送信し、通常の%4$@を大きく上回りました。単一のアプリに偏らない動作の変化であり、マルウェアと断定するものではありません。";
 "Open Network status or Connection log to review the applications and destinations involved." = "「ネットワーク状況」または「通信ログ」で、関係するアプリと宛先を確認してください。";
 
@@ -819,6 +820,7 @@
 "Which applications and destinations sent it was not recorded for this anomaly. It was found before EgressView Agent 0.5.97, which began keeping them." = "この異常では、送信したアプリと宛先は記録されていません。記録を始めたEgressView Agent 0.5.97より前に見つかった異常です。";
 "Large transfer" = "大量の送信";
 "Spread across many applications and destinations" = "多数のアプリ・宛先に分散した送信";
+"A few large transfers" = "少数の大きな送信";
 "Outbound anomalies in this period" = "この期間の送信異常";
 "No 15-minute window in this period sent unusually much compared with this Mac's usual level." = "この期間には、このMacの普段の送信量と比べて多すぎる15分間はありませんでした。";
 "Showing the newest %1$lld of %2$lld." = "%2$lld件のうち新しい%1$lld件を表示しています。";

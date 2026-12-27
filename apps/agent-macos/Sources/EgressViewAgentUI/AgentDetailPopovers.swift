@@ -155,7 +155,7 @@ public struct AgentOutboundAnomalyDetail: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text(Self.kindTitle(record.kind)).font(.headline)
+                Text(Self.kindTitle(record)).font(.headline)
                 Spacer()
                 Text(Self.window(record)).font(.caption).foregroundStyle(.secondary)
             }
@@ -212,8 +212,9 @@ public struct AgentOutboundAnomalyDetail: View {
         }
     }
 
-    public static func kindTitle(_ kind: OutboundAnomalyKind) -> String {
-        switch kind {
+    public static func kindTitle(_ record: OutboundAnomalyRecord) -> String {
+        if record.isFewLargeTransfers { return L("A few large transfers") }
+        switch record.kind {
         case .largeTransfer: return L("Large transfer")
         case .distributedTransfer: return L("Spread across many applications and destinations")
         }
