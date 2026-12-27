@@ -285,6 +285,9 @@ describe('notification-mutes route', () => {
     assert.equal(made.status, 200);
     assert.ok((await call('/candidate?notificationId=1')).body.mutedUntil > Date.now());
     const [{ id }] = made.body.active;
+    const listed = await call();
+    assert.deepEqual(listed.body.active.map(mute => [mute.id, mute.note]), [[id, 'テレビ']]);
+    assert.deepEqual(listed.body.dayChoices, [1, 7, 30]);
     assert.deepEqual((await call(`/${id}`, 'DELETE')).body.active, []);
     assert.equal((await call(`/${id}`, 'DELETE')).status, 404);
   }));

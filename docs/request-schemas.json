@@ -5800,6 +5800,121 @@
         ]
       }
     },
+    "GET /api/notification-mutes": {
+      "200": {
+        "type": "object",
+        "properties": {
+          "active": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "held": {
+                  "type": "integer"
+                },
+                "lastHeldAt": {
+                  "type": "null"
+                },
+                "removedAt": {
+                  "type": "null"
+                },
+                "subject": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "mac": {
+                      "type": "null"
+                    },
+                    "address": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "null"
+                    },
+                    "program": {
+                      "type": "null"
+                    },
+                    "destination": {
+                      "type": "string"
+                    },
+                    "destinationLabel": {
+                      "type": "null"
+                    },
+                    "agentId": {
+                      "type": "null"
+                    },
+                    "ports": {
+                      "type": "array"
+                    },
+                    "scan": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "address",
+                    "agentId",
+                    "destination",
+                    "destinationLabel",
+                    "kind",
+                    "label",
+                    "mac",
+                    "ports",
+                    "program",
+                    "scan"
+                  ]
+                },
+                "note": {
+                  "type": "string"
+                },
+                "mutedAt": {
+                  "type": "integer"
+                },
+                "expiresAt": {
+                  "type": "integer"
+                },
+                "active": {
+                  "type": "boolean"
+                },
+                "endedAt": {
+                  "type": "null"
+                }
+              },
+              "required": [
+                "active",
+                "endedAt",
+                "expiresAt",
+                "held",
+                "id",
+                "lastHeldAt",
+                "mutedAt",
+                "note",
+                "removedAt",
+                "subject"
+              ]
+            }
+          },
+          "ended": {
+            "type": "array"
+          },
+          "dayChoices": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          }
+        },
+        "required": [
+          "active",
+          "dayChoices",
+          "ended"
+        ]
+      }
+    },
     "GET /api/notification-mutes/candidate": {
       "200": {
         "type": "object",
