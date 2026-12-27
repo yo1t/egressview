@@ -9,7 +9,6 @@ const root = path.join(__dirname, '..', '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 const client = read('apps/agent-macos/Sources/EgressViewAgentCore/AgentAnthropicClient.swift');
 const controller = read('apps/agent-macos/Xcode/Host/AgentOllamaController.swift');
-const panel = read('apps/agent-macos/Xcode/Host/AgentInsightPanel.swift');
 const settings = read('apps/agent-macos/Xcode/Host/HubDeliveryController.swift');
 
 describe('macOS Agent Anthropic provider safety boundary', () => {
