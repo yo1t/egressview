@@ -299,6 +299,10 @@ struct AgentNotificationDetailView: View {
             } else if let attempts = entry.details?.decoyAttempts, !attempts.isEmpty {
                 Text(entry.body).font(.callout).fixedSize(horizontal: false, vertical: true)
                 AgentDecoyAttemptList(attempts: attempts)
+            } else if let arrivals = entry.details?.internetArrivals {
+                Text(entry.body).font(.callout).fixedSize(horizontal: false, vertical: true)
+                Text(AgentInternetGlance.count(arrivals)).font(.callout)
+                AgentInternetPorts(arrivals: arrivals)
             } else {
                 Text(entry.body).font(.callout).fixedSize(horizontal: false, vertical: true)
                 if entry.kind == .threat || entry.kind == .outboundAnomaly {

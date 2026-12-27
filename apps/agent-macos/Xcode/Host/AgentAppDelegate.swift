@@ -146,6 +146,15 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
                 self?.notificationCoordinator.announceDecoyAttempts()
             }
         },
+        // Counts of what reached this Mac from the internet (P3-225). Shown and
+        // told here; neither the Hub nor AI is given them.
+        internetArrivalHandler: { [weak self] arrivals in
+            DispatchQueue.main.async {
+                guard self?.isPreparedForRemoval == false else { return }
+                AgentDecoyWatchModel.shared.record(arrivals)
+                self?.notificationCoordinator.announceInternetArrivals()
+            }
+        },
         // For the chart above the connection log, and nothing else.
         appTrafficHandler: { report in
             DispatchQueue.main.async { AgentAppTrafficModel.shared.record(report) }
@@ -208,6 +217,7 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
             monitoringActive: currentMonitoringStatus.usesNetworkExtension,
             countingEnabled: PacketCountingPreferences().isEnabled
         )
+        AgentDecoyWatchModel.shared.checkAddresses()
         AgentAppTrafficModel.shared.update(
             monitoringActive: currentMonitoringStatus.usesNetworkExtension,
             countingEnabled: PacketCountingPreferences().isEnabled

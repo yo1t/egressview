@@ -158,6 +158,7 @@ struct AgentMainView: View {
                 Spacer()
                 AgentDecoyBadge(
                     state: decoyWatch.state, attempts: decoyWatch.log.attempts, unseen: decoyWatch.unseen,
+                    internet: decoyWatch.internet,
                     onSeen: { decoyWatch.markSeen($0) }
                 )
                 AgentMonitoringBadge(state: model.monitoring.badge, detail: model.monitoring.label)

@@ -220,6 +220,7 @@ final class AgentMonitoringController {
         diagnosticsHandler: @escaping (QUICFeasibilityDiagnostics) -> Void = { _ in },
         flowDiagnosticsHandler: @escaping (FlowCaptureDiagnostics, FlowPersistenceDiagnostics) -> Void = { _, _ in },
         inboundProbeHandler: @escaping ([InboundProbeSummary]) -> Void = { _ in },
+        internetArrivalHandler: @escaping (InternetArrivals) -> Void = { _ in },
         appTrafficHandler: @escaping (AppTrafficReport) -> Void = { _ in }
     ) {
         let gateState = MonitoringGateState()
@@ -312,6 +313,7 @@ final class AgentMonitoringController {
                 diagnosticsHandler: diagnosticsHandler,
                 flowDiagnosticsHandler: flowDiagnosticsHandler,
                 inboundProbeHandler: inboundProbeHandler,
+                internetArrivalHandler: internetArrivalHandler,
                 appTrafficHandler: appTrafficHandler
             )
         }

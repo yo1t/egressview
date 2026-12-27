@@ -19,6 +19,9 @@ import Foundation
     /// (P3-191). Each is handed over once. Optional, so a Host can talk to an
     /// extension built before it.
     @objc optional func drainInboundProbes(withReply reply: @escaping (Data) -> Void)
+    /// Connection requests from the internet in the last hour (P3-225). Empty
+    /// while the packet filter is not running.
+    @objc optional func readInternetArrivals(withReply reply: @escaping (Data) -> Void)
     /// What each application sent and received since the last call. Empty
     /// while headers are not being counted.
     @objc optional func drainAppTraffic(withReply reply: @escaping (Data) -> Void)

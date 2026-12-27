@@ -357,6 +357,33 @@ enum RenderCheck {
                 }
             }
 
+            // On the internet itself, and reached from it (P3-225).
+            let reached = InternetArrivals(
+                requests: 214, sources: 97,
+                decoyPorts: [.init(port: 23, requests: 48), .init(port: 3389, requests: 13)],
+                otherPorts: [22, 445, 8080, 5555, 8443].map { .init(port: $0, requests: 30) }, lastAt: day
+            )
+            let few = InternetArrivals(requests: 3, sources: 1, otherPorts: [.init(port: 22, requests: 3)], lastAt: day)
+            for (name, state, internet) in [
+                ("quiet", DecoyWatchState.watching, AgentInternetGlance(isDirect: true, arrivals: InternetArrivals(requests: 0, sources: 0))),
+                ("not-counted", .countingOff, AgentInternetGlance(isDirect: true, arrivals: nil)),
+                ("reached", .watching, AgentInternetGlance(isDirect: true, arrivals: reached)),
+                ("behind-router", .watching, AgentInternetGlance(isDirect: false, arrivals: few)),
+            ] {
+                save(AgentDecoyDetail(state: state, attempts: tried, internet: internet)
+                        .padding(16).frame(width: 420, alignment: .leading),
+                     width: 420, height: 760, to: "\(output)/internet-detail-\(name)-\(language).png")
+                for width in [1_094.0, 1_600] {
+                    save(AgentInsightMetrics(
+                            context: sampleInsightContext(day),
+                            decoys: AgentDecoyGlance(state: state, count: "2", attempts: tried, unseen: [], internet: internet),
+                            showsDecoys: .constant(false), decoysSeen: { _ in }
+                         ).fixedSize(horizontal: false, vertical: true).padding(16),
+                         width: width + 32, height: 200,
+                         to: "\(output)/internet-metrics-\(name)-\(Int(width))-\(language).png")
+                }
+            }
+
             // The badge once the AWS sign-in ended, from the click to the code.
             for (name, code, running, failure) in [
                 ("ended", nil, false, nil), ("opening", nil, true, nil), ("code", "ABCD-EFGH", true, nil),

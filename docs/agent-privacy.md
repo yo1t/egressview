@@ -217,6 +217,20 @@ What it does, and what it does not:
   among the example numbers.
   No packet content is read. This is how a phone probing devices on the LAN
   is noticed.
+- **It counts connection requests that reach this Mac from the internet, on
+  this Mac only.** For incoming TCP SYNs to ports below 49152 whose sender is on
+  the internet, it keeps in memory, for one hour, the senders' addresses and how
+  many requests each port got. The app receives only the numbers (requests,
+  senders, port numbers, the time of the last one and which of this Mac's
+  addresses it was sent to) and shows them on the honeypot card. It tells you
+  once on each network, and remembers the first part of this Mac's address on
+  up to 50 networks for that. The notice keeps those numbers in the notification
+  history. No sender's address is written to disk, and none of this is sent to
+  your Hub or to AI. Senders that share the first 56 bits of this Mac's IPv6
+  address are taken for devices in the same home and left out. To say whether
+  this Mac is directly on the internet, the app reads the addresses of its own
+  network interfaces and asks no outside service. "Watch the honeypot ports"
+  turns off the display and the notice.
 - **It shows which apps are busiest now.** The same four numbers are added up
   per application every second and handed to the app, which draws the top ten
   of the last 30 minutes above the connection log. That half hour is kept in

@@ -74,6 +74,10 @@ final class FullMonitoringXPCServer: NSObject, NSXPCListenerDelegate, FullMonito
         reply(probes.isEmpty ? Data() : ((try? FullMonitoringXPC.encoder().encode(probes)) ?? Data()))
     }
 
+    func readInternetArrivals(withReply reply: @escaping (Data) -> Void) {
+        reply(PacketCounting.probes.internetArrivals().flatMap { try? FullMonitoringXPC.encoder().encode($0) } ?? Data())
+    }
+
     func drainAppTraffic(withReply reply: @escaping (Data) -> Void) {
         reply(PacketCounting.appTraffic().flatMap { try? FullMonitoringXPC.encoder().encode($0) } ?? Data())
     }
