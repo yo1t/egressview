@@ -1378,3 +1378,9 @@
 "The windows are closed" = "ウィンドウを閉じました";
 "Recording continues. To quit, choose Quit EgressView Agent from this icon's menu." = "記録は続いています。終了するときは、このアイコンのメニューから「EgressView Agentを終了」を選びます。";
 "EgressView Agent is still running. To quit, choose Quit EgressView Agent from this icon's menu." = "EgressView Agentは動いたままです。終了するときは、このアイコンのメニューから「EgressView Agentを終了」を選びます。";
+"Records and shows what this Mac sends out to the network" = "このMacの外向き通信を記録して見せるアプリです";
+"Website" = "ホームページ";
+"Source code" = "ソースコード";
+"License" = "ライセンス";
+"A commercial license is available separately" = "商用ライセンスは別途提供しています";
+"Licenses of the included components" = "同梱部品のライセンス";

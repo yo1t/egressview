@@ -155,6 +155,15 @@ describe('macOS Agent App Sandbox boundary', () => {
     assert.match(english, /"About EgressView Agent" = "About EgressView Agent";/);
     assert.match(japanese, /"About EgressView Agent" = "EgressView Agentについて";/);
 
+    // The same copyright line as the README, and links a person can follow.
+    const holder = /2024-2026 Yoichi Takizawa/;
+    assert.match(fs.readFileSync(path.join(root, 'README.md'), 'utf8'), holder);
+    assert.match(
+      fs.readFileSync(path.join(root, 'apps/agent-macos/Xcode/Host/Info.plist'), 'utf8'),
+      /<key>NSHumanReadableCopyright<\/key>\s*<string>Copyright © 2024-2026 Yoichi Takizawa<\/string>/
+    );
+    assert.match(appDelegate, /AgentAboutText\.credits/);
+
     const project = fs.readFileSync(
       path.join(root, 'apps/agent-macos/EgressViewAgent.xcodeproj/project.pbxproj'),
       'utf8'
