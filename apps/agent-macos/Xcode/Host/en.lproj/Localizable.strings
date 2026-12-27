@@ -757,6 +757,7 @@
 "Sent" = "Sent";
 "Unusual outbound traffic detected" = "Unusual outbound traffic detected";
 "Outbound traffic was %@ in 15 minutes, compared with a usual %@. This is a behavioural anomaly, not a malware verdict." = "Outbound traffic was %@ in 15 minutes, compared with a usual %@. This is a behavioural anomaly, not a malware verdict.";
+"Outbound traffic was %@ in 15 minutes, compared with a usual %@. Most of it was a few large transfers. This is a behavioural anomaly, not a malware verdict." = "Outbound traffic was %@ in 15 minutes, compared with a usual %@. Most of it was a few large transfers. This is a behavioural anomaly, not a malware verdict.";
 "Outbound traffic was %@ across %lld applications and %lld destinations in 15 minutes, compared with a usual %@. No single application dominated it. This is a behavioural anomaly, not a malware verdict." = "Outbound traffic was %1$@ across %2$lld applications and %3$lld destinations in 15 minutes, compared with a usual %4$@. No single application dominated it. This is a behavioural anomaly, not a malware verdict.";
 "Open Network status or Connection log to review the applications and destinations involved." = "Open Network status or Connection log to review the applications and destinations involved.";
 
@@ -819,6 +820,7 @@
 "Which applications and destinations sent it was not recorded for this anomaly. It was found before EgressView Agent 0.5.97, which began keeping them." = "Which applications and destinations sent it was not recorded for this anomaly. It was found before EgressView Agent 0.5.97, which began keeping them.";
 "Large transfer" = "Large transfer";
 "Spread across many applications and destinations" = "Spread across many applications and destinations";
+"A few large transfers" = "A few large transfers";
 "Outbound anomalies in this period" = "Outbound anomalies in this period";
 "No 15-minute window in this period sent unusually much compared with this Mac's usual level." = "No 15-minute window in this period sent unusually much compared with this Mac's usual level.";
 "Showing the newest %1$lld of %2$lld." = "Showing the newest %1$lld of %2$lld.";
@@ -1378,5 +1380,3 @@
 "The windows are closed" = "The windows are closed";
 "Recording continues. To quit, choose Quit EgressView Agent from this icon's menu." = "Recording continues. To quit, choose Quit EgressView Agent from this icon's menu.";
 "EgressView Agent is still running. To quit, choose Quit EgressView Agent from this icon's menu." = "EgressView Agent is still running. To quit, choose Quit EgressView Agent from this icon's menu.";
-"A few large transfers" = "A few large transfers";
-"Outbound traffic was %@ in 15 minutes, compared with a usual %@. Most of it was a few large transfers. This is a behavioural anomaly, not a malware verdict." = "Outbound traffic was %@ in 15 minutes, compared with a usual %@. Most of it was a few large transfers. This is a behavioural anomaly, not a malware verdict.";
