@@ -140,10 +140,11 @@ hour". It and its answer are **not** sent to the Hub.
 
 ### What an AI question carries
 
-Only when you ask. For a cloud provider, up to macOS agent 0.5.184 and on
-Windows, the app also asks you to confirm each question. From macOS agent
-0.5.185 it does not: the question goes as soon as you ask it, and the line
-under the question box names where it goes. Cloud providers stay off until you
+Only when you ask. For a cloud provider, up to macOS agent 0.5.184 and
+Windows agent 0.1.225, the app also asks you to confirm each question. From
+macOS agent 0.5.185 and Windows agent 0.1.226 it does not: the question goes as
+soon as you ask it. On the Mac, the line under the question box names where it
+goes. Cloud providers stay off until you
 turn one on in Settings. **See what is sent** beside the question shows the
 very text (up to macOS agent 0.5.171 and Windows agent 0.1.214, **AI context
 preview** on the same tab).
