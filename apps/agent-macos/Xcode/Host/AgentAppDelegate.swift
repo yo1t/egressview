@@ -264,6 +264,16 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Opened from Finder, Launchpad or Spotlight while it is already running.
+    /// With no window open nothing used to appear, which looked like an app
+    /// that did not start.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        // With a window open, macOS brings it forward or out of the Dock.
+        guard !dockPresence.hasOpenWindow else { return true }
+        openObservations()
+        return false
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         // Says goodbye. Everything that does not reach this line is, by that
         // absence, an unexpected ending -- which is the only way a process that

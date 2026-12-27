@@ -35,6 +35,11 @@ describe('ウィンドウを開いている間だけDockに出る (P3-220)', () 
     assert.doesNotMatch(delegate, /applicationShouldTerminate\b/);
   });
 
+  it('動いている間に開き直すと、ウィンドウがなければメイン画面を出す', () => {
+    const reopen = between(delegate, 'func applicationShouldHandleReopen', '\n    }\n');
+    assert.match(reopen, /guard !dockPresence\.hasOpenWindow else \{ return true \}\s+openObservations\(\)\s+return false/);
+  });
+
   it('記録しているときだけ「記録は続く」と書く', () => {
     assert.match(delegate, /case \.fullActive, \.lightweight: return true\s+default: return false/);
     assert.match(delegate, /isRecording \? L\("Close All Windows \(Recording Continues\)"\) : L\("Close All Windows \(Keep Running\)"\)/);
