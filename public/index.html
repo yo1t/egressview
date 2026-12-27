@@ -1419,6 +1419,11 @@
   <!-- ── Notification Log View ─────────────────────────────────────────── -->
   <div id="notif-log-container" class="activity-view">
     <section class="vuln-watch-status" id="vuln-watch-status" aria-live="polite" hidden></section>
+    <!-- Slack messages asked not to come for a while -->
+    <details id="notif-mutes" class="notif-mutes" hidden>
+      <summary><strong id="notif-mutes-count"></strong><span id="notif-mutes-lead"></span></summary>
+      <div id="notif-mutes-body"></div>
+    </details>
     <div class="log-header">
       <span class="log-title" data-i18n="notif-log.title">🔔 検出ログ</span>
       <span id="notif-log-count" class="activity-count"></span>
@@ -1468,6 +1473,46 @@
           <button class="settings-close" id="notif-log-detail-close" type="button">✕</button>
         </div>
         <div class="threat-detail-body" id="notif-log-detail-body"></div>
+      </div>
+    </div>
+    <!-- Mute one detection -->
+    <div id="notif-mute-overlay" class="threat-detail-overlay hidden">
+      <div class="threat-detail-card notif-mute-sheet" role="dialog" aria-modal="true" aria-labelledby="notif-mute-sheet-title">
+        <div class="notif-mute-sheet-header">
+          <strong id="notif-mute-sheet-title" data-i18n="notif-mute.sheet.title">しばらくSlackで知らせない</strong>
+          <button class="settings-close" id="notif-mute-close" type="button" aria-label="Close">✕</button>
+        </div>
+        <div class="notif-mute-sheet-body">
+          <div>
+            <span class="notif-mute-label" data-i18n="notif-mute.sheet.target">止める対象</span>
+            <strong id="notif-mute-place" class="notif-mute-place"></strong>
+            <span id="notif-mute-what" class="notif-mute-note"></span>
+          </div>
+          <div>
+            <span class="notif-mute-label" data-i18n="notif-mute.sheet.until">いつまで</span>
+            <div class="notif-mute-days" id="notif-mute-days">
+              <button type="button" class="notif-mute-btn" data-days="1" data-i18n="notif-mute.sheet.day1">1日</button>
+              <button type="button" class="notif-mute-btn" data-days="7" data-i18n="notif-mute.sheet.day7">7日</button>
+              <button type="button" class="notif-mute-btn" data-days="30" data-i18n="notif-mute.sheet.day30">30日</button>
+              <span id="notif-mute-until"></span>
+            </div>
+          </div>
+          <label>
+            <span class="notif-mute-label" data-i18n="notif-mute.sheet.note">メモ（なくても可）</span>
+            <input type="text" id="notif-mute-note" maxlength="200" autocomplete="off" data-i18n-placeholder="notif-mute.sheet.notePlaceholder" placeholder="例: 起動時にいつも出る">
+          </label>
+          <div class="notif-mute-still">
+            <strong data-i18n="notif-mute.sheet.still">次のときは、これまでどおり知らせます</strong>
+            <ul id="notif-mute-still"></ul>
+          </div>
+          <p class="notif-mute-note" id="notif-mute-also"></p>
+          <p class="notif-mute-note" data-i18n="notif-mute.sheet.about">止まるのはHubからのSlackだけです。検出ログには残ります。MacやWindowsのAgentが出す通知は、それぞれのAgentで止めてください。</p>
+        </div>
+        <div class="notif-mute-sheet-actions">
+          <span id="notif-mute-error" class="notif-mute-error" role="status"></span>
+          <button type="button" class="notif-mute-btn" id="notif-mute-cancel" data-i18n="notif-mute.sheet.cancel">キャンセル</button>
+          <button type="button" class="notif-mute-btn notif-mute-save" id="notif-mute-save" data-i18n="notif-mute.sheet.save">止める</button>
+        </div>
       </div>
     </div>
   </div>

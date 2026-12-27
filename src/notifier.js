@@ -4,6 +4,7 @@ const logger = require('./logger');
 const https = require('https');
 const vulnMessages = require('./vuln-messages');
 const { SERVICE_NAMES } = require('./relay-service-detector');
+const { subjectOfEntry, newsKey } = require('./notification-mutes');
 
 let _enabled = false;
 let _token = '';
@@ -124,22 +125,46 @@ function _restoreLowConfidence(now) {
   if (rows == null) return;
   _lowConfidenceRestored = true;
   for (const row of rows) {
-    if (row.threatConfidence !== 'low') continue;
+    if (row.threatConfidence !== 'low' || row.slackSent === 2) continue;
     const key = lowConfidenceKey({ src: row.src, source: row.threatSource, tag: row.threatTag });
     if (!(_lowConfidenceSeen.get(key) >= row.detectedAt)) _lowConfidenceSeen.set(key, row.detectedAt);
   }
 }
 
 /** Whether a low-confidence match was already reported in the last day. */
-function _lowConfidenceRepeat(entry, now = Date.now()) {
+function _lowConfidenceRepeat(entry, muted, now = Date.now()) {
   _restoreLowConfidence(now);
   for (const [key, at] of _lowConfidenceSeen) {
     if (now - at >= LOW_CONFIDENCE_REPEAT_MS) _lowConfidenceSeen.delete(key);
   }
-  const key = lowConfidenceKey({ src: entry.src, source: entry.threat.source, tag: entry.threat.tag });
+  // Its own key while muted: a listing covers more than one destination, and
+  // what was held back for one must not count as having told of the others.
+  const key = lowConfidenceKey({ src: entry.src, source: entry.threat.source, tag: entry.threat.tag }) + (muted ? '|muted' : '');
   if (_lowConfidenceSeen.has(key)) return true;
   _lowConfidenceSeen.set(key, now);
   return false;
+}
+
+// Slack messages the person asked not to get for a while (notification-mutes.js).
+let _mutes = null;
+function setMutes(mutes) { _mutes = mutes; }
+
+// What this module announced, told apart by program: the limits above speak
+// once per listing or destination, whichever program connected. While one of
+// those is muted, the rest are limited one by one instead, so that muting one
+// program does not also silence the next.
+const _announced = new Map();
+
+function _announcedWithin(subject, windowMs, now = Date.now()) {
+  const at = _announced.get(newsKey(subject));
+  return at != null && now - at < windowMs;
+}
+
+function _rememberAnnounced(subject, now = Date.now()) {
+  for (const [key, at] of _announced) {
+    if (now - at >= LOW_CONFIDENCE_REPEAT_MS) _announced.delete(key);
+  }
+  _announced.set(newsKey(subject), now);
 }
 
 // injectable for tests
@@ -236,18 +261,38 @@ function _buildMessage(entry, lang) {
 async function notify(entry) {
   if (!entry.threat) return false;
 
-  if (entry.threat.confidence === 'low' && _lowConfidenceRepeat(entry)) {
-    // No row and no Slack, but the AI threat rules still observe it.
-    if (_logCallback) _logCallback(entry, 'threat', false, { record: false });
-    return false;
+  const subject = _mutes ? subjectOfEntry('threat', entry) : null;
+  const muted = !!subject && _mutes.isMuted(subject);
+  const besideMute = !!subject && _mutes.isNewsBesideMute(subject);
+
+  if (entry.threat.confidence === 'low') {
+    const repeat = _lowConfidenceRepeat(entry, muted);
+    if (besideMute ? _announcedWithin(subject, LOW_CONFIDENCE_REPEAT_MS) : repeat) {
+      // No row and no Slack, but the AI threat rules still observe it.
+      if (_logCallback) _logCallback(entry, 'threat', false, { record: false, muted });
+      return false;
+    }
   }
 
   let slackSent = false;
+  let held = false;
+  // A repeat must not renew the limit, or steady traffic would never be news again.
+  let announced = entry.threat.confidence === 'low' && !muted;
 
   if (_enabled && _token && _userId && _detection.threat.slack) {
-    const key = `${entry.src}|${entry.dst}`;
+    // Its own key while muted, so that what is held back does not use up the
+    // hour of another program that reaches the same address.
+    const key = `${entry.src}|${entry.dst}${muted ? '|muted' : ''}`;
     const last = _cooldown.get(key);
-    if (!last || Date.now() - last >= _cooldownMs) {
+    const recent = besideMute
+      ? _announcedWithin(subject, _cooldownMs)
+      : last && Date.now() - last < _cooldownMs;
+    if (!recent && muted) {
+      _cooldown.set(key, Date.now());
+      held = true;
+      _mutes.countHeld(subject);
+    } else if (!recent) {
+      announced = true;
       _cooldown.set(key, Date.now());
       try {
         const result = await _httpPost({
@@ -265,7 +310,8 @@ async function notify(entry) {
   // Always call back: the consumer also feeds the AI threat rules from this
   // hook, and those must keep observing detections even when the operator has
   // silenced the history entry. `record` says whether to store the row.
-  if (_logCallback) _logCallback(entry, 'threat', slackSent, { record: _detection.threat.history });
+  if (subject && announced) _rememberAnnounced(subject);
+  if (_logCallback) _logCallback(entry, 'threat', slackSent, { record: _detection.threat.history, muted, held });
   return slackSent;
 }
 
@@ -407,9 +453,21 @@ function lanScanSummary(finding) {
  */
 async function notifyLanScan(finding) {
   let slackSent = false;
+  const probed = finding.kind === 'probed';
+  // The sender is the source when a device probed the computer, and the probed
+  // computer the destination, so the history row names the device to look at.
+  const entry = {
+    src: probed ? finding.sourceAddress : (finding.localAddress || null),
+    srcDnsName: probed ? null : (finding.hostName || null),
+    dst: probed || finding.kind === 'port-probe' ? finding.target : null,
+    dstHost: probed ? (finding.hostName || null) : null,
+    proto: probed ? (finding.networkProtocol || null) : null,
+    threat: { source: finding.processName || null, tag: lanScanSummary(finding), confidence: null },
+  };
+  const held = _heldBack('lanScan', 'lan_scan', entry);
   const minutes = Math.max(1, Math.round((finding.windowMs || 120000) / 60000));
   const detectedAt = (finding.windowStart || Date.now()) + (finding.windowMs || 0);
-  if (_enabled && _token && _userId && _detection.lanScan.slack) {
+  if (!held && _slackOn('lanScan')) {
     const L = _LAN_SCAN_MSG[_language] || _LAN_SCAN_MSG.ja;
     const sample = (finding.sample || []).join(', ');
     const host = finding.hostName || finding.localAddress || '?';
@@ -438,18 +496,7 @@ async function notifyLanScan(finding) {
     }
   }
   if (_logCallback) {
-    // Probed: the sender is the source and the probed computer the
-    // destination, so the history row names the device to look at.
-    const probed = finding.kind === 'probed';
-    _logCallback({
-      src: probed ? finding.sourceAddress : (finding.localAddress || null),
-      srcDnsName: probed ? null : (finding.hostName || null),
-      dst: probed || finding.kind === 'port-probe' ? finding.target : null,
-      dstHost: probed ? (finding.hostName || null) : null,
-      proto: probed ? (finding.networkProtocol || null) : null,
-      threat: { source: finding.processName || null, tag: lanScanSummary(finding), confidence: null },
-      lastSeen: detectedAt,
-    }, 'lan_scan', slackSent, { record: _detection.lanScan.history });
+    _logCallback({ ...entry, lastSeen: detectedAt }, 'lan_scan', slackSent, { record: _detection.lanScan.history, held });
   }
   return slackSent;
 }
@@ -520,9 +567,20 @@ async function notifyAgentSilent(finding, now = Date.now()) {
 
 // ─── Vulnerability-surge detections (P3-201, P3-202, P3-203) ────────────────
 
+const _slackOn = kind => !!(_enabled && _token && _userId && _detection[kind].slack);
+
+/** Whether a mute keeps this message back; counted only when it would have gone. */
+function _heldBack(kind, type, entry) {
+  if (!_mutes || !_slackOn(kind)) return false;
+  const subject = subjectOfEntry(type, entry);
+  if (!subject || !_mutes.isMuted(subject)) return false;
+  _mutes.countHeld(subject);
+  return true;
+}
+
 /** Sends one Slack text for a detection kind when that channel is on. */
 async function _sendDetectionText(kind, text, label) {
-  if (!(_enabled && _token && _userId && _detection[kind].slack)) return false;
+  if (!_slackOn(kind)) return false;
   try {
     const result = await _httpPost({ channel: _userId, text }, _token);
     if (!result.ok) { logger.error(`[notifier] ${label} Slack error:`, result.error); return false; }
@@ -723,38 +781,39 @@ async function notifyRouterExposure({ routerId, name, ip, opened, behindNat }, n
 
 /** A LAN device that tried a decoy port of an Agent's computer (decoy-ports.js). */
 async function notifyDecoyPort(finding) {
-  const slackSent = await _sendDetectionText('decoyPort', vulnMessages.decoyPort(finding, _language), 'decoy-port');
-  if (_logCallback) {
-    _logCallback({
-      src: finding.sourceAddress,
-      srcDnsName: null,
-      dst: finding.localAddress || null,
-      dstHost: finding.hostName || null,
-      dport: finding.ports.length === 1 ? finding.ports[0] : null,
-      proto: 'tcp',
-      threat: {
-        source: null,
-        tag: JSON.stringify({ kind: 'decoy-port', agentId: finding.agentId, host: finding.hostName || null, ports: finding.ports }),
-        confidence: null,
-      },
-      lastSeen: finding.detectedAt,
-    }, 'decoy_port', slackSent, { record: _detection.decoyPort.history });
-  }
+  const entry = {
+    src: finding.sourceAddress,
+    srcDnsName: null,
+    dst: finding.localAddress || null,
+    dstHost: finding.hostName || null,
+    dport: finding.ports.length === 1 ? finding.ports[0] : null,
+    proto: 'tcp',
+    threat: {
+      source: null,
+      tag: JSON.stringify({ kind: 'decoy-port', agentId: finding.agentId, host: finding.hostName || null, ports: finding.ports }),
+      confidence: null,
+    },
+    lastSeen: finding.detectedAt,
+  };
+  const held = _heldBack('decoyPort', 'decoy_port', entry);
+  const slackSent = !held
+    && await _sendDetectionText('decoyPort', vulnMessages.decoyPort(finding, _language), 'decoy-port');
+  if (_logCallback) _logCallback(entry, 'decoy_port', slackSent, { record: _detection.decoyPort.history, held });
   return slackSent;
 }
 
 /** A device that asked a cloud metadata address for credentials (cloud-metadata.js). */
 async function notifyCloudMetadata({ entry, program, detectedAt }) {
   const name = entry.srcMdnsName || entry.srcDnsName || entry.agentHost || entry.src;
-  const slackSent = await _sendDetectionText('cloudMetadata',
+  const logged = {
+    ...entry,
+    threat: { source: program, tag: JSON.stringify({ kind: 'cloud-metadata' }), confidence: null },
+    lastSeen: detectedAt,
+  };
+  const held = _heldBack('cloudMetadata', 'cloud_metadata', logged);
+  const slackSent = !held && await _sendDetectionText('cloudMetadata',
     vulnMessages.cloudMetadata({ name, src: entry.src || name, dst: entry.dst, program, detectedAt }, _language), 'cloud-metadata');
-  if (_logCallback) {
-    _logCallback({
-      ...entry,
-      threat: { source: program, tag: JSON.stringify({ kind: 'cloud-metadata' }), confidence: null },
-      lastSeen: detectedAt,
-    }, 'cloud_metadata', slackSent, { record: _detection.cloudMetadata.history });
-  }
+  if (_logCallback) _logCallback(logged, 'cloud_metadata', slackSent, { record: _detection.cloudMetadata.history, held });
   return slackSent;
 }
 
@@ -775,6 +834,7 @@ async function test() {
 function _setHttpPost(fn) { _httpPost = fn; }
 function _resetCooldown() {
   _cooldown.clear();
+  _announced.clear();
   _lowConfidenceSeen.clear();
   _threatHistoryLoader = null;
   _lowConfidenceRestored = false;
@@ -875,6 +935,7 @@ module.exports = {
   sendAiNotification,
   setLogCallback,
   setThreatHistoryLoader,
+  setMutes,
   test,
   verifyToken,
   lookupUser,

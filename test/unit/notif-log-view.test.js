@@ -144,6 +144,8 @@ function makeHarness({ logs = [], apiFetch = null } = {}) {
     appendDisplayScope: params => params,
     // The status above the log has its own module and test (smoke).
     loadVulnWatchStatus: () => {},
+    loadNotifMutes: () => {},
+    muteButton: () => null,
     apiFetch: apiFetch || (async () => ({ ok: true, json: async () => ({ logs }) })),
   };
 

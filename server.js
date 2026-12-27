@@ -34,6 +34,7 @@ const { createExposureWatch } = require('./src/router-exposure');
 const { createVulnWatch } = require('./src/vuln-watch');
 const { createRelayServiceWatch } = require('./src/relay-service-watch');
 const { createDecoyWatch } = require('./src/decoy-ports');
+const { createNotificationMutes, subjectOfEntry } = require('./src/notification-mutes');
 const { createMetadataWatch } = require('./src/cloud-metadata');
 const manualThreatModule = require('./src/manual-threat-lookup');
 const { manualThreatLookup } = manualThreatModule;
@@ -229,6 +230,10 @@ const aiNotificationService = createAiNotificationService({
 
 // ─── Config: load from / save to config file ─────────────────────────────────
 
+// Slack messages asked not to come for a while. Kept in the config file.
+const notificationMutes = createNotificationMutes({ onChange: () => saveConfig() });
+notifier.setMutes(notificationMutes);
+
 function loadConfig() {
   routerConfigState = migrateRouterConfigFile(CONFIG_FILE);
   const data = configIo.loadFileOrThrow(CONFIG_FILE);
@@ -273,6 +278,7 @@ function loadConfig() {
   applyConfigToAppState(appState, data, { isAllowedLogPath: utils.isAllowedLogPath, logger });
   if (data.slack) notifier.configure({ ...data.slack, language: appState.uiLanguage });
   if (data.detectionNotifications) notifier.configureDetection(data.detectionNotifications);
+  notificationMutes.load(data.notificationMutes);
   if (data.manualThreat) manualThreatLookup.configure(data.manualThreat);
   if (data.ai) aiProvider.configure(data.ai);
   if (data.aiNotifications) aiNotificationService.configure(data.aiNotifications);
@@ -309,6 +315,7 @@ function saveConfig(sectionOverrides = {}) {
     backup:  backup.getConfig(),
     slack:   { ...notifier.getConfig(), tokenSet: undefined },
     detectionNotifications: notifier.getDetectionConfig(),
+    notificationMutes: notificationMutes.exportConfig(),
     adminToken: appState.adminToken,
     dnsmasq: { enabled: appState.dnsmasqEnabled, logFile: appState.dnsmasqLogFile },
     inspect: { enabled: appState.inspectEnabled, logFile: appState.inspectLogFile },
@@ -488,7 +495,7 @@ const ingestAuditSummary = createIngestAuditSummary({ append: event => authAudit
 // sender and protocol.
 const inboundProbeCooldown = new Map();
 // One attempt on a port nobody should need (P3-208).
-const decoyWatch = createDecoyWatch({ notifier, history, logger });
+const decoyWatch = createDecoyWatch({ notifier, history, logger, mutes: notificationMutes });
 // A program on an Agent's computer looking around the LAN: one notification
 // per program and kind an hour (the check itself runs after startup below).
 const lanScanCooldown = createLanScanCooldown();
@@ -552,7 +559,7 @@ const routeCtx = {
   getAdminToken:       () => appState.adminToken,
   asus, yamaha, cisco, enrichment, threatIntel, notifier, history, devices, deviceId, backup,
   dnsmasqLog, inspectSyslog, dhcpdSyslog,
-  runtime, notes, io, beacons, sessions, authPassword,
+  runtime, notes, io, beacons, notificationMutes, sessions, authPassword,
   authAudit, authCookies, oidc, apiIdentities,
   agentIdentities, agentIngest, requireAgent, dbWorker, dbReadWorker, historyReader,
   onInboundProbes: reportInboundProbes,
@@ -630,8 +637,10 @@ notifier.setLogCallback((entry, type, slackSent, options = {}) => {
   // `record: false` silences the history row only. Threat observation still
   // runs so the AI event rules keep their input; silencing the log must not
   // disable a separate feature the operator did not touch.
-  if (options.record !== false) history.logNotification(entry, type, slackSent);
-  if (type === 'threat') aiNotificationService.observeThreat(entry);
+  if (options.record !== false) history.logNotification(entry, type, options.held ? 'held' : slackSent);
+  // A muted match does not start an AI analysis either: that would send the
+  // same thing to Slack in other words.
+  if (type === 'threat' && !options.muted) aiNotificationService.observeThreat(entry);
 });
 // The once-a-day limit for low-confidence threat matches survives a restart.
 notifier.setThreatHistoryLoader(since => history.getRecentNotifications('threat', since));
@@ -643,6 +652,7 @@ runtime.init({
   asus, yamaha, cisco, dhcpdSyslog, beacons,
   metadataWatch: createMetadataWatch({
     notifier, history, logger,
+    isNewsBesideMute: entry => notificationMutes.isNewsBesideMute(subjectOfEntry('cloud_metadata', entry)),
     deviceOfAgentHost: hostName => {
       try { return devices.getByAgentHost(hostName); }
       catch (error) { logger.warn('[cloud-metadata] could not look up an Agent computer:', error.message); return null; }

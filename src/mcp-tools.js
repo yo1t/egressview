@@ -84,7 +84,7 @@ function alertFromLogRow(r) {
     feed:       r.threatSource || null,
     confidence: r.threatConfidence || null,
     detail:     r.threatTag || null,
-    slackSent:  Boolean(r.slackSent),
+    slackSent:  r.slackSent === 1,
   };
 }
 

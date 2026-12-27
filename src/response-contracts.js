@@ -574,6 +574,38 @@ function createRegistry() {
     relayServices: z.array(z.string()),
   }).loose());
 
+  // GET /api/notification-mutes -- at most 50 active and 50 ended.
+  const muteSubject = z.strictObject({
+    kind: z.enum(['threat', 'cloud_metadata', 'decoy_port', 'lan_scan']),
+    mac: z.string().nullable(),
+    address: z.string().nullable(),
+    label: z.string().nullable(),
+    program: z.string().nullable(),
+    destination: z.string().nullable(),
+    destinationLabel: z.string().nullable(),
+    agentId: z.string().nullable(),
+    ports: z.array(z.number()),
+    scan: z.string().nullable(),
+  });
+  const mute = z.strictObject({
+    id: z.string(),
+    subject: muteSubject,
+    note: z.string(),
+    mutedAt: z.number(),
+    expiresAt: z.number(),
+    removedAt: z.number().nullable(),
+    held: z.number(),
+    lastHeldAt: z.number().nullable(),
+    active: z.boolean(),
+    endedAt: z.number().nullable(),
+  });
+  registry.declare('GET /api/notification-mutes', 200, z.strictObject({
+    active: z.array(mute), ended: z.array(mute), dayChoices: z.array(z.number()),
+  }));
+  registry.declare('GET /api/notification-mutes/candidate', 200, z.strictObject({
+    subject: muteSubject, mutedUntil: z.number().nullable(),
+  }));
+
   // GET /api/vuln-watch -- KEV catalogue state, router firmware and the
   // quiet-device check (P3-201..P3-203). Read-only; the router list is as
   // long as the configured routers (capped by MAX_ROUTERS).

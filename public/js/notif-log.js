@@ -5,6 +5,7 @@ import { selectedMac, selectedIp, updateSideHighlight, clearSelection } from './
 import { apiFetch } from './auth-socket.js?v=__ASSET_VERSION__';
 import { appendDisplayScope } from './display-scope.js?v=__ASSET_VERSION__';
 import { nlMode } from './view-tabs.js?v=__ASSET_VERSION__';
+import { loadNotifMutes, muteButton } from './notif-mutes.js?v=__ASSET_VERSION__';
 import { loadVulnWatchStatus, openingText } from './vuln-watch-status.js?v=__ASSET_VERSION__';
 
 var nlAllRows = [];
@@ -12,6 +13,12 @@ var nlSortState = { col: 'detectedAt', dir: 'desc' };
 var nlFilters = {}; // col → { mode, value }
 var nlActiveFilterCol = null;
 
+
+// 2: kept back by a mute (notif-mutes.js).
+function nlSlackLabel(row) {
+  if (row.slackSent === 2) return t('notif-log.slack.held');
+  return row.slackSent ? t('notif-log.slack.sent') : t('notif-log.slack.none');
+}
 
 function nlTypeLabel(type) {
   if (type === 'threat') return t('notif-log.type.threat');
@@ -87,7 +94,7 @@ const METADATA_ADDRESSES = new Set(['169.254.169.254', '169.254.170.2', '169.254
 
 function nlRelabel(row) {
   if (row.type !== 'threat' || !METADATA_ADDRESSES.has(row.dst)) return row;
-  return { ...row, type: 'cloud_metadata', threatSource: null, threatTag: JSON.stringify({ kind: 'cloud-metadata' }) };
+  return { ...row, relabelled: true, type: 'cloud_metadata', threatSource: null, threatTag: JSON.stringify({ kind: 'cloud-metadata' }) };
 }
 
 function nlVuln(row) {
@@ -228,7 +235,7 @@ function nlCellValue(row, col) {
     case 'dst':       return row.dstHost && row.dstHost !== row.dst ? row.dstHost : (row.dst || '');
     case 'threatTag': return row.threatTag || '';
     case 'org':       return row.org || '';
-    case 'slackSent': return row.slackSent ? '1' : '0';
+    case 'slackSent': return String(row.slackSent || 0);
     default: return '';
   }
 }
@@ -323,6 +330,8 @@ function nlRender() {
       nlTypeLabel(row.type),
       { className: row.type === 'device' || row.type === 'new_device' ? 'notif-log-type-device' : 'notif-log-type-threat' }
     ));
+    const narrowMute = muteButton(row, 'narrow');
+    if (narrowMute) typeCell.appendChild(narrowMute);
     tr.appendChild(typeCell);
 
     const timeStr = row.detectedAt
@@ -352,11 +361,10 @@ function nlRender() {
       : vuln ? vuln.summary : (row.threatTag || row.threatSource || '—');
     nlAppendCell(tr, threatText, lanScan || agentSilent || vuln || row.threatTag ? 'notif-log-threat-text' : 'notif-log-subtle-text');
     nlAppendCell(tr, row.org || '—', 'notif-log-org-cell');
-    nlAppendCell(
-      tr,
-      row.slackSent ? t('notif-log.slack.sent') : t('notif-log.slack.none'),
-      row.slackSent ? 'notif-log-slack-sent' : 'notif-log-slack-cell'
-    );
+    const slackCell = nlAppendCell(tr, nlSlackLabel(row), row.slackSent === 2 ? 'notif-log-slack-held'
+      : row.slackSent ? 'notif-log-slack-sent' : 'notif-log-slack-cell');
+    const wideMute = muteButton(row, 'wide');
+    if (wideMute) slackCell.append(document.createElement('br'), wideMute);
     frag.appendChild(tr);
   }
   tbody.replaceChildren(frag);
@@ -415,7 +423,7 @@ function nlShowDetail(row) {
   const table = document.createElement('table');
   appendDetailRow(table, t('notif-log.detail.type'), nlTypeLabel(row.type));
   appendDetailRow(table, t('notif-log.detail.time'), timeStr);
-  appendDetailRow(table, t('notif-log.detail.slack'), row.slackSent ? t('notif-log.slack.sent') : t('notif-log.slack.none'));
+  appendDetailRow(table, t('notif-log.detail.slack'), nlSlackLabel(row));
   appendDetailSection(table, t('notif-log.detail.sec.src'));
   appendDetailRow(table, 'IP', row.src);
   appendDetailRow(table, t('notif-log.detail.srcName'), srcName !== row.src ? srcName : '');
@@ -574,6 +582,7 @@ function nlSetLoading(loading) {
 async function loadNotifLog() {
   if (!nlMode) return;
   loadVulnWatchStatus();
+  loadNotifMutes();
   nlSetLoading(true);
   try {
     const params = appendDisplayScope(new URLSearchParams());

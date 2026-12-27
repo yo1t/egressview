@@ -96,6 +96,11 @@ const HTTP_ROUTE_MATRIX = Object.freeze([
   httpRoute('GET', '/api/config/manual-threat', ACCESS.PERMISSION, [R.SETTINGS_WRITE]),
   httpRoute('GET', '/api/config/slack', ACCESS.PERMISSION, [R.SETTINGS_WRITE]),
   httpRoute('GET', '/api/config/detection-notifications', ACCESS.PERMISSION, [R.SETTINGS_WRITE]),
+  // A mute decides which Slack messages come, as the switches above do.
+  httpRoute('GET', '/api/notification-mutes', ACCESS.PERMISSION, [R.SETTINGS_WRITE]),
+  httpRoute('GET', '/api/notification-mutes/candidate', ACCESS.PERMISSION, [R.SETTINGS_WRITE]),
+  httpRoute('POST', '/api/notification-mutes', ACCESS.PERMISSION, [R.SETTINGS_WRITE]),
+  httpRoute('DELETE', '/api/notification-mutes/:id', ACCESS.PERMISSION, [R.SETTINGS_WRITE]),
   // Router models and firmware revisions: as sensitive as the router settings.
   httpRoute('GET', '/api/vuln-watch', ACCESS.PERMISSION, [R.SETTINGS_WRITE]),
   httpRoute('GET', '/api/ai/notification-config', ACCESS.PERMISSION, [R.SETTINGS_WRITE]),

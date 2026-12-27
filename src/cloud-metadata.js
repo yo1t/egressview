@@ -37,8 +37,11 @@ function programName(process) {
  * restart. A router sees the same connection as an Agent but not the program,
  * so a sighting without a name is dropped once the device has been reported.
  */
-function createMetadataWatch({ notifier, history, logger, deviceOfAgentHost = () => null, now = () => Date.now() }) {
+function createMetadataWatch({ notifier, history, logger, deviceOfAgentHost = () => null, isNewsBesideMute = () => false, now = () => Date.now() }) {
   const last = new Map();
+  // The same, told apart by address: used while the device is muted for one of
+  // them, so that the muted address does not hide the next until tomorrow.
+  const announced = new Map();
   let restored = false;
   const keyOf = (device, program) => JSON.stringify([device, program || '']);
   const deviceOf = row => row.srcMac || row.src || row.srcDnsName || '';
@@ -70,7 +73,10 @@ function createMetadataWatch({ notifier, history, logger, deviceOfAgentHost = ()
     const rows = history.getRecentNotifications('cloud_metadata', now() - METADATA_REPEAT_MS);
     if (rows == null) return false;
     restored = true;
-    for (const row of rows) remember(deviceOf(row), row.threatSource, row.detectedAt);
+    for (const row of rows) {
+      remember(deviceOf(row), row.threatSource, row.detectedAt);
+      announced.set(JSON.stringify([deviceOf(row), row.threatSource || '', row.dst]), row.detectedAt);
+    }
     return true;
   }
 
@@ -78,11 +84,16 @@ function createMetadataWatch({ notifier, history, logger, deviceOfAgentHost = ()
     if (!isCloudMetadataAddress(seen.dst) || !restore()) return false;
     const entry = identify(seen);
     const at = now();
-    for (const [key, time] of last) if (at - time >= METADATA_REPEAT_MS) last.delete(key);
+    for (const seenAt of [last, announced]) {
+      for (const [key, time] of seenAt) if (at - time >= METADATA_REPEAT_MS) seenAt.delete(key);
+    }
     const device = deviceOf(entry);
     const program = programName(entry.process);
-    if (last.has(keyOf(device, program))) return false;
+    const fineKey = JSON.stringify([device, program || '', entry.dst]);
+    const repeat = isNewsBesideMute({ ...entry, threat: { source: program } }) ? announced.has(fineKey) : last.has(keyOf(device, program));
+    if (repeat) return false;
     remember(device, program, at);
+    announced.set(fineKey, at);
     logger.warn(`[cloud-metadata] ${entry.src || entry.srcDnsName || '?'} (${program || 'unknown program'}) connected to ${entry.dst}`);
     await notifier.notifyCloudMetadata({ entry, program, detectedAt: at });
     return true;
