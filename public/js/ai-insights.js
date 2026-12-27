@@ -23,6 +23,7 @@ import {
 } from './ai-providers.js?v=__ASSET_VERSION__';
 import { refreshAiUsage } from './ai-usage.js?v=__ASSET_VERSION__';
 import { rangeFromQuestion } from './ai-question-range.js?v=__ASSET_VERSION__';
+import { aiVerdictNodes } from './ai-verdict.js?v=__ASSET_VERSION__';
 import { renderInlineFormatted } from './ai-inline-format.js?v=__ASSET_VERSION__';
 import {
   closeNotificationConfirmation,
@@ -267,7 +268,8 @@ function renderChatMessages(messages) {
         });
       meta.textContent = `${identity} · ${usage} · ${scopeMeta}`;
     }
-    item.replaceChildren(body, meta);
+    // The view and its buttons stay with the period and source asked about.
+    item.replaceChildren(...aiVerdictNodes(message.verdict, { from: message.rangeFrom, scope }), body, meta);
     return item;
   }));
   container.scrollTop = container.scrollHeight;
@@ -428,13 +430,16 @@ async function analyzeCurrentRange() {
   const now = Date.now();
   const { from, to } = selectedFactsRange(now);
   const result = document.getElementById('ai-analysis-result');
+  const view = document.getElementById('ai-analysis-verdict');
   const meta = document.getElementById('ai-analysis-meta');
+  const scope = getDisplayScope();
   const error = document.getElementById('ai-error');
   analysisController = new AbortController();
   setAnalysisRunning(true);
   error.classList.remove('is-visible');
   errorFromFacts = false;
   result.textContent = t('ai.analysis.running');
+  view.replaceChildren();
   meta.textContent = '';
   try {
     const configResponse = await apiFetch(`${_BASE}/api/config/ai`, { signal: analysisController.signal });
@@ -454,6 +459,7 @@ async function analyzeCurrentRange() {
     const body = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(body.error || t('ai.analysis.failed'));
     renderInlineFormatted(result, body.text);
+    view.replaceChildren(...aiVerdictNodes(body.verdict, { from, scope }));
     lastAnalysis = { text: body.text, from, to };
     meta.textContent = tVars('ai.analysis.meta', {
       provider: body.provider,

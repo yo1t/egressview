@@ -87,6 +87,7 @@ const APP_SCRIPT_FILES = [
   'router-settings.js',
   'agent-view.js',
   'daily-changes.js',
+  'ai-verdict.js',
   'recent-app-traffic.js',
   'notif-mutes.js',
   'main.js',

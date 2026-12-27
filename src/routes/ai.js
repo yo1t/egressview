@@ -5,7 +5,8 @@ const { z } = require('zod');
 const { parseRequest } = require('../http-validation');
 const { buildAiFactsAsync } = require('../ai-facts');
 const { createHistoryReader, createSharedReader } = require('../history-reader');
-const { buildAiContextAsync } = require('../ai-context');
+const { buildAiContextWithThreats } = require('../ai-context');
+const { judgeAnswer, takeVerdict } = require('../ai-verdict');
 const { memoThreatIntel } = require('../threat-verdicts');
 const { randomUUID } = require('node:crypto');
 const { monthlyRanges, pricingCoverage, pricingMetadata, pricingStatus } = require('../ai-usage');
@@ -61,7 +62,8 @@ const factsQueryShape = {
   ...sourceScopeShape,
 };
 const factsQuerySchema = z.object(factsQueryShape).strict().superRefine(validateSourceScopePair);
-const MAX_FACTS_RANGE_MS = 14 * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const MAX_FACTS_RANGE_MS = 14 * DAY_MS;
 // How close to now an upper bound may be and still be read as "up to now".
 //
 // The panel always sends `to = Date.now()` (ai-insights.js), so the open-ended
@@ -162,6 +164,49 @@ module.exports = function aiRoutes({
     }];
   };
   const warnedUnpricedModels = new Set();
+
+  /**
+   * What Agents reported that the AI is not sent: attempts on decoy ports, and
+   * candidates a person answered "investigate". Without them the view still
+   * stands on the threat lists, so a failure here does not lose the answer.
+   */
+  function agentRecords({ from, to, sourceScope }) {
+    if (!agentIngest || sourceScope?.sourceKind === 'router') return {};
+    try {
+      const agents = (agentIdentities?.listAgents?.() || []).filter(agent => !agent.revokedAt
+        && (!sourceScope || String(agent.agentId) === sourceScope.sourceId));
+      const hostNames = new Map(agents.map(agent => [agent.agentId, agent.hostName || null]));
+      const decoys = (agentIngest.listDecoyAttempts?.({ from, to }) || [])
+        .filter(row => hostNames.has(row.agentId))
+        .map(row => ({ ...row, hostName: hostNames.get(row.agentId) }));
+      const candidates = (agentIngest.listOutboundCandidates?.() || [])
+        .filter(report => hostNames.has(report.agentId))
+        .flatMap(report => report.entries
+          // A candidate is about one whole UTC day.
+          .filter(entry => entry.answer === 'investigate' && entry.day <= to && entry.day + DAY_MS > from)
+          .map(({ candidateId, day, application, destination, bytesOut }) => ({
+            agentId: report.agentId, hostName: hostNames.get(report.agentId),
+            candidateId, day, application, destination, bytesOut,
+          })));
+      return { agents, decoys, candidates };
+    } catch (error) {
+      logger.warn('[ai] Agent records could not be compared with the answer:', error.message);
+      return {};
+    }
+  }
+
+  /** The answer as shown, and the view that goes above it. */
+  function readAnswer(answer, { question, context, threats, from, to, sourceScope }) {
+    const said = takeVerdict(answer);
+    const lists = threatIntel?.getStats?.();
+    const verdict = judgeAnswer({
+      said, question, context,
+      records: { ...agentRecords({ from, to, sourceScope }), threats },
+      threatsChecked: lists ? lists.ips + lists.domains + lists.cidrs > 0 : Boolean(threatIntel),
+    });
+    // A model that wrote only the first line has said its reason there.
+    return { text: said.text || said.reason || String(answer).trim(), verdict };
+  }
 
   function budgetPrincipal(req) {
     return req.principal || req.actor || (req.session?.id ? `session:${req.session.id}` : 'local:admin');
@@ -413,17 +458,19 @@ module.exports = function aiRoutes({
       const facts = await readFacts({
         threatIntel: verdicts, routers, from, to, openEnded: endsAboutNow(parsed.data.to), sourceScope,
       });
-      const context = await buildAiContextAsync({
+      const { context, threats } = await buildAiContextWithThreats({
         facts, read: reader.read, routers, from, to, threatIntel: verdicts, devices, asus, sourceScope,
       });
       const result = await aiProvider.generateInsight(context, {
         signal: controller.signal,
         cloudConsentConfirmed: parsed.data.cloudConsentConfirmed,
         language: parsed.data.language,
+        verdict: true,
       });
       aiBudget.finish(reservation, { outcome: 'complete', totalTokens: result.usage?.totalTokens || 0 });
       persistUsage(result, { kind: 'analysis' });
-      res.json({ success: true, range: { from, to }, ...result });
+      const { text, verdict } = readAnswer(result.text, { context, threats, from, to, sourceScope });
+      res.json({ success: true, range: { from, to }, ...result, text, verdict });
     } catch (error) {
       if (reservation) aiBudget.finish(reservation, { outcome: 'failure' });
       if (budgetError(res, error)) return;
@@ -528,7 +575,7 @@ module.exports = function aiRoutes({
       const facts = await readFacts({
         threatIntel: verdicts, routers, from, to, openEnded: endsAboutNow(parsed.data.to), sourceScope,
       });
-      const context = await buildAiContextAsync({
+      const { context, threats } = await buildAiContextWithThreats({
         facts, read: reader.read, routers, from, to, threatIntel: verdicts, devices, asus, sourceScope,
       });
       const response = await aiProvider.generateInsight(context, {
@@ -537,12 +584,16 @@ module.exports = function aiRoutes({
         question: parsed.data.message,
         priorAnalysis: parsed.data.priorAnalysis,
         language: parsed.data.language,
+        verdict: true,
         conversation: prior.filter(message => message.status === 'complete' && message.body)
           .slice(-20).map(message => ({ role: message.role, body: message.body })),
       });
       aiBudget.finish(reservation, { outcome: 'complete', totalTokens: response.usage?.totalTokens || 0 });
+      const { text, verdict } = readAnswer(response.text, {
+        question: parsed.data.message, context, threats, from, to, sourceScope,
+      });
       const assistant = history.appendMessage({
-        messageId: randomUUID(), conversationId, requestId, role: 'assistant', body: response.text,
+        messageId: randomUUID(), conversationId, requestId, role: 'assistant', body: text, verdict,
         createdAt: Date.now(), provider: response.provider, model: response.model, rangeFrom: from, rangeTo: to,
         status: 'complete', errorCode: null,
         sourceKind: sourceScope?.sourceKind || null, sourceId: sourceScope?.sourceId || null,

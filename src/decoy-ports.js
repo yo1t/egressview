@@ -24,6 +24,28 @@ function decoyPortsReached(probe) {
   return (probe.samplePorts || []).filter(port => DECOY_PORTS.includes(port));
 }
 
+/** Who tried a decoy port of which Agent's computer between two times. */
+function listDecoyAttempts(db, { from, to }) {
+  const attempts = new Map();
+  for (const row of db.prepare(`
+    SELECT agentId, sourceAddress, networkProtocol, distinctPorts, samplePorts, windowStart
+    FROM agent_inbound_probes
+    WHERE windowStart >= ? AND windowStart <= ? AND networkProtocol = 'tcp' AND distinctPorts < ?
+    ORDER BY windowStart DESC
+  `).all(from, to, PROBE_NOTIFY_MIN_PORTS)) {
+    let samplePorts;
+    try { samplePorts = JSON.parse(row.samplePorts || '[]'); } catch { continue; }
+    if (!Array.isArray(samplePorts)) continue;
+    const ports = decoyPortsReached({ ...row, samplePorts });
+    if (!ports.length) continue;
+    const key = `${row.agentId}|${row.sourceAddress}`;
+    const seen = attempts.get(key) || { agentId: row.agentId, sourceAddress: row.sourceAddress, ports: [], lastAt: row.windowStart };
+    seen.ports = [...new Set([...seen.ports, ...ports])].sort((a, b) => a - b);
+    attempts.set(key, seen);
+  }
+  return [...attempts.values()];
+}
+
 /**
  * Turns an upload's new summaries into notifications, at most one a day per
  * computer and sender, including across a restart.
@@ -81,4 +103,4 @@ function createDecoyWatch({ notifier, history, logger, mutes = null, now = () =>
   return { report };
 }
 
-module.exports = { DECOY_PORTS, DECOY_COOLDOWN_MS, decoyPortsReached, createDecoyWatch };
+module.exports = { DECOY_PORTS, DECOY_COOLDOWN_MS, decoyPortsReached, listDecoyAttempts, createDecoyWatch };

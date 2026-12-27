@@ -9,6 +9,7 @@ const deliveryVolume = require('./agent-delivery-volume');
 const agentAddresses = require('./agent-addresses');
 const agentHardware = require('./agent-hardware');
 const agentUptime = require('./agent-uptime');
+const decoyPorts = require('./decoy-ports');
 
 const runtimeProfiler = require('./runtime-profiler');
 
@@ -882,6 +883,11 @@ function listInboundProbes(options) {
   return listInboundProbesIn(requireDb(), options);
 }
 
+/// Who tried a decoy port of an Agent's computer between two times (P3-208).
+function listDecoyAttempts(options) {
+  return decoyPorts.listDecoyAttempts(requireDb(), options);
+}
+
 function _dbForTest() {
   return requireDb();
 }
@@ -911,6 +917,7 @@ module.exports = {
   listOutboundCandidateHubAnswers,
   outboundCandidateAnswersVersion,
   listInboundProbes,
+  listDecoyAttempts,
   listAppBytes,
   recordDelivery,
   listDeliveryVolume,

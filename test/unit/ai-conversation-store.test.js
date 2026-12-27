@@ -49,6 +49,20 @@ describe('append-only AI conversation store', () => {
     db.close();
   });
 
+  it('見立てを回答と一緒に保存し、会話を消すと消える', () => {
+    const { db, store } = storeHarness();
+    const base = { conversationId: 'c1', createdAt: 2, provider: 'ollama', model: 'm1', rangeFrom: 0, rangeTo: 1, status: 'complete', errorCode: null };
+    store.createConversation({ conversationId: 'c1', createdAt: 1, provider: 'ollama', model: 'm1', rangeFrom: 0, rangeTo: 1 });
+    store.appendMessage({ ...base, messageId: 'm1', requestId: 'r1', role: 'user', body: 'q' });
+    const verdict = { level: 'check', from: 'hub', evidence: [] };
+    const saved = store.appendMessage({ ...base, messageId: 'm2', requestId: 'r1', role: 'assistant', body: 'a', verdict });
+    assert.deepEqual(saved.verdict, verdict);
+    assert.deepEqual(store.getMessages('c1').map(row => row.verdict), [null, verdict]);
+    store.deleteConversation('c1');
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM ai_message_verdicts').get().n, 0);
+    db.close();
+  });
+
   it('does not overwrite or duplicate a request role', () => {
     const { db, store } = storeHarness();
     store.createConversation({ conversationId: 'c1', createdAt: 1, provider: 'ollama', model: 'm1', rangeFrom: 0, rangeTo: 1 });
