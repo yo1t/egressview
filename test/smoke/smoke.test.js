@@ -2561,6 +2561,49 @@ test('general settings save round-trip works without console errors', async ({ p
   expect(fatalErrors(errors), `Settings save errors:\n  ${fatalErrors(errors).join('\n  ')}`).toHaveLength(0);
 });
 
+test('settings say who makes EgressView, with links that fit a phone', async ({ page }) => {
+  if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
+
+  await mockSettingsRoutes(page);
+  await authPage(page);
+  await page.click('#settings-btn');
+  const about = page.locator('#about-egressview');
+  await expect(about).toContainText('Copyright © 2024-2026 Yoichi Takizawa');
+
+  const links = () => about.locator('a').evaluateAll(all => all.map(a => a.href));
+  await page.evaluate(async () => {
+    const src = [...document.querySelectorAll('script[type=module]')].map(s => s.src).find(Boolean);
+    const version = new URL(src).search;
+    const i18n = await import(`/js/i18n.js${version}`);
+    i18n.setCurrentLang('en');
+    i18n.applyI18n();
+  });
+  await expect(about).toContainText('commercial license available separately');
+  expect(await links()).toEqual([
+    'https://www.egressview.com/',
+    'https://github.com/yo1t/egressview',
+    'https://github.com/yo1t/egressview#license',
+    `${new URL(page.url()).origin}/THIRD_PARTY_NOTICES.txt`,
+  ]);
+
+  for (const viewport of [{ width: 320, height: 640 }, { width: 375, height: 812 }, { width: 667, height: 375 }, { width: 1280, height: 800 }]) {
+    await page.setViewportSize(viewport);
+    await about.scrollIntoViewIfNeeded();
+    const layout = await about.evaluate(el => {
+      const right = el.getBoundingClientRect().right;
+      return {
+        past: [...el.querySelectorAll('*')].filter(node => node.getBoundingClientRect().right > right + 0.5).length,
+        off: right - document.documentElement.clientWidth,
+        lowest: Math.min(...[...el.querySelectorAll('a')].map(node => node.getBoundingClientRect().height)),
+      };
+    });
+    expect(layout.past, `elements past the edge at ${viewport.width}px`).toBe(0);
+    expect(layout.off, `section off the screen at ${viewport.width}px`).toBeLessThanOrEqual(0);
+    if (viewport.width <= 720) expect(layout.lowest, 'links should be touchable').toBeGreaterThanOrEqual(44);
+    if (process.env.ABOUT_SHOTS) await about.screenshot({ path: `${process.env.ABOUT_SHOTS}/about-${viewport.width}.png` });
+  }
+});
+
 test('settings tabs save and connection buttons work without console errors', async ({ page }) => {
   if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
 

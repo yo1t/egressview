@@ -267,11 +267,6 @@
           <button class="connect-btn settings-save-spaced" id="general-save-btn" data-i18n="settings.btn.save">保存</button>
           <div class="settings-status" id="general-status"></div>
 
-          <p class="settings-copy settings-copy-general">
-            <a href="/THIRD_PARTY_NOTICES.txt" target="_blank" rel="noopener"
-               data-i18n="settings.general.thirdPartyNotices">第三者ライセンス表示</a>
-          </p>
-
           <hr class="settings-divider">
 
           <!-- Login password (P2-23) -->
@@ -351,6 +346,23 @@
           </div>
           <button class="connect-btn settings-inline-button token-regenerate-btn" id="token-regen-btn" data-i18n="settings.token.regen">トークンを再生成</button>
           <div class="settings-status" id="token-status"></div>
+
+          <hr class="settings-divider">
+
+          <section id="about-egressview" class="about-egressview">
+            <div class="pane-title settings-subsection-title" data-i18n="about.title">EgressViewについて</div>
+            <dl class="about-links">
+              <dt data-i18n="about.website">ホームページ</dt>
+              <dd><a data-i18n-href="about.website.url" href="https://www.egressview.com/index.ja.html" target="_blank" rel="noopener noreferrer">www.egressview.com</a></dd>
+              <dt data-i18n="about.source">ソースコード</dt>
+              <dd><a href="https://github.com/yo1t/egressview" target="_blank" rel="noopener noreferrer">github.com/yo1t/egressview</a></dd>
+              <dt data-i18n="about.license">ライセンス</dt>
+              <dd><a data-i18n-href="about.license.url" href="https://github.com/yo1t/egressview/blob/main/README.ja.md#ライセンス" target="_blank" rel="noopener noreferrer">GNU AGPL v3.0</a><span data-i18n="about.license.commercial">（商用ライセンスは別途提供）</span></dd>
+              <dt data-i18n="about.components">同梱部品</dt>
+              <dd><a href="/THIRD_PARTY_NOTICES.txt" target="_blank" rel="noopener" data-i18n="settings.general.thirdPartyNotices">第三者ライセンス表示</a></dd>
+            </dl>
+            <p class="about-copyright">Copyright © 2024-2026 Yoichi Takizawa</p>
+          </section>
 
         </div>
         <!-- Notification settings -->
