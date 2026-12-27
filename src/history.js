@@ -719,7 +719,8 @@ function logNotification(entry, type, slackSent) {
   try {
     stmtInsertNotifLog.run({
       type,
-      slackSent: slackSent ? 1 : 0,
+      // 2: a mute kept the message back (notification-mutes.js).
+      slackSent: slackSent === 'held' ? 2 : slackSent ? 1 : 0,
       src:             entry.src             || null,
       srcMac:          entry.srcMac          || null,
       srcVendor:       entry.srcVendor       || null,
@@ -750,10 +751,20 @@ function logNotification(entry, type, slackSent) {
 function getRecentNotifications(type, since) {
   if (!db) return null;
   return db.prepare(`
-    SELECT src, srcMac, srcDnsName, threatSource, threatTag, threatConfidence, detectedAt FROM notification_log
+    SELECT src, srcMac, srcDnsName, threatSource, threatTag, threatConfidence, slackSent, detectedAt FROM notification_log
     WHERE detectedAt >= ? AND type = ?
     ORDER BY detectedAt
   `).all(since, type);
+}
+
+/** One notification-log row, with the program its connection was last seen from. */
+function getNotification(id) {
+  if (!db) return null;
+  return db.prepare(`
+    SELECT n.*, c.process AS program FROM notification_log n
+    LEFT JOIN connections c ON c.src = n.src AND c.dst = n.dst AND c.dport = n.dport AND c.proto = n.proto
+    WHERE n.id = ?
+  `).get(id) || null;
 }
 
 function getKnownMacs() {
@@ -940,6 +951,7 @@ module.exports = {
   prunePollWindows,
   logNotification,
   getRecentNotifications,
+  getNotification,
   queryNotificationLog,
   queryNewNodes,
   setRetentionDays,

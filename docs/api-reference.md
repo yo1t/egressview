@@ -255,6 +255,10 @@ All 101 implemented HTTP endpoints are listed below. **Public** means no browser
 | Slack | `POST /api/config/slack` | Protected |
 | Notifications | `GET /api/config/detection-notifications` | Protected |
 | Notifications | `POST /api/config/detection-notifications` | Protected |
+| Notifications | `GET /api/notification-mutes` | Protected. Slack messages asked not to come for a while: those active, and those that ended in the last 30 days |
+| Notifications | `GET /api/notification-mutes/candidate` | Protected. `notificationId`: what muting that detection-log row would cover, and until when it is already muted |
+| Notifications | `POST /api/notification-mutes` | Protected. `notificationId`, `days` (1, 7 or 30) and an optional `note`. Threats, cloud credentials, honeypot ports and LAN scans only; the detection log keeps recording |
+| Notifications | `DELETE /api/notification-mutes/:id` | Protected. Sends the messages again from now on |
 | Notifications | `GET /api/vuln-watch` | Protected |
 | Manual threat investigation | `GET /api/config/manual-threat` | Protected; returns key-set flags, never key values |
 | Manual threat investigation | `POST /api/config/manual-threat` | Protected; saves API keys, cache, and provider cooldown |

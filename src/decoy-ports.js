@@ -11,6 +11,7 @@
 // Agents: InboundProbeCounter.decoyPorts and DecoyPorts.
 
 const { PROBE_NOTIFY_MIN_PORTS } = require('./agent-inbound-probes');
+const { normalizeSubject } = require('./notification-mutes');
 
 const DECOY_PORTS = [23, 2323, 3389, 5985, 5986];
 // How ordinary LANs behave here has not been measured, so one device trying
@@ -27,10 +28,14 @@ function decoyPortsReached(probe) {
  * Turns an upload's new summaries into notifications, at most one a day per
  * computer and sender, including across a restart.
  */
-function createDecoyWatch({ notifier, history, logger, now = () => Date.now() }) {
+function createDecoyWatch({ notifier, history, logger, mutes = null, now = () => Date.now() }) {
   const last = new Map();
+  // The same, told apart by ports: used instead while the device is muted for
+  // some ports, so that the first of them does not hide the next until tomorrow.
+  const announced = new Map();
   let restored = false;
   const keyOf = (agentId, sourceAddress) => `${agentId}|${sourceAddress}`;
+  const portsKey = (agentId, sourceAddress, ports) => `${keyOf(agentId, sourceAddress)}|${[...ports].sort((a, b) => a - b)}`;
 
   function restore() {
     if (restored) return true;
@@ -40,7 +45,10 @@ function createDecoyWatch({ notifier, history, logger, now = () => Date.now() })
     for (const row of rows) {
       try {
         const tag = JSON.parse(row.threatTag || '');
-        if (tag?.kind === 'decoy-port' && row.src) last.set(keyOf(tag.agentId, row.src), row.detectedAt);
+        if (tag?.kind === 'decoy-port' && row.src) {
+          last.set(keyOf(tag.agentId, row.src), row.detectedAt);
+          if (Array.isArray(tag.ports)) announced.set(portsKey(tag.agentId, row.src, tag.ports), row.detectedAt);
+        }
       } catch { /* a row this build did not write */ }
     }
     return true;
@@ -50,11 +58,18 @@ function createDecoyWatch({ notifier, history, logger, now = () => Date.now() })
     const reached = probes.map(probe => ({ probe, ports: decoyPortsReached(probe) })).filter(item => item.ports.length);
     if (!reached.length || !restore()) return;
     const at = now();
-    for (const [key, time] of last) if (at - time >= DECOY_COOLDOWN_MS) last.delete(key);
+    for (const seen of [last, announced]) {
+      for (const [key, time] of seen) if (at - time >= DECOY_COOLDOWN_MS) seen.delete(key);
+    }
     for (const { probe, ports } of reached) {
       const key = keyOf(agentId, probe.sourceAddress);
-      if (last.has(key)) continue;
+      const fineKey = portsKey(agentId, probe.sourceAddress, ports);
+      const besideMute = mutes?.isNewsBesideMute(normalizeSubject({
+        kind: 'decoy_port', address: probe.sourceAddress, agentId, ports,
+      }));
+      if (besideMute ? announced.has(fineKey) : last.has(key)) continue;
       last.set(key, at);
+      announced.set(fineKey, at);
       logger.warn(`[decoy-port] ${probe.sourceAddress} tried ${hostName || agentId}: tcp ${ports.join(', ')}`);
       await notifier.notifyDecoyPort({
         agentId, hostName, sourceAddress: probe.sourceAddress, localAddress: probe.localAddress, ports,

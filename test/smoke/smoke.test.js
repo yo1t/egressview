@@ -76,6 +76,7 @@ const PHASE2_JS_FILES = [
   'settings-ai.js', 'settings-security.js', 'settings-agents.js', 'agent-view.js',
   'daily-changes.js',
   'recent-app-traffic.js',
+  'notif-mutes.js',
 ];
 for (const file of PHASE2_JS_FILES) {
   test(`js/${file} is served (200)`, async ({ request }) => {
@@ -1239,6 +1240,103 @@ test('top 10 apps by traffic: the ranking above the log, and one app\'s connecti
   await panel.locator('summary').click();
   await expect(rows.first()).toBeHidden();
   await expect(page.locator('#recent-traffic-lead')).toContainText('app-0');
+});
+
+test('muted Slack notifications: mute one from its row, see it listed, and turn it back on, from a phone up', async ({ page }) => {
+  if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
+  const DAY = 86_400_000;
+  const subject = {
+    kind: 'cloud_metadata', mac: null, address: '192.0.2.20', label: 'printer-in-the-study-with-a-long-name.local', program: null,
+    destination: '169.254.169.254', destinationLabel: null, agentId: null, ports: [], scan: null,
+  };
+  const muted = (id, overrides, days = 6) => ({
+    id, subject: { ...subject, ...overrides }, note: 'A note that is long enough to need more than one line on a phone', mutedAt: Date.now(),
+    expiresAt: Date.now() + days * DAY, removedAt: null, held: 3, lastHeldAt: Date.now(), active: true, endedAt: null,
+  });
+  let active = [
+    muted('threat-1', { kind: 'threat', program: 'Example Browser', destination: 'a-rather-long-host-name.files.example.net' }),
+    muted('decoy-1', { kind: 'decoy_port', destination: null, destinationLabel: 'study-pc', agentId: 'a', ports: [23, 3389] }, 1),
+  ];
+  const ended = [{ ...muted('ended-1', {}), active: false, endedAt: Date.now() - DAY }];
+  let posted = null;
+  await page.route(/\/api\/notification-mutes(?:\/.*|\?.*)?$/, route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.pathname.endsWith('/candidate')) return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ subject, mutedUntil: null }) });
+    if (request.method() === 'POST') { posted = request.postDataJSON(); active = [...active, muted('new-1', {}, posted.days)]; }
+    if (request.method() === 'DELETE') active = active.filter(mute => !url.pathname.endsWith(mute.id));
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ active, ended, dayChoices: [1, 7, 30] }) });
+  });
+  const row = overrides => ({ detectedAt: Date.now(), src: '192.0.2.20', dst: '169.254.169.254', dport: 80, proto: 'tcp', slackSent: 1, ...overrides });
+  await page.route(/\/api\/notification-log(?:\?.*)?$/, route => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({ logs: [
+      row({ id: 11, type: 'cloud_metadata', srcDnsName: 'printer-in-the-study', threatTag: '{"kind":"cloud-metadata"}' }),
+      row({ id: 12, type: 'threat', dst: '192.0.2.99', dstHost: 'files.example.net', threatTag: 'malware_download', slackSent: 2 }),
+      row({ id: 13, type: 'new_device', dst: null, dport: null }),
+    ] }),
+  }));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await authPage(page);
+  await page.click('#btn-notif-log');
+  const panel = page.locator('#notif-mutes');
+  const cards = panel.locator('.notif-mute-card');
+  const sheet = page.locator('.notif-mute-sheet');
+  await expect(cards).toHaveCount(2);
+  await expect(cards.first(), 'open where there is room').toBeVisible();
+  await expect(page.locator('#notif-log-tbody tr').nth(1).locator('.notif-log-slack-held')).toBeVisible();
+  const rowButtons = page.locator('#notif-log-tbody .notif-mute-btn:visible');
+
+  for (const viewport of [{ width: 1680, height: 900 }, { width: 1280, height: 800 }, { width: 812, height: 375 }, { width: 375, height: 812 }, { width: 320, height: 640 }]) {
+    await page.setViewportSize(viewport);
+    await page.locator('#notif-log-container .log-table-wrap').evaluate(el => { el.scrollLeft = 0; });
+    // One button for the one message that was sent and can be muted.
+    await expect(rowButtons).toHaveCount(1);
+    const layout = await page.evaluate(() => {
+      const el = document.querySelector('#notif-mutes');
+      const wrap = document.querySelector('#notif-log-container .log-table-wrap').getBoundingClientRect();
+      const button = [...document.querySelectorAll('#notif-log-tbody .notif-mute-btn')].find(node => node.offsetParent).getBoundingClientRect();
+      return {
+        page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        past: [...el.querySelectorAll('*')].filter(node => node.getBoundingClientRect().right > el.getBoundingClientRect().right + 0.5).length,
+        lowest: Math.min(...[...el.querySelectorAll('button')].map(node => node.getBoundingClientRect().height)),
+        rowButton: button.right <= wrap.right + 0.5, rowButtonHeight: button.height, table: wrap.height,
+      };
+    });
+    expect(layout.page, `page overflow at ${viewport.width}px`).toBeLessThanOrEqual(0);
+    expect(layout.past, `cards past the edge at ${viewport.width}px`).toBe(0);
+    expect(layout.lowest).toBeGreaterThanOrEqual(43);
+    expect(layout.rowButton, `the row's button is on screen at ${viewport.width}px`).toBe(true);
+    expect(layout.rowButtonHeight).toBeGreaterThanOrEqual(viewport.width > 1500 ? 30 : 39);
+    expect(layout.table, `the log keeps room at ${viewport.width}px`).toBeGreaterThan(80);
+    if (process.env.MUTE_SHOTS) await page.screenshot({ path: `${process.env.MUTE_SHOTS}/list-${viewport.width}.png` });
+
+    await rowButtons.click();
+    await expect(page.locator('#notif-mute-save')).toBeEnabled();
+    await expect(page.locator('#notif-log-detail-overlay'), 'the row itself does not open').toHaveClass(/hidden/);
+    const box = await sheet.boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+    const save = await page.locator('#notif-mute-save').boundingBox();
+    expect(save.y + save.height, 'the button that decides is always in view').toBeLessThanOrEqual(viewport.height);
+    expect(await page.locator('#notif-mute-note').evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
+    if (process.env.MUTE_SHOTS) await page.screenshot({ path: `${process.env.MUTE_SHOTS}/sheet-${viewport.width}.png` });
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+  }
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await rowButtons.click();
+  await page.click('#notif-mute-days [data-days="30"]');
+  await page.fill('#notif-mute-note', 'at every start');
+  await page.click('#notif-mute-save');
+  await expect(sheet).toBeHidden();
+  expect(posted).toEqual({ notificationId: 11, days: 30, note: 'at every start' });
+  await expect(cards).toHaveCount(3);
+  await cards.first().locator('button').click();
+  await expect(cards).toHaveCount(2);
 });
 
 test('header fits the window from a 320 px phone to a 1400 px desktop, with the Agent tab shown', async ({ page }) => {

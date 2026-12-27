@@ -55,7 +55,9 @@ entry point; imports determine evaluation order and cache-busted asset URLs.
     before, above the AI analysis (P3-216)
 21. `recent-app-traffic.js` — the top 10 apps by traffic in the last 30 minutes,
     above the connection log (P3-216)
-22. `main.js`
+22. `notif-mutes.js` — the muted Slack notifications above the detection log, and
+    the sheet that mutes one; `notif-log.js` asks it for each row's button (P3-216)
+23. `main.js`
 
 `socket.io`, D3, and topojson are loaded before the app scripts.
 

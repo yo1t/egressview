@@ -255,6 +255,10 @@ Restoreはfail-closedです。復元元の検査、安全backup成功の確認�
 | Slack | `POST /api/config/slack` | 認証必須 |
 | 通知 | `GET /api/config/detection-notifications` | 認証必須 |
 | 通知 | `POST /api/config/detection-notifications` | 認証必須 |
+| 通知 | `GET /api/notification-mutes` | 認証必須。しばらく止めているSlackの通知。いま止めているものと、この30日に終わったもの |
+| 通知 | `GET /api/notification-mutes/candidate` | 認証必須。`notificationId`の検出を止めると何が対象になるかと、すでに止めていればその期限 |
+| 通知 | `POST /api/notification-mutes` | 認証必須。`notificationId`、`days`（1・7・30）、任意の`note`。止められるのは脅威・クラウドの認証情報・おとりポート・LANの走査だけ。検出ログへの記録は続く |
+| 通知 | `DELETE /api/notification-mutes/:id` | 認証必須。これから先の通知を、また送るようにする |
 | 通知 | `GET /api/vuln-watch` | 認証必須 |
 | 手動脅威調査 | `GET /api/config/manual-threat` | 認証必須。APIキー値は返さず設定済みかだけ返す |
 | 手動脅威調査 | `POST /api/config/manual-threat` | 認証必須。APIキー、cache、provider別cooldownを保存 |

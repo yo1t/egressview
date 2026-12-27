@@ -978,6 +978,65 @@
   .notif-log-threat-text { color: var(--red); font-size: 11px; }
   .notif-log-subtle-text, .notif-log-org-cell { color: var(--muted); font-size: 11px; }
   .notif-log-slack-cell, .notif-log-slack-sent { text-align: center; }
+  .notif-log-slack-held { text-align: center; color: var(--yellow); }
+
+  /* Slack messages muted for a while, above the log, and the sheet that mutes
+     one (P3-216). The cards scroll within their own part of a low window. */
+  .notif-mutes { flex-shrink: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); font-size: 12px; }
+  .notif-mutes > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-height: 44px; padding: 6px 12px; box-sizing: border-box; cursor: pointer; }
+  .notif-mutes > summary::before { content: '▶'; font-size: 9px; color: #9ca3af; }
+  .notif-mutes[open] > summary::before { transform: rotate(90deg); }
+  .notif-mutes > summary::-webkit-details-marker { display: none; }
+  .notif-mutes > summary strong { font-size: 13px; }
+  #notif-mutes-lead { min-width: 0; color: #9ca3af; overflow-wrap: anywhere; }
+  #notif-mutes-body { max-height: 40vh; overflow-y: auto; padding: 0 12px 10px; }
+  .notif-mutes-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 10px; }
+  .notif-mute-card { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: #161e2e; }
+  .notif-mute-head, .notif-mute-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; }
+  .notif-mute-foot { margin-top: auto; }
+  .notif-mute-kind { color: var(--yellow); font-weight: 700; }
+  .notif-mute-place { display: block; font-size: 13.5px; overflow-wrap: anywhere; }
+  .notif-mute-note { min-width: 0; color: #9ca3af; font-size: 11.5px; line-height: 1.6; overflow-wrap: anywhere; }
+  .notif-mute-error { color: #f87171; font-size: 11.5px; overflow-wrap: anywhere; }
+  .notif-mute-error:empty { display: none; }
+  .notif-mutes-ended { margin-top: 8px; color: #9ca3af; }
+  .notif-mutes-ended summary { display: flex; align-items: center; min-height: 36px; cursor: pointer; }
+  .notif-mutes-ended ul { margin: 0; padding-left: 18px; line-height: 1.7; overflow-wrap: anywhere; }
+  .notif-mute-btn { min-height: 44px; padding: 6px 14px; border: 1px solid #374151; border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
+  .notif-mute-btn:hover { background: rgba(255,255,255,0.05); }
+  .notif-mute-btn:disabled { opacity: 0.5; cursor: default; }
+  .notif-mute-btn:focus-visible, .notif-mutes summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .notif-mute-row-wide, .notif-mute-row-narrow { min-height: 32px; margin-top: 4px; padding: 4px 10px; font-size: 11px; white-space: nowrap; }
+  .notif-mute-row-narrow { display: none; }
+  .notif-mute-sheet { display: flex; flex-direction: column; overflow: hidden; max-height: min(720px, calc(100dvh - 20px)); }
+  .notif-mute-sheet-header { display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; padding: 10px 18px; border-bottom: 1px solid var(--border); font-size: 13.5px; }
+  .notif-mute-sheet-header .settings-close { min-width: 40px; min-height: 40px; margin-right: -10px; }
+  .notif-mute-sheet-body { display: flex; flex-direction: column; gap: 14px; min-height: 0; overflow-y: auto; padding: 14px 18px; font-size: 12px; }
+  .notif-mute-sheet-body p { margin: 0; }
+  .notif-mute-sheet-body p:empty { display: none; }
+  .notif-mute-label { display: block; margin-bottom: 4px; color: #9ca3af; font-weight: 700; }
+  .notif-mute-days { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .notif-mute-days .notif-mute-btn { min-width: 62px; }
+  .notif-mute-days .notif-mute-btn[aria-pressed="true"] { border-color: var(--accent); background: rgba(59,130,246,0.3); font-weight: 700; }
+  /* 16px, or iPhone zooms the page when the field is tapped. */
+  #notif-mute-note { width: 100%; min-height: 44px; box-sizing: border-box; padding: 8px 10px; border: 1px solid #374151; border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; font-size: 16px; }
+  .notif-mute-still { padding: 10px 12px; border: 1px solid rgba(59,130,246,0.45); border-radius: 8px; background: rgba(59,130,246,0.08); line-height: 1.7; }
+  .notif-mute-still ul { margin: 0; padding-left: 18px; }
+  .notif-mute-sheet-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; flex-shrink: 0; padding: 10px 18px; border-top: 1px solid var(--border); }
+  .notif-mute-sheet-actions .notif-mute-error { flex: 1 1 100%; }
+  .notif-mute-save { min-width: 100px; border-color: var(--accent); background: #2563eb; color: #fff; font-weight: 700; }
+  .notif-mute-save:hover { background: #1d4ed8; }
+  /* Beside the device list the table is wider than its place, and the Slack
+     column off the edge, until about here: the button moves to the first. */
+  @media (max-width: 1500px) {
+    .notif-mute-row-wide { display: none; }
+    .notif-mute-row-narrow { display: block; min-height: 40px; }
+  }
+  /* What is above the log must not squeeze it to nothing in a low window. */
+  @media (min-width: 769px) {
+    #notif-log-container { overflow-y: auto; }
+    #notif-log-container .log-table-wrap { min-height: 200px; }
+  }
   .log-filter-active { box-shadow: 0 0 0 2px var(--accent); transform: scale(1.08); }
 
   /* Top 10 apps by traffic, last 30 minutes, above the log (P3-216). It keeps

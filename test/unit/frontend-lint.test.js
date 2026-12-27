@@ -88,6 +88,7 @@ const APP_SCRIPT_FILES = [
   'agent-view.js',
   'daily-changes.js',
   'recent-app-traffic.js',
+  'notif-mutes.js',
   'main.js',
 ];
 

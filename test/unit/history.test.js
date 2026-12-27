@@ -287,6 +287,15 @@ describe('logNotification + queryNotificationLog', () => {
     assert.deepEqual(history.getRecentNotifications('lan_scan', Date.now() + 60_000), []);
   });
 
+  it('止めている間の通知は「送った」とも「送らなかった」とも別に残し、1行を通信のプログラム名つきで読める', () => {
+    history.logNotification(makeNotifEntry(), 'threat', 'held');
+    const [row] = history.queryNotificationLog(null, null);
+    assert.equal(row.slackSent, 2);
+    assert.equal(history.getNotification(row.id).program, null);
+    assert.equal(history.getNotification(row.id).type, 'threat');
+    assert.equal(history.getNotification(row.id + 1), null);
+  });
+
   it('stores slackSent=true correctly', () => {
     history.logNotification(makeNotifEntry(), 'threat', true);
     const rows = history.queryNotificationLog(null, null);

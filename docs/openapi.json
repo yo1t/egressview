@@ -11558,6 +11558,867 @@
         }
       }
     },
+    "/api/notification-mutes": {
+      "get": {
+        "summary": "GET /api/notification-mutes",
+        "description": "Requires `settings.write`. The request body is not described here.",
+        "security": [
+          {
+            "sessionCookie": [
+              "settings.write"
+            ]
+          },
+          {
+            "apiToken": [
+              "settings.write"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Declared by the server, and checked in CI.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "active": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "subject": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "threat",
+                                  "cloud_metadata",
+                                  "decoy_port",
+                                  "lan_scan"
+                                ]
+                              },
+                              "mac": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "address": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "label": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "program": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "destination": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "destinationLabel": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "agentId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "ports": {
+                                "type": "array",
+                                "items": {
+                                  "type": "number"
+                                }
+                              },
+                              "scan": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "mac",
+                              "address",
+                              "label",
+                              "program",
+                              "destination",
+                              "destinationLabel",
+                              "agentId",
+                              "ports",
+                              "scan"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "note": {
+                            "type": "string"
+                          },
+                          "mutedAt": {
+                            "type": "number"
+                          },
+                          "expiresAt": {
+                            "type": "number"
+                          },
+                          "removedAt": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "held": {
+                            "type": "number"
+                          },
+                          "lastHeldAt": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "active": {
+                            "type": "boolean"
+                          },
+                          "endedAt": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "subject",
+                          "note",
+                          "mutedAt",
+                          "expiresAt",
+                          "removedAt",
+                          "held",
+                          "lastHeldAt",
+                          "active",
+                          "endedAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "ended": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "subject": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "threat",
+                                  "cloud_metadata",
+                                  "decoy_port",
+                                  "lan_scan"
+                                ]
+                              },
+                              "mac": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "address": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "label": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "program": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "destination": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "destinationLabel": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "agentId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "ports": {
+                                "type": "array",
+                                "items": {
+                                  "type": "number"
+                                }
+                              },
+                              "scan": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "mac",
+                              "address",
+                              "label",
+                              "program",
+                              "destination",
+                              "destinationLabel",
+                              "agentId",
+                              "ports",
+                              "scan"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "note": {
+                            "type": "string"
+                          },
+                          "mutedAt": {
+                            "type": "number"
+                          },
+                          "expiresAt": {
+                            "type": "number"
+                          },
+                          "removedAt": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "held": {
+                            "type": "number"
+                          },
+                          "lastHeldAt": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "active": {
+                            "type": "boolean"
+                          },
+                          "endedAt": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "subject",
+                          "note",
+                          "mutedAt",
+                          "expiresAt",
+                          "removedAt",
+                          "held",
+                          "lastHeldAt",
+                          "active",
+                          "endedAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "dayChoices": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      }
+                    }
+                  },
+                  "required": [
+                    "active",
+                    "ended",
+                    "dayChoices"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No usable credential."
+          },
+          "403": {
+            "description": "Authenticated, but not permitted."
+          }
+        }
+      },
+      "post": {
+        "summary": "POST /api/notification-mutes",
+        "description": "Requires `settings.write`.",
+        "security": [
+          {
+            "sessionCookie": [
+              "settings.write"
+            ]
+          },
+          {
+            "apiToken": [
+              "settings.write"
+            ]
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "notificationId": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "days": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "const": 1
+                      },
+                      {
+                        "type": "number",
+                        "const": 7
+                      },
+                      {
+                        "type": "number",
+                        "const": 30
+                      }
+                    ]
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "notificationId",
+                  "days"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Handled. Shape observed under test, not a guarantee: responses are not validated on the way out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "active": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "held": {
+                            "type": "integer"
+                          },
+                          "lastHeldAt": {
+                            "type": "null"
+                          },
+                          "removedAt": {
+                            "type": "null"
+                          },
+                          "subject": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string"
+                              },
+                              "mac": {
+                                "type": "null"
+                              },
+                              "address": {
+                                "type": "string"
+                              },
+                              "label": {
+                                "type": "null"
+                              },
+                              "program": {
+                                "type": "null"
+                              },
+                              "destination": {
+                                "type": "string"
+                              },
+                              "destinationLabel": {
+                                "type": "null"
+                              },
+                              "agentId": {
+                                "type": "null"
+                              },
+                              "ports": {
+                                "type": "array"
+                              },
+                              "scan": {
+                                "type": "null"
+                              }
+                            },
+                            "required": [
+                              "address",
+                              "agentId",
+                              "destination",
+                              "destinationLabel",
+                              "kind",
+                              "label",
+                              "mac",
+                              "ports",
+                              "program",
+                              "scan"
+                            ]
+                          },
+                          "note": {
+                            "type": "string"
+                          },
+                          "mutedAt": {
+                            "type": "integer"
+                          },
+                          "expiresAt": {
+                            "type": "integer"
+                          },
+                          "active": {
+                            "type": "boolean"
+                          },
+                          "endedAt": {
+                            "type": "null"
+                          }
+                        },
+                        "required": [
+                          "active",
+                          "endedAt",
+                          "expiresAt",
+                          "held",
+                          "id",
+                          "lastHeldAt",
+                          "mutedAt",
+                          "note",
+                          "removedAt",
+                          "subject"
+                        ]
+                      }
+                    },
+                    "ended": {
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "active",
+                    "ended",
+                    "success"
+                  ],
+                  "x-observed": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Observed under test. Shape observed under test, not a guarantee: responses are not validated on the way out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "x-observed": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No usable credential."
+          },
+          "403": {
+            "description": "Authenticated, but not permitted."
+          },
+          "404": {
+            "description": "Observed under test. Shape observed under test, not a guarantee: responses are not validated on the way out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "x-observed": true
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Observed under test. Shape observed under test, not a guarantee: responses are not validated on the way out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "x-observed": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notification-mutes/:id": {
+      "delete": {
+        "summary": "DELETE /api/notification-mutes/:id",
+        "description": "Requires `settings.write`. The request body is not described here.",
+        "security": [
+          {
+            "sessionCookie": [
+              "settings.write"
+            ]
+          },
+          {
+            "apiToken": [
+              "settings.write"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Handled. Shape observed under test, not a guarantee: responses are not validated on the way out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "active": {
+                      "type": "array"
+                    },
+                    "ended": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "held": {
+                            "type": "integer"
+                          },
+                          "lastHeldAt": {
+                            "type": "null"
+                          },
+                          "removedAt": {
+                            "type": "integer"
+                          },
+                          "subject": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string"
+                              },
+                              "mac": {
+                                "type": "null"
+                              },
+                              "address": {
+                                "type": "string"
+                              },
+                              "label": {
+                                "type": "null"
+                              },
+                              "program": {
+                                "type": "null"
+                              },
+                              "destination": {
+                                "type": "string"
+                              },
+                              "destinationLabel": {
+                                "type": "null"
+                              },
+                              "agentId": {
+                                "type": "null"
+                              },
+                              "ports": {
+                                "type": "array"
+                              },
+                              "scan": {
+                                "type": "null"
+                              }
+                            },
+                            "required": [
+                              "address",
+                              "agentId",
+                              "destination",
+                              "destinationLabel",
+                              "kind",
+                              "label",
+                              "mac",
+                              "ports",
+                              "program",
+                              "scan"
+                            ]
+                          },
+                          "note": {
+                            "type": "string"
+                          },
+                          "mutedAt": {
+                            "type": "integer"
+                          },
+                          "expiresAt": {
+                            "type": "integer"
+                          },
+                          "active": {
+                            "type": "boolean"
+                          },
+                          "endedAt": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "active",
+                          "endedAt",
+                          "expiresAt",
+                          "held",
+                          "id",
+                          "lastHeldAt",
+                          "mutedAt",
+                          "note",
+                          "removedAt",
+                          "subject"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "active",
+                    "ended",
+                    "success"
+                  ],
+                  "x-observed": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No usable credential."
+          },
+          "403": {
+            "description": "Authenticated, but not permitted."
+          },
+          "404": {
+            "description": "Observed under test. Shape observed under test, not a guarantee: responses are not validated on the way out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "x-observed": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notification-mutes/candidate": {
+      "get": {
+        "summary": "GET /api/notification-mutes/candidate",
+        "description": "Requires `settings.write`. The request body is not described here.",
+        "security": [
+          {
+            "sessionCookie": [
+              "settings.write"
+            ]
+          },
+          {
+            "apiToken": [
+              "settings.write"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Declared by the server, and checked in CI.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "subject": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "threat",
+                            "cloud_metadata",
+                            "decoy_port",
+                            "lan_scan"
+                          ]
+                        },
+                        "mac": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "address": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "label": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "program": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "destination": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "destinationLabel": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "agentId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "ports": {
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          }
+                        },
+                        "scan": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "mac",
+                        "address",
+                        "label",
+                        "program",
+                        "destination",
+                        "destinationLabel",
+                        "agentId",
+                        "ports",
+                        "scan"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "mutedUntil": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "subject",
+                    "mutedUntil"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No usable credential."
+          },
+          "403": {
+            "description": "Authenticated, but not permitted."
+          }
+        }
+      }
+    },
     "/api/routers": {
       "get": {
         "summary": "GET /api/routers",
@@ -13256,6 +14117,8 @@
       "GET /api/daily-changes",
       "GET /api/devices",
       "GET /api/notes",
+      "GET /api/notification-mutes",
+      "GET /api/notification-mutes/candidate",
       "GET /api/routers",
       "GET /api/status",
       "GET /api/vuln-watch",
@@ -13266,6 +14129,7 @@
     "observedOnly": [
       "DELETE /api/ai/conversations/:id",
       "DELETE /api/backup/prune/:jobId",
+      "DELETE /api/notification-mutes/:id",
       "DELETE /api/routers/:id",
       "GET /api/agent/geo-cache",
       "GET /api/agents/enrollment-requests",
@@ -13325,6 +14189,7 @@
       "POST /api/login",
       "POST /api/notes",
       "POST /api/notes/draft",
+      "POST /api/notification-mutes",
       "POST /api/routers",
       "POST /api/slack/lookup-user",
       "POST /api/slack/test",
