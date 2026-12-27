@@ -124,6 +124,8 @@
   <system:String x:Key="AnomalyBreakdownNotRecorded">Which applications and destinations sent it was not recorded for this anomaly. It was found before EgressView Agent 0.1.140, which began keeping them.</system:String>
   <system:String x:Key="AnomalyLargeTransfer">Large transfer</system:String>
   <system:String x:Key="AnomalyDistributedTransfer">Spread across many applications and destinations</system:String>
+  <system:String x:Key="OutboundAnomalyFewLargeFormat">Unusual outbound traffic at {0}: {1} sent, most of it in a few large transfers. Notification history in the Agent shows which applications sent it and where.</system:String>
+  <system:String x:Key="AnomalyFewLargeTransfers">A few large transfers</system:String>
   <system:String x:Key="AnomaliesInPeriod">Outbound anomalies in this period</system:String>
   <system:String x:Key="NoAnomaliesInPeriod">No 15-minute window in this period sent unusually much compared with this PC's usual level.</system:String>
   <system:String x:Key="AnomalyBaselineNotReady">Still learning what this PC usually sends. Once a day has been measured, unusually large 15-minute windows can be found.</system:String>

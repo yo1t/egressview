@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace EgressView.Agent.Core;
 
@@ -62,7 +63,39 @@ public sealed record OutboundAnomalyRecord(
 {
     public static readonly TimeSpan WindowLength = TimeSpan.FromMinutes(15);
 
+    /// At most this many sends, each a tenth of the window or more, that
+    /// together make up at least this share of it, are "a few large transfers".
+    public const int FewLargeLimit = 3;
+    public const double FewLargeShare = 0.8;
+    public const double LargeShare = 0.1;
+
     public DateTimeOffset WindowEnd => WindowStart + WindowLength;
+
+    /// The detector calls a window distributed when several applications took
+    /// part and none of them sent most of it. Applications and destinations
+    /// are counted however little they sent, so on a busy PC two equal uploads
+    /// at once are enough: all 52 such windows measured on one were that.
+    /// What was kept about the window tells the two apart, for windows found
+    /// before this rule too. The kind that is stored stays the detector's.
+    [JsonIgnore]
+    public bool IsFewLarge
+    {
+        get
+        {
+            if (Kind != OutboundAnomalyKind.DistributedTransfer || Breakdown?.Pairs is not { } pairs) return false;
+            // One name at several addresses is one destination.
+            var large = pairs
+                .GroupBy(pair => (pair.Application.ToUpperInvariant(), NotificationMuteSubject.WithoutAddress(pair.Destination).ToUpperInvariant()))
+                .Select(group => group.Sum(pair => (double)pair.BytesOut))
+                .Where(bytes => bytes >= BytesOut * LargeShare).ToArray();
+            return large.Length is > 0 and <= FewLargeLimit && large.Sum() >= BytesOut * FewLargeShare;
+        }
+    }
+
+    /// Spread over many destinations, as far as is known: also when who sent
+    /// it was not kept.
+    [JsonIgnore]
+    public bool IsSpread => Kind == OutboundAnomalyKind.DistributedTransfer && !IsFewLarge;
 
     public static string KindName(OutboundAnomalyKind kind) =>
         kind == OutboundAnomalyKind.DistributedTransfer ? "distributed-transfer" : "large-transfer";

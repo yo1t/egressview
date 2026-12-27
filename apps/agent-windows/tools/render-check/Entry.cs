@@ -1868,7 +1868,14 @@ internal static class Entry
             var pairs = new[] { new OutboundPair("backup.exe", "store.example.com (192.0.2.80)", 450), new OutboundPair("backup.exe", "store.example.com (192.0.2.81)", 450), new OutboundPair("chat.exe", "small.example.com", 5) };
             NotificationHistoryEntry Sent(OutboundAnomalyKind kind) => new(now, "OutboundAnomaly", "EgressView Agent", "-", true, Anomaly: new(kind, now, 1000, 2, 2, new(10, [], [], 2, pairs)));
             Must(Links(NotificationMuteView.For(Sent(OutboundAnomalyKind.LargeTransfer), mutes)!).Count() == 1, "Only what made up a good part of an anomaly is offered.");
-            Must(!Links(NotificationMuteView.For(Sent(OutboundAnomalyKind.DistributedTransfer), mutes)!).Any(), "One spread over many destinations must not offer a mute.");
+            NotificationHistoryEntry Spread(params OutboundPair[] sent) => new(now, "OutboundAnomaly", "EgressView Agent", "-", true,
+                Anomaly: new(OutboundAnomalyKind.DistributedTransfer, now, 1000, 30, 74, new(10, [], [], 74, sent)));
+            var four = Enumerable.Range(1, 4).Select(index => new OutboundPair("backup.exe", $"store{index}.example.com", 240)).ToArray();
+            Must(!Links(NotificationMuteView.For(Spread(four), mutes)!).Any() && Said(AnomalyDetailView.Anomaly(Spread(four).Anomaly!)).Contains(LocalizationManager.Text("AnomalyDistributedTransfer")),
+                "One spread over many destinations must say so and not offer a mute.");
+            var few = Shown(AnomalyDetailView.Explanation(Spread(new("backup.exe", "store.example.com (192.0.2.80)", 490), new("sync.exe", "files.example.net (198.51.100.7)", 480)), null, mutes)!);
+            Must(Links(few).Count() == 2 && Said(few).Contains(LocalizationManager.Text("AnomalyFewLargeTransfers")), "A few large transfers must be called that, each with its own mute.");
+            Snap(few, $"mute-few-large-{suffix}.png");
             var tries = new NotificationHistoryEntry(now, "DecoyPort", "EgressView Agent", "-", true, Decoys: [new(now, "192.0.2.50", [23, 3389]), new(now, "192.0.2.50", [23])]);
             var decoy = Shown((StackPanel)NotificationMuteView.For(tries, mutes)!);
             Must(Links(decoy).Count() == 1, "One device is offered once.");

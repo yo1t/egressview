@@ -23,7 +23,7 @@ internal static class NotificationMuteView
         switch (entry.Kind)
         {
             case NotificationMuteSubject.OutboundAnomaly when entry.Anomaly is { } record:
-                if (record.Kind != OutboundAnomalyKind.LargeTransfer)
+                if (record.IsSpread)
                 {
                     panel.Children.Add(Note(Text("MuteNotDistributed"), 0));
                     break;
@@ -32,7 +32,7 @@ internal static class NotificationMuteView
                 // little would hold nothing back.
                 // One name at several addresses is one destination here.
                 foreach (var pairs in (record.Breakdown?.Pairs ?? []).GroupBy(pair => NotificationMuteSubject.Of(pair)))
-                    if (pairs.Sum(pair => (double)pair.BytesOut) >= record.BytesOut / 10d) panel.Children.Add(Control(pairs.Key, mutes));
+                    if (pairs.Sum(pair => (double)pair.BytesOut) >= record.BytesOut * OutboundAnomalyRecord.LargeShare) panel.Children.Add(Control(pairs.Key, mutes));
                 break;
             case NotificationMuteSubject.DecoyPort:
                 var offered = new List<NotificationMuteSubject>();

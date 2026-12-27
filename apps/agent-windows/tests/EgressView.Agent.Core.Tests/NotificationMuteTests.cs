@@ -109,7 +109,30 @@ internal static class NotificationMuteTests
         Assert(large.Explaining(Window(950 * MiB, 10 * MiB, pairs: upload), now) is [{ } explained] && explained.Id == backup.Id, "an anomaly that is the muted upload is held back");
         Assert(large.Explaining(Window(1000 * MiB, 10 * MiB, pairs: upload), now).Count == 0, "with 100 MiB beside it, it is told");
         Assert(large.Explaining(Window(1000 * MiB, 40 * MiB, pairs: upload), now).Count == 1, "unless that is less than three times the usual");
-        Assert(large.Explaining(Window(950 * MiB, 10 * MiB, OutboundAnomalyKind.DistributedTransfer, upload), now).Count == 0, "one spread over many destinations is always told");
+        // Many applications took part, but a few sends made it up: two equal
+        // uploads at once are not "spread over many destinations".
+        const OutboundAnomalyKind Spread = OutboundAnomalyKind.DistributedTransfer;
+        OutboundPair To(string place, ulong mib) => new("backup.exe", place, mib * MiB);
+        OutboundPair[] two = [To("store.example.com (192.0.2.80)", 500), new("sync.exe", "files.example.net (198.51.100.7)", 480 * MiB)];
+        Assert(Window(1000 * MiB, 10 * MiB, Spread, two) is { IsFewLarge: true, IsSpread: false }, "two uploads that sent nearly all of it are a few large transfers");
+        Assert(large.Explaining(Window(1000 * MiB, 10 * MiB, Spread, two), now).Count == 0, "muting one of the two does not hide the other");
+        var bothMuted = new NotificationMutes(Path.Combine(parent, "mutes-few"));
+        foreach (var pair in two) bothMuted.Add(NotificationMuteSubject.Of(pair)!, 7, "", now);
+        Assert(bothMuted.Explaining(Window(1000 * MiB, 10 * MiB, Spread, two), now).Count == 2, "with both muted it is held back");
+        Assert(bothMuted.Explaining(Window(1180 * MiB, 10 * MiB, Spread, [.. two, To("elsewhere.example.com", 200)]), now).Count == 0, "another large send beside them is told");
+        Assert(bothMuted.Explaining(Window(1100 * MiB, 10 * MiB, Spread, two), now).Count == 0, "and so are many small ones that add up to 100 MiB");
+        Assert(Window(1000 * MiB, 10 * MiB, Spread, To("a.example", 300), To("b.example", 300), To("c.example", 200)) is { IsFewLarge: true }
+            && Window(1000 * MiB, 10 * MiB, Spread, To("a.example", 300), To("b.example", 300), To("c.example", 199)) is { IsFewLarge: false, IsSpread: true }, "up to three, and at least 80% of it");
+        var four = Window(1000 * MiB, 10 * MiB, Spread, [.. two.Select(pair => pair with { BytesOut = 250 * MiB }), To("c.example", 250), To("d.example", 250)]);
+        Assert(four.IsSpread && bothMuted.Explaining(four, now).Count == 0
+            && bothMuted.Explaining(Window(550 * MiB, 200 * MiB, Spread, [.. two.Select(pair => pair with { BytesOut = 100 * MiB }), To("c.example", 100), To("d.example", 100), To("e.example", 100)]), now).Count == 0,
+            "one spread over four or more is always told, though part of it is muted");
+        Assert(Window(1000 * MiB, 10 * MiB, Spread, To("a.example", 850), To("b.example", 90), To("c.example", 30), To("d.example", 20)) is { IsFewLarge: true }, "small ones beside them do not count");
+        Assert(Window(1000 * MiB, 10 * MiB, Spread, To("a.example (192.0.2.1)", 225), To("a.example (192.0.2.2)", 225), To("a.example (192.0.2.3)", 225), To("A.example (192.0.2.4)", 225)) is { IsFewLarge: true }, "one name at several addresses is one destination");
+        Assert(new OutboundAnomalyRecord(Spread, now, 950 * MiB, 9, 40, null) is { IsSpread: true, IsFewLarge: false }
+            && Window(950 * MiB, 10 * MiB, Spread) is { IsSpread: true }
+            && Window(950 * MiB, 10 * MiB, pairs: upload) is { IsSpread: false, IsFewLarge: false }, "what was not recorded stays spread, and a large transfer stays one");
+        Assert(!System.Text.Json.JsonSerializer.Serialize(Window(1000 * MiB, 10 * MiB, Spread, two)).Contains("IsFewLarge"), "it is read from what was kept, never kept itself");
         Assert(large.Explaining(Window(950 * MiB, 10 * MiB, pairs: new OutboundPair("backup.exe", "elsewhere.example.com", 900 * MiB)), now).Count == 0
             && large.Explaining(new(OutboundAnomalyKind.LargeTransfer, now, 950 * MiB, 1, 1, null), now).Count == 0, "another destination, or one nobody recorded, is told");
 

@@ -38,7 +38,7 @@ public sealed record NotificationMuteSubject(string Kind, string? Application, s
 
     /// An anomaly keeps "name (address)". The address behind a name changes,
     /// and a mute that kept it would hold back nothing the next time.
-    private static string WithoutAddress(string destination) =>
+    internal static string WithoutAddress(string destination) =>
         destination.EndsWith(')') && destination.LastIndexOf(" (", StringComparison.Ordinal) is > 0 and var start
             && System.Net.IPAddress.TryParse(destination[(start + 2)..^1], out _) ? destination[..start] : destination;
 
@@ -188,10 +188,10 @@ public sealed class NotificationMutes(string directory)
     /// without what the muted pairs sent, would not have been unusual: below
     /// both the fixed floor and three times the usual level. The detector's own
     /// threshold is never lower than that. One spread over many destinations is
-    /// always told.
+    /// always told; a few large transfers at once are not that.
     public IReadOnlyList<NotificationMute> Explaining(OutboundAnomalyRecord record, DateTimeOffset now)
     {
-        if (record.Kind != OutboundAnomalyKind.LargeTransfer || record.Breakdown is not { Pairs: { } pairs } breakdown) return [];
+        if (record.IsSpread || record.Breakdown is not { Pairs: { } pairs } breakdown) return [];
         var muted = pairs.Select(pair => (pair.BytesOut, Mute: For(NotificationMuteSubject.Of(pair), now)))
             .Where(item => item.Mute is not null).ToArray();
         if (muted.Length == 0) return [];
