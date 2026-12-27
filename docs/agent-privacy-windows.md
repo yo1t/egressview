@@ -54,8 +54,8 @@ purpose can be checked.
 ### Two things this table cannot hide
 
 **First.** The `ipwho.is` row sends observed destination IPs to a location
-service. Cloud AI can also receive destination aggregates, in what is
-sent when you ask. Neither is enabled by default. The location setting
+service. Cloud AI can also receive destination aggregates included in the
+context sent when you ask. Neither is enabled by default. The location setting
 settings screen offers it as one of three choices, in a warning colour, with
 the sentence saying so and the remaining daily allowance beside it. Unless you
 choose it, no destination IP is sent to that location service.

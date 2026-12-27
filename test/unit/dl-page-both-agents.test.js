@@ -94,7 +94,7 @@ describe('the Windows privacy note', () => {
 
   it('位置情報照会とクラウドAIへの宛先情報の送信を区別する', () => {
     // A location lookup sends destination IPs. Cloud AI may receive
-    // destination aggregates in the preview the user confirms.
+    // destination aggregates in what a question carries.
     for (const doc of [windowsEn, windowsJa]) {
       assert.match(doc, /ipwho\.is/);
       assert.match(doc, /download\.maxmind\.com/);
