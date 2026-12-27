@@ -5940,6 +5940,10 @@ try
             Assert(parsedDrop.Count == 1 && parsedDrop[0].Kind == "cidr" && parsedDrop[0].Value == "1.2.3.0/24",
                 "a hijacked network is kept as a range rather than a single address");
 
+            foreach (var shared in new[] { "registry.npmjs.org", "cdn.jsdelivr.net", "huggingface.co", "discord.com", "steamcommunity.com" })
+                Assert(ThreatFeedDownloader.ConfidenceForHost(shared) == "low", $"{shared} carries what other people put there");
+            Assert(ThreatFeedDownloader.ConfidenceForHost("npmjs.example.net") == "high" && ThreatFeedDownloader.ConfidenceForHost("discord.com.example.net") == "high",
+                "a name that only looks like one of them stays high");
             Assert(ThreatFeedDownloader.ConfidenceForHost("gist.githubusercontent.com") == "low" &&
                 ThreatFeedDownloader.ConfidenceForHost("x.amazonaws.com") == "low" &&
                 ThreatFeedDownloader.ConfidenceForHost("evil.test") == "high",

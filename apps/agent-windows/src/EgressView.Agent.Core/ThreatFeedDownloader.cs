@@ -111,7 +111,7 @@ public sealed class ThreatFeedDownloader(HttpClient? http = null)
     public static readonly IReadOnlySet<string> PublishesEmptyLists =
         new HashSet<string>(StringComparer.Ordinal) { "feodo" };
 
-    /// Services that host other people's files.
+    /// Services that host other people's files, pages or packages.
     ///
     /// URLhaus lists the URL malware was served from. A match on one of these
     /// says something was hosted there, not that the host is hostile, so it is
@@ -131,6 +131,10 @@ public sealed class ThreatFeedDownloader(HttpClient? http = null)
             "amazonaws.com", "s3.amazonaws.com",
             "cloudfront.net", "azureedge.net", "blob.core.windows.net",
             "archive.org",
+            // Package registries, CDNs and communities. npm's own update check
+            // was a "high" match on a Windows PC on 2026-12-27.
+            "registry.npmjs.org", "cdn.jsdelivr.net", "huggingface.co",
+            "discord.com", "steamcommunity.com",
         };
 
     private readonly HttpClient http = http ?? CreateClient();
