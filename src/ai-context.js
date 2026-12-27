@@ -344,7 +344,16 @@ function buildAiContext({
 }
 
 /** The same context, with every query going through `read` (P3-190). */
-async function buildAiContextAsync({
+async function buildAiContextAsync(options) {
+  return (await buildAiContextWithThreats(options)).context;
+}
+
+/**
+ * The context, and every ranked threat with its devices. Fitting the context
+ * to its byte limit drops entries, and what the Hub says about its own records
+ * (ai-verdict.js) must not miss those.
+ */
+async function buildAiContextWithThreats({
   facts, read, routers = [], from, to, threatIntel = null, devices = null, asus = null, sourceScope = null,
 }) {
   const reads = contextReads({ read, from, to, threatIntel, sourceScope });
@@ -353,11 +362,13 @@ async function buildAiContextAsync({
   const top = await rankThreatsInSlices(dstGroups, threatIntel);
   const links = await reads.threatLinks(top);
   const activity = await reads.activity();
-  return runtimeProfiler.measureSync('aiContext.assemble', () => assembleAiContext({
+  const threats = attachThreatDevices(top, links);
+  const context = runtimeProfiler.measureSync('aiContext.assemble', () => assembleAiContext({
     facts, routers, devices, asus, sourceScope, services, dstGroups,
-    threats: attachThreatDevices(top, links),
+    threats: threats.map(threat => ({ ...threat, devices: [...threat.devices] })),
     activity,
   }));
+  return { context, threats };
 }
 
 // Backwards-compatible alias: the previous name implied anonymization, which no
@@ -367,6 +378,7 @@ const buildAnonymousAiContext = buildAiContext;
 module.exports = {
   buildAiContext,
   buildAiContextAsync,
+  buildAiContextWithThreats,
   buildAnonymousAiContext,
   routerKinds,
   MAX_SERVICES,

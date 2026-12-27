@@ -75,6 +75,7 @@ const PHASE2_JS_FILES = [
   'devices.js', 'notif-log.js', 'main.js',
   'settings-ai.js', 'settings-security.js', 'settings-agents.js', 'agent-view.js',
   'daily-changes.js',
+  'ai-verdict.js',
   'recent-app-traffic.js',
   'notif-mutes.js',
 ];
@@ -1671,6 +1672,105 @@ test('AI insights renders local facts and links threats to the filtered log', as
   await expect(page.locator('[data-ai-metric="danger"]')).toHaveClass(/has-findings/);
   await page.locator('[data-ai-metric="danger"]').click();
   await expect(page.locator('#log-container')).toHaveClass(/view-active/);
+});
+
+test('the view above an AI answer: what it says, its records and the way to the log, from a phone up', async ({ page }) => {
+  if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
+
+  const from = Date.now() - 3_600_000;
+  const none = { listed: 0, decoys: 0, investigating: 0 };
+  const listed = {
+    kind: 'listed', ip: '203.0.113.80', host: 'a-very-long-host-name.for-a-phone.example.net', connections: 1234,
+    devices: [{ name: 'front-door-camera-with-a-long-name.example.internal', ip: '192.0.2.40', mac: '00:11:22:aa:bb:01' }],
+  };
+  const decoy = {
+    kind: 'decoy', agentId: 'a', hostName: 'work-pc', sourceAddress: '192.0.2.77', sourceName: null, ports: [23, 3389], lastAt: from,
+  };
+  const overruled = {
+    level: 'check', from: 'hub', reason: '', counts: { ...none, listed: 1, decoys: 1 }, elsewhere: null, gap: null,
+    threatsChecked: true, evidence: [listed, decoy],
+  };
+  const message = (n, role, extra) => ({
+    messageId: `m${n}`, role, body: `body ${n}`, createdAt: Date.now(), provider: 'ollama', model: 'm', status: 'complete',
+    rangeFrom: from, rangeTo: Date.now(), sourceKind: null, sourceId: null, verdict: null, ...extra,
+  });
+  await page.route(/\/api\/config\/ai$/, route => route.fulfill({
+    contentType: 'application/json', body: JSON.stringify({ provider: 'ollama', models: { ollama: 'm' }, cloudConsent: {} }),
+  }));
+  await page.route(/\/api\/ai\/analyze$/, route => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({ success: true, text: 'answer', verdict: overruled, provider: 'ollama', model: 'm', generatedAt: Date.now() }),
+  }));
+  const conversationId = '33333333-3333-4333-8333-333333333333';
+  await page.route(/\/api\/ai\/conversations$/, route => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({ conversations: [{ conversationId, createdAt: Date.now(), messageCount: 5 }], storage: { conversations: 1 } }),
+  }));
+  await page.route(/\/api\/ai\/conversations\/[^/]+$/, route => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({ conversation: { conversationId }, messages: [
+      message(1, 'assistant'),
+      message(2, 'user', { body: 'q' }),
+      message(3, 'assistant', { verdict: {
+        level: 'normal', from: 'ai', reason: '<b>As usual</b>', counts: none, elsewhere: { ...none, listed: 2 },
+        gap: null, threatsChecked: true, evidence: [],
+      } }),
+      message(4, 'assistant', { verdict: {
+        level: 'unclear', from: 'hub', reason: '', counts: none, elsewhere: null,
+        gap: { kind: 'collection', missing: 1, total: 2 }, threatsChecked: false, evidence: [],
+      } }),
+      message(5, 'assistant', { verdict: overruled }),
+    ] }),
+  }));
+  const logQueries = [];
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (url.pathname.endsWith('/api/connections')) logQueries.push(url.searchParams);
+  });
+
+  await page.setViewportSize({ width: 320, height: 640 });
+  await authPage(page);
+  await page.click('#btn-ai');
+  await page.locator('#ai-conversation-select').selectOption(conversationId);
+  await page.click('#ai-analyze-btn');
+  const analysis = page.locator('#ai-analysis-verdict');
+  await expect(analysis.locator('.ai-verdict.is-check')).toBeVisible();
+  await expect(analysis.locator('.ai-verdict-from')).toHaveText('Hubの記録からの判断');
+  const chat = page.locator('#ai-chat-messages');
+  // An answer from before there was a view looks as it did.
+  await expect(chat.locator('.ai-verdict')).toHaveCount(3);
+  await expect(chat.locator('.is-normal')).toContainText('<b>As usual</b>');
+  await expect(chat.locator('.is-normal')).toContainText('脅威リストに載っている宛先: 2件');
+  await expect(chat.locator('.is-unclear')).toContainText('記録元2つのうち1つ');
+
+  for (const viewport of [{ width: 320, height: 640 }, { width: 375, height: 812 }, { width: 667, height: 375 }, { width: 1280, height: 800 }]) {
+    await page.setViewportSize(viewport);
+    const layout = await page.evaluate(() => {
+      const boxes = [...document.querySelectorAll('.ai-verdict, .ai-evidence')];
+      return {
+        page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        past: boxes.flatMap(box => [...box.querySelectorAll('*')]
+          .filter(node => node.getBoundingClientRect().right > box.getBoundingClientRect().right + 0.5)).length,
+        lowest: Math.min(...[...document.querySelectorAll('.ai-evidence button')].map(node => node.getBoundingClientRect().height)),
+      };
+    });
+    expect(layout.page, `page overflow at ${viewport.width}px`).toBeLessThanOrEqual(0);
+    expect(layout.past, `elements past the edge at ${viewport.width}px`).toBe(0);
+    expect(layout.lowest, 'buttons should be touchable').toBeGreaterThanOrEqual(44);
+    if (process.env.AI_VERDICT_SHOTS) {
+      await page.locator('.ai-analysis').screenshot({ path: `${process.env.AI_VERDICT_SHOTS}/analysis-${viewport.width}.png` });
+      await chat.screenshot({ path: `${process.env.AI_VERDICT_SHOTS}/chat-${viewport.width}.png` });
+    }
+  }
+
+  // A refused attempt is not a connection, so it opens the detection log.
+  await analysis.locator('.ai-evidence button').nth(1).click();
+  await expect(page.locator('#notif-log-container')).toBeVisible();
+  await page.click('#btn-ai');
+  await chat.locator('.ai-evidence button').first().click();
+  await expect(page.locator('#log-container')).toBeVisible();
+  await expect.poll(() => logQueries.some(query => query.get('fSrcMac') === '00:11:22:aa:bb:01'
+    && query.get('fDst') === '203.0.113.80' && Number(query.get('from')) === from)).toBe(true);
 });
 
 test('AI event notification settings load and a test event appears in history', async ({ page }) => {

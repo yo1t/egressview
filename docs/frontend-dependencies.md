@@ -48,6 +48,9 @@ entry point; imports determine evaluation order and cache-busted asset URLs.
       "昨日"), so the chat analyzes that period instead of the dashboard's
     - `ai-inline-format.js` — shows the `**bold**` runs of an AI answer as
       bold, with text nodes and `<strong>` only, never as HTML
+    - `ai-verdict.js` — whether an answer reads the traffic as ordinary, above
+      the answer, and the connections behind it (P3-216); opens the log through
+      `daily-changes.js`
     - `ai-insights.js` — facts, chat, and the panel's lifecycle
 19. `agent-view.js` — the Agent tab: whether each enrolled Agent is delivering,
     and the "worth a look" list its user chose to share (P3-194)

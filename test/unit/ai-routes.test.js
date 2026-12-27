@@ -507,6 +507,61 @@ describe('AI configuration routes', () => {
     assert.equal((await request(app, 'GET', `/api/ai/conversations/${conversationId}`)).status, 404);
   });
 
+  it('見立てを本文から分けて返し、AIに送っていないAgentの記録と比べ、保存する', async () => {
+    historyStore._initForTest();
+    const agentId = '22222222-2222-4222-8222-222222222222';
+    const prompts = [];
+    const provider = createAiProvider({ fetchImpl: async (_url, options) => {
+      const { system, prompt } = JSON.parse(options.body);
+      prompts.push(`${system}\n${prompt}`);
+      return new Response(JSON.stringify({ response: '[verdict:check] 気になる点。\n本文です。' }), { status: 200 });
+    } });
+    provider.configure({ provider: 'ollama', models: { ollama: 'local-model' } });
+    const asked = [];
+    const app = appFor(provider, undefined, {
+      history: historyStore,
+      threatIntel: null,
+      routerManager: { list: () => [{ id: 'router-1', kind: 'yamaha', enabled: true, ready: true }] },
+      agentIdentities: { listAgents: () => [{ agentId, hostName: 'work-pc' }] },
+      agentIngest: {
+        listDecoyAttempts: options => {
+          asked.push(options);
+          return [
+            { agentId, sourceAddress: '192.0.2.77', ports: [3389], lastAt: 1500 },
+            { agentId: 'revoked', sourceAddress: '192.0.2.78', ports: [23], lastAt: 1500 },
+          ];
+        },
+        listOutboundCandidates: () => [{ agentId, entries: [
+          { candidateId: 'a', day: 0, application: 'secret-sync', destination: 'x.example', bytesOut: 5, answer: 'investigate' },
+          { candidateId: 'b', day: 0, application: 'other', destination: 'y.example', bytesOut: 5, answer: 'expected' },
+        ] }],
+      },
+    });
+    const analyzed = await request(app, 'POST', '/api/ai/analyze', { from: 1000, to: 2000 });
+    assert.equal(analyzed.status, 200);
+    assert.equal(analyzed.body.text, '本文です。');
+    assert.deepEqual(asked, [{ from: 1000, to: 2000 }]);
+    assert.deepEqual([analyzed.body.verdict.level, analyzed.body.verdict.from, analyzed.body.verdict.reason],
+      ['check', 'ai', '気になる点。']);
+    assert.deepEqual(analyzed.body.verdict.counts, { listed: 0, decoys: 1, investigating: 1 });
+    assert.equal(analyzed.body.verdict.threatsChecked, false);
+
+    const sent = await request(app, 'POST', '/api/ai/chat', { message: 'どう？', from: 1000, to: 2000 });
+    const loaded = await request(app, 'GET', `/api/ai/conversations/${sent.body.conversationId}`);
+    assert.deepEqual(loaded.body.messages.map(message => [message.body, message.verdict?.level || null]),
+      [['どう？', null], ['本文です。', 'check']]);
+
+    const router = await request(app, 'POST', '/api/ai/analyze', {
+      from: 1000, to: 2000, sourceKind: 'router', sourceId: 'router-1',
+    });
+    assert.equal(router.body.verdict.counts.decoys, 0, 'ルーターを選んだときはAgentの記録を使わない');
+
+    for (const prompt of prompts) {
+      assert.match(prompt, /\[verdict:normal\]/);
+      assert.doesNotMatch(prompt, /192\.0\.2\.77|secret-sync|decoy/i);
+    }
+  });
+
   it('starts a new conversation after switching to OpenAI, Anthropic, or Ollama', async () => {
     const providers = [
       { name: 'openai', model: 'gpt-test', key: 'openai-key', response: { output_text: 'OpenAI answer' } },
