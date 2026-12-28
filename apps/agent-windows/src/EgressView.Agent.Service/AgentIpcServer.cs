@@ -288,7 +288,8 @@ internal sealed class AgentIpcServer(ObservationStore store, Func<CollectorSnaps
         sharing is null ? null : (enabled, notes) => { sharing.SetSwitches(enabled, notes); return sharing.Sharer.State; },
         setWatchesDecoyPorts,
         appTraffic is null ? null : (measure, keep) => (monitoringEnabled(), appTraffic.Read(measure, DateTimeOffset.UtcNow, keep: keep)),
-        evidence => inFlight.Run($"ai-evidence/{System.Text.Json.JsonSerializer.Serialize(evidence)}", () => store.ReadAiEvidence(evidence)));
+        evidence => inFlight.Run($"ai-evidence/{System.Text.Json.JsonSerializer.Serialize(evidence)}", () => store.ReadAiEvidence(evidence)),
+        AskedPeriod);
 
     /// Either the text of a GeoIP.conf, or nothing at all to withdraw.
     private bool SetCountryTableAccount(string? configuration)
@@ -368,6 +369,8 @@ internal sealed class AgentIpcServer(ObservationStore store, Func<CollectorSnaps
         var to = DateTimeOffset.UtcNow.AddMinutes(-offsetMinutes);
         return store.ReadPeriodAnalysis(to.AddMinutes(-minutes), to);
     });
+    private AskedPeriodData AskedPeriod(DateTimeOffset from, DateTimeOffset to) => inFlight.Run($"asked/{from:O}/{to:O}", () => new AskedPeriodData(
+        store.ReadPeriodAnalysis(from, to), store.ReadPeriodAnalysis(from - (to - from), from), store.ReadThreatReport(from, to), HistoryStatus().RetentionDays));
     private ThreatReport Threats(int minutes) => inFlight.Run($"threats/{minutes}", () =>
         store.ReadThreatReport(DateTimeOffset.UtcNow.AddMinutes(-minutes), DateTimeOffset.UtcNow));
     private string DeliveryStatus()

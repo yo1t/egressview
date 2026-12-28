@@ -65,7 +65,8 @@ public static class IpcProtocol
         Func<bool, bool, OutboundCandidateSharingState>? setOutboundSharing = null,
         Func<bool, bool>? setWatchesDecoyPorts = null,
         Func<AppTrafficMeasure, string?, (bool Monitoring, AppTrafficReport Report)>? appTraffic = null,
-        Func<AiEvidence, AiEvidenceConnections>? aiEvidence = null)
+        Func<AiEvidence, AiEvidenceConnections>? aiEvidence = null,
+        Func<DateTimeOffset, DateTimeOffset, AskedPeriodData>? askedPeriod = null)
     {
         try
         {
@@ -88,6 +89,7 @@ public static class IpcProtocol
                 "app-traffic" => AppTraffic(root, appTraffic),
                 "country-history" => CountryHistory(root, countryHistory),
                 "analysis" => Analysis(root, analysis),
+                "asked-period" => AskedPeriod(root, askedPeriod),
                 "threats" => Threats(root, threats),
                 "save-enrollment" => SaveEnrollment(root, saveCredential),
                 "set-delivery-enabled" => SetDeliveryEnabled(root, setDeliveryEnabled),
@@ -419,6 +421,17 @@ public static class IpcProtocol
         var offset = root.TryGetProperty("offsetMinutes", out var offsetValue) ? offsetValue.GetInt32() : 0;
         if (offset is < 0 or > 43_200 || (offset != 0 && offset != minutes)) return Reject("invalid-offset");
         return JsonSerializer.Serialize(new { status = "ok", minutes, offsetMinutes = offset, data = read(minutes, offset) });
+    }
+
+    /// Any period up to the longest a question can name, and not in the future.
+    private static string AskedPeriod(JsonElement root, Func<DateTimeOffset, DateTimeOffset, AskedPeriodData>? read)
+    {
+        if (read is null) return Reject("operation-unavailable");
+        if (!root.TryGetProperty("from", out var fromValue) || !fromValue.TryGetDateTimeOffset(out var from)
+            || !root.TryGetProperty("to", out var toValue) || !toValue.TryGetDateTimeOffset(out var to)
+            || from >= to || to - from > AiQuestionPeriod.Maximum || to > DateTimeOffset.UtcNow.AddMinutes(1) || from < DateTimeOffset.UtcNow.AddDays(-62))
+            return Reject("invalid-range");
+        return JsonSerializer.Serialize(new { status = "ok", data = read(from, to) });
     }
 
     private static string Threats(JsonElement root, Func<int, ThreatReport>? read)
