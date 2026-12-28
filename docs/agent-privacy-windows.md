@@ -55,7 +55,9 @@ purpose can be checked.
 
 **First.** The `ipwho.is` row sends observed destination IPs to a location
 service. Cloud AI can also receive destination aggregates included in the
-context sent when you ask. Neither is enabled by default. The location setting
+context sent when you ask. From 0.1.230, if your question names a period such as
+"yesterday", that context covers it (30 days at most) instead of the period
+selected in the window. Neither is enabled by default. The location setting
 settings screen offers it as one of three choices, in a warning colour, with
 the sentence saying so and the remaining daily allowance beside it. Unless you
 choose it, no destination IP is sent to that location service.

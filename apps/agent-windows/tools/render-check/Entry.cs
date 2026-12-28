@@ -556,6 +556,14 @@ internal static class Entry
             insightsWindow.InsightChanges.Show("接続数は前期間より31%減りました。", [new("svchost", 5_120, 7_400), new("Creative Cloud UI Helper", 1_420, 1_420), new("new-tool", 12, 0)],
                 [new("edge-mqtt.facebook.com", 2_311, 1_900), new("a-rather-long-name.of-some-region.example.com", 1_043, 900)], true);
             insightsWindow.SetDecoyWatch(new(DecoyWatch.Watching, [new(new DateTimeOffset(2026, 12, 20, 12, 0, 0, TimeSpan.Zero), "192.0.2.93", [3389])], []));
+            // Which period a question was answered from, when it named one.
+            var asked = new AiQuestionPeriod(new DateTime(2026, 12, 19), new DateTime(2026, 12, 20), false);
+            insightsWindow.ShowPeriodNote(MainWindow.PeriodNote(asked, 30, new DateTime(2026, 12, 20, 21, 0, 0)));
+            var note = (TextBlock)insightsWindow.FindName("AiPeriodNote")!;
+            if (note.Visibility != Visibility.Visible || note.Text.Contains('\n') || !note.Text.Contains("19", StringComparison.Ordinal))
+                throw new InvalidOperationException($"An answer must say which period it is about: {note.Text}");
+            if (!MainWindow.PeriodNote(asked with { From = asked.To.AddDays(-30), Clamped = true }, 7, asked.To).Contains(string.Format(System.Globalization.CultureInfo.CurrentCulture, LocalizationManager.Text("AiPeriodRetention"), 7), StringComparison.Ordinal))
+                throw new InvalidOperationException("A period that reaches past the history this PC keeps must say so.");
             ((Grid)insightsTab.Content).Children.Clear();
             insights.SetResourceReference(Control.ForegroundProperty, "TextPrimaryBrush");
             insights.SetResourceReference(Control.BackgroundProperty, "AppBackgroundBrush");

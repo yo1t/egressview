@@ -13,7 +13,52 @@ public partial class MainWindow
     /// Everything a question carries. The threat lists are read for each
     /// question: they are not on this tab, and "nothing stands out" must not
     /// be said without them.
-    private async Task<AiInsightContext?> CompleteAiContextAsync()
+    private async Task<(AiInsightContext? Context, string? PeriodNote)> CompleteAiContextAsync(string? question, CancellationToken cancellationToken)
+    {
+        // Another period than the window's, when the question names one. If it
+        // cannot be read, the window's is used and the note says so.
+        string? note = null;
+        if (question is not null && AiQuestionPeriod.Read(question, DateTimeOffset.UtcNow, TimeZoneInfo.Local) is { } period)
+        {
+            try
+            {
+                var response = await AgentIpcClient.RequestAsync(JsonSerializer.Serialize(new { v = 1, op = "asked-period", from = period.From, to = period.To }), cancellationToken, TimeSpan.FromMinutes(2));
+                using var document = JsonDocument.Parse(response);
+                EnsureAccepted(document.RootElement);
+                var asked = document.RootElement.GetProperty("data").Deserialize<AskedPeriodData>() ?? throw new InvalidDataException();
+                return (AiInsightContextBuilder.Build(asked.Current, asked.Previous, honeypots: HoneypotsOf(asked.Current), threats: asked.Threats),
+                    PeriodNote(period, asked.RetentionDays, DateTimeOffset.UtcNow));
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception) { note = LocalizationManager.Text("AiPeriodUnread"); }
+        }
+        return (await WindowAiContextAsync(), note);
+    }
+
+    /// Which period was analyzed, and what of it this PC no longer has.
+    internal static string PeriodNote(AiQuestionPeriod period, int retentionDays, DateTimeOffset now)
+    {
+        static string At(DateTimeOffset at) => at.LocalDateTime.ToString("g", CultureInfo.CurrentCulture);
+        var note = string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text(period.Clamped ? "AiPeriodClamped" : "AiPeriodAsked"), At(period.From), At(period.To));
+        // A minute of grace: "last 30 days" was read a moment ago.
+        return period.From >= now.AddDays(-retentionDays).AddMinutes(-1) ? note
+            : note + Environment.NewLine + string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("AiPeriodRetention"), retentionDays);
+    }
+
+    /// The conversation the note is about: it goes away with that one.
+    private Guid periodNoteFor;
+
+    internal void ShowPeriodNote(string? note)
+    {
+        periodNoteFor = activeConversationId;
+        AiPeriodNote.Text = note ?? "";
+        AiPeriodNote.Visibility = note is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private AiInsightHoneypots? HoneypotsOf(PeriodAnalysis period) => shownDecoyWatch is not { State: not null } watch ? null
+        : AiInsightHoneypots.From(watch.State == DecoyWatch.Watching, watch.State == DecoyWatch.SwitchedOff ? [] : watch.Attempts, period.From, period.To);
+
+    private async Task<AiInsightContext?> WindowAiContextAsync()
     {
         if (currentAnalysis is not { } current || previousAnalysis is not { } previous) return null;
         ThreatReport? threats = null;
@@ -26,14 +71,12 @@ public partial class MainWindow
         catch (OperationCanceledException) { throw; }
         // Sent as not checked, and the answer says so.
         catch (Exception) { }
-        var honeypots = shownDecoyWatch is not { State: not null } watch ? null
-            : AiInsightHoneypots.From(watch.State == DecoyWatch.Watching, watch.State == DecoyWatch.SwitchedOff ? [] : watch.Attempts, current.From, current.To);
-        return AiInsightContextBuilder.Build(current, previous, honeypots: honeypots, threats: threats);
+        return AiInsightContextBuilder.Build(current, previous, honeypots: HoneypotsOf(current), threats: threats);
     }
 
-    private async void AnalyzeAi_Click(object sender, RoutedEventArgs e) => await AskAiAsync(LocalizationManager.Text("AiAnalyzeQuestion"));
+    private async void AnalyzeAi_Click(object sender, RoutedEventArgs e) => await AskAiAsync(LocalizationManager.Text("AiAnalyzeQuestion"), readsPeriod: false);
     /// The label is the question itself, so what is sent is what the button says.
-    private async void SummarizeAi_Click(object sender, RoutedEventArgs e) => await AskAiAsync(LocalizationManager.Text("AiSummarize"));
+    private async void SummarizeAi_Click(object sender, RoutedEventArgs e) => await AskAiAsync(LocalizationManager.Text("AiSummarize"), readsPeriod: false);
     private async void AskAi_Click(object sender, RoutedEventArgs e) => await AskAiAsync(AiQuestion.Text);
 
     private void AiQuestion_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e) => EnableAsking();
@@ -45,7 +88,8 @@ public partial class MainWindow
         AskAiButton.IsEnabled = !string.IsNullOrWhiteSpace(AiQuestion.Text);
     }
 
-    private async Task AskAiAsync(string asked)
+    /// <param name="readsPeriod">Off for the buttons, which are about the period selected in the window.</param>
+    private async Task AskAiAsync(string asked, bool readsPeriod = true)
     {
         if (StopAiButton.IsEnabled) return;
         if (!AgentSettings.AiEnabled(SelectedAiProvider().ToString()) || currentAnalysis is null || previousAnalysis is null)
@@ -56,9 +100,12 @@ public partial class MainWindow
         StopAiButton.IsEnabled = true;
         EnableAsking();
         AiStatus.Text = LocalizationManager.Text("Analyzing");
+        ShowPeriodNote(null);
         try
         {
-            if (await CompleteAiContextAsync() is not { } context) { AiStatus.Text = LocalizationManager.Text("ConfigureAiFirst"); return; }
+            var (complete, note) = await CompleteAiContextAsync(readsPeriod ? question : null, aiRequest.Token);
+            if (complete is not { } context) { AiStatus.Text = LocalizationManager.Text("ConfigureAiFirst"); return; }
+            ShowPeriodNote(note);
             var prior = CurrentConversation();
             // Refused before the question is, not after.
             aiClient.BuildPreview(provider, model, context, prior, question);
@@ -95,12 +142,13 @@ public partial class MainWindow
         AiPreview.Text = "…";
         AiSentPopup.IsOpen = true;
         AiPreview.Focus();
-        var question = string.IsNullOrWhiteSpace(AiQuestion.Text) ? LocalizationManager.Text("AiAnalyzeQuestion") : AiQuestion.Text;
+        var typed = !string.IsNullOrWhiteSpace(AiQuestion.Text);
+        var question = typed ? AiQuestion.Text : LocalizationManager.Text("AiAnalyzeQuestion");
         // This box shows exactly what would be sent. A .NET message in it reads
         // as part of that payload, which is the one thing it must never do.
         try
         {
-            AiPreview.Text = await CompleteAiContextAsync() is { } context
+            AiPreview.Text = (await CompleteAiContextAsync(typed ? question : null, lifetime.Token)).Context is { } context
                 ? aiClient.BuildPreview(SelectedAiProvider(), SelectedAiModel(), context, CurrentConversation(), question) : "";
         }
         catch (OperationCanceledException) { }

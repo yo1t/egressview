@@ -330,6 +330,7 @@ try
         "only a window's begin is told apart from its other requests");
 
     InternetArrivalsTests.Run(Assert);
+    AiQuestionPeriodTests.Run(Assert);
     {
         // P3-191: LAN senders turned away from this PC's closed ports.
         var probes = new InboundProbeCounter();

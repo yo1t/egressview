@@ -3638,6 +3638,7 @@ public partial class MainWindow : Window
     private void RefreshAiSurface()
     {
         if (AiProviderStatus is null || AiConversation is null) return;
+        if (periodNoteFor != activeConversationId) ShowPeriodNote(null);
         var provider = SelectedAiProvider();
         AiProviderStatus.Text = BedrockNeedsSignIn ? LocalizationManager.Text("AwsSignInRequired")
             : AgentSettings.AiEnabled(provider.ToString())
