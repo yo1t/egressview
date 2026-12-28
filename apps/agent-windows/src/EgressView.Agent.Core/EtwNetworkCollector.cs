@@ -42,6 +42,11 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
     private const int TcpipTransportPacketDrops = 1214;
     /// TcpipTransportPacketDrops: no endpoint for the segment's or datagram's port.
     private const int DropReasonNoListener = 4;
+    /// A program listens on the port, and a filter such as Windows Firewall
+    /// refused the connection (InetDiscardAcceptInspection). Reason 7, receive
+    /// inspection, is left out: in the two minutes measured for P3-225 all 368
+    /// were multicast UDP.
+    private const int DropReasonAcceptInspection = 32;
 
     /// The two keywords this Agent reads: IPv4 and IPv6 traffic.
     ///
@@ -587,11 +592,16 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
     private void RecordDroppedSegment(TraceEvent e)
     {
         var protocol = IntValue(Raw(e, "IPTransportProtocol"), 0) switch { 6 => "tcp", 17 => "udp", _ => null };
-        if (protocol is null || IntValue(Raw(e, "Reason"), 0) != DropReasonNoListener) return;
+        if (protocol is null || !IsTurnedAway(protocol, IntValue(Raw(e, "Reason"), 0))) return;
         var (local, localPort) = SockAddr(Raw(e, "LocalSockAddr"));
-        var (remote, _) = SockAddr(Raw(e, "RemoteSockAddr"));
-        InboundProbes.Record(protocol, remote, local, localPort, At(e), local is not null && IsBroadcast(local));
+        var (remote, remotePort) = SockAddr(Raw(e, "RemoteSockAddr"));
+        InboundProbes.Record(protocol, remote, local, localPort, At(e), local is not null && IsBroadcast(local), remotePort);
     }
+
+    /// Whether a drop is an attempt this PC turned away, rather than a stray
+    /// segment of a connection it has.
+    internal static bool IsTurnedAway(string protocol, int reason) =>
+        reason == DropReasonNoListener || (reason == DropReasonAcceptInspection && protocol == "tcp");
 
     /// A SOCKADDR as Microsoft-Windows-TCPIP writes it: family, port in network
     /// order, then the address. IPv4 can arrive mapped into IPv6.
