@@ -1301,8 +1301,8 @@ private struct AgentSettingsView: View {
             }
             VStack(alignment: .leading, spacing: 4) {
                 Picker(L("Identity Center Region"), selection: $ollama.bedrockSSORegion) {
-                    ForEach(regionChoices(including: ollama.bedrockSSORegion), id: \.self) { region in
-                        Text(regionTitle(region)).tag(region)
+                    ForEach(AgentAWSRegion.choices(including: ollama.bedrockSSORegion), id: \.self) { region in
+                        Text(AgentAWSRegion.title(region)).tag(region)
                     }
                 }
                 .frame(maxWidth: 420)
@@ -1431,8 +1431,8 @@ private struct AgentSettingsView: View {
         Picker(L("Bedrock Region"), selection: Binding(
             get: { ollama.bedrockRegion }, set: { ollama.selectBedrockRegion($0) }
         )) {
-            ForEach(regionChoices(including: ollama.bedrockRegion), id: \.self) { region in
-                Text(regionTitle(region)).tag(region)
+            ForEach(AgentAWSRegion.choices(including: ollama.bedrockRegion), id: \.self) { region in
+                Text(AgentAWSRegion.title(region)).tag(region)
             }
         }
         .frame(maxWidth: 420)
@@ -1490,27 +1490,6 @@ private struct AgentSettingsView: View {
         }
         .buttonStyle(.borderedProminent)
         .disabled(ollama.isRunning || !bedrockCloudConsent || ollama.bedrockModel.isEmpty)
-    }
-
-    private func regionChoices(including current: String) -> [String] {
-        var regions = AgentAWSRegion.common
-        if !current.isEmpty, !regions.contains(current) { regions.insert(current, at: 0) }
-        return regions
-    }
-
-    private func regionTitle(_ region: String) -> String {
-        let names: [String: String] = [
-            "us-east-1": L("US East (N. Virginia)"), "us-east-2": L("US East (Ohio)"),
-            "us-west-2": L("US West (Oregon)"), "ca-central-1": L("Canada (Central)"),
-            "sa-east-1": L("South America (São Paulo)"), "eu-west-1": L("Europe (Ireland)"),
-            "eu-west-2": L("Europe (London)"), "eu-west-3": L("Europe (Paris)"),
-            "eu-central-1": L("Europe (Frankfurt)"), "eu-north-1": L("Europe (Stockholm)"),
-            "ap-northeast-1": L("Asia Pacific (Tokyo)"), "ap-northeast-2": L("Asia Pacific (Seoul)"),
-            "ap-northeast-3": L("Asia Pacific (Osaka)"), "ap-southeast-1": L("Asia Pacific (Singapore)"),
-            "ap-southeast-2": L("Asia Pacific (Sydney)"), "ap-south-1": L("Asia Pacific (Mumbai)"),
-        ]
-        guard let name = names[region] else { return region }
-        return "\(name) · \(region)"
     }
 
     private var anthropicSettings: some View {

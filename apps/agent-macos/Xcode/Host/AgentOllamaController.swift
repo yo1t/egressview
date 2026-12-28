@@ -281,6 +281,12 @@ final class AgentOllamaController: ObservableObject {
         }
     }
 
+    /// What Bedrock is being asked while it is not ready yet: under way, not
+    /// a problem.
+    var bedrockProgress: String? {
+        provider == .bedrock && isRunning && !bedrockEnabled && !bedrockNeedsSignIn ? bedrockStatus : nil
+    }
+
     func selectProvider(_ value: AgentAIProvider) {
         guard provider != value, !isRunning else { return }
         provider = value
@@ -307,7 +313,9 @@ final class AgentOllamaController: ObservableObject {
             defaults.set(false, forKey: Keys.openAIEnabled)
             openAIStatus = L("Save and test again after changing the model.")
         case .bedrock:
+            guard !isRunning, value != bedrockModel else { return }
             setBedrockModel(value)
+            retestBedrockIfConsented()
         }
     }
 
@@ -1029,7 +1037,30 @@ final class AgentOllamaController: ObservableObject {
         defaults.set(roleName, forKey: Keys.bedrockRoleName)
     }
 
-    func selectBedrockRegion(_ region: String) {
+    /// From the Insights tab: change the Region and be ready to ask again,
+    /// without a trip to Settings for a test already agreed to.
+    func switchBedrockRegion(_ region: String) {
+        selectBedrockRegion(region) { [weak self] in
+            guard let self else { return }
+            // An empty list means it could not be read; the test then says why.
+            if !bedrockModels.isEmpty, !bedrockModel.isEmpty {
+                guard let model = AgentBedrockCatalog.counterpart(of: bedrockModel, in: bedrockModels) else {
+                    disableBedrock(L("This model is not offered in %@. Choose another model.", bedrockRegion))
+                    return
+                }
+                setBedrockModel(model)
+            }
+            retestBedrockIfConsented()
+        }
+    }
+
+    /// Only when sending to Bedrock was agreed to in Settings.
+    private func retestBedrockIfConsented() {
+        guard defaults.bool(forKey: Keys.bedrockConsent) else { return }
+        saveAndTestBedrock(consent: true)
+    }
+
+    func selectBedrockRegion(_ region: String, afterListing: (() -> Void)? = nil) {
         let clean = region.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !isRunning, clean != bedrockRegion else { return }
         bedrockRegion = clean
@@ -1037,7 +1068,7 @@ final class AgentOllamaController: ObservableObject {
         bedrockModels = []
         bedrockProfiles = []
         bedrockChoiceChanged()
-        listBedrockModelsIfReady()
+        listBedrockModelsIfReady(then: afterListing)
     }
 
     func setBedrockModel(_ model: String) {
@@ -1050,7 +1081,7 @@ final class AgentOllamaController: ObservableObject {
 
     /// List the Region's models with the chosen role. Needs
     /// bedrock:ListFoundationModels; a model id can still be typed without it.
-    func refreshBedrockModels() {
+    func refreshBedrockModels(then: (() -> Void)? = nil) {
         guard !isRunning, !bedrockAccountID.isEmpty, !bedrockRoleName.isEmpty else { return }
         guard AgentAWSRegion.isValid(bedrockRegion) else {
             bedrockStatus = L("Enter a valid AWS Region such as us-east-1.")
@@ -1075,6 +1106,7 @@ final class AgentOllamaController: ObservableObject {
             }
             isRunning = false
             inferenceTask = nil
+            if !Task.isCancelled { then?() }
         }
     }
 
@@ -1189,9 +1221,9 @@ final class AgentOllamaController: ObservableObject {
 
     /// List models as soon as an account and role are known, so choosing a
     /// model is the only step left.
-    private func listBedrockModelsIfReady() {
+    private func listBedrockModelsIfReady(then: (() -> Void)? = nil) {
         guard !isRunning, !bedrockAccountID.isEmpty, !bedrockRoleName.isEmpty else { return }
-        refreshBedrockModels()
+        refreshBedrockModels(then: then)
     }
 
     /// Run `body` with role credentials; when AWS says they expired, fetch
@@ -1317,6 +1349,8 @@ final class AgentOllamaController: ObservableObject {
                 return reason.isEmpty
                     ? L("Amazon Bedrock refused access. The role needs bedrock:InvokeModel for this model.")
                     : L("Amazon Bedrock refused access: %@", reason)
+            case .modelNotEnabled(let reason):
+                return L("This model is not enabled in your AWS account yet. Ask your AWS administrator to open it in the Model catalog of the Bedrock console and use it once in the playground. Your role needs no extra permissions. It can take up to 15 minutes before you can use it here.\n\nAWS said: %@", reason)
             case .rejected(let reason):
                 return reason.isEmpty
                     ? L("Amazon Bedrock rejected the model or Region.")
@@ -1529,4 +1563,28 @@ final class AgentOllamaController: ObservableObject {
 private enum AgentOllamaControllerError: Error {
     case modelUnavailable(String)
     case historyUnavailable
+}
+
+/// How Regions are offered in Settings and on the Insights tab.
+extension AgentAWSRegion {
+    static func choices(including current: String) -> [String] {
+        var regions = common
+        if !current.isEmpty, !regions.contains(current) { regions.insert(current, at: 0) }
+        return regions
+    }
+
+    static func title(_ region: String) -> String {
+        let names: [String: String] = [
+            "us-east-1": L("US East (N. Virginia)"), "us-east-2": L("US East (Ohio)"),
+            "us-west-2": L("US West (Oregon)"), "ca-central-1": L("Canada (Central)"),
+            "sa-east-1": L("South America (São Paulo)"), "eu-west-1": L("Europe (Ireland)"),
+            "eu-west-2": L("Europe (London)"), "eu-west-3": L("Europe (Paris)"),
+            "eu-central-1": L("Europe (Frankfurt)"), "eu-north-1": L("Europe (Stockholm)"),
+            "ap-northeast-1": L("Asia Pacific (Tokyo)"), "ap-northeast-2": L("Asia Pacific (Seoul)"),
+            "ap-northeast-3": L("Asia Pacific (Osaka)"), "ap-southeast-1": L("Asia Pacific (Singapore)"),
+            "ap-southeast-2": L("Asia Pacific (Sydney)"), "ap-south-1": L("Asia Pacific (Mumbai)"),
+        ]
+        guard let name = names[region] else { return region }
+        return "\(name) · \(region)"
+    }
 }

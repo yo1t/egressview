@@ -32,6 +32,23 @@ public struct AgentBedrockCatalog: Equatable, Sendable {
         return String(id[...dot])
     }
 
+    /// The id under which `models` offers the same model, for a change of
+    /// Region: `jp.X` in Tokyo is `us.X` in Virginia. The narrowest place it
+    /// can run in comes first. Never `global.` unless it was already: where the
+    /// data is processed must not widen without the person choosing it.
+    public static func counterpart(of model: String, in models: [String]) -> String? {
+        if models.contains(model) { return model }
+        func split(_ id: String) -> (geography: String, base: Substring) {
+            guard let geography = knownGeographies.first(where: { id.hasPrefix($0) }) else { return ("", id[...]) }
+            return (geography, id.dropFirst(geography.count))
+        }
+        let wanted = split(model)
+        let widening = ["", "jp.", "au.", "in.", "us.", "us-gov.", "eu.", "apac.", "global."]
+        return models
+            .filter { split($0).base == wanted.base && (wanted.geography == "global." || split($0).geography != "global.") }
+            .min { widening.firstIndex(of: split($0).geography) ?? 0 < widening.firstIndex(of: split($1).geography) ?? 0 }
+    }
+
     /// By the model itself, single-Region first, then its profiles: a
     /// profile-only model such as Ergo sits beside the other amazon.* models.
     static func sorted(_ ids: [String], profiles: Set<String>) -> [String] {
@@ -55,6 +72,9 @@ public enum AgentBedrockError: LocalizedError, Equatable {
     case responseTooLarge, invalidResponse, emptyResponse
     case outputLimitReached(Int)
     case accessDenied(String)
+    /// Nobody has enabled this third-party model in the AWS account yet, and
+    /// the signed-in role may not do it. An administrator has to, once.
+    case modelNotEnabled(String)
     case rejected(String)
     case throttled
     case credentialsExpired
@@ -74,6 +94,7 @@ public enum AgentBedrockError: LocalizedError, Equatable {
         case .accessDenied(let reason): reason.isEmpty
             ? "Bedrock refused access. The role needs bedrock:InvokeModel for this model."
             : "Bedrock refused access: \(reason)"
+        case .modelNotEnabled(let reason): "This model is not enabled in the AWS account yet: \(reason)"
         case .rejected(let reason): reason.isEmpty
             ? "Bedrock rejected the model or Region"
             : "Bedrock rejected the request: \(reason)"
@@ -377,7 +398,11 @@ public struct AgentBedrockClient: Sendable {
         case (_, "ExpiredTokenException"), (_, "UnrecognizedClientException"), (401, _):
             throw AgentBedrockError.credentialsExpired
         case (403, _), (_, "AccessDeniedException"):
-            throw AgentBedrockError.accessDenied(reason)
+            // Named only when enabling the model failed. A role that lacks
+            // bedrock:InvokeModel gets a reason without these actions.
+            throw reason.contains("aws-marketplace:")
+                ? AgentBedrockError.modelNotEnabled(reason)
+                : AgentBedrockError.accessDenied(reason)
         case (429, _), (_, "ThrottlingException"), (_, "ServiceQuotaExceededException"):
             throw AgentBedrockError.throttled
         case (400, _), (404, _), (_, "ValidationException"), (_, "ResourceNotFoundException"):
@@ -393,6 +418,8 @@ public struct AgentBedrockClient: Sendable {
         var text = message.replacingOccurrences(of: #"arn:aws[a-z-]*:[^\s"',)]+"#, with: "<arn>", options: .regularExpression)
         text = text.replacingOccurrences(of: #"\b[0-9]{12}\b"#, with: "<account>", options: .regularExpression)
         text = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        return text.count > 300 ? String(text.prefix(299)) + "…" : text
+        // AWS's own explanations run past 300 characters, and what to do next
+        // comes last.
+        return text.count > 800 ? String(text.prefix(799)) + "…" : text
     }
 }
