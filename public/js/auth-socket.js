@@ -92,14 +92,63 @@ async function _runPromptLoop(reason = '') {
   google.className = 'login-google is-hidden';
   google.href = _BASE + '/api/auth/oidc/start';
   google.textContent = english ? 'Continue with Google' : 'Googleでログイン';
-  card.append(eyebrow, title, copy, password, submit, google, error);
+  // Beside the field it is about, so a phone's keyboard does not hide it.
+  error.setAttribute('role', 'alert');
+  card.append(eyebrow, title, copy, password, error, submit, google);
   overlay.appendChild(card);
   document.body.appendChild(overlay);
+
+  // Null while the password is asked for, then 'app' or 'backup'. The password
+  // field stays in the form, hidden: both go to the server together, so a
+  // password alone never leaves anything half signed in behind.
+  let step = null;
+  const code = document.createElement('input');
+  code.type = 'text';
+  code.maxLength = 20;
+  code.className = 'login-code is-hidden';
+  code.autocomplete = 'one-time-code';
+  const links = document.createElement('div');
+  links.className = 'login-links is-hidden';
+  const link = onClick => {
+    const node = document.createElement('button');
+    node.type = 'button';
+    node.addEventListener('click', onClick);
+    links.append(node);
+    return node;
+  };
+  const other = link(() => showStep(step === 'app' ? 'backup' : 'app'));
+  const back = link(() => showStep(null));
+  password.after(code);
+  submit.after(links);
+  const passwordTexts = [title.textContent, copy.textContent, submit.textContent];
+  let googleOffered = false;
+
+  function showStep(next) {
+    step = next;
+    error.textContent = '';
+    code.value = '';
+    if (!step) password.value = '';
+    password.classList.toggle('is-hidden', Boolean(step));
+    code.classList.toggle('is-hidden', !step);
+    links.classList.toggle('is-hidden', !step);
+    google.classList.toggle('is-hidden', Boolean(step) || !googleOffered);
+    code.required = Boolean(step);
+    const words = step === 'backup' ? 'login.backup' : 'login.twoStep';
+    title.textContent = step ? t(`${words}.title`) : passwordTexts[0];
+    copy.textContent = step ? t(`${words}.copy`) : passwordTexts[1];
+    submit.textContent = step ? t('login.twoStep.submit') : passwordTexts[2];
+    code.inputMode = step === 'backup' ? 'text' : 'numeric';
+    code.setAttribute('aria-label', t(`${words}.label`));
+    other.textContent = t(step === 'backup' ? 'login.backup.useApp' : 'login.twoStep.useBackup');
+    back.textContent = t('login.twoStep.back');
+    (step ? code : password).focus();
+  }
 
   try {
     const methods = await fetch(_BASE + '/api/auth/methods', { credentials: 'same-origin' });
     const body = await methods.json();
-    google.classList.toggle('is-hidden', !body.google?.enabled);
+    googleOffered = body.google?.enabled === true;
+    google.classList.toggle('is-hidden', !googleOffered);
   } catch {}
 
   return new Promise(resolve => {
@@ -115,9 +164,11 @@ async function _runPromptLoop(reason = '') {
           body: JSON.stringify({
             password: password.value,
             deviceLabel: describeThisDevice(),
+            ...(step ? { code: code.value } : {}),
           }),
         });
         const body = await response.json().catch(() => ({}));
+        if (body.twoStepRequired && !step) return showStep('app');
         if (!response.ok) throw new Error(body.error || t('err.passwordInvalid'));
         adminToken = '';
         localStorage.removeItem(TOKEN_KEY);
@@ -125,7 +176,7 @@ async function _runPromptLoop(reason = '') {
         resolve();
       } catch (loginError) {
         error.textContent = loginError.message;
-        password.select();
+        (step ? code : password).select();
       } finally {
         submit.disabled = false;
       }

@@ -40,4 +40,16 @@ describe('TTY administrator recovery', () => {
     // Windows has no POSIX permission bits to set: every file reports 0666 there.
     if (process.platform !== 'win32') assert.equal((fs.statSync(configPath).mode & 0o777), 0o600);
   });
+
+  it('leaves two-step sign-in on unless asked to turn it off', () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'egressview-reset-'));
+    const configPath = path.join(dir, 'config.json');
+    const dbPath = path.join(dir, 'runtime.db');
+    const twoStep = { secret: 'A'.repeat(32), enabledAt: 1 };
+    fs.writeFileSync(configPath, JSON.stringify({ auth: { twoStep } }), { mode: 0o600 });
+    assert.equal(reset({ configPath, dbPath }).twoStepOn, true);
+    assert.deepEqual(JSON.parse(fs.readFileSync(configPath, 'utf8')).auth.twoStep, twoStep);
+    assert.equal(reset({ configPath, dbPath, turnOffTwoStep: true }).twoStepOn, false);
+    assert.equal(JSON.parse(fs.readFileSync(configPath, 'utf8')).auth.twoStep, null);
+  });
 });

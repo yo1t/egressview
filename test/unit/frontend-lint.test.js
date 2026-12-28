@@ -82,6 +82,8 @@ const APP_SCRIPT_FILES = [
   // every check in this file had skipped them since they were written.
   'settings-detection.js',
   'settings-security.js',
+  'settings-two-step.js',
+  'qr.js',
   'settings.js',
   'time-filter.js',
   'router-settings.js',

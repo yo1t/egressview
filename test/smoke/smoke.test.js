@@ -78,6 +78,7 @@ const PHASE2_JS_FILES = [
   'ai-verdict.js',
   'recent-app-traffic.js',
   'notif-mutes.js',
+  'settings-two-step.js', 'qr.js',
 ];
 for (const file of PHASE2_JS_FILES) {
   test(`js/${file} is served (200)`, async ({ request }) => {
@@ -158,6 +159,64 @@ test('unauthenticated browser shows the local recovery login without storing a t
   await page.waitForTimeout(1000);
   expect(await page.evaluate(() => localStorage.getItem('egressview_admin_token'))).toBeNull();
   expect(unauthorized, `Protected requests ran before login: ${unauthorized.join(', ')}`).toEqual([]);
+});
+
+// What a phone needs from a form: inside the screen, touchable, and text large
+// enough that iOS does not zoom in on the field.
+async function phoneLayout(root) {
+  return root.evaluate(el => {
+    const shown = selector => [...el.querySelectorAll(selector)].filter(node => node.offsetWidth > 0);
+    const right = Math.min(document.documentElement.clientWidth, el.getBoundingClientRect().right) + 0.5;
+    return {
+      past: shown('*').filter(node => node.getBoundingClientRect().right > right).map(node => node.className),
+      low: shown('button').filter(node => node.getBoundingClientRect().height < 44).map(node => node.textContent),
+      small: shown('input:not([type=checkbox])').filter(node => parseFloat(getComputedStyle(node).fontSize) < 16).map(node => node.id || node.className),
+    };
+  });
+}
+const FITS_A_PHONE = { past: [], low: [], small: [] };
+
+for (const viewport of [{ width: 320, height: 640 }, { width: 375, height: 812 }, { width: 667, height: 375 }]) test(`two-step sign-in asks for the code after the password, at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+  const sent = [];
+  await page.setViewportSize(viewport);
+  await page.route('**/api/auth/login', route => {
+    const body = route.request().postDataJSON();
+    sent.push(body);
+    const good = body.code === '7KQ2-M9XD';
+    return route.fulfill({
+      status: good ? 200 : 401,
+      contentType: 'application/json',
+      body: JSON.stringify(good ? { success: true } : { twoStepRequired: true, error: body.code ? 'その数字は違います' : '6桁の数字を入力してください' }),
+    });
+  });
+  await page.goto('/');
+  const card = page.locator('.login-card');
+  await page.fill('.login-card input[type=password]', 'made-up-password');
+  expect(await phoneLayout(card)).toEqual(FITS_A_PHONE);
+  await page.click('.login-primary');
+
+  const code = page.locator('.login-code');
+  await expect(code).toBeFocused();
+  await expect(card.locator('h1')).toHaveText('6桁の数字を入力');
+  await expect(page.locator('.login-card input[type=password]')).toBeHidden();
+  await expect(code).toHaveAttribute('inputmode', 'numeric');
+  await code.fill('123456');
+  await page.click('.login-primary');
+  await expect(page.locator('.login-error')).toHaveText('その数字は違います');
+  expect(await phoneLayout(card)).toEqual(FITS_A_PHONE);
+
+  await page.getByRole('button', { name: '予備コードを使う' }).click();
+  await expect(card.locator('h1')).toHaveText('予備コードを入力');
+  await expect(page.locator('.login-error')).toBeHidden();
+  expect(await phoneLayout(card)).toEqual(FITS_A_PHONE);
+  await code.fill('7KQ2-M9XD');
+  await page.click('.login-primary');
+  // The demo server knows nothing of this made-up session and asks again, so
+  // what was sent, and a prompt back at its first step, say it was let through.
+  await expect.poll(() => sent.map(body => [body.password, body.code])).toEqual([
+    ['made-up-password', undefined], ['made-up-password', '123456'], ['made-up-password', '7KQ2-M9XD'],
+  ]);
+  await expect(card.locator('h1')).not.toHaveText('予備コードを入力');
 });
 
 // ─── Auth-gated UI tests ──────────────────────────────────────────────────────
@@ -2659,6 +2718,84 @@ test('general settings save round-trip works without console errors', async ({ p
   });
 
   expect(fatalErrors(errors), `Settings save errors:\n  ${fatalErrors(errors).join('\n  ')}`).toHaveLength(0);
+});
+
+test('two-step sign-in: set it up, keep the backup codes, and turn it off, from a phone up', async ({ page }) => {
+  if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
+
+  const codes = ['7KQ2-M9XD', '4HTR-W3PA', 'N8CV-2JLE', 'QX5B-7RGT', '3MWA-K6YH', 'ZP9D-4FNC', 'T2JE-8VQM', 'H6LX-R5BK'];
+  let on = false;
+  const sent = [];
+  await mockSettingsRoutes(page);
+  await page.route('**/api/auth/two-step**', async route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname.replace('/api/auth/two-step', '');
+    const answer = (status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    if (request.method() === 'GET') {
+      return answer(200, { enabled: on, enabledAt: on ? Date.now() : null, backupCodesLeft: on ? 8 : 0, backupCodesTotal: on ? 8 : 0 });
+    }
+    const body = request.postDataJSON();
+    sent.push([path, body]);
+    if (path === '/setup') {
+      const secret = 'JBSWY3DP'.repeat(4); // pragma: allowlist secret
+      return answer(200, { secret, uri: `otpauth://totp/EgressView%3Ahub.example.com?secret=${secret}&issuer=EgressView`, expiresAt: Date.now() + 600_000 });
+    }
+    if (body.code === '000000') return answer(403, { error: '数字が違います' });
+    on = path !== '/disable';
+    return answer(200, { success: true, ...(on ? { backupCodes: codes } : {}) });
+  });
+  await authPage(page);
+  await page.click('#settings-btn');
+  const section = page.locator('#two-step-section');
+  const fits = async what => {
+    for (const viewport of [{ width: 1280, height: 800 }, { width: 667, height: 375 }, { width: 375, height: 812 }, { width: 320, height: 640 }]) {
+      await page.setViewportSize(viewport);
+      const layout = await phoneLayout(section);
+      expect(layout.past, `${what} past the edge at ${viewport.width}px`).toEqual([]);
+      if (viewport.width <= 720) expect(layout, `${what} at ${viewport.width}px`).toEqual(FITS_A_PHONE);
+      if (process.env.TWO_STEP_SHOTS) await section.screenshot({ path: `${process.env.TWO_STEP_SHOTS}/${what}-${viewport.width}.png` });
+    }
+  };
+
+  await expect(section.locator('.two-step-state')).toHaveText('オフ');
+  await expect(page.locator('#token-code-group')).toBeHidden();
+  await fits('off');
+  await section.getByRole('button', { name: '設定を始める' }).click();
+  await expect(section.locator('.two-step-qr svg')).toBeVisible();
+  await fits('setup');
+  await page.fill('#two-step-code', '000000');
+  await page.fill('#two-step-password', 'made-up-password');
+  await section.getByRole('button', { name: 'オンにする' }).click();
+  await expect(section.locator('.settings-status')).toHaveText('数字が違います');
+  await expect(section.locator('.two-step-state')).toHaveText('オフ');
+  await page.fill('#two-step-code', '482913');
+  await section.getByRole('button', { name: 'オンにする' }).click();
+
+  await expect(section.locator('.two-step-codes li')).toHaveText(codes);
+  await fits('codes');
+  // Closing the settings must not take the codes away before they are saved.
+  await page.click('#settings-close');
+  await page.click('#settings-btn');
+  await expect(section.locator('.two-step-codes li')).toHaveText(codes);
+  const [download] = await Promise.all([
+    page.waitForEvent('download'), section.getByRole('button', { name: 'ファイルに保存' }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe('egressview-backup-codes.txt');
+  await section.getByRole('button', { name: '保存したので閉じる' }).click();
+  await expect(section.locator('.two-step-codes')).toHaveCount(0);
+  await expect(section).toContainText('8個中 8個');
+  await expect(page.locator('#token-code-group')).toBeVisible();
+  await fits('on');
+
+  await section.getByRole('button', { name: 'オフにする' }).click();
+  await fits('turn-off');
+  await page.fill('#two-step-password', 'made-up-password');
+  await page.fill('#two-step-code', codes[0]);
+  await section.getByRole('button', { name: 'オフにする' }).click();
+  await expect(section.locator('.two-step-state')).toHaveText('オフ');
+  await expect(section.locator('.settings-status')).toHaveText('✓ オフにしました');
+  expect(sent.map(([path]) => path)).toEqual(['/setup', '/enable', '/enable', '/disable']);
+  expect(sent[2][1]).toEqual({ currentPassword: 'made-up-password', code: '482913', revokeOtherSessions: true }); // pragma: allowlist secret
 });
 
 test('settings say who makes EgressView, with links that fit a phone', async ({ page }) => {

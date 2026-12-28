@@ -290,6 +290,11 @@
 
           <hr class="settings-divider">
 
+          <!-- Two-step sign-in (P3-226) -->
+          <section id="two-step-section" class="two-step" aria-live="polite"></section>
+
+          <hr class="settings-divider">
+
           <!-- Login sessions (P2-23) -->
           <div class="pane-title settings-session-section-title" data-i18n="settings.sessions.section">📱 ログイン中の端末</div>
           <p class="settings-field-hint" data-i18n="settings.sessions.roleHint">ロールはログイン方法から自動で決まります。ローカル管理者は管理者、許可メールでのGoogleログインは運用、許可ドメインのみで一致したGoogleログインは閲覧のみです。</p>
@@ -343,6 +348,10 @@
           <div class="form-group settings-form-narrow">
             <label class="form-label" data-i18n="settings.token.password">現在のパスワード（再生成に必要）</label>
             <input id="s-token-pw" class="form-input" type="password" autocomplete="current-password">
+          </div>
+          <div class="form-group settings-form-narrow" id="token-code-group" hidden>
+            <label class="form-label" for="s-token-code" data-i18n="settings.twoStep.confirmCode">6桁の数字か、予備コード</label>
+            <input id="s-token-code" class="form-input" type="text" maxlength="20" autocomplete="one-time-code">
           </div>
           <button class="connect-btn settings-inline-button token-regenerate-btn" id="token-regen-btn" data-i18n="settings.token.regen">トークンを再生成</button>
           <div class="settings-status" id="token-status"></div>

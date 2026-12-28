@@ -103,6 +103,10 @@
                   "currentPassword": {
                     "type": "string",
                     "maxLength": 256
+                  },
+                  "code": {
+                    "type": "string",
+                    "maxLength": 64
                   }
                 },
                 "required": [
@@ -157,7 +161,27 @@
             }
           },
           "403": {
-            "description": "Authenticated, but not permitted."
+            "description": "Authenticated, but not permitted. Shape observed under test, not a guarantee: responses are not validated on the way out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "twoStepRequired": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "twoStepRequired"
+                  ],
+                  "x-observed": true
+                }
+              }
+            }
           },
           "500": {
             "description": "Observed under test. Shape observed under test, not a guarantee: responses are not validated on the way out.",
@@ -3369,6 +3393,110 @@
                         "integer",
                         "null"
                       ]
+                    },
+                    "verdict": {
+                      "type": "object",
+                      "properties": {
+                        "level": {
+                          "type": "string"
+                        },
+                        "from": {
+                          "type": "string"
+                        },
+                        "reason": {
+                          "type": "string"
+                        },
+                        "counts": {
+                          "type": "object",
+                          "properties": {
+                            "listed": {
+                              "type": "integer"
+                            },
+                            "decoys": {
+                              "type": "integer"
+                            },
+                            "investigating": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "decoys",
+                            "investigating",
+                            "listed"
+                          ]
+                        },
+                        "elsewhere": {
+                          "type": "null"
+                        },
+                        "gap": {
+                          "type": "null"
+                        },
+                        "threatsChecked": {
+                          "type": "boolean"
+                        },
+                        "evidence": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string"
+                              },
+                              "agentId": {
+                                "type": "string"
+                              },
+                              "sourceAddress": {
+                                "type": "string"
+                              },
+                              "ports": {
+                                "type": "array",
+                                "items": {
+                                  "type": "integer"
+                                }
+                              },
+                              "lastAt": {
+                                "type": "integer"
+                              },
+                              "hostName": {
+                                "type": "string"
+                              },
+                              "sourceName": {
+                                "type": "null"
+                              },
+                              "candidateId": {
+                                "type": "string"
+                              },
+                              "day": {
+                                "type": "integer"
+                              },
+                              "application": {
+                                "type": "string"
+                              },
+                              "destination": {
+                                "type": "string"
+                              },
+                              "bytesOut": {
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "agentId",
+                              "hostName",
+                              "kind"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "counts",
+                        "elsewhere",
+                        "evidence",
+                        "from",
+                        "gap",
+                        "level",
+                        "reason",
+                        "threatsChecked"
+                      ]
                     }
                   },
                   "required": [
@@ -3380,7 +3508,8 @@
                     "range",
                     "success",
                     "text",
-                    "usage"
+                    "usage",
+                    "verdict"
                   ],
                   "x-observed": true
                 }
@@ -3599,6 +3728,110 @@
                             "string"
                           ]
                         },
+                        "verdict": {
+                          "type": "object",
+                          "properties": {
+                            "level": {
+                              "type": "string"
+                            },
+                            "from": {
+                              "type": "string"
+                            },
+                            "reason": {
+                              "type": "string"
+                            },
+                            "counts": {
+                              "type": "object",
+                              "properties": {
+                                "listed": {
+                                  "type": "integer"
+                                },
+                                "decoys": {
+                                  "type": "integer"
+                                },
+                                "investigating": {
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "decoys",
+                                "investigating",
+                                "listed"
+                              ]
+                            },
+                            "elsewhere": {
+                              "type": "null"
+                            },
+                            "gap": {
+                              "type": "null"
+                            },
+                            "threatsChecked": {
+                              "type": "boolean"
+                            },
+                            "evidence": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string"
+                                  },
+                                  "agentId": {
+                                    "type": "string"
+                                  },
+                                  "sourceAddress": {
+                                    "type": "string"
+                                  },
+                                  "ports": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "lastAt": {
+                                    "type": "integer"
+                                  },
+                                  "hostName": {
+                                    "type": "string"
+                                  },
+                                  "sourceName": {
+                                    "type": "null"
+                                  },
+                                  "candidateId": {
+                                    "type": "string"
+                                  },
+                                  "day": {
+                                    "type": "integer"
+                                  },
+                                  "application": {
+                                    "type": "string"
+                                  },
+                                  "destination": {
+                                    "type": "string"
+                                  },
+                                  "bytesOut": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "agentId",
+                                  "hostName",
+                                  "kind"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "counts",
+                            "elsewhere",
+                            "evidence",
+                            "from",
+                            "gap",
+                            "level",
+                            "reason",
+                            "threatsChecked"
+                          ]
+                        },
                         "usageInputTokens": {
                           "type": "integer"
                         },
@@ -3629,7 +3862,8 @@
                         "role",
                         "sourceId",
                         "sourceKind",
-                        "status"
+                        "status",
+                        "verdict"
                       ]
                     },
                     "usage": {
@@ -5978,6 +6212,10 @@
                     "minLength": 1,
                     "maxLength": 256
                   },
+                  "code": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
                   "deviceLabel": {
                     "type": "string",
                     "maxLength": 200
@@ -6043,6 +6281,9 @@
                   "properties": {
                     "error": {
                       "type": "string"
+                    },
+                    "twoStepRequired": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -6757,6 +6998,426 @@
                     "authenticated",
                     "localLoginEnabled",
                     "oidcEnabled"
+                  ],
+                  "x-observed": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/two-step": {
+      "get": {
+        "summary": "GET /api/auth/two-step",
+        "description": "Requires `auth.admin`. The request body is not described here.",
+        "security": [
+          {
+            "sessionCookie": [
+              "auth.admin"
+            ]
+          },
+          {
+            "apiToken": [
+              "auth.admin"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Declared by the server, and checked in CI.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "enabledAt": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "backupCodesLeft": {
+                      "type": "number"
+                    },
+                    "backupCodesTotal": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "enabled",
+                    "enabledAt",
+                    "backupCodesLeft",
+                    "backupCodesTotal"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No usable credential."
+          },
+          "403": {
+            "description": "Authenticated, but not permitted."
+          }
+        }
+      }
+    },
+    "/api/auth/two-step/backup-codes": {
+      "post": {
+        "summary": "POST /api/auth/two-step/backup-codes",
+        "description": "Requires `auth.admin`.",
+        "security": [
+          {
+            "sessionCookie": [
+              "auth.admin"
+            ]
+          },
+          {
+            "apiToken": [
+              "auth.admin"
+            ]
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "currentPassword": {
+                    "type": "string",
+                    "maxLength": 256
+                  },
+                  "code": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "currentPassword"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Handled. Shape observed under test, not a guarantee: responses are not validated on the way out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "backupCodes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "backupCodes",
+                    "success"
+                  ],
+                  "x-observed": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No usable credential."
+          },
+          "403": {
+            "description": "Authenticated, but not permitted. Shape observed under test, not a guarantee: responses are not validated on the way out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "twoStepRequired": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "twoStepRequired"
+                  ],
+                  "x-observed": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/two-step/disable": {
+      "post": {
+        "summary": "POST /api/auth/two-step/disable",
+        "description": "Requires `auth.admin`.",
+        "security": [
+          {
+            "sessionCookie": [
+              "auth.admin"
+            ]
+          },
+          {
+            "apiToken": [
+              "auth.admin"
+            ]
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "currentPassword": {
+                    "type": "string",
+                    "maxLength": 256
+                  },
+                  "code": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "currentPassword"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Handled. Shape observed under test, not a guarantee: responses are not validated on the way out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "success"
+                  ],
+                  "x-observed": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No usable credential."
+          },
+          "403": {
+            "description": "Authenticated, but not permitted. Shape observed under test, not a guarantee: responses are not validated on the way out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "twoStepRequired": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "twoStepRequired"
+                  ],
+                  "x-observed": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/two-step/enable": {
+      "post": {
+        "summary": "POST /api/auth/two-step/enable",
+        "description": "Requires `auth.admin`.",
+        "security": [
+          {
+            "sessionCookie": [
+              "auth.admin"
+            ]
+          },
+          {
+            "apiToken": [
+              "auth.admin"
+            ]
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "currentPassword": {
+                    "type": "string",
+                    "maxLength": 256
+                  },
+                  "code": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "revokeOtherSessions": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "currentPassword",
+                  "code"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Handled. Shape observed under test, not a guarantee: responses are not validated on the way out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "revoked": {
+                      "type": "integer"
+                    },
+                    "backupCodes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "backupCodes",
+                    "revoked",
+                    "success"
+                  ],
+                  "x-observed": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No usable credential."
+          },
+          "403": {
+            "description": "Authenticated, but not permitted. Shape observed under test, not a guarantee: responses are not validated on the way out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "x-observed": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/two-step/setup": {
+      "post": {
+        "summary": "POST /api/auth/two-step/setup",
+        "description": "Requires `auth.admin`. The request body is not described here.",
+        "security": [
+          {
+            "sessionCookie": [
+              "auth.admin"
+            ]
+          },
+          {
+            "apiToken": [
+              "auth.admin"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Handled. Shape observed under test, not a guarantee: responses are not validated on the way out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "secret": {
+                      "type": "string"
+                    },
+                    "uri": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "expiresAt",
+                    "secret",
+                    "uri"
+                  ],
+                  "x-observed": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No usable credential."
+          },
+          "403": {
+            "description": "Authenticated, but not permitted."
+          },
+          "409": {
+            "description": "Observed under test. Shape observed under test, not a guarantee: responses are not validated on the way out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
                   ],
                   "x-observed": true
                 }
@@ -14107,6 +14768,7 @@
       "GET /api/auth/audit-events",
       "GET /api/auth/security-config",
       "GET /api/auth/sessions",
+      "GET /api/auth/two-step",
       "GET /api/beacons",
       "GET /api/config/ai",
       "GET /api/config/detection-notifications",
@@ -14169,6 +14831,10 @@
       "POST /api/auth/security-config",
       "POST /api/auth/sessions/:id/revoke",
       "POST /api/auth/sessions/revoke-all",
+      "POST /api/auth/two-step/backup-codes",
+      "POST /api/auth/two-step/disable",
+      "POST /api/auth/two-step/enable",
+      "POST /api/auth/two-step/setup",
       "POST /api/backup/config",
       "POST /api/backup/prune",
       "POST /api/backup/restore",

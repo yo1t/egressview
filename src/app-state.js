@@ -26,6 +26,8 @@ function createDefaultAppState() {
     authPasswordHash: '',
     authPasswordSalt: '',
     authPasswordRecord: null,
+    // The second sign-in step (P3-226); null while it is off.
+    twoStep: null,
     agentTokenPepper: '',
     // Opt-in for unencrypted agent traffic over a LAN. Default off: the Hub
     // refuses it until the operator has seen what it exposes (P3-9).
@@ -80,6 +82,10 @@ function applyConfigToAppState(appState, data, { isAllowedLogPath, logger }) {
     appState.authPasswordSalt = data.auth.salt || '';
     appState.authPasswordRecord = data.auth.password &&
       typeof data.auth.password === 'object' ? data.auth.password : null;
+    // Any object counts as on. A damaged record then refuses every code, and
+    // the server-side reset clears it; reading it as off would drop the second
+    // step without anyone deciding to.
+    appState.twoStep = data.auth.twoStep && typeof data.auth.twoStep === 'object' ? data.auth.twoStep : null;
     appState.agentAllowPlaintext = data.auth.agentAllowPlaintext === true;
     appState.agentTokenPepper = typeof data.auth.agentTokenPepper === 'string'
       ? data.auth.agentTokenPepper

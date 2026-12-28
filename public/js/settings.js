@@ -5,6 +5,7 @@ import { apiFetch } from './auth-socket.js?v=__ASSET_VERSION__';
 import { toggleSection } from './settings-legacy-routers.js?v=__ASSET_VERSION__';
 import { initBackupSettings } from './settings-backup.js?v=__ASSET_VERSION__';
 import { initSessionSettings } from './settings-sessions.js?v=__ASSET_VERSION__';
+import { initTwoStepSettings } from './settings-two-step.js?v=__ASSET_VERSION__';
 import { initSecuritySettings } from './settings-security.js?v=__ASSET_VERSION__';
 import { initAgentSettings } from './settings-agents.js?v=__ASSET_VERSION__';
 import { initBeaconSettings } from './settings-beacons.js?v=__ASSET_VERSION__';
@@ -19,6 +20,7 @@ let loadAiConfig = () => {};
 let loadSlackConfig = () => {};
 let loadDetectionConfig = () => {};
 let loadSecurityConfig = () => {};
+let loadTwoStep = () => {};
 let loadAgents = () => {};
 
 function openSettings(tab) {
@@ -28,6 +30,7 @@ function openSettings(tab) {
   loadSlackConfig();
   loadDetectionConfig();
   loadSecurityConfig();
+  loadTwoStep();
   loadAgents();
   // Which feeds answered, and which the Hub is matching without (P3-54). The
   // element for it has existed in index.html since the pane was written and
@@ -139,6 +142,7 @@ document.getElementById('token-regen-btn').addEventListener('click', async () =>
     showStatus('token-status', t('settings.token.pwRequired'), false);
     return;
   }
+  const code = document.getElementById('s-token-code').value.trim();
   const msg = t('settings.token.confirm');
   if (!confirm(msg)) return;
   const btn = document.getElementById('token-regen-btn');
@@ -146,10 +150,11 @@ document.getElementById('token-regen-btn').addEventListener('click', async () =>
   try {
     const r = await apiFetch(_BASE+'/api/admin/regenerate-token', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ currentPassword: pw }),
+      body: JSON.stringify({ currentPassword: pw, ...(code ? { code } : {}) }),
     });
     const data = await r.json();
     document.getElementById('s-token-pw').value = '';
+    document.getElementById('s-token-code').value = '';
     if (data.success && data.token) {
       prompt(t('settings.token.prompt'), data.token);
       showStatus('token-status', t('settings.token.regenerated'), true);
@@ -164,9 +169,10 @@ document.getElementById('token-regen-btn').addEventListener('click', async () =>
 });
 
 const { loadBackupList } = initBackupSettings(showStatus);
-initSessionSettings(showStatus);
+const { loadSessionsList } = initSessionSettings(showStatus);
 ({ loadAgents } = initAgentSettings(showStatus));
 ({ loadSecurityConfig } = initSecuritySettings(showStatus));
+({ loadTwoStep } = initTwoStepSettings({ onChange: loadSessionsList }));
 initBeaconSettings(showStatus);
 ({ loadSlackSettings: loadSlackConfig } = initSlackSettings(showStatus));
 ({ loadDetectionSettings: loadDetectionConfig } = initDetectionSettings(showStatus));

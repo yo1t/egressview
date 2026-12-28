@@ -326,6 +326,7 @@ function saveConfig(sectionOverrides = {}) {
       passwordHash: appState.authPasswordHash,
       salt: appState.authPasswordSalt,
       password: appState.authPasswordRecord,
+      twoStep: appState.twoStep,
       agentTokenPepper: appState.agentTokenPepper,
       agentAllowPlaintext: appState.agentAllowPlaintext === true,
     },

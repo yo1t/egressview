@@ -18,7 +18,7 @@ function resolvePaths() {
   return { configPath, dbPath };
 }
 
-function reset({ configPath, dbPath, regenerateApiToken = false }) {
+function reset({ configPath, dbPath, regenerateApiToken = false, turnOffTwoStep = false }) {
   const config = configIo.loadFileOrThrow(configPath);
   const password = authPassword.generateInitialPassword();
   const hashed = authPassword.hashPassword(password);
@@ -28,6 +28,9 @@ function reset({ configPath, dbPath, regenerateApiToken = false }) {
     salt: hashed.salt,
     password: hashed.record,
   };
+  // Kept unless asked for: getting past a forgotten password should not also
+  // drop the second step without the operator saying so.
+  if (turnOffTwoStep) config.auth.twoStep = null;
   let apiToken = null;
   if (regenerateApiToken) {
     apiToken = crypto.randomBytes(24).toString('hex');
@@ -47,7 +50,7 @@ function reset({ configPath, dbPath, regenerateApiToken = false }) {
     }
   }
   configIo.saveFile(config, configPath);
-  return { password, apiToken };
+  return { password, apiToken, twoStepOn: Boolean(config.auth.twoStep) };
 }
 
 function main() {
@@ -57,13 +60,20 @@ function main() {
     return;
   }
   const regenerateApiToken = process.argv.includes('--regenerate-api-token');
+  const turnOffTwoStep = process.argv.includes('--turn-off-two-step');
   const paths = resolvePaths();
-  const result = reset({ ...paths, regenerateApiToken });
+  const result = reset({ ...paths, regenerateApiToken, turnOffTwoStep });
   process.stdout.write('\nCredentials were reset and all browser sessions were revoked.\n');
   process.stdout.write(`New login password (shown once): ${result.password}\n`);
   if (result.apiToken) {
     process.stdout.write(`New admin API token (shown once): ${result.apiToken}\n`);
   }
+  if (turnOffTwoStep) {
+    process.stdout.write('Two-step sign-in is now off. Turn it on again in Settings > General.\n');
+  } else if (result.twoStepOn) {
+    process.stdout.write('Two-step sign-in is still on. If the phone and the backup codes are gone too, run this again with -- --turn-off-two-step.\n');
+  }
+  process.stdout.write('Restart EgressView now: a running Hub keeps the earlier credentials until then.\n');
   process.stdout.write('\nStore these values in a password manager before closing this terminal.\n');
 }
 
