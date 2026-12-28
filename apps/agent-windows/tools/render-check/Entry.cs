@@ -1871,11 +1871,59 @@ internal static class Entry
             throw new InvalidOperationException("Product, publisher and architecture must each be on a line of their own.");
         if (!LocalizationManager.Text("SettingsImportPreviewFormat").Contains("\n\n{0}", StringComparison.Ordinal))
             throw new InvalidOperationException("The settings to import must start below the question, not run on from it.");
+        VerifyImportPreview(output, suffix);
         var page = (FrameworkElement)window.Content;
         window.Content = null;
         page.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "TextPrimaryBrush");
         Save(page, 712, 630, Path.Combine(output, $"about-{suffix}.png"));
         window.Close();
+    }
+
+    /// The settings to import are named as the window names them, in both
+    /// languages and for every choice the file may hold.
+    private static void VerifyImportPreview(string output, string suffix)
+    {
+        var merged = System.Windows.Application.Current.Resources.MergedDictionaries;
+        var strings = merged.First(dictionary => dictionary.Source?.OriginalString.Contains("Strings.", StringComparison.Ordinal) == true);
+        merged.Remove(strings);
+        try
+        {
+            foreach (var language in new[] { "ja", "en" })
+            {
+                var words = new ResourceDictionary { Source = new Uri($"pack://application:,,,/EgressView.Agent.Ui;component/Resources/Strings.{language}.xaml") };
+                merged.Add(words);
+                try
+                {
+                    var full = new AgentSettingsFile(1, "system", true, true, false, true, true, true, 12, 15, 1440, "connections", "name", "globe", 30, true, "normal");
+                    var names = AgentSettingsFile.PresentFields(full);
+                    var lines = SettingsImportPreview.Text(full).Split("\r\n");
+                    if (lines.Length != names.Count || names.Zip(lines).Any(pair => pair.Second.Contains(pair.First + ":", StringComparison.Ordinal) && pair.First is not "Language"))
+                        throw new InvalidOperationException($"Every setting to import needs a name people know: {string.Join(" / ", lines)}");
+                    string[] expected = language == "ja"
+                        ? ["• 言語: システム既定", "• 通知「新しい脅威の一致」: オン", "• 通知「監視状態」: オフ", "• 期間: 24時間以内", "• 履歴を保持: 30日", "• 地球儀の回転速度: 標準"]
+                        : ["• Language: System default", "• Notifications: New threat matches: On", "• Notifications: Monitoring state: Off", "• Period: Last 24 hours", "• Keep history: 30 days", "• Globe rotation speed: Normal"];
+                    if (expected.FirstOrDefault(line => !lines.Contains(line)) is { } missing)
+                        throw new InvalidOperationException($"Expected \"{missing}\" among the settings to import: {string.Join(" / ", lines)}");
+                    AgentSettingsFile Only(string field, object choice) { var one = new AgentSettingsFile(1); typeof(AgentSettingsFile).GetProperty(field)!.SetValue(one, choice); return one; }
+                    foreach (var (field, choices) in new (string, object[])[]
+                    {
+                        ("Language", ["system", "english", "japanese"]), ("NotificationDailyLimit", [0, 5, 12, 25]), ("GlobeFrameRate", [3, 5, 15]),
+                        ("PeriodMinutes", [60, 360, 1440, 10080, 43200]), ("Metric", ["connections", "bytes"]), ("DestinationUnit", ["name", "ip"]),
+                        ("GlobeView", ["globe", "countries"]), ("GlobeSpinSpeed", ["slow", "normal", "fast"]), ("RetentionDays", [.. ObservationStore.AllowedRetentionDays.Cast<object>()]),
+                        ("NotificationsEnabled", [true, false]), ("AutomaticUpdateChecks", [true, false]),
+                    })
+                    {
+                        var said = choices.Select(choice => SettingsImportPreview.Text(Only(field, choice))).ToArray();
+                        if (said.Distinct().Count() != choices.Length || said.Any(line => line.Contains("True", StringComparison.Ordinal) || line.Contains("False", StringComparison.Ordinal) || line.EndsWith(": ", StringComparison.Ordinal)))
+                            throw new InvalidOperationException($"Every choice of {field} needs words of its own: {string.Join(" / ", said)}");
+                    }
+                    SaveDetail(new TextBlock { Text = string.Format(System.Globalization.CultureInfo.CurrentCulture, LocalizationManager.Text("SettingsImportPreviewFormat"), SettingsImportPreview.Text(full)), TextWrapping = TextWrapping.Wrap, Width = 420 },
+                        Path.Combine(output, $"import-preview-{language}-{suffix}.png"));
+                }
+                finally { merged.Remove(words); }
+            }
+        }
+        finally { merged.Add(strings); }
     }
 
     /// Muting from a notice and unmuting from Settings (P3-216 C2-A), on a
