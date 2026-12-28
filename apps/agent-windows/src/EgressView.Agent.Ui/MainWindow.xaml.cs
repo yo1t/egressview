@@ -2733,7 +2733,7 @@ public partial class MainWindow : Window
             var bytes = await File.ReadAllBytesAsync(dialog.FileName, lifetime.Token);
             var (value, ignored) = AgentSettingsFile.Read(bytes);
             var fields = AgentSettingsFile.PresentFields(value);
-            var preview = string.Join("\r\n", fields.Select(field => $"• {field}: {PortableValue(value, field)}"));
+            var preview = SettingsImportPreview.Text(value);
             // Named before the file is applied, not after: someone deciding
             // whether to go ahead needs to know what will not travel.
             if (ignored.Count > 0)
@@ -2784,27 +2784,6 @@ public partial class MainWindow : Window
         if (value.GlobeSpinSpeed is { } spinSpeed) AgentSettings.GlobeSpinSpeed = spinSpeed;
         if (value.AutomaticUpdateChecks is { } updates) AgentSettings.AutomaticUpdateChecks = updates;
     }
-
-    private static object? PortableValue(AgentSettingsFile value, string field) => field switch
-    {
-        nameof(AgentSettingsFile.Language) => value.Language,
-        nameof(AgentSettingsFile.NotificationsEnabled) => value.NotificationsEnabled,
-        nameof(AgentSettingsFile.NotifyThreat) => value.NotifyThreat,
-        nameof(AgentSettingsFile.NotifyMonitoring) => value.NotifyMonitoring,
-        nameof(AgentSettingsFile.NotifyHubDelivery) => value.NotifyHubDelivery,
-        nameof(AgentSettingsFile.NotifyThreatIntel) => value.NotifyThreatIntel,
-        nameof(AgentSettingsFile.NotifyRecovery) => value.NotifyRecovery,
-        nameof(AgentSettingsFile.NotificationDailyLimit) => value.NotificationDailyLimit,
-        nameof(AgentSettingsFile.GlobeFrameRate) => value.GlobeFrameRate,
-        nameof(AgentSettingsFile.PeriodMinutes) => value.PeriodMinutes,
-        nameof(AgentSettingsFile.Metric) => value.Metric,
-        nameof(AgentSettingsFile.DestinationUnit) => value.DestinationUnit,
-        nameof(AgentSettingsFile.GlobeView) => value.GlobeView,
-        nameof(AgentSettingsFile.RetentionDays) => value.RetentionDays,
-        nameof(AgentSettingsFile.AutomaticUpdateChecks) => value.AutomaticUpdateChecks,
-        nameof(AgentSettingsFile.GlobeSpinSpeed) => value.GlobeSpinSpeed,
-        _ => null,
-    };
 
     private async Task<LocalHistoryStatus> ReadHistoryStatusAsync()
     {
