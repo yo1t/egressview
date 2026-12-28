@@ -13,6 +13,16 @@ internal sealed record DecoyWatchStatus(string? State, IReadOnlyList<DecoyAttemp
 {
     internal static readonly DecoyWatchStatus Unknown = new(null, [], []);
 
+    /// About the internet (P3-225), beside the attempts from the LAN.
+    internal InternetStatus? Internet { get; init; }
+
+    /// Nothing on an ordinary network, with the watch off, or while the
+    /// service does not answer.
+    internal InternetStatus? ShownInternet => State is null or DecoyWatch.SwitchedOff || Internet is not { HasSomethingToSay: true } ? null : Internet;
+
+    internal bool SaysTheSameAboutInternetAs(DecoyWatchStatus other) =>
+        JsonSerializer.Serialize(ShownInternet) == JsonSerializer.Serialize(other.ShownInternet);
+
     private static readonly DecoySeenAttempts Seen = new(AgentSettings.DecoySeen);
 
     internal static IReadOnlyList<DecoyAttempt> UnseenOf(IReadOnlyList<DecoyAttempt> attempts) => Seen.Unseen(attempts);
@@ -50,7 +60,10 @@ internal sealed record DecoyWatchStatus(string? State, IReadOnlyList<DecoyAttemp
         IReadOnlyList<DecoyAttempt> attempts = [];
         try { if (watch.TryGetProperty("attempts", out var list)) attempts = list.Deserialize<List<DecoyAttempt>>() ?? []; }
         catch (JsonException) { }
-        return new DecoyWatchStatus(watch.TryGetProperty("state", out var state) ? state.GetString() : null, attempts, []).WithUnseenNow();
+        InternetStatus? internet = null;
+        try { if (watch.TryGetProperty("internet", out var told)) internet = told.Deserialize<InternetStatus>(); }
+        catch (JsonException) { }
+        return (new DecoyWatchStatus(watch.TryGetProperty("state", out var state) ? state.GetString() : null, attempts, []) { Internet = internet }).WithUnseenNow();
     }
 
     internal string ShortKey => State switch
@@ -85,6 +98,7 @@ internal static class DecoyWatchView
             panel.Children.Add(Text(string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("DecoySinceLastLookFormat"),
                 DecoySeenAttempts.Devices(status.Unseen)), 13, false, 6));
         panel.Children.Add(Note(LocalizationManager.Text(status.TitleKey + "Detail"), 6));
+        if (status.ShownInternet is { } internet) panel.Children.Add(InternetWatchView.Detail(internet));
         panel.Children.Add(Text(LocalizationManager.Text("DecoysOnThisPc"), 13, true, 14));
         var services = Columns(2);
         foreach (var service in DecoyService.All)
@@ -146,6 +160,15 @@ internal static class DecoyWatchView
         side.SetResourceReference(Border.BorderBrushProperty, "StrokeBrush");
         Grid.SetColumn(side, 1);
         grid.Children.Add(side);
+        if (status.ShownInternet is { } internet)
+        {
+            grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
+            grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
+            var line = InternetWatchView.Line(internet);
+            Grid.SetRow(line, 1);
+            Grid.SetColumnSpan(line, 2);
+            grid.Children.Add(line);
+        }
         return grid;
     }
 
@@ -176,6 +199,7 @@ internal static class DecoyWatchView
         panel.Children.Add(Note(LocalizationManager.Text(status.TitleKey + "Detail"), 6));
         panel.Children.Add(Note(string.Join(" · ", DecoyService.All.Select(service =>
             $"{LocalizationManager.Text(service.Key)} (TCP {string.Join(", ", service.Ports)})")), 6));
+        if (status.ShownInternet is { } internet) panel.Children.Add(InternetWatchView.Detail(internet));
         panel.Children.Add(Text(LocalizationManager.Text("DecoyRecentAttempts"), 13, true, 12));
         if (status.Unseen.Count > 0)
         {
@@ -231,7 +255,7 @@ internal static class DecoyWatchView
         return grid;
     }
 
-    private static Grid Columns(int count)
+    internal static Grid Columns(int count)
     {
         var grid = new Grid { Margin = new Thickness(0, 4, 0, 0) };
         for (var index = 0; index < count; index++)
@@ -239,7 +263,7 @@ internal static class DecoyWatchView
         return grid;
     }
 
-    private static void AddRow(Grid grid, params string[] cells)
+    internal static void AddRow(Grid grid, params string[] cells)
     {
         var row = grid.RowDefinitions.Count;
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -252,13 +276,13 @@ internal static class DecoyWatchView
         }
     }
 
-    private static TextBlock Text(string text, double size, bool bold, double top = 0) => new()
+    internal static TextBlock Text(string text, double size, bool bold, double top = 0) => new()
     {
         Text = text, FontSize = size, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal,
         TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, top, 0, 0),
     };
 
-    private static TextBlock Note(string text, double top)
+    internal static TextBlock Note(string text, double top)
     {
         var note = Text(text, 12, false, top);
         note.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");

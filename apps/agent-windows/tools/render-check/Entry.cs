@@ -869,6 +869,7 @@ internal static class Entry
                     SaveDetail(new Border { Width = 700, Child = DecoyWatchView.Insight(new(state, [new(at, "192.0.2.93", [3389]), new(at.AddDays(-1), "192.0.2.50", [23, 5985])],
                             state == DecoyWatch.Watching ? [new(at, "192.0.2.93", [3389])] : [])) },
                         Path.Combine(output, $"decoy-insight-{state}-{suffix}.png"));
+                VerifyInternet(output, suffix, at);
                 SaveDetail(AnomalyDetailView.List([], 0, false), Path.Combine(output, $"anomaly-card-learning-{suffix}.png"));
                 SaveDetail(AnomalyDetailView.List([], 0, false, new OutboundBaselineSummary(3.5, 5, 2, at.AddDays(-12),
                     13UL * 1024 * 1024, 57UL * 1024 * 1024, 317UL * 1024 * 1024, 0.446, 1.0, 1_249)),
@@ -1122,6 +1123,36 @@ internal static class Entry
 
     /// The badge's pulse goes far enough to be seen as one, its words stay
     /// readable at both ends, and it does run where Windows animates.
+    /// Every state of the line about the internet, on the card, opened and in
+    /// the history, and that it is absent where there is nothing to say.
+    private static void VerifyInternet(string output, string suffix, DateTimeOffset at)
+    {
+        static string Said(DependencyObject root) => string.Join("\n", LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>()
+            .Select(child => (child as TextBlock)?.Text + "\n" + Said(child)));
+        void Must(bool holds, string what) { if (!holds) throw new InvalidOperationException(what); }
+        var came = new InternetArrivals(1284, 402, true, [new(23, 410), new(3389, 96)], [new(445, 220), new(22, 140), new(8080, 61), new(80, 44), new(5900, 30)], at);
+        var none = new InternetArrivals(0, 0, false, [], [], null);
+        DecoyAttempt[] tried = [new(at, "192.168.100.193", [5985])];
+        foreach (var (name, internet) in new (string, InternetStatus)[] { ("direct-arrivals", new(true, came, "192.0.2")), ("routed-arrivals", new(false, came with { IsAtLeast = false }, null)),
+            ("direct-none", new(true, none, null)), ("direct-uncounted", new(true, null, null)) })
+        {
+            var status = new DecoyWatchStatus(name == "direct-uncounted" ? DecoyWatch.NotRunning : DecoyWatch.Watching, tried, []) { Internet = internet };
+            SaveDetail(new FindingCard("", DecoyWatchView.Glance(status, "1"), "", false, _ => new Grid()) { Width = 410 }, Path.Combine(output, $"internet-glance-{name}-{suffix}.png"));
+            SaveDetail(new Border { Width = 700, Child = DecoyWatchView.Insight(status) }, Path.Combine(output, $"internet-insight-{name}-{suffix}.png"));
+            SaveDetail(DecoyWatchView.Detail(status), Path.Combine(output, $"internet-tooltip-{name}-{suffix}.png"));
+            Must(Said(DecoyWatchView.Glance(status, "1")).Contains(LocalizationManager.Text(internet.HasArrivals ? "InternetArrivingTitle" : "InternetDirectTitle")), "The honeypot card must say what is known about the internet.");
+        }
+        foreach (var quiet in new DecoyWatchStatus[] { new(DecoyWatch.Watching, tried, []) { Internet = new(false, none, null) }, new(DecoyWatch.SwitchedOff, tried, []) { Internet = new(true, came, null) },
+            new(null, tried, []) { Internet = new(true, came, null) }, new(DecoyWatch.Watching, tried, []) })
+            Must(quiet.ShownInternet is null && DecoyWatchView.Glance(quiet, "1").Children.Count == 2, "Nothing may be said about the internet on an ordinary network, with the watch off, or with no answer.");
+        var entry = new NotificationHistoryEntry(at, "InternetArrivals", LocalizationManager.Text("InternetArrivingTitle"), LocalizationManager.Text("InternetNoticeBody"), true, Internet: came);
+        SaveDetail(AnomalyDetailView.Notice(entry), Path.Combine(output, $"internet-notice-{suffix}.png"));
+        Must(new NotificationRow(entry).Kind == LocalizationManager.Text("NotificationKindThreat"), "The notice must follow the threat setting and carry its name.");
+        var answer = System.Text.Json.JsonSerializer.SerializeToElement(new { decoyWatch = new { state = DecoyWatch.Watching, attempts = tried, internet = new InternetStatus(true, came, "192.0.2") } });
+        Must(DecoyWatchStatus.From(answer).ShownInternet is { Direct: true, Network: "192.0.2", Arrivals: { Requests: 1284, DecoyPorts.Count: 2 } }, "The window must read what the service says about the internet.");
+        Must(DecoyWatchStatus.From(System.Text.Json.JsonSerializer.SerializeToElement(new { decoyWatch = new { state = DecoyWatch.Watching, attempts = tried } })).Internet is null, "An older service says nothing about the internet.");
+    }
+
     private static void VerifyDecoyPulseCanBeSeen(string output)
     {
         var ink = ((SolidColorBrush)MainWindow.AttentionInk).Color;

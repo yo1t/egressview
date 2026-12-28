@@ -44,6 +44,7 @@ internal sealed class MonitoringController : IAsyncDisposable
         collector.ReadsHostnames = !File.Exists(hostnamesMarker);
         decoysMarker = Path.Combine(Path.GetDirectoryName(disabledMarker) ?? ".", "decoys.disabled");
         watchesDecoyPorts = !File.Exists(decoysMarker);
+        collector.InternetArrivals.Enabled = watchesDecoyPorts;
         DecoyAttempts = new DecoyAttemptLog(Path.GetDirectoryName(disabledMarker) ?? ".");
     }
 
@@ -64,9 +65,28 @@ internal sealed class MonitoringController : IAsyncDisposable
         {
             if (watches) File.Delete(decoysMarker);
             else File.WriteAllText(decoysMarker, "EgressView Honeypots was turned off from the EgressView Agent UI." + Environment.NewLine);
+            collector.InternetArrivals.Enabled = watches;
             return watchesDecoyPorts = watches;
         }
         finally { gate.Release(); }
+    }
+
+    private static readonly TimeSpan AddressesFor = TimeSpan.FromSeconds(15);
+    private (DateTimeOffset At, IReadOnlyList<InternetReach.LocalAddress> Addresses)? localAddresses;
+
+    /// Whether this PC is directly on the internet, and what came from there
+    /// (P3-225). Null with the watch off. The status is asked every few
+    /// seconds, so the adapters are not read each time.
+    internal InternetStatus? Internet()
+    {
+        if (!watchesDecoyPorts) return null;
+        var now = DateTimeOffset.UtcNow;
+        if (localAddresses is not { } read || now - read.At >= AddressesFor || now < read.At)
+            localAddresses = read = (now, InternetReach.LocalAddresses());
+        var snapshot = Snapshot();
+        var counting = DecoyWatch.Evaluate(Enabled, snapshot.EtwSessionActive, snapshot.TcpipSourceError) == DecoyWatch.Watching;
+        var (arrivals, localAddress) = collector.InternetArrivals.LastHour(now);
+        return InternetReach.Status(read.Addresses, counting ? arrivals : null, counting ? localAddress : null);
     }
 
     private readonly string hostnamesMarker;

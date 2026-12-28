@@ -46,6 +46,9 @@ public partial class App : System.Windows.Application
     private readonly DecoyNoticePlanner decoyNotices = new(AgentSettings.DecoyNotices);
     private IReadOnlyList<DecoyAttempt> decoyAttempts = [];
     private DateTimeOffset nextDecoyNoticeAt = DateTimeOffset.MinValue;
+    private readonly InternetArrivalNotices internetNotices = new(AgentSettings.InternetNotices);
+    private InternetStatus? internetStatus;
+    private DateTimeOffset nextInternetNoticeAt = DateTimeOffset.MinValue;
     internal AgentUpdateController Updates { get; } = new();
 
     internal bool IsExiting { get; private set; }
@@ -115,6 +118,7 @@ public partial class App : System.Windows.Application
             // After the delivery state: who says it, the Hub or this PC,
             // depends on that.
             AnnounceDecoyAttempts();
+            AnnounceInternetArrivals();
             if (DateTimeOffset.UtcNow >= nextThreatScanAt) await ScanForNewThreatsAsync();
             // "Once a day" has to hold while the UI stays running for days:
             // checking only at startup left a PC that is never restarted
@@ -435,6 +439,7 @@ public partial class App : System.Windows.Application
             var decoyWatch = DecoyWatchStatus.From(data);
             // Neither the tray nor a notice speaks for a watch that is off.
             decoyAttempts = decoyWatch.State == DecoyWatch.SwitchedOff ? [] : decoyWatch.Attempts;
+            internetStatus = decoyWatch.ShownInternet;
             RefreshTrayText();
             if (MainWindow is MainWindow window)
             {
@@ -506,6 +511,23 @@ public partial class App : System.Windows.Application
         }
         decoyNotices.Settle(due, now);
         AgentSettings.DecoyNotices = decoyNotices.State;
+    }
+
+    /// Tells the person once on each network that requests from the internet
+    /// reach this PC (P3-225). The Hub is not told of them, so it cannot say it
+    /// instead.
+    private void AnnounceInternetArrivals()
+    {
+        var now = DateTimeOffset.UtcNow;
+        // Switched off, it stays due without filling the history every ten minutes.
+        if (now < nextInternetNoticeAt || internetNotices.Due(internetStatus) is not { } network
+            || !AgentSettings.NotificationsEnabled || !AgentSettings.NotificationCategoryEnabled("InternetArrivals")) return;
+        nextInternetNoticeAt = now + TimeSpan.FromMinutes(10);
+        if (!Notifications.Notify("InternetArrivals", $"internet-{network}", LocalizationManager.Text("InternetArrivingTitle"),
+                LocalizationManager.Text("InternetNoticeBody"), ShowNotification, internet: internetStatus!.Arrivals)) return;
+        nextInternetNoticeAt = DateTimeOffset.MinValue;
+        internetNotices.Settle(network);
+        AgentSettings.InternetNotices = internetNotices.State;
     }
 
     private static string DecoyNoticeBody(IReadOnlyList<DecoyAttempt> attempts) => string.Format(System.Globalization.CultureInfo.CurrentCulture,

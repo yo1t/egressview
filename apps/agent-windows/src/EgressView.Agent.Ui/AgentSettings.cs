@@ -30,7 +30,7 @@ internal static class AgentSettings
     {
         // A device trying a decoy port is a threat notice by another name,
         // and follows the same switch.
-        "Threat" or "DecoyPort" => ReadBool("NotifyThreat", true),
+        "Threat" or "DecoyPort" or "InternetArrivals" => ReadBool("NotifyThreat", true),
         "Monitoring" => ReadBool("NotifyMonitoring", true),
         "HubDelivery" => ReadBool("NotifyHubDelivery", false),
         "ThreatIntel" => ReadBool("NotifyThreatIntel", true),
@@ -51,6 +51,10 @@ internal static class AgentSettings
     /// Which devices a decoy-port notice was already shown for
     /// (DecoyNoticePlanner.State), so a restart does not repeat it.
     internal static string? DecoyNotices { get => Read("DecoyNotices"); set => Write("DecoyNotices", value ?? ""); }
+
+    /// The networks a notice about requests from the internet was shown on
+    /// (InternetArrivalNotices.State).
+    internal static string? InternetNotices { get => Read("InternetNotices"); set => Write("InternetNotices", value ?? ""); }
 
     /// Which decoy-port attempts the person has looked at
     /// (DecoySeenAttempts.State).

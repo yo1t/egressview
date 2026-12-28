@@ -24,9 +24,13 @@ namespace EgressView.Agent.Ui;
 /// <param name="Decoys">
 /// The devices a decoy-port notice was about; the notice names none.
 /// </param>
+/// <param name="Internet">
+/// The hour a notice about requests from the internet was sent in: counts and
+/// ports, no address.
+/// </param>
 internal sealed record NotificationHistoryEntry(DateTimeOffset Date, string Kind, string Title, string Body, bool Delivered, string Outcome = "shown", int Repeats = 1,
     OutboundAnomalyRecord? Anomaly = null, IReadOnlyList<ThreatFinding>? Threats = null, int MoreThreats = 0,
-    IReadOnlyList<DecoyAttempt>? Decoys = null);
+    IReadOnlyList<DecoyAttempt>? Decoys = null, InternetArrivals? Internet = null);
 
 internal sealed class LocalNotificationService
 {
@@ -72,7 +76,7 @@ internal sealed class LocalNotificationService
 
     internal bool Notify(string kind, string key, string title, string body, Action<string, string> show, bool bypassLimits = false,
         OutboundAnomalyRecord? anomaly = null, IReadOnlyList<ThreatFinding>? threats = null, int moreThreats = 0,
-        IReadOnlyList<DecoyAttempt>? decoys = null)
+        IReadOnlyList<DecoyAttempt>? decoys = null, InternetArrivals? internet = null)
     {
         var now = DateTimeOffset.Now;
         var decision = NotificationPolicy.Evaluate(
@@ -86,14 +90,14 @@ internal sealed class LocalNotificationService
             bypassLimits);
         if (decision != NotificationDecision.Deliver)
         {
-            Add(new NotificationHistoryEntry(now, kind, title, Redact(body), false, $"suppressed-{DecisionName(decision)}", Anomaly: anomaly, Threats: threats, MoreThreats: moreThreats, Decoys: decoys));
+            Add(new NotificationHistoryEntry(now, kind, title, Redact(body), false, $"suppressed-{DecisionName(decision)}", Anomaly: anomaly, Threats: threats, MoreThreats: moreThreats, Decoys: decoys, Internet: internet));
             return false;
         }
         cooldowns[key] = now;
         var delivered = true;
         try { show(title, body); }
         catch { delivered = false; }
-        Add(new NotificationHistoryEntry(now, kind, title, Redact(body), delivered, delivered ? "shown" : "delivery-failed", Anomaly: anomaly, Threats: threats, MoreThreats: moreThreats, Decoys: decoys));
+        Add(new NotificationHistoryEntry(now, kind, title, Redact(body), delivered, delivered ? "shown" : "delivery-failed", Anomaly: anomaly, Threats: threats, MoreThreats: moreThreats, Decoys: decoys, Internet: internet));
         return delivered;
     }
 

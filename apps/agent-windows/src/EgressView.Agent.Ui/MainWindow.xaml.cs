@@ -291,7 +291,8 @@ public partial class MainWindow : Window
         }
         decoyCard.Face.Content = DecoyWatchView.Glance(status, HoneypotCount.Text);
         AutomationProperties.SetName(decoyCard.Face, $"{LocalizationManager.Text("HoneypotsName")}: {HoneypotCount.Text}, {LocalizationManager.Text(status.ShortKey)}"
-            + (status.Unseen.Count > 0 ? $", {string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("DecoyNewFormat"), DecoySeenAttempts.Devices(status.Unseen))}" : ""));
+            + (status.Unseen.Count > 0 ? $", {string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("DecoyNewFormat"), DecoySeenAttempts.Devices(status.Unseen))}" : "")
+            + (status.ShownInternet is { } internet ? $", {LocalizationManager.Text(internet.HasArrivals ? "InternetArrivingTitle" : "InternetDirectTitle")}" : ""));
     }
 
     private void MarkDecoysSeen(IReadOnlyList<DecoyAttempt> read)
@@ -2201,8 +2202,18 @@ public partial class MainWindow : Window
         var sameTooltip = shown is not null && shown.SaysTheSameAs(status);
         // Asked every few seconds; replacing the tooltip would close it under
         // the pointer, so only a change in what it says does.
-        if (sameTooltip && DecoyWatchStatus.SameAttempts(shown!.Unseen, status.Unseen)) return;
+        var sameInternet = shown is not null && shown.SaysTheSameAboutInternetAs(status);
+        var sameUnseen = sameTooltip && DecoyWatchStatus.SameAttempts(shown!.Unseen, status.Unseen);
+        if (sameUnseen && sameInternet) return;
         shownDecoyWatch = status;
+        if (sameUnseen)
+        {
+            // Directly on the internet the count moves all the time, so a
+            // tooltip that is open keeps the numbers it opened with.
+            if (DecoyBadge.ToolTip is not System.Windows.Controls.ToolTip { IsOpen: true }) AttachDecoyDetail(status);
+            if (HoneypotCount is not null) ShowDecoyInsight(status);
+            return;
+        }
         var unseen = status.Unseen.Count > 0;
         var (foreground, background) = status.State switch
         {
@@ -2229,7 +2240,7 @@ public partial class MainWindow : Window
         DecoyText.Text = status.BadgeText;
         DecoyCheck.Visibility = !unseen && status.State == DecoyWatch.Watching ? Visibility.Visible : Visibility.Collapsed;
         DecoyAlert.Visibility = unseen || status.State == DecoyWatch.NotRunning ? Visibility.Visible : Visibility.Collapsed;
-        if (!sameTooltip) AttachDecoyDetail(status);
+        if (!sameTooltip || !sameInternet) AttachDecoyDetail(status);
         RenderHoneypotCard();
         System.Windows.Automation.AutomationProperties.SetName(DecoyBadge,
             $"{status.BadgeText}: {LocalizationManager.Text(status.TitleKey)}");
@@ -4087,7 +4098,7 @@ internal sealed class NotificationRow(NotificationHistoryEntry value, Action<Out
     public string DateText => value.Date.LocalDateTime.ToString("g");
     public string Kind => value.Kind switch
     {
-        "Threat" or "DecoyPort" => LocalizationManager.Text("NotificationKindThreat"),
+        "Threat" or "DecoyPort" or "InternetArrivals" => LocalizationManager.Text("NotificationKindThreat"),
         "Monitoring" => LocalizationManager.Text("NotificationKindMonitoring"),
         "HubDelivery" => LocalizationManager.Text("NotificationKindHubDelivery"),
         "ThreatIntelChange" => LocalizationManager.Text("NotificationKindThreatIntelChange"),

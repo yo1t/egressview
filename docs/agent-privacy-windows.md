@@ -109,7 +109,23 @@ that a device tried, without its address. Which of those attempts you have
 looked at is kept on this PC as well, and is not sent. You can turn this off on
 its own (Settings > Data enrichment > Watch the honeypot ports). An attempt is
 then not kept, announced or sent. A device that reached five ports or more is
-still reported, without these five ports in `samplePorts`.
+still reported, without these five ports in `samplePorts`. The counts from the
+internet described next stop too.
+
+From 0.1.229 the agent also counts, on this PC only, TCP connection requests
+from the internet that Windows turned away. For ports below 49152 the service
+keeps the senders' addresses and ports in memory for one hour. The window
+receives the number of requests and senders, the port numbers, the time of the
+last one, the first part of this PC's address (to tell networks apart) and
+whether this PC is directly on the internet. They are shown under "Honeypots",
+and a notification is sent once on each network. To send it only once, the first
+part of this PC's address on up to 50 networks is kept on this PC. The
+notification history keeps the counts, the port numbers and the time. No
+sender's address is written to disk, and none of this is sent to your Hub or to
+AI. Senders that share the first 56 bits of this PC's IPv6 address are taken for
+devices in the same home and left out. Whether this PC is directly on the
+internet is judged from the addresses of its own network adapters; no outside
+service is asked.
 
 `remoteHostname` is added only when the Hub advertises support for it. `agent` also carries `manufacturer` and `model`
 (the maker and model of this computer, such as Apple and Mac14,2) only when the
