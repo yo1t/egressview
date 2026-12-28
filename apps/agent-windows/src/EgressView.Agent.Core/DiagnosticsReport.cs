@@ -10,7 +10,7 @@ public static class DiagnosticsReport
 
     public static string CreateStatus(CollectorSnapshot snapshot, ObservationStore store, string version,
         bool monitoringEnabled = true, bool readsHostnames = true, IReadOnlyList<DecoyAttempt>? decoyAttempts = null,
-        bool watchesDecoyPorts = true)
+        bool watchesDecoyPorts = true, InternetStatus? internet = null)
     {
         // Status is polled by both the tray and the open window. Keep it independent
         // of history size: full table counts belong to the explicit diagnostics and
@@ -39,6 +39,8 @@ public static class DiagnosticsReport
             {
                 state = DecoyWatch.Evaluate(monitoringEnabled, snapshot.EtwSessionActive, snapshot.TcpipSourceError, watchesDecoyPorts),
                 attempts = decoyAttempts ?? [],
+                // Counts only: no sender's address leaves the service.
+                internet,
             },
         });
     }

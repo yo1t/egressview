@@ -116,6 +116,8 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
     private readonly ConnectionEndAudit connectionEnds = new();
     /// LAN senders turned away from this PC's closed ports (P3-191).
     public InboundProbeCounter InboundProbes { get; } = new();
+    /// The same, from the internet. Stays on this PC (P3-225).
+    public InternetArrivalCounter InternetArrivals { get; } = new();
 
     /// What each application sent and received in the last half hour.
     public AppTrafficHistory AppTraffic { get; } = new();
@@ -596,6 +598,7 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
         var (local, localPort) = SockAddr(Raw(e, "LocalSockAddr"));
         var (remote, remotePort) = SockAddr(Raw(e, "RemoteSockAddr"));
         InboundProbes.Record(protocol, remote, local, localPort, At(e), local is not null && IsBroadcast(local), remotePort);
+        if (protocol == "tcp") InternetArrivals.Record(remote, remotePort, local, localPort, At(e));
     }
 
     /// Whether a drop is an attempt this PC turned away, rather than a stray

@@ -207,7 +207,7 @@ internal static class AnomalyDetailView
     }
 
     /// Whether a notice has more to say than its own text.
-    internal static bool HasExplanation(NotificationHistoryEntry entry) => entry.Kind is "OutboundAnomaly" or "Threat" or "DecoyPort";
+    internal static bool HasExplanation(NotificationHistoryEntry entry) => entry.Kind is "OutboundAnomaly" or "Threat" or "DecoyPort" or "InternetArrivals";
 
     /// What a notice was about, without the text its row already shows.
     /// <param name="openDetail">Opens the anomaly on its own page; left out of a tooltip, where nothing can be pressed.</param>
@@ -231,6 +231,16 @@ internal static class AnomalyDetailView
         else if (entry.Kind == "DecoyPort")
         {
             panel.Children.Add(DecoyWatchView.Attempts(entry.Decoys ?? []));
+        }
+        else if (entry.Kind == "InternetArrivals")
+        {
+            if (entry.Internet is { } arrivals)
+            {
+                panel.Children.Add(Body(InternetWatchView.Count(arrivals), 6));
+                panel.Children.Add(InternetWatchView.Ports(arrivals));
+                panel.Children.Add(Secondary(LocalizationManager.Text("InternetMeaning"), 6));
+            }
+            panel.Children.Add(Secondary(LocalizationManager.Text("InternetNoticeOnce"), 6));
         }
         else
         {
