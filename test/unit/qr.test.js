@@ -24,16 +24,16 @@ before(async () => {
 describe('QRコード', () => {
   it('読み取りを確かめた図から変わっていない', () => {
     const expected = [
-      [1, 21, 'fd01cf331dafb356'],
-      [20, 25, '2082d907314936c4'],
-      [40, 29, '2f8805ced47b9a23'],
-      [60, 33, '5dc8b1e79c12d81e'],
-      [80, 37, 'cf12e22a52cfbb53'],
-      [100, 41, '9075bbf99aa68589'],
-      [120, 45, '3e42b38504751b53'],
-      [150, 49, '5c7ab13196470b20'],
-      [175, 53, 'd8fa4b90edf272d2'],
-      [213, 57, '2afa28da835c0fb4'],
+      [1, 21, 'fd01cf331dafb356'], // pragma: allowlist secret
+      [20, 25, '2082d907314936c4'], // pragma: allowlist secret
+      [40, 29, '2f8805ced47b9a23'], // pragma: allowlist secret
+      [60, 33, '5dc8b1e79c12d81e'], // pragma: allowlist secret
+      [80, 37, 'cf12e22a52cfbb53'], // pragma: allowlist secret
+      [100, 41, '9075bbf99aa68589'], // pragma: allowlist secret
+      [120, 45, '3e42b38504751b53'], // pragma: allowlist secret
+      [150, 49, '5c7ab13196470b20'], // pragma: allowlist secret
+      [175, 53, 'd8fa4b90edf272d2'], // pragma: allowlist secret
+      [213, 57, '2afa28da835c0fb4'], // pragma: allowlist secret
     ];
     for (const [length, size, digest] of expected) {
       const grid = qrModules(TEXT.slice(0, length));

@@ -2737,7 +2737,7 @@ test('two-step sign-in: set it up, keep the backup codes, and turn it off, from 
     const body = request.postDataJSON();
     sent.push([path, body]);
     if (path === '/setup') {
-      const secret = 'JBSWY3DP'.repeat(4);
+      const secret = 'JBSWY3DP'.repeat(4); // pragma: allowlist secret
       return answer(200, { secret, uri: `otpauth://totp/EgressView%3Ahub.example.com?secret=${secret}&issuer=EgressView`, expiresAt: Date.now() + 600_000 });
     }
     if (body.code === '000000') return answer(403, { error: '数字が違います' });
@@ -2795,7 +2795,7 @@ test('two-step sign-in: set it up, keep the backup codes, and turn it off, from 
   await expect(section.locator('.two-step-state')).toHaveText('オフ');
   await expect(section.locator('.settings-status')).toHaveText('✓ オフにしました');
   expect(sent.map(([path]) => path)).toEqual(['/setup', '/enable', '/enable', '/disable']);
-  expect(sent[2][1]).toEqual({ currentPassword: 'made-up-password', code: '482913', revokeOtherSessions: true });
+  expect(sent[2][1]).toEqual({ currentPassword: 'made-up-password', code: '482913', revokeOtherSessions: true }); // pragma: allowlist secret
 });
 
 test('settings say who makes EgressView, with links that fit a phone', async ({ page }) => {

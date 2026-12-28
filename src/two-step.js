@@ -15,10 +15,10 @@ const DIGITS = 6;
 // One step either side, for a phone whose clock is a little off.
 const WINDOW_STEPS = 1;
 const SECRET_BYTES = 20;
-const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; // pragma: allowlist secret
 // No 0/O or 1/I: these are copied by hand from paper. 32 characters, so a
 // random byte maps onto them without bias.
-const BACKUP_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+const BACKUP_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'; // pragma: allowlist secret
 const BACKUP_CODE_COUNT = 8;
 const BACKUP_CODE_LENGTH = 8;
 const SCRYPT_OPTS = { N: 16384, r: 8, p: 1 };
