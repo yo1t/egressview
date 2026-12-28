@@ -7,6 +7,10 @@
         "currentPassword": {
           "type": "string",
           "maxLength": 256
+        },
+        "code": {
+          "type": "string",
+          "maxLength": 64
         }
       },
       "required": [
@@ -763,6 +767,10 @@
           "minLength": 1,
           "maxLength": 256
         },
+        "code": {
+          "type": "string",
+          "maxLength": 64
+        },
         "deviceLabel": {
           "type": "string",
           "maxLength": 200
@@ -824,6 +832,64 @@
           "type": "boolean"
         }
       },
+      "additionalProperties": false
+    },
+    "POST /api/auth/two-step/backup-codes": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "currentPassword": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "code": {
+          "type": "string",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "currentPassword"
+      ],
+      "additionalProperties": false
+    },
+    "POST /api/auth/two-step/disable": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "currentPassword": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "code": {
+          "type": "string",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "currentPassword"
+      ],
+      "additionalProperties": false
+    },
+    "POST /api/auth/two-step/enable": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "currentPassword": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "code": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "revokeOtherSessions": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "currentPassword",
+        "code"
+      ],
       "additionalProperties": false
     },
     "POST /api/backup/config": {
@@ -3398,10 +3464,22 @@
                   "type": "null"
                 },
                 "sourceKind": {
-                  "type": "string"
+                  "type": [
+                    "null",
+                    "string"
+                  ]
                 },
                 "sourceId": {
-                  "type": "string"
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "verdict": {
+                  "type": [
+                    "null",
+                    "object"
+                  ]
                 },
                 "usageInputTokens": {
                   "type": [
@@ -3447,7 +3525,8 @@
                 "status",
                 "usageInputTokens",
                 "usageOutputTokens",
-                "usageTotalTokens"
+                "usageTotalTokens",
+                "verdict"
               ]
             }
           }
@@ -4440,6 +4519,31 @@
           "authenticated",
           "localLoginEnabled",
           "oidcEnabled"
+        ]
+      }
+    },
+    "GET /api/auth/two-step": {
+      "200": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "enabledAt": {
+            "type": "null"
+          },
+          "backupCodesLeft": {
+            "type": "integer"
+          },
+          "backupCodesTotal": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "backupCodesLeft",
+          "backupCodesTotal",
+          "enabled",
+          "enabledAt"
         ]
       }
     },
@@ -6453,6 +6557,21 @@
           "error"
         ]
       },
+      "403": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "twoStepRequired": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "error",
+          "twoStepRequired"
+        ]
+      },
       "500": {
         "type": "object",
         "properties": {
@@ -6904,6 +7023,110 @@
               "integer",
               "null"
             ]
+          },
+          "verdict": {
+            "type": "object",
+            "properties": {
+              "level": {
+                "type": "string"
+              },
+              "from": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "counts": {
+                "type": "object",
+                "properties": {
+                  "listed": {
+                    "type": "integer"
+                  },
+                  "decoys": {
+                    "type": "integer"
+                  },
+                  "investigating": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "decoys",
+                  "investigating",
+                  "listed"
+                ]
+              },
+              "elsewhere": {
+                "type": "null"
+              },
+              "gap": {
+                "type": "null"
+              },
+              "threatsChecked": {
+                "type": "boolean"
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "agentId": {
+                      "type": "string"
+                    },
+                    "sourceAddress": {
+                      "type": "string"
+                    },
+                    "ports": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer"
+                      }
+                    },
+                    "lastAt": {
+                      "type": "integer"
+                    },
+                    "hostName": {
+                      "type": "string"
+                    },
+                    "sourceName": {
+                      "type": "null"
+                    },
+                    "candidateId": {
+                      "type": "string"
+                    },
+                    "day": {
+                      "type": "integer"
+                    },
+                    "application": {
+                      "type": "string"
+                    },
+                    "destination": {
+                      "type": "string"
+                    },
+                    "bytesOut": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "agentId",
+                    "hostName",
+                    "kind"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "counts",
+              "elsewhere",
+              "evidence",
+              "from",
+              "gap",
+              "level",
+              "reason",
+              "threatsChecked"
+            ]
           }
         },
         "required": [
@@ -6915,7 +7138,8 @@
           "range",
           "success",
           "text",
-          "usage"
+          "usage",
+          "verdict"
         ]
       },
       "403": {
@@ -7020,6 +7244,110 @@
                   "string"
                 ]
               },
+              "verdict": {
+                "type": "object",
+                "properties": {
+                  "level": {
+                    "type": "string"
+                  },
+                  "from": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "counts": {
+                    "type": "object",
+                    "properties": {
+                      "listed": {
+                        "type": "integer"
+                      },
+                      "decoys": {
+                        "type": "integer"
+                      },
+                      "investigating": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "decoys",
+                      "investigating",
+                      "listed"
+                    ]
+                  },
+                  "elsewhere": {
+                    "type": "null"
+                  },
+                  "gap": {
+                    "type": "null"
+                  },
+                  "threatsChecked": {
+                    "type": "boolean"
+                  },
+                  "evidence": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string"
+                        },
+                        "agentId": {
+                          "type": "string"
+                        },
+                        "sourceAddress": {
+                          "type": "string"
+                        },
+                        "ports": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer"
+                          }
+                        },
+                        "lastAt": {
+                          "type": "integer"
+                        },
+                        "hostName": {
+                          "type": "string"
+                        },
+                        "sourceName": {
+                          "type": "null"
+                        },
+                        "candidateId": {
+                          "type": "string"
+                        },
+                        "day": {
+                          "type": "integer"
+                        },
+                        "application": {
+                          "type": "string"
+                        },
+                        "destination": {
+                          "type": "string"
+                        },
+                        "bytesOut": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "agentId",
+                        "hostName",
+                        "kind"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "counts",
+                  "elsewhere",
+                  "evidence",
+                  "from",
+                  "gap",
+                  "level",
+                  "reason",
+                  "threatsChecked"
+                ]
+              },
               "usageInputTokens": {
                 "type": "integer"
               },
@@ -7050,7 +7378,8 @@
               "role",
               "sourceId",
               "sourceKind",
-              "status"
+              "status",
+              "verdict"
             ]
           },
           "usage": {
@@ -7647,6 +7976,9 @@
         "properties": {
           "error": {
             "type": "string"
+          },
+          "twoStepRequired": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -7809,6 +8141,136 @@
         "required": [
           "revoked",
           "success"
+        ]
+      }
+    },
+    "POST /api/auth/two-step/backup-codes": {
+      "200": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "backupCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "backupCodes",
+          "success"
+        ]
+      },
+      "403": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "twoStepRequired": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "error",
+          "twoStepRequired"
+        ]
+      }
+    },
+    "POST /api/auth/two-step/disable": {
+      "200": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ]
+      },
+      "403": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "twoStepRequired": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "error",
+          "twoStepRequired"
+        ]
+      }
+    },
+    "POST /api/auth/two-step/enable": {
+      "200": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "revoked": {
+            "type": "integer"
+          },
+          "backupCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "backupCodes",
+          "revoked",
+          "success"
+        ]
+      },
+      "403": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ]
+      }
+    },
+    "POST /api/auth/two-step/setup": {
+      "200": {
+        "type": "object",
+        "properties": {
+          "secret": {
+            "type": "string"
+          },
+          "uri": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expiresAt",
+          "secret",
+          "uri"
+        ]
+      },
+      "409": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
         ]
       }
     },

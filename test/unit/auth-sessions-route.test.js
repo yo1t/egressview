@@ -13,6 +13,7 @@ const { Readable, Writable } = require('node:stream');
 const express = require('express');
 
 const authSessionRoutes = require('../../src/routes/auth-sessions');
+const { codeForStep, STEP_SECONDS } = require('../../src/two-step');
 
 function makeCtx(overrides = {}) {
   const audits = [];
@@ -344,6 +345,110 @@ describe('auth-sessions: 管理トークン', () => {
     });
     assert.equal(status, 500);
     assert.equal(ctx.appState.adminToken, 'original', '保存できなければ既存トークンを失ってはならない');
+  });
+});
+
+describe('auth-sessions: 2段階認証', () => {
+  const PASSWORD = GOOD.password;
+  const nowStep = () => Math.floor(Date.now() / 1000 / STEP_SECONDS);
+
+  async function turnedOn(overrides = {}) {
+    const ctx = makeCtx({ io: { emit: () => {}, disconnectSockets: () => {} }, ...overrides });
+    const app = makeApp(ctx);
+    const setup = await req(app, 'POST', '/api/auth/two-step/setup', { body: {} });
+    const enabled = await req(app, 'POST', '/api/auth/two-step/enable', {
+      body: { currentPassword: PASSWORD, code: codeForStep(setup.body.secret, nowStep() - 1), revokeOtherSessions: true },
+    });
+    assert.equal(enabled.status, 200);
+    return { ctx, app, secret: setup.body.secret, codes: enabled.body.backupCodes, revoked: enabled.body.revoked };
+  }
+
+  it('オフの間、ログインは今までと同じ', async () => {
+    const app = makeApp(makeCtx());
+    assert.equal((await req(app, 'GET', '/api/auth/two-step')).body.enabled, false);
+    assert.equal((await req(app, 'POST', '/api/auth/login', { body: GOOD })).status, 200);
+  });
+
+  it('オンにすると他の端末を失効させ、監査に残る', async () => {
+    const { ctx, revoked, codes } = await turnedOn();
+    assert.equal(revoked, 3);
+    assert.equal(codes.length, 8);
+    assert.ok(ctx._audits.find(e => e.eventType === 'two_step_enabled' && e.outcome !== 'failure'));
+    assert.ok(!JSON.stringify(ctx._audits).includes(codes[0]));
+  });
+
+  it('パスワードが違えばオンにならない', async () => {
+    const ctx = makeCtx();
+    const app = makeApp(ctx);
+    const { body } = await req(app, 'POST', '/api/auth/two-step/setup', { body: {} });
+    const { status } = await req(app, 'POST', '/api/auth/two-step/enable', {
+      body: { currentPassword: 'wrong-password-x', code: codeForStep(body.secret, nowStep()) },
+    });
+    // Not 401: the browser would take that for an expired session.
+    assert.equal(status, 403);
+    assert.ok(!ctx.appState.twoStep);
+  });
+
+  it('パスワードだけではログインできず、session を作らない', async () => {
+    const created = [];
+    const { ctx, app } = await turnedOn();
+    ctx.sessions.createSession = (...args) => { created.push(args); return { id: 1, expiresAt: 1 }; };
+    const { status, body } = await req(app, 'POST', '/api/auth/login', { body: GOOD });
+    assert.equal(status, 401);
+    assert.equal(body.twoStepRequired, true);
+    assert.equal(created.length, 0);
+    assert.ok(ctx._audits.find(e => e.eventType === 'login_password_accepted'));
+  });
+
+  it('パスワードが違うときは、2段階認証がオンだと教えない', async () => {
+    const { app, secret } = await turnedOn();
+    const { status, body } = await req(app, 'POST', '/api/auth/login', { body: { ...BAD, code: codeForStep(secret, nowStep()) } });
+    assert.equal(status, 401);
+    assert.equal(body.twoStepRequired, undefined);
+  });
+
+  it('正しい数字か予備コードでログインできる', async () => {
+    const { ctx, app, secret, codes } = await turnedOn();
+    assert.equal((await req(app, 'POST', '/api/auth/login', { body: { ...GOOD, code: codeForStep(secret, nowStep()) } })).status, 200);
+    assert.equal((await req(app, 'POST', '/api/auth/login', { body: { ...GOOD, code: codes[0] } })).status, 200);
+    assert.ok(ctx._audits.find(e => e.eventType === 'two_step_backup_code_used'));
+    assert.equal((await req(app, 'POST', '/api/auth/login', { body: { ...GOOD, code: codes[0] } })).status, 401);
+  });
+
+  it('間にパスワードだけの要求を挟んでも、間違いの回数は消えない', async () => {
+    const { app, secret } = await turnedOn();
+    const guess = () => new Promise(resolve => {
+      req(app, 'POST', '/api/auth/login', { body: { ...GOOD, code: 'ZZZZ-ZZZZ' } }).then(resolve);
+      setTimeout(resolve, 80);
+    });
+    for (let i = 0; i < 5; i += 1) {
+      await guess();
+      if (i < 4) await req(app, 'POST', '/api/auth/login', { body: GOOD });
+    }
+    const { status } = await req(app, 'POST', '/api/auth/login', { body: { ...GOOD, code: codeForStep(secret, nowStep()) } });
+    assert.equal(status, 429);
+  });
+
+  it('オフ、予備コードの作り直し、トークンの再生成には数字が要る', async () => {
+    const { ctx, app, codes } = await turnedOn();
+    ctx.appState.adminToken = 'original';
+    for (const path of ['/api/auth/two-step/disable', '/api/auth/two-step/backup-codes', '/api/admin/regenerate-token']) {
+      const { status } = await req(app, 'POST', path, { body: { currentPassword: PASSWORD } });
+      assert.equal(status, 403, path);
+    }
+    assert.ok(ctx.appState.twoStep);
+    assert.equal(ctx.appState.adminToken, 'original');
+    assert.equal((await req(app, 'POST', '/api/admin/regenerate-token', { body: { currentPassword: PASSWORD, code: codes[0] } })).status, 200);
+    const renewed = await req(app, 'POST', '/api/auth/two-step/backup-codes', { body: { currentPassword: PASSWORD, code: codes[1] } });
+    assert.equal(renewed.body.backupCodes.length, 8);
+    assert.equal((await req(app, 'POST', '/api/auth/two-step/disable', { body: { currentPassword: PASSWORD, code: renewed.body.backupCodes[0] } })).status, 200);
+    assert.equal(ctx.appState.twoStep, null);
+    assert.equal((await req(app, 'POST', '/api/auth/login', { body: GOOD })).status, 200);
+  });
+
+  it('オンの間は、別の鍵での設定を始められない', async () => {
+    const { app } = await turnedOn();
+    assert.equal((await req(app, 'POST', '/api/auth/two-step/setup', { body: {} })).status, 409);
   });
 });
 

@@ -30,8 +30,41 @@ To use a certificate of your own instead:
 
 - New passwords require at least 14 characters and are stored as a versioned scrypt record.
 - Browser tokens are hashed in SQLite and delivered in HttpOnly/SameSite cookies. Mutating cookie-authenticated requests also require the CSRF cookie value in `X-CSRF-Token`.
-- Run `npm run auth:reset` from an interactive SSH/console TTY if the password is lost. This revokes every browser session. Add `-- --regenerate-api-token` to rotate the automation token too.
+- Run `npm run auth:reset` from an interactive SSH/console TTY if the password is lost. This revokes every browser session. Add `-- --regenerate-api-token` to rotate the automation token too. Restart EgressView right afterwards: a running Hub keeps the earlier credentials until then.
 - Initial or recovered secrets are never written to `server.log`. Non-interactive first startup writes one-time mode-`0600` files next to `.egressview.json`.
+
+## Two-step sign-in
+
+**What you get:** a leaked password alone no longer opens your Hub. After the password, EgressView asks for the six-digit code in an authenticator app on your phone.
+
+**Turn it on if** your Hub can be reached from the internet. **You can leave it off** if you only open it on the same machine or a LAN you trust. It is off until you turn it on, and nothing about signing in changes until then.
+
+1. Open Settings → General → Two-step sign-in and choose **Set it up**.
+2. Scan the QR code in any authenticator app that supports TOTP (six digits, 30 seconds). On the phone itself, enter the key shown below it instead.
+3. Enter the code the app shows and your current password. It stays off until both are right.
+4. Save the eight backup codes somewhere other than the phone. Each works once in place of a code, and they are shown only this once.
+
+A code is asked for at each new sign-in, not at every visit: a signed-in browser stays signed in for 30 days by default (`EGRESSVIEW_SESSION_TTL_DAYS`).
+
+**What it does not cover**
+
+- **The API token.** Scripts that send `X-Admin-Token` are not asked for a code, so whoever holds the token still gets in. Making a new token does need a code.
+- **Google sign-in.** Protect that with two-step verification on the Google account.
+
+**If you lose the phone**, sign in with a backup code, then turn two-step sign-in off and set it up again on the new phone. **If the backup codes are gone too**, run this on the server from an interactive terminal, then restart EgressView:
+
+```bash
+npm run auth:reset -- --turn-off-two-step
+```
+
+This also sets a new password and signs out every browser. Without that option, `auth:reset` leaves two-step sign-in on.
+
+Details worth knowing:
+
+- Both the phone and the server need the right time. A code from one step (30 seconds) either side is accepted, and a used code is not accepted again.
+- Wrong codes count toward the same limit as wrong passwords: five from one address stop it for five minutes. Twenty wrong app codes from anywhere within 15 minutes stop app codes for the whole Hub for up to 15 minutes; backup codes still work.
+- The key is stored in `.egressview.json` (mode `0600`) with the Hub's other secrets, because the server has to read it. Backup codes are stored only as hashes. Hub database backups contain neither.
+- Going back to an EgressView version without this feature signs you in with the password alone, and that version drops the setting when it next saves its configuration.
 
 ## Google OIDC
 

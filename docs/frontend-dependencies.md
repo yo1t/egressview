@@ -26,6 +26,8 @@ entry point; imports determine evaluation order and cache-busted asset URLs.
    - `settings-agents.js`
    - `settings-detection.js`
    - `settings-security.js`
+   - `settings-two-step.js` — two-step sign-in for the local administrator
+     (P3-226); draws its QR code with `qr.js`, inside the page
 8. `router-settings.js`
 9. `map-common.js`
 10. `stats.js`

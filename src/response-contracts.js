@@ -740,6 +740,15 @@ function createRegistry() {
     warnings: z.array(z.string()).max(BOUNDED_ARRAY_LIMIT),
   }).strict());
 
+  // GET /api/auth/two-step -- whether the second sign-in step is on, and how
+  // many backup codes are left. The key and the code hashes stay behind.
+  registry.declare('GET /api/auth/two-step', 200, z.object({
+    enabled: z.boolean(),
+    enabledAt: z.number().nullable(),
+    backupCodesLeft: z.number(),
+    backupCodesTotal: z.number(),
+  }).strict());
+
   // GET /api/config/ai -- every provider key reduced to `keySet`.
   registry.declare('GET /api/config/ai', 200, z.object({
     provider: z.string(),

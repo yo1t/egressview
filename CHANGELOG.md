@@ -4,6 +4,13 @@ All notable changes to EgressView are documented here.
 
 ## [Unreleased]
 
+**Two-step sign-in for the Hub's web page.** Until now the administrator
+password was all it took to open the Hub, including one reachable from the
+internet. Settings → General can now also ask for the six-digit code from an
+authenticator app, with eight single-use backup codes for a lost phone. It is
+off until you turn it on. The API token and Google sign-in are not covered. See
+[Two-step sign-in](docs/authentication.md#two-step-sign-in).
+
 ## [2.2.2] - 2026-12-13
 
 **EgressView 2.2.2 = Hub 1.12.2.** Agents unchanged (Agent for Mac 0.5.152,

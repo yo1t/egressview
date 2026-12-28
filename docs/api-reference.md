@@ -162,7 +162,7 @@ Restore is fail-closed: EgressView validates the source, confirms a safety backu
 
 ## Endpoint catalog
 
-All 101 implemented HTTP endpoints are listed below. **Public** means no browser or API token is required. Protected endpoints accept the documented legacy/scoped `X-Admin-Token`, browser HttpOnly session cookie, or Agent bearer; cookie-authenticated mutations additionally require `X-CSRF-Token`.
+All 131 implemented HTTP endpoints are listed below. **Public** means no browser or API token is required. Protected endpoints accept the documented legacy/scoped `X-Admin-Token`, browser HttpOnly session cookie, or Agent bearer; cookie-authenticated mutations additionally require `X-CSRF-Token`.
 
 | Area | Method and path | Access |
 |---|---|---|
@@ -178,6 +178,11 @@ All 101 implemented HTTP endpoints are listed below. **Public** means no browser
 | Authentication | `POST /api/auth/sessions/revoke-all` | Protected |
 | Authentication | `POST /api/auth/change-password` | Protected |
 | Authentication | `POST /api/admin/regenerate-token` | Protected |
+| Authentication | `GET /api/auth/two-step` | Protected |
+| Authentication | `POST /api/auth/two-step/setup` | Protected |
+| Authentication | `POST /api/auth/two-step/enable` | Protected |
+| Authentication | `POST /api/auth/two-step/backup-codes` | Protected |
+| Authentication | `POST /api/auth/two-step/disable` | Protected |
 | Authentication | `GET /api/auth/security-config` | Protected |
 | Authentication | `POST /api/auth/security-config` | Protected |
 | Authentication | `POST /api/auth/oidc/test` | Protected |

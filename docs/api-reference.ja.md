@@ -162,7 +162,7 @@ Restoreはfail-closedです。復元元の検査、安全backup成功の確認�
 
 ## Endpoint一覧
 
-実装済みHTTP endpoint 101本の全一覧です。**公開**以外は従来またはscopedの`X-Admin-Token` credential、browserのHttpOnly session cookie、または明記されたAgent bearerが必要です。cookie認証による更新要求では`X-CSRF-Token`も必要です。
+実装済みHTTP endpoint 131本の全一覧です。**公開**以外は従来またはscopedの`X-Admin-Token` credential、browserのHttpOnly session cookie、または明記されたAgent bearerが必要です。cookie認証による更新要求では`X-CSRF-Token`も必要です。
 
 | 分類 | Methodとpath | Access |
 |---|---|---|
@@ -178,6 +178,11 @@ Restoreはfail-closedです。復元元の検査、安全backup成功の確認�
 | 認証 | `POST /api/auth/sessions/revoke-all` | 認証必須 |
 | 認証 | `POST /api/auth/change-password` | 認証必須 |
 | 認証 | `POST /api/admin/regenerate-token` | 認証必須 |
+| 認証 | `GET /api/auth/two-step` | 認証必須 |
+| 認証 | `POST /api/auth/two-step/setup` | 認証必須 |
+| 認証 | `POST /api/auth/two-step/enable` | 認証必須 |
+| 認証 | `POST /api/auth/two-step/backup-codes` | 認証必須 |
+| 認証 | `POST /api/auth/two-step/disable` | 認証必須 |
 | 認証 | `GET /api/auth/security-config` | 認証必須 |
 | 認証 | `POST /api/auth/security-config` | 認証必須 |
 | 認証 | `POST /api/auth/oidc/test` | 認証必須 |
