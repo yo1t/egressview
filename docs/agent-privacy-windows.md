@@ -96,7 +96,9 @@ so a program sweeping the LAN can be noticed. When the Hub advertises support
 for it, `inboundProbes` is sent as well: per LAN sender and two-minute window,
 how many of this PC's closed ports it tried (`windowStart`, `windowSeconds`,
 `localAddress`, `sourceAddress`, `networkProtocol`, `distinctPorts`, `packets`,
-`samplePorts`). No contents. A sender is included from five ports up, or from
+`samplePorts`). From 0.1.229 this includes TCP connections to a port a program
+listens on that a filter such as Windows Firewall refused, and repeats of one
+connection request count once. No contents. A sender is included from five ports up, or from
 one attempt on TCP 23, 2323, 3389, 5985 or 5986 (Telnet, Remote Desktop and
 Windows remote management) if the Hub advertises support for that too. The agent
 opens no port for this. Attempts on those five ports are also kept on this PC,

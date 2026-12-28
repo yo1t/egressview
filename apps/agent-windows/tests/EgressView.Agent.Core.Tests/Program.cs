@@ -365,6 +365,28 @@ try
                && mixed.Single(s => s.NetworkProtocol == "tcp") is { SourceAddress: "192.168.20.45", DistinctPorts: 6 },
             "UDP is counted apart from TCP, its port-0 rows are not ports, and three TCP and two UDP ports are not five");
 
+        // P3-225: a request nobody answers is repeated from the same source
+        // port, and is one attempt, also when a window ends between repeats.
+        var repeats = new InboundProbeCounter();
+        for (var port = 1; port <= 5; port++)
+            for (var repeat = 0; repeat < 3; repeat++)
+                repeats.Record("tcp", "192.168.20.53", "192.168.20.50", port, w0.AddSeconds(117.5 + repeat), sourcePort: 59000 + port);
+        Assert(repeats.CountedPackets == 5 && repeats.TakeCompleted(w0.AddSeconds(130)) is [{ DistinctPorts: 5, Packets: 5 }]
+               && repeats.TakeCompleted(w0.AddSeconds(260)).Count == 0,
+            "repeats of a TCP request are counted once, and not again in the next window");
+        repeats.Record("tcp", "192.168.20.53", "192.168.20.50", 1, w0.AddSeconds(300), sourcePort: 59001);
+        repeats.Record("tcp", "192.168.20.53", "192.168.20.50", 1, w0.AddSeconds(301), sourcePort: 59002);
+        repeats.Record("tcp", "192.168.20.54", "192.168.20.50", 1, w0.AddSeconds(301), sourcePort: 59002);
+        repeats.Record("tcp", "192.168.20.54", "192.168.20.50", 1, w0.AddSeconds(302));
+        repeats.Record("tcp", "192.168.20.54", "192.168.20.50", 1, w0.AddSeconds(303));
+        for (var datagram = 0; datagram < 3; datagram++)
+            repeats.Record("udp", "192.168.20.53", "192.168.20.50", 1, w0.AddSeconds(304 + datagram), sourcePort: 59001);
+        Assert(repeats.CountedPackets == 13,
+            "the same source port two minutes later, another source port, another sender, an unknown source port and each datagram all count");
+        Assert(EtwNetworkCollector.IsTurnedAway("tcp", 4) && EtwNetworkCollector.IsTurnedAway("udp", 4) && EtwNetworkCollector.IsTurnedAway("tcp", 32)
+               && !EtwNetworkCollector.IsTurnedAway("udp", 32) && !new[] { 6, 7, 10, 17, 20 }.Any(reason => EtwNetworkCollector.IsTurnedAway("tcp", reason) || EtwNetworkCollector.IsTurnedAway("udp", reason)),
+            "a TCP request a filter refused is counted like one to a closed port; other drops are not");
+
         // P3-208: one attempt on a port nobody should try is reported, and
         // leaves only for a Hub that asks for it.
         probes.Record("tcp", "192.168.20.61", "192.168.20.50", 3389, w0.AddSeconds(850));
