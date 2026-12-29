@@ -941,7 +941,7 @@ internal static class Entry
                         "OneDrive.Sync.Service", "a-rather-long-destination-name.sharepoint.example.com", 734_003_200, 41_943_040);
                     var atNight = new OutboundCandidate(OutboundCandidateKind.UnusualHour, at, "a-sync-tool", "storage.example.com", 734_003_200, 9_000_000) { UnusualHours = [at.AddHours(2), at.AddHours(3), at.AddHours(5)] };
                     var behind = new OutboundCandidateEvidence(pair.At, pair.At.AddHours(8),
-                        [new(pair.Application!, "a-rather-long-destination-name.sharepoint.example.com", "203.0.113.10", 700_000_000, 412, pair.At.AddHours(1), pair.At.AddHours(7)),
+                        [new(pair.Application!, "a-rather-long-destination-name.sharepoint.example.com", "203.0.113.10", 700_000_000, 412, pair.At.AddHours(1), pair.At.AddHours(7), "connection,dns-several"),
                          new(pair.Application!, null, "203.0.113.11", 34_003_200, 12, pair.At.AddHours(2), pair.At.AddHours(3))],
                         2, 734_003_200, 21_600, 0.9, false);
                     var month = Enumerable.Range(0, OutboundCandidateDetail.DayCount).Select(index => new OutboundCandidateDay(pair.At.AddDays(index - 29),

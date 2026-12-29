@@ -17,6 +17,20 @@ public static class HostnameSources
     public const string Dns = "dns";
     /// The same, and another name it looked up led to this address too.
     public const string DnsSeveral = "dns-several";
+    /// Only in what is summed for a candidate: the connections had no name, and
+    /// count under the one the same application reached at the address.
+    public const string SameAddress = "same-address";
+    /// Only there too: a name whose source was not recorded.
+    public const string Unknown = "unknown";
+
+    private static readonly string[] SurestFirst = [Connection, Dns, DnsSeveral, SameAddress, Unknown];
+
+    /// The sources of what is summed into one row, each once, surest first.
+    public static string? Together(string? sources, string? more) =>
+        sources == more || more is null ? sources : sources is null ? more
+            : string.Join(',', SurestFirst.Where(source => Split(sources).Contains(source) || Split(more).Contains(source)));
+
+    public static string[] Split(string? sources) => sources?.Split(',') ?? [];
 }
 
 public sealed record NetworkObservation(

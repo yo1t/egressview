@@ -14,6 +14,41 @@ internal static class HostnameSourceTests
         GoesWithTheName(assert, directory);
         StaysOnThisPc(assert, directory);
         LeavesOldNamesUnknown(assert, directory);
+        SumsForACandidate(assert, directory);
+    }
+
+    /// A row of a candidate's connections says every way its name was learned.
+    private static void SumsForACandidate(Action<bool, string> assert, string directory)
+    {
+        assert(HostnameSources.Together("dns", "connection") == "connection,dns" && HostnameSources.Together("connection,dns", "dns") == "connection,dns"
+            && HostnameSources.Together(null, "dns") == "dns" && HostnameSources.Together("dns", null) == "dns" && HostnameSources.Together(null, null) is null, "each once, surest first");
+        using var store = new ObservationStore(Path.Combine(directory, "hostname-source-candidate.db"));
+        var now = DateTimeOffset.UtcNow;
+        var hour = new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, 0, 0, TimeSpan.Zero).AddHours(-3);
+        var coverage = store.BeginCoverage([], hour);
+        store.EndCoverage(coverage, hour.AddHours(2));
+        NetworkObservation Sent(int minute, int port, string address, string? name, string? source) =>
+            Observed(hour.AddMinutes(minute), name, source) with { LocalPort = port, RemoteAddress = address };
+        store.WriteBatch([
+            Sent(1, 1, Address, "a.example.com", HostnameSources.Connection), Sent(2, 2, Address, "a.example.com", HostnameSources.Dns),
+            Sent(3, 3, "203.0.113.10", "b.example.com", HostnameSources.DnsSeveral), Sent(4, 4, "203.0.113.10", null, null),
+            Sent(5, 5, "203.0.113.11", "c.example.com", null),
+            // Named only after its first second, by the connection itself.
+            Sent(6, 6, "203.0.113.12", null, null), Sent(7, 6, "203.0.113.12", "d.example.com", HostnameSources.Connection),
+            // The name changed: what is known is about the later one.
+            Sent(8, 7, "203.0.113.13", "e.example.com", HostnameSources.Dns), Sent(9, 7, "203.0.113.13", "f.example.com", HostnameSources.Connection),
+        ]);
+        store.CaptureBaselineHours(now, maxHours: 100);
+        var day = new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero);
+        var evidence = store.ReadOutboundCandidateEvidence(new OutboundCandidate(OutboundCandidateKind.NewPair, day, "App", "example.com", 0, null));
+        string? Of(string address, string name) => evidence.Flows.Single(flow => flow.Address == address && flow.Hostname == name).HostnameSource;
+        assert(Of(Address, "a.example.com") == "connection,dns", "two connections, two ways");
+        assert(evidence.Flows.Where(flow => flow.Address == "203.0.113.10").Sum(flow => flow.Connections) == 2
+            && evidence.Flows.Any(flow => flow.Address == "203.0.113.10" && HostnameSources.Split(flow.HostnameSource).Contains("same-address")), "a name lent to a connection without one is a guess");
+        assert(Of("203.0.113.11", "c.example.com") == "unknown", "an old name has no source");
+        assert(Of("203.0.113.12", "d.example.com") == "connection", "the first second is the same connection's");
+        assert(Of("203.0.113.13", "e.example.com") == "unknown" && Of("203.0.113.13", "f.example.com") == "connection", "a source is not lent to another name");
+        assert(evidence.BytesOut == 900 && evidence.Flows.Sum(flow => flow.Connections) == 9, "and nothing is counted twice");
     }
 
     private static void SaysWhenAnAddressHasSeveralNames(Action<bool, string> assert)
