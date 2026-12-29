@@ -95,8 +95,9 @@ describe('shared i18n catalog', () => {
     // Grew by 8 on 2026-12-27: who makes EgressView and how it is licensed.
     // Grew by 54 on 2026-12-29: two-step sign-in (P3-226).
     // Grew by 23 on 2026-12-29: what several devices started using on one day (P3-195).
-    assert.equal(jaKeys.size, 1468);
-    assert.equal(enKeys.size, 1468);
+    // Grew by 38 on 2026-12-29: the numbers in an AI answer held against the records (P3-216).
+    assert.equal(jaKeys.size, 1506);
+    assert.equal(enKeys.size, 1506);
     assert.deepEqual([...jaKeys].sort(), [...enKeys].sort());
   });
 

@@ -1063,16 +1063,17 @@ logSearchInput.addEventListener('keydown', (e) => {
 initLog();
 
 /**
- * Opens the log on one device, or on none, with only these column filters.
+ * Opens the log on one device, or on none, with only these column filters and
+ * this threat level.
  * Filters left from earlier would hide the very rows the reader asked for.
  */
-function openLogFor({ mac = null, ip = null, filters = {} } = {}) {
+function openLogFor({ mac = null, ip = null, filters = {}, threat = null } = {}) {
   for (const col of Object.keys(logFilters)) delete logFilters[col];
   Object.assign(logFilters, filters);
   document.querySelectorAll('.log-search-icon[data-col]:not([data-table])').forEach(icon => {
     icon.classList.toggle('active', Boolean(logFilters[icon.dataset.col]));
   });
-  logThreatFilter = null;
+  logThreatFilter = threat;
   if (mac || ip) setSelection(mac, ip); else clearSelection();
   updateSideHighlight();
   switchView('log');

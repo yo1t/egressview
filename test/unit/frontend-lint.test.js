@@ -91,6 +91,7 @@ const APP_SCRIPT_FILES = [
   'daily-changes.js',
   'volume-changes.js',
   'ai-verdict.js',
+  'ai-numbers.js',
   'recent-app-traffic.js',
   'notif-mutes.js',
   'main.js',

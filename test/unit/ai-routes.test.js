@@ -514,7 +514,7 @@ describe('AI configuration routes', () => {
     const provider = createAiProvider({ fetchImpl: async (_url, options) => {
       const { system, prompt } = JSON.parse(options.body);
       prompts.push(`${system}\n${prompt}`);
-      return new Response(JSON.stringify({ response: '[verdict:check] 気になる点。\n本文です。' }), { status: 200 });
+      return new Response(JSON.stringify({ response: '[verdict:check] 気になる点。\n本文です。通信量は5GBです。' }), { status: 200 });
     } });
     provider.configure({ provider: 'ollama', models: { ollama: 'local-model' } });
     const asked = [];
@@ -539,7 +539,10 @@ describe('AI configuration routes', () => {
     });
     const analyzed = await request(app, 'POST', '/api/ai/analyze', { from: 1000, to: 2000 });
     assert.equal(analyzed.status, 200);
-    assert.equal(analyzed.body.text, '本文です。');
+    assert.equal(analyzed.body.text, '本文です。通信量は5GBです。');
+    const { numbers } = analyzed.body.verdict;
+    assert.deepEqual([numbers.total, numbers.open, numbers.items[0].said, numbers.items[0].status], [1, 1, '5GB', 'notGiven']);
+    assert.deepEqual(numbers.range, { from: 1000, to: 2000 });
     assert.deepEqual(asked, [{ from: 1000, to: 2000 }]);
     assert.deepEqual([analyzed.body.verdict.level, analyzed.body.verdict.from, analyzed.body.verdict.reason],
       ['check', 'ai', '気になる点。']);
@@ -549,7 +552,8 @@ describe('AI configuration routes', () => {
     const sent = await request(app, 'POST', '/api/ai/chat', { message: 'どう？', from: 1000, to: 2000 });
     const loaded = await request(app, 'GET', `/api/ai/conversations/${sent.body.conversationId}`);
     assert.deepEqual(loaded.body.messages.map(message => [message.body, message.verdict?.level || null]),
-      [['どう？', null], ['本文です。', 'check']]);
+      [['どう？', null], ['本文です。通信量は5GBです。', 'check']]);
+    assert.equal(loaded.body.messages[1].verdict.numbers.items[0].status, 'notGiven', '照合の結果も保存する');
 
     const router = await request(app, 'POST', '/api/ai/analyze', {
       from: 1000, to: 2000, sourceKind: 'router', sourceId: 'router-1',

@@ -90,11 +90,12 @@ function deviceName(device) {
 
 /**
  * The log keeps a connection under its latest time, so one that was new that
- * day and is still in use sits at now: the period runs from that day to now.
+ * day and is still in use sits at now: the period runs from that day to now,
+ * unless the caller names its end.
  */
 function openLog(range, options, scope = null) {
   setDisplayScope(scope, { emit: false });
-  selectCustomRange(range.from, Date.now());
+  selectCustomRange(range.from, range.until ?? Date.now());
   openLogFor(options);
 }
 

@@ -77,6 +77,7 @@ const PHASE2_JS_FILES = [
   'daily-changes.js',
   'volume-changes.js',
   'ai-verdict.js',
+  'ai-numbers.js',
   'recent-app-traffic.js',
   'notif-mutes.js',
   'settings-two-step.js', 'qr.js',
@@ -1957,6 +1958,113 @@ test('the view above an AI answer: what it says, its records and the way to the 
   await expect(page.locator('#log-container')).toBeVisible();
   await expect.poll(() => logQueries.some(query => query.get('fSrcMac') === '00:11:22:aa:bb:01'
     && query.get('fDst') === '203.0.113.80' && Number(query.get('from')) === from)).toBe(true);
+});
+
+test('the numbers in an AI answer: marked, explained and one press from the log, from a phone up', async ({ page }) => {
+  if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
+
+  const to = Date.now();
+  const from = to - 3_600_000;
+  const text = '**48,210** 件で、<i>nas</i> は 3,120件、送信量は4.2GBです。';
+  const at = part => ({ where: 'text', start: text.indexOf(part), end: text.indexOf(part) + part.length, said: part });
+  const connections = { kind: 'connections', value: 48210, period: 'current' };
+  const device = {
+    kind: 'device', value: 3120, period: 'current', name: 'a-nas-with-a-very-long-name-for-a-phone.example.internal',
+    device: { ip: '192.0.2.4', mac: '00:11:22:aa:bb:02' },
+  };
+  const numbers = (range, items) => ({
+    countedAt: to, range, previousRange: { from: range.from - 3_600_000, to: range.from }, items,
+    total: items.length, open: items.filter(item => item.status === 'notGiven').length,
+  });
+  const verdict = checked => ({
+    level: 'normal', from: 'ai', reason: 'As usual', counts: { listed: 0, decoys: 0, investigating: 0 }, elsewhere: null,
+    gap: null, threatsChecked: true, evidence: [], numbers: checked,
+  });
+  const agreeing = [
+    { ...at('48,210'), status: 'match', facts: [connections] }, { ...at('3,120件'), status: 'match', facts: [device] },
+  ];
+  await page.route(/\/api\/config\/ai$/, route => route.fulfill({
+    contentType: 'application/json', body: JSON.stringify({ provider: 'ollama', models: { ollama: 'm' }, cloudConsent: {} }),
+  }));
+  await page.route(/\/api\/ai\/analyze$/, route => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({
+      success: true, text, provider: 'ollama', model: 'm', generatedAt: to,
+      verdict: verdict(numbers({ from, to }, [...agreeing, { ...at('4.2GB'), status: 'notGiven' }])),
+    }),
+  }));
+  const conversationId = '44444444-4444-4444-8444-444444444444';
+  const message = (n, checked) => ({
+    messageId: `n${n}`, role: 'assistant', body: text, createdAt: to, provider: 'ollama', model: 'm', status: 'complete',
+    rangeFrom: from, rangeTo: to, sourceKind: null, sourceId: null, verdict: verdict(checked),
+  });
+  const longAgo = { from: to - 3000 * 86_400_000, to: to - 2999 * 86_400_000 };
+  await page.route(/\/api\/ai\/conversations$/, route => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({ conversations: [{ conversationId, createdAt: to, messageCount: 3 }], storage: { conversations: 1 } }),
+  }));
+  await page.route(/\/api\/ai\/conversations\/[^/]+$/, route => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({ conversation: { conversationId }, messages: [
+      message(1, numbers({ from, to }, agreeing)), message(2, numbers(longAgo, agreeing)), message(3, undefined),
+    ] }),
+  }));
+  const logQueries = [];
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (url.pathname.endsWith('/api/connections')) logQueries.push(url.searchParams);
+  });
+
+  await page.setViewportSize({ width: 320, height: 640 });
+  await authPage(page);
+  await page.click('#btn-ai');
+  await page.locator('#ai-conversation-select').selectOption(conversationId);
+  await page.click('#ai-analyze-btn');
+  const analysis = page.locator('.ai-analysis');
+  // Something the records do not bear out is open from the start, and first.
+  await expect(analysis.locator('details.ai-numbers')).toHaveAttribute('open', '');
+  await expect(analysis.locator('.ai-numbers-title')).toHaveText('確かめた数字 3個のうち、1個は記録と合うか確かめられません');
+  await expect(analysis.locator('.ai-number-row').first()).toContainText('通信量はAIに渡していません');
+  await expect(analysis.locator('#ai-analysis-result')).toHaveText('48,210 件で、<i>nas</i> は 3,120件、送信量は4.2GBです。');
+  await expect(analysis.locator('#ai-analysis-result .ai-number.is-open')).toHaveText('4.2GB');
+
+  const chat = page.locator('#ai-chat-messages');
+  await expect(chat.locator('details.ai-numbers')).toHaveCount(2);
+  const [recent, old] = [chat.locator('details.ai-numbers').first(), chat.locator('details.ai-numbers').nth(1)];
+  await expect(recent).not.toHaveAttribute('open', '');
+  await chat.locator('.ai-number', { hasText: '3,120件' }).first().click();
+  await expect(recent).toHaveAttribute('open', '');
+  await expect(recent.locator('.ai-number-row').nth(1)).toBeFocused();
+  // Past the retention period there is no log to open.
+  await old.locator('summary').click();
+  await expect(old.locator('.ai-numbers-title')).toContainText('回答した時の記録と一致していました');
+  await expect(old.locator('button')).toHaveCount(0);
+
+  for (const viewport of [{ width: 320, height: 640 }, { width: 375, height: 812 }, { width: 667, height: 375 }, { width: 1280, height: 800 }]) {
+    await page.setViewportSize(viewport);
+    const layout = await page.evaluate(() => {
+      const boxes = [...document.querySelectorAll('.ai-numbers')];
+      return {
+        page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        past: boxes.flatMap(box => [...box.querySelectorAll('*')]
+          .filter(node => node.getBoundingClientRect().right > box.getBoundingClientRect().right + 0.5)).length,
+        lowest: Math.min(...[...document.querySelectorAll('.ai-numbers summary, button.ai-number-row')]
+          .map(node => node.getBoundingClientRect().height)),
+      };
+    });
+    expect(layout.page, `page overflow at ${viewport.width}px`).toBeLessThanOrEqual(0);
+    expect(layout.past, `elements past the edge at ${viewport.width}px`).toBe(0);
+    expect(layout.lowest, 'buttons should be touchable').toBeGreaterThanOrEqual(44);
+    if (process.env.AI_NUMBER_SHOTS) {
+      await analysis.screenshot({ path: `${process.env.AI_NUMBER_SHOTS}/analysis-${viewport.width}.png` });
+      await chat.screenshot({ path: `${process.env.AI_NUMBER_SHOTS}/chat-${viewport.width}.png` });
+    }
+  }
+
+  await recent.locator('.ai-number-row').nth(1).click();
+  await expect(page.locator('#log-container')).toBeVisible();
+  await expect.poll(() => logQueries.some(query => query.get('fSrcMac') === '00:11:22:aa:bb:02'
+    && Number(query.get('from')) === from && Number(query.get('to')) === to)).toBe(true);
 });
 
 test('AI event notification settings load and a test event appears in history', async ({ page }) => {

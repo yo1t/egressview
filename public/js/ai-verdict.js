@@ -87,9 +87,10 @@ function evidenceView(row, { from, scope }) {
  * @param {object|null} verdict  as the Hub sent it; null for answers kept from
  *                               before there was one
  * @param {{ from: number, scope: object|null }} asked  what the answer covered
+ * @param {object[]} reasonMarks  numbers to press in the model's reason
  * @returns {Element[]} nothing when there is no view to show
  */
-function aiVerdictNodes(verdict, asked) {
+function aiVerdictNodes(verdict, asked, reasonMarks = []) {
   if (!verdict || !MARKS[verdict.level]) return [];
   const box = verdictNode('div', `ai-verdict is-${verdict.level}`);
   const mark = verdictNode('span', 'ai-verdict-mark', MARKS[verdict.level]);
@@ -101,7 +102,7 @@ function aiVerdictNodes(verdict, asked) {
   );
   for (const line of verdictReasons(verdict)) {
     const reason = verdictNode('p', 'ai-verdict-why');
-    renderInlineFormatted(reason, line);
+    renderInlineFormatted(reason, line, line === verdict.reason ? reasonMarks : []);
     body.append(reason);
   }
   for (const line of verdictLimits(verdict)) body.append(verdictNode('p', 'ai-verdict-limit', line));

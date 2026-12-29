@@ -21,9 +21,47 @@ function inlineSegments(text) {
   return segments;
 }
 
-/** Replace `element`'s content with `text`, its **…** runs in <strong>. */
-function renderInlineFormatted(element, text) {
+/** One run as text nodes, with a button over each marked part of it. */
+function markedNodes(doc, run, runStart, marks) {
+  const nodes = [];
+  let at = 0;
+  for (const mark of marks) {
+    const start = Math.max(mark.start - runStart, at);
+    const end = Math.min(mark.end - runStart, run.length);
+    if (end <= start) continue;
+    if (start > at) nodes.push(doc.createTextNode(run.slice(at, start)));
+    const button = doc.createElement('button');
+    button.type = 'button';
+    button.className = mark.className;
+    button.title = mark.title;
+    button.textContent = run.slice(start, end);
+    button.addEventListener('click', mark.onClick);
+    nodes.push(button);
+    at = end;
+  }
+  if (at < run.length) nodes.push(doc.createTextNode(run.slice(at)));
+  return nodes;
+}
+
+/**
+ * Replace `element`'s content with `text`, its **…** runs in <strong>.
+ * `marks` name parts of `text` to press: positions, in order, not overlapping.
+ */
+function renderInlineFormatted(element, text, marks = []) {
   const doc = element.ownerDocument;
+  if (marks.length) {
+    let start = 0;
+    element.replaceChildren(...inlineSegments(text).flatMap(segment => {
+      const runStart = start + (segment.bold ? 2 : 0);
+      start = runStart + segment.text.length + (segment.bold ? 2 : 0);
+      const nodes = markedNodes(doc, segment.text, runStart, marks);
+      if (!segment.bold) return nodes;
+      const strong = doc.createElement('strong');
+      strong.append(...nodes);
+      return [strong];
+    }));
+    return;
+  }
   element.replaceChildren(...inlineSegments(text).map(segment => {
     if (!segment.bold) return doc.createTextNode(segment.text);
     const strong = doc.createElement('strong');
