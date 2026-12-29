@@ -205,6 +205,93 @@ describe('エージェントで絞った一覧の下ごしらえの共有（P3-1
     assert.equal(tempTables().length, 8);
     db.close();
   });
+
+  const rowsOf = (db, source, from) => db.prepare(`${source.cte} SELECT c.* FROM ${source.from}
+    WHERE c.lastSeen >= ? ORDER BY c.src, c.dst, c.dport, c.proto`).all(...source.params, from);
+
+  it('増えた分だけを足した結果は、届き方・閉じ方・結び付きがどう混ざっても、はじめから数えた結果と同じ', () => {
+    let seed = 7;
+    // The high bits: the low ones of such a generator repeat after a few draws.
+    const random = max => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return Math.floor((seed / 2 ** 32) * max); };
+    const { db, queries, advance, now } = setup();
+    const insert = db.prepare(`INSERT INTO agent_observations VALUES ('agent-a', @id, @proto, @src, @port, @dst, 443, @pid, @app, @first, @last)`);
+    const close = db.prepare('UPDATE agent_observations SET lastObservedAt = MAX(lastObservedAt, @last), localAddress = @src, localPort = @port WHERE observationId = @id');
+    const link = db.prepare(`INSERT INTO connection_agent_observations SELECT localAddress, remoteAddress, remotePort, UPPER(networkProtocol), agentId, observationId
+      FROM agent_observations WHERE observationId = ?`);
+    let n = 0;
+    const open = [];
+    const all = [];
+    const add = lateBy => {
+      const id = `r${++n}`;
+      const last = now() - lateBy - random(minute);
+      insert.run({
+        id, proto: random(4) ? 'tcp' : 'udp', src: random(5) ? `192.0.2.${random(3)}` : ['0.0.0.0', '::'][random(2)],
+        port: random(3) * 1000, dst: `203.0.113.${random(12)}`, pid: random(50), app: `app-${random(4)}`, first: last - random(minute), last,
+      });
+      open.push(id); all.push(id);
+    };
+    for (let i = 0; i < 300; i += 1) add(random(7 * 24 * 60) * minute);
+    let bases = new Set();
+    for (let step = 0; step < 90; step += 1) {
+      advance(minute);
+      for (let i = random(6); i > 0; i -= 1) add(random(4) ? 0 : random(5 * 24 * 60) * minute);
+      for (let i = random(4); i > 0 && open.length; i -= 1) {
+        const [id] = open.splice(random(open.length), 1);
+        const { localAddress } = db.prepare('SELECT localAddress FROM agent_observations WHERE observationId = ?').get(id);
+        close.run({ id, last: now() - random(5 * minute), src: localAddress.startsWith('192') ? localAddress : '192.0.2.9', port: 1 + random(9000) });
+      }
+      if (random(2)) link.run(all[random(all.length)]);
+      if (random(9) === 0) db.prepare("INSERT OR REPLACE INTO connections (src, dst, dport, proto, dstHost, org, firstSeen, lastSeen) VALUES ('192.0.2.1', ?, 443, 'TCP', ?, 'Example', 1, 2)")
+        .run(`203.0.113.${random(12)}`, `host-${step}.example`);
+      const from = now() - 7 * 24 * 60 * minute;
+      const got = queries.queryByTimeRange(from, null, { sourceScope: scope })
+        .sort((a, b) => (a.src === b.src ? (a.dst === b.dst ? (a.proto < b.proto ? -1 : 1) : a.dst < b.dst ? -1 : 1) : a.src < b.src ? -1 : 1));
+      const base = db.prepare("SELECT name FROM sqlite_temp_master WHERE type = 'table' AND name LIKE 'agent_flow_base_%'").all();
+      assert.equal(base.length, 1);
+      bases.add(base[0].name);
+      // Counted from scratch, from where the base began.
+      const began = Math.floor(from / minute) * minute;
+      const start = Math.max(began - 60 * minute, 0);
+      const exact = connectionSource(scope, 'c', { from: start, to: null });
+      const expected = rowsOf(db, exact, from);
+      const key = row => [row.src, row.dst, row.proto, row.lastSeen, row.dstHost, row.org, row.agentHost].join('|');
+      assert.deepEqual(got.map(key).sort(), expected.map(key).sort(), `step ${step}`);
+    }
+    assert.equal(bases.size, 2, '1時間ごとに1回だけ、はじめから数える');
+    db.close();
+  });
+
+  it('短い期間は、開始が期間の24分の1ずれたら数え直す。別の期間の土台は使わない', () => {
+    const { db, queries, observe, advance, now } = setup();
+    const bases = () => db.prepare("SELECT name FROM sqlite_temp_master WHERE type = 'table' AND name LIKE 'agent_flow_base_%' ORDER BY name").all().map(row => row.name);
+    observe('203.0.113.1', base - minute);
+    const hour = () => queries.countByTimeRange(now() - 60 * minute, null, { sourceScope: scope });
+    queries.countByTimeRange(now() - 7 * 24 * 60 * minute, null, { sourceScope: scope });
+    hour();
+    const [week, first] = bases();
+    assert.ok(first, '1時間の表示は、7日の土台を使わない');
+    advance(2 * minute); observe('203.0.113.2', now());
+    assert.equal(hour(), 2);
+    assert.ok(bases().includes(first));
+    advance(2 * minute);
+    hour();
+    assert.equal(bases().length, 3);
+    assert.ok(bases().includes(week));
+    db.close();
+  });
+
+  it('記録がその時刻までさかのぼれるかを、Agentごとに答える', () => {
+    const { db, queries, observe } = setup();
+    const reach = (from, sourceScope) => queries.recordsReachBackTo(from, null, { sourceScope });
+    assert.equal(reach(base, scope), false);
+    assert.equal(reach(base, null), false);
+    observe('203.0.113.1', base - 60 * minute);
+    db.prepare("INSERT INTO connections (src, dst, dport, proto, firstSeen, lastSeen) VALUES ('a', 'b', 1, 'TCP', 1, ?)").run(base - 90 * minute);
+    assert.deepEqual([reach(base - 60 * minute, scope), reach(base - 61 * minute, scope)], [true, false]);
+    assert.deepEqual([reach(base - 90 * minute, null), reach(base - 91 * minute, null)], [true, false]);
+    assert.equal(reach(base, { sourceKind: 'agent', sourceId: 'agent-b' }), false);
+    db.close();
+  });
 });
 
 describe('groupLocationsForDsts', () => {

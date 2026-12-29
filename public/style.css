@@ -829,6 +829,7 @@
   .ai-metric-label { display: block; color: var(--muted); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; }
   .ai-metric strong { display: block; margin: 9px 0 7px; font-size: clamp(24px, 3vw, 38px); font-weight: 760; letter-spacing: -0.04em; }
   .ai-delta { color: var(--muted); font-size: 10px; }
+  .ai-metrics + .daily-changes-note:not([hidden]) { margin: -8px 0 0; }
   .ai-delta.is-up { color: #7dd3fc; }
   .ai-delta.is-down { color: #86efac; }
   .ai-metric-warn.has-findings { border-color: rgba(234,179,8,0.6); background: linear-gradient(145deg, rgba(113,63,18,0.32), rgba(17,24,39,0.9)); }

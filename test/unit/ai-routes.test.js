@@ -66,7 +66,7 @@ describe('AI configuration routes', () => {
     const app = appFor(provider, undefined, {
       aiBudget: { begin: () => { throw exhausted; }, finish: () => true },
       history: {
-        countFactsByTimeRange: () => ({}), groupDstByTimeRange: () => [], groupServiceByTimeRange: () => [], groupSrcByTimeRange: () => [], groupSrcForDstsByTimeRange: () => [],
+        recordsReachBackTo: () => true, countFactsByTimeRange: () => ({}), groupDstByTimeRange: () => [], groupServiceByTimeRange: () => [], groupSrcByTimeRange: () => [], groupSrcForDstsByTimeRange: () => [],
       },
       routerManager: { list: () => [] },
     });
@@ -101,7 +101,7 @@ describe('AI configuration routes', () => {
       new Response(JSON.stringify({ output_text: 'ok' }), { status: 200 }) });
     const app = appFor(provider, undefined, {
       history: {
-        countFactsByTimeRange: () => ({}), groupDstByTimeRange: () => [], groupServiceByTimeRange: () => [], groupSrcByTimeRange: () => [], groupSrcForDstsByTimeRange: () => [],
+        recordsReachBackTo: () => true, countFactsByTimeRange: () => ({}), groupDstByTimeRange: () => [], groupServiceByTimeRange: () => [], groupSrcByTimeRange: () => [], groupSrcForDstsByTimeRange: () => [],
       },
       threatIntel: null,
       routerManager: { list: () => [] },
@@ -213,7 +213,7 @@ describe('AI configuration routes', () => {
   it('returns a bounded facts snapshot for the requested period', async () => {
     const ranges = [];
     const history = {
-      countFactsByTimeRange(from, to) { ranges.push([from, to]); return { connections: 1, devices: 1, destinations: 1 }; },
+      recordsReachBackTo: () => true, countFactsByTimeRange(from, to) { ranges.push([from, to]); return { connections: 1, devices: 1, destinations: 1 }; },
       groupDstByTimeRange: () => [],
     };
     const routerManager = { list: () => [{ id: 'r1', kind: 'yamaha', enabled: true, ready: true }] };
@@ -230,7 +230,7 @@ describe('AI configuration routes', () => {
   it('今に近い終わりの時刻は、今の期間を終わりなしで読む。古い期間は区切ったまま', async () => {
     const ranges = [];
     const history = {
-      countFactsByTimeRange(from, to) { ranges.push([from, to]); return { connections: 1, devices: 1, destinations: 1 }; },
+      recordsReachBackTo: () => true, countFactsByTimeRange(from, to) { ranges.push([from, to]); return { connections: 1, devices: 1, destinations: 1 }; },
       groupDstByTimeRange: () => [],
     };
     const routerManager = { list: () => [] };
@@ -251,7 +251,7 @@ describe('AI configuration routes', () => {
   it('uses the selected source for AI facts and rejects unavailable IDs', async () => {
     const scopes = [];
     const history = {
-      countFactsByTimeRange(_from, _to, options) {
+      recordsReachBackTo: () => true, countFactsByTimeRange(_from, _to, options) {
         scopes.push(options.sourceScope);
         return { connections: 0, devices: 0, destinations: 0 };
       },
@@ -275,7 +275,7 @@ describe('AI configuration routes', () => {
     // lastPollAt, so a Mac that was delivering normally showed "0" with no
     // collection time -- the first number a new user sees after installing.
     const history = {
-      countFactsByTimeRange: () => ({ connections: 0, devices: 0, destinations: 0 }),
+      recordsReachBackTo: () => true, countFactsByTimeRange: () => ({ connections: 0, devices: 0, destinations: 0 }),
       groupDstByTimeRange: () => [],
     };
     const agentId = '11111111-2222-4333-8444-555555555555';
@@ -299,7 +299,7 @@ describe('AI configuration routes', () => {
 
   it('収集状況の取得が失敗しても、届いているAgentを停止扱いにしない', async () => {
     const history = {
-      countFactsByTimeRange: () => ({ connections: 0, devices: 0, destinations: 0 }),
+      recordsReachBackTo: () => true, countFactsByTimeRange: () => ({ connections: 0, devices: 0, destinations: 0 }),
       groupDstByTimeRange: () => [],
     };
     const agentId = '11111111-2222-4333-8444-555555555556';
@@ -322,7 +322,7 @@ describe('AI configuration routes', () => {
   it('rejects invalid or excessive facts ranges before querying history', async () => {
     let calls = 0;
     const context = {
-      history: { countFactsByTimeRange: () => { calls++; return {}; }, groupDstByTimeRange: () => [] },
+      history: { recordsReachBackTo: () => true, countFactsByTimeRange: () => { calls++; return {}; }, groupDstByTimeRange: () => [] },
       routerManager: { list: () => [] },
     };
     const app = appFor(createAiProvider(), undefined, context);
@@ -386,7 +386,7 @@ describe('AI configuration routes', () => {
     provider.configure({ provider: 'ollama', models: { ollama: 'local-model' } });
     const result = await request(appFor(provider, undefined, {
       history: {
-        countFactsByTimeRange: () => ({}), groupDstByTimeRange: () => [], groupServiceByTimeRange: () => [], groupSrcByTimeRange: () => [], groupSrcForDstsByTimeRange: () => [],
+        recordsReachBackTo: () => true, countFactsByTimeRange: () => ({}), groupDstByTimeRange: () => [], groupServiceByTimeRange: () => [], groupSrcByTimeRange: () => [], groupSrcForDstsByTimeRange: () => [],
         appendAiUsage: row => { usage = row; },
       },
       threatIntel: null,
@@ -409,7 +409,7 @@ describe('AI configuration routes', () => {
     provider.configure({ provider: 'ollama', models: { ollama: 'local-model' } });
     const result = await request(appFor(provider, undefined, {
       history: {
-        countFactsByTimeRange: () => ({ connections: 1, devices: 1, destinations: 1 }),
+        recordsReachBackTo: () => true, countFactsByTimeRange: () => ({ connections: 1, devices: 1, destinations: 1 }),
         groupDstByTimeRange: () => [],
         groupServiceByTimeRange: () => [{ dport: 443, proto: 'tcp', count: 1 }],
         groupSrcByTimeRange: () => [{ src: '192.168.1.20', srcMac: 'AA:BB:CC:DD:EE:FF', count: 1 }],
@@ -449,7 +449,7 @@ describe('AI configuration routes', () => {
     provider.configure({ provider: 'ollama', models: { ollama: 'local-model' } });
     const result = await request(appFor(provider, undefined, {
       history: {
-        countFactsByTimeRange: () => ({}), groupDstByTimeRange: () => [], groupServiceByTimeRange: () => [], groupSrcByTimeRange: () => [], groupSrcForDstsByTimeRange: () => [],
+        recordsReachBackTo: () => true, countFactsByTimeRange: () => ({}), groupDstByTimeRange: () => [], groupServiceByTimeRange: () => [], groupSrcByTimeRange: () => [], groupSrcForDstsByTimeRange: () => [],
         appendAiUsage: () => { throw new Error('disk full'); },
       },
       threatIntel: null,

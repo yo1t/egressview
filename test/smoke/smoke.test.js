@@ -2076,6 +2076,33 @@ for (const viewport of [{ width: 320, height: 640 }, { width: 375, height: 812 }
   expect(layout.pageOverflow).toBeLessThanOrEqual(0);
 });
 
+test('AI insights: without records of the period before, it says so and shows no change, from a phone up', async ({ page }) => {
+  if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
+  let previous = null;
+  await page.route(/\/api\/ai\/facts(?:\?|$)/, route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({
+    serverTime: Date.now(), range: { from: 1000, to: 2000, durationMs: 1000 }, previousRange: { from: 0, to: 1000, durationMs: 1000 },
+    collection: { health: 'ok', enabledCount: 1, readyCount: 1, reportedSessions: 1, lastUpdatedAt: Date.now(), routers: [] },
+    sourceScope: null, current: { connections: 20299, devices: 4, destinations: 6559, safe: 20297, warn: 1, danger: 1 }, previous,
+  }) }));
+  await authPage(page);
+  await page.click('#btn-ai');
+  const note = page.locator('#ai-not-compared');
+  await expect(note).toHaveText('前の期間の記録がそろっていないため、比べていません。');
+  await expect(page.locator('#ai-value-connections')).toHaveText('20,299');
+  for (const metric of ['connections', 'devices', 'destinations', 'warn', 'danger']) await expect(page.locator(`#ai-delta-${metric}`)).toHaveText('—');
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 667, height: 375 }, { width: 375, height: 812 }, { width: 320, height: 640 }]) {
+    await page.setViewportSize(viewport);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `page overflow at ${viewport.width}px`).toBeLessThanOrEqual(0);
+    await expect(note).toBeVisible();
+    if (process.env.AI_NUMBER_SHOTS) await page.screenshot({ path: `${process.env.AI_NUMBER_SHOTS}/ai-notcompared-${viewport.width}.png` });
+  }
+  previous = { connections: 20000, devices: 4, destinations: 6000, safe: 19999, warn: 1, danger: 0 };
+  await page.click('#btn-log');
+  await page.click('#btn-ai');
+  await expect(page.locator('#ai-delta-connections')).toContainText('+299');
+  await expect(note).toBeHidden();
+});
+
 test('AI insights renders local facts and links threats to the filtered log', async ({ page }) => {
   if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
 

@@ -8,6 +8,7 @@ describe('AI facts snapshot', () => {
   it('compares the selected period with the immediately preceding period', () => {
     const calls = [];
     const history = {
+      recordsReachBackTo: () => true,
       countFactsByTimeRange(from, to) {
         calls.push(['facts', from, to]);
         return from === 100 ? { connections: 5, devices: 2, destinations: 3 }
@@ -59,6 +60,7 @@ describe('AI facts snapshot', () => {
     function fixture() {
       const calls = [];
       const history = {
+        recordsReachBackTo: () => true,
         countFactsByTimeRange(from, to, options) {
           calls.push(['facts', from, to, options]);
           return from === 100 ? { connections: 5, devices: 2, destinations: 3 }
@@ -86,6 +88,20 @@ describe('AI facts snapshot', () => {
       const { history, read, threatIntel } = fixture();
       const options = { threatIntel, routers: [], from: 100, to: 200, serverTime: 250, sourceScope: null };
       assert.deepEqual(await buildAiFactsAsync({ read, ...options }), buildAiFacts({ history, ...options }));
+    });
+
+    it('記録が前の期間までさかのぼれなければ、前の期間は読まずにnullを返す', async () => {
+      const { calls, history, read, threatIntel } = fixture();
+      const asked = [];
+      history.recordsReachBackTo = (...args) => { asked.push(args); return false; };
+      const options = { threatIntel, routers: [], from: 100, to: 200, serverTime: 250, sourceScope: null };
+      const facts = await buildAiFactsAsync({ read, ...options });
+      assert.equal(facts.previous, null);
+      assert.equal(facts.current.connections, 5);
+      assert.deepEqual(facts.previousRange, { from: 0, to: 100, durationMs: 100 });
+      assert.deepEqual(asked, [[0, null, { sourceScope: null }]]);
+      assert.equal(calls.length, 2);
+      assert.deepEqual(buildAiFacts({ history, ...options }), facts);
     });
 
     it('終わりの時刻を補っただけの要求は、今の期間を終わりなしで読む。前の期間は区切ったまま', async () => {

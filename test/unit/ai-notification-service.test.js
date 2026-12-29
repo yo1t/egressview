@@ -15,7 +15,7 @@ function baseHistory() {
   return {
     events,
     usage,
-    countFactsByTimeRange: () => ({ connections: 2, devices: 1, destinations: 1 }),
+    recordsReachBackTo: () => true, countFactsByTimeRange: () => ({ connections: 2, devices: 1, destinations: 1 }),
     groupDstByTimeRange: () => [],
     groupServiceByTimeRange: () => [],
     groupSrcForDstsByTimeRange: () => [],
@@ -196,7 +196,7 @@ describe('AI notification reads go through the history reader', () => {
     const history = baseHistory();
     const reads = [];
     for (const fn of ['countFactsByTimeRange', 'groupDstByTimeRange', 'groupServiceByTimeRange',
-      'groupSrcForDstsByTimeRange', 'groupSrcByTimeRange']) {
+      'groupSrcForDstsByTimeRange', 'groupSrcByTimeRange', 'recordsReachBackTo']) {
       history[fn] = () => { throw new Error(`${fn} read on the request thread`); };
     }
     const fake = baseHistory();
@@ -205,7 +205,7 @@ describe('AI notification reads go through the history reader', () => {
     const event = await instance.run({ triggerType: 'scheduled', triggerKey: 'scheduled:reader' });
     assert.equal(event.status, 'complete');
     assert.deepEqual([...new Set(reads)].sort(), [
-      'countFactsByTimeRange', 'groupDstByTimeRange', 'groupServiceByTimeRange', 'groupSrcByTimeRange',
+      'countFactsByTimeRange', 'groupDstByTimeRange', 'groupServiceByTimeRange', 'groupSrcByTimeRange', 'recordsReachBackTo',
     ]);
   });
 });
