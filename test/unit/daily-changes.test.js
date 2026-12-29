@@ -210,6 +210,20 @@ describe('daily-changes: 複数の端末が同じ日に使い始めた宛先', (
     assert.deepEqual(shared.entries.map(entry => [entry.org, entry.targetCount]).sort(), [['Other Host', 1], ['Small Host', 2]]);
   });
 
+  it('大きなクラウドの地域ごとの名前は、同じ持ち主として数える', () => {
+    const { add, find } = makeDb();
+    for (let n = 0; n < 10; n += 1) known(add, `aa:bb:cc:00:01:0${n}`, 100 + n, { org: 'Amazon.com, Inc.' });
+    known(add, CAMERA, 40); known(add, TV, 41);
+    use(add, CAMERA, 40, { org: 'Amazon Data Services Mexico', dport: 80 });
+    use(add, TV, 41, { org: 'Amazon Data Services Mexico', dport: 80 });
+    assert.equal(find().shared.count, 0, 'a region of a company many devices use');
+    use(add, CAMERA, 40, { dst: '1.2.3.5', org: 'Amazon Data Services Chile', dport: 8443 });
+    use(add, TV, 41, { dst: '1.2.3.5', org: 'Amazon Data Services Chile', dport: 8443 });
+    const [entry] = find().shared.entries;
+    // A port new to both is still listed, under the name the registry gives.
+    assert.deepEqual([entry.kind, entry.org, entry.ownerUsers], ['port', 'Amazon Data Services Chile', 10]);
+  });
+
   it('同じAgentの有線とWi-Fiは1台と数え、ルーターも見た通信を二重に数えない', () => {
     const { add, find } = makeDb();
     known(add, PC, 42, { agentHost: 'office-mac', process: 'Example' });
