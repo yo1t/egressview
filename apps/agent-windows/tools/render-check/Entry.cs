@@ -600,6 +600,7 @@ internal static class Entry
             index % 3 == 0 ? "Creative Cloud UI Helper" : "ChatGPT", 256 + index, 1_024 + index,
             ObservationLayer.Logical, null, "etw", index % 4 == 1 ? "egressviewagentdistribution-artifacts.s3.ap-northeast-1.amazonaws.com" : "edge-mqtt.facebook.com", "IE",
             EndedAt: new DateTimeOffset(2026, 12, 20, 23, 59, index % 60, TimeSpan.FromHours(9))))).ToArray();
+        VerifyLogFilters();
         // At the usual and the smallest window width, with the longest dates.
         var logCulture = System.Globalization.CultureInfo.CurrentCulture;
         foreach (var (width, height) in new[] { (1400, 900), ((int)MainWindow.MinimumWindowWidth - 64, 600) })
@@ -611,7 +612,7 @@ internal static class Entry
             var logPage = (Grid)logTab.Content;
             var log = (DataGrid)logWindow.FindName("ConnectionGrid")!;
             log.ItemsSource = logRows;
-            ((TextBlock)logWindow.FindName("LogStatus")!).Text = "表示中 60 / 読込対象 60 件 · 有効なfilter 0";
+            ((TextBlock)logWindow.FindName("LogStatus")!).Text = "最新の 60 件";
             logTab.Content = null;
             logPage.SetValue(System.Windows.Documents.TextElement.ForegroundProperty, application.Resources["TextPrimaryBrush"]);
             Save(logPage, width, height, Path.Combine(output, $"connection-log-{width}x{height}{(culture == "ja-JP" ? "" : $"-{culture}")}.png"));
@@ -2093,6 +2094,29 @@ internal static class Entry
     ///
     /// The sections are shown and hidden directly rather than selected, because
     /// selecting one is remembered in this user's settings.
+    /// A filter's answer is counted as one of the whole period, "0" is not
+    /// said before it is there, and choosing a country keeps the others.
+    private static void VerifyLogFilters()
+    {
+        var window = new MainWindow();
+        var countries = (System.Windows.Controls.ComboBox)window.FindName("CountryFilter")!;
+        RecentFlow Row(int port, string? country) => new(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow, "TCP", "192.0.2.1", port, "203.0.113.9", 443, 5, "Browser", 1, 1, ObservationLayer.Logical, null, "etw", null, country);
+        void Must(string said, string key, string what)
+        {
+            if (!said.StartsWith(LocalizationManager.Text(key).Split("{0")[0], StringComparison.Ordinal) || said.Contains("{0")) throw new InvalidOperationException($"The log must say {what}: {said}");
+        }
+        Must(window.ShowLogRows([Row(1, "JP"), Row(2, "US")], true, ["JP", "LAN", "US"]), "LogCountStatus", "how many are shown");
+        countries.SelectedItem = countries.Items.Cast<ComboBoxItem>().Single(item => Equals(item.Tag, "JP"));
+        Must(window.ShowLogRows([Row(2, "US")], false, ["JP", "LAN", "US"]), "LogSearching", "that it is still looking");
+        Must(window.ShowLogRows([Row(1, "JP")], true, ["JP", "LAN", "US"]), "LogMatches", "how many match");
+        Must(window.ShowLogRows(Enumerable.Range(1, 500).Select(port => Row(port, "JP")).ToArray(), true, ["JP", "LAN", "US"]), "LogNewestMatches", "that there may be more");
+        var offered = string.Join(' ', countries.Items.Cast<ComboBoxItem>().Select(item => item.Tag));
+        if (offered != "all JP US LAN unknown" || !Equals(((ComboBoxItem)countries.SelectedItem).Tag, "JP")) throw new InvalidOperationException($"Choosing a country must keep it and the others: {offered}");
+        window.ShowLogRows([], true, []);
+        if (!Equals(((ComboBoxItem)countries.SelectedItem).Tag, "JP")) throw new InvalidOperationException("A country nothing has now must stay chosen.");
+        Console.WriteLine("log filters: whole period, searching, matches, countries");
+    }
+
     private static void VerifySettingsSectionsLineUp(Application application)
     {
         var original = application.Resources.MergedDictionaries.First(dictionary => dictionary.Source?.OriginalString.Contains("Strings.", StringComparison.Ordinal) == true);

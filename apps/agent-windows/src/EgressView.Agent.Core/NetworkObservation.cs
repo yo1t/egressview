@@ -88,7 +88,8 @@ public sealed record ObservationPage(long Cursor, bool More, IReadOnlyList<Recen
 /// Which part of the log to read: the rows of this application seen since
 /// then. Typed text is looked for anywhere in the name, whatever its case;
 /// with <paramref name="Exact"/> it is the whole name, as picked in the chart.
-public sealed record LogSelection(string Application, DateTimeOffset From, bool Exact = false)
+/// An empty application is any, when <paramref name="Filters"/> ask for something.
+public sealed record LogSelection(string Application, DateTimeOffset From, bool Exact = false, LogFilters? Filters = null)
 {
     /// Whether a name is this selection's: the whole name when picked, any
     /// part of it, ignoring case, when typed.
