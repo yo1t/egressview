@@ -73,10 +73,13 @@ describe('書き戻しを専用スレッドに任せている間は、どの接�
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'egressview-wal-'));
     const dbPath = path.join(dir, 'hub.db');
     const opened = new Set();
-    // Every module creates its tables as it opens, which is where each
-    // connection can be seen without the module handing it out.
-    const exec = Database.prototype.exec;
-    Database.prototype.exec = function (...args) { opened.add(this); return exec.apply(this, args); };
+    // Every module sets pragmas, prepares or creates something as it opens,
+    // which is where each connection can be seen without being handed out.
+    const watched = ['exec', 'pragma', 'prepare'];
+    const originals = new Map(watched.map(name => [name, Database.prototype[name]]));
+    for (const [name, original] of originals) {
+      Database.prototype[name] = function (...args) { opened.add(this); return original.apply(this, args); };
+    }
     try {
       require('../../src/agent-identities').setPepper('t'.repeat(64));
       runDbBootstrap({
@@ -96,12 +99,12 @@ describe('書き戻しを専用スレッドに任せている間は、どの接�
       });
       setAutoCheckpoint(false);
       const live = [...opened].filter(db => db.open && db.name === dbPath && !db.readonly);
-      assert.ok(live.length >= 9, `開いた接続が少なすぎる: ${live.length}`);
+      assert.ok(live.length >= 12, `開いた接続が少なすぎる: ${live.length}`);
       assert.deepEqual(live.map(db => db.pragma('wal_autocheckpoint', { simple: true })), live.map(() => 0));
       assert.deepEqual(live.map(db => db.pragma('journal_size_limit', { simple: true })),
         live.map(() => WAL_SIZE_LIMIT_BYTES));
     } finally {
-      Database.prototype.exec = exec;
+      for (const [name, original] of originals) Database.prototype[name] = original;
       setAutoCheckpoint(true);
       for (const db of opened) if (db.open) db.close();
       fs.rmSync(dir, { recursive: true, force: true });
