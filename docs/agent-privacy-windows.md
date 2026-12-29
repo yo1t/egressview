@@ -158,27 +158,41 @@ metadata Windows itself emitted, not the content of your traffic.**
 
 ### Is that enough?
 
-Measured on this PC (2026-09-20, the last 24 hours):
+**For most applications, yes. For browsers, often not.** Chrome, Edge and other
+applications built on Chromium can look names up themselves, without Windows'
+DNS client. No ETW event is written then, so the agent cannot know the name and
+the destination stays an address.
 
-| | |
-|---|---|
-| Destinations reached by chrome | 30 |
-| Named | **24 (80%)** |
+Measured on one PC with Windows 11 (12–29 December 2026, connections to port
+443, browser and Windows DNS settings left as they were). A VPN was running in
+the first part of the period and stopped on 20 December:
 
-Four of the six unnamed were `224.0.0.251` and `ff02::fb` — **mDNS multicast
-addresses, which have no DNS name to find.**
+| Named | While the VPN ran | After it stopped |
+|---|---|---|
+| Chrome | 95% | **0%** |
+| Edge | 97% | **0.4%** |
+| Four desktop apps that look names up the same way | 99% | **5.5%** |
+| All other applications | 94% | 90% |
 
-For comparison, the macOS privacy note puts the same measurement this way:
-"About half of connections come from applications that do not, **including
-every browser measured**." **The Windows agent gets the result above without
-decrypting anything.**
+Chromium leaves the lookup to Windows while, for example, a VPN or a proxy is
+set up, and otherwise asks the DNS server itself. **On a PC without a VPN,
+expect most browser destinations to have no name.** This is one PC; Firefox was
+not measured.
+
+An earlier version of this page said that 80% of Chrome's destinations were
+named, and that only DNS over HTTPS lowers it. That was too favourable: most of
+the lookups seen here were ordinary DNS.
 
 ### Where this approach stops working
 
-**If a browser uses DNS over HTTPS (Secure DNS), this does not work.** The
-lookup never reaches Windows' DNS client, so no ETW event is written, and the
-destination stays an address. If you have Secure DNS enabled in Chrome or
-Edge, the 80% above will be lower.
+- **The application looks names up itself**, as above, with ordinary DNS or
+  with DNS over HTTPS (Secure DNS).
+- **There is no name to find**, as for the multicast addresses `224.0.0.251`
+  and `ff02::fb`.
+
+The agent does not guess: an address without a name is shown as an address. It
+still shows which application connected, where to and when. **Threat matching by
+domain cannot check a destination without a name.**
 
 **Threat matching by address, locations and countries are unaffected**, because
 those are derived from the address.
