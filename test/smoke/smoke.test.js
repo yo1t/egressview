@@ -1467,6 +1467,14 @@ test('app destinations: from the top 10 to where an app sent data, its breakdown
         entry('private', '192.0.2.4', 1e6, 9e6, { address: '192.0.2.4', deviceName: 'nas', network: 'LAN', countries: [], countryCount: 0 }),
         entry('unknown', null, 1e5, 2e6, { countries: [], countryCount: 0, orgs: [] }),
         ...Array.from({ length: 10 }, (_, n) => entry('owner', `Example ${n}`, 1e4 - n, 1e4)),
+        entry('review', null, 5e3, 5e3, { orgs: ['Example Code Hosting'], targets: [0, 1].map(n => ({
+          host: `collector-${n}.a-widely-used-site.example.com`, address: `198.51.100.${80 + n}`, addresses: 3, ports: [443], portCount: 1,
+          bytesOut: 2e3, bytesIn: 2e3, flows: 5, unsized: 0,
+          evidence: {
+            threat: { source: 'URLhaus', tag: 'malware', matchType: 'domain', matchValue: `site-${n}.example.com`, confidence: 'low' },
+            source: '192.0.2.10', org: 'Example Code Hosting', country: 'US', firstAt: from, lastAt: to,
+          },
+        })), targetCount: 2 }),
       ],
       rest: { count: 3, bytesOut: 100, bytesIn: 100, flows: 3 },
     }) });
@@ -1487,13 +1495,22 @@ test('app destinations: from the top 10 to where an app sent data, its breakdown
   // The listed destination stays first in either order.
   await expect(cards.first()).toContainText('URLhaus');
   await expect(cards.nth(1)).toContainText('Example Hosting');
+  // Weak matches carried the least here, and are still among the cards shown.
+  const weak = cards.nth(11);
+  await expect(weak).toContainText('脅威リストと弱く一致した宛先');
+  await expect(weak).toContainText('要確認');
+  await weak.locator('[aria-expanded]').click();
+  await weak.getByRole('button', { name: '根拠を見る: collector-1' }).click();
+  await expect(page.locator('#threat-detail-overlay')).toBeVisible();
+  await expect(page.locator('#threat-detail-body')).toContainText('site-1.example.com');
+  await page.click('#threat-detail-close');
   await view.locator('[data-dest-order="bytesIn"]').click();
   await expect(cards.first()).toContainText('URLhaus');
   await expect(cards.nth(1)).toContainText('Example (Cloud)');
   await cards.nth(1).locator('[aria-expanded]').click();
   await expect(cards.nth(1).locator('.app-dest-targets > div')).toHaveCount(4);
   await view.locator('.app-dest-all').click();
-  await expect(cards).toHaveCount(15);
+  await expect(cards).toHaveCount(16);
 
   for (const viewport of [{ width: 1280, height: 800 }, { width: 667, height: 375 }, { width: 375, height: 812 }, { width: 320, height: 640 }]) {
     await page.setViewportSize(viewport);
@@ -1513,6 +1530,7 @@ test('app destinations: from the top 10 to where an app sent data, its breakdown
 
   await page.setViewportSize({ width: 1280, height: 800 });
   await cards.first().getByRole('button', { name: '根拠を見る' }).click();
+  await expect(page.locator('#threat-detail-overlay')).toBeVisible();
   await expect(page.locator('#threat-detail-body')).toContainText('203.0.113.80');
   await page.click('#threat-detail-close');
   await view.locator('#app-destinations-back').click();
@@ -1523,13 +1541,22 @@ test('app destinations: from the top 10 to where an app sent data, its breakdown
   await cards.nth(1).locator('.daily-changes-open').click();
   await expect(page.locator('#log-container')).toBeVisible();
   for (const column of ['app', 'org']) await expect(page.locator(`#log-container .log-search-icon[data-col="${column}"]`)).toHaveClass(/active/);
+
+  // The weak matches open as the log's own "review" filter.
+  await page.locator('.recent-traffic-to').click();
+  const weakLog = page.waitForRequest(request => /\/api\/connections\?/.test(request.url()) && /fThreat=warn/.test(request.url()));
+  await cards.nth(11).locator('.daily-changes-open').click();
+  await weakLog;
+  await expect(page.locator('#log-container .log-search-icon[data-col="app"]')).toHaveClass(/active/);
 });
 
 test('app destinations: a device without an Agent shows counts and says why there is no amount', async ({ page }) => {
   if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
   await page.route(/\/api\/device-destinations\?/, route => {
     const query = new URL(route.request().url()).searchParams;
-    const [from, to] = [Number(query.get('from')), Number(query.get('to'))];
+    // Cut to the last full hour, as the Hub does; the connections go on.
+    const to = Math.floor((Number(query.get('to')) - 60_000) / 3_600_000) * 3_600_000;
+    const from = to - (Number(query.get('to')) - Number(query.get('from')));
     const entry = (name, flows, before) => ({
       kind: 'owner', name, address: null, threat: null, source: null, countries: ['JP'], countryCount: 1, orgs: [name], flows, before, lastAt: to,
       targets: [{ host: 'updates.example.net', address: '198.51.100.9', addresses: 1, ports: [443], portCount: 1, lastAt: to }], targetCount: 1,
@@ -1551,8 +1578,16 @@ test('app destinations: a device without an Agent shows counts and says why ther
   await expect(view.locator('.app-dest-card').nth(1)).toContainText('前の24時間には無かった相手');
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   if (process.env.AI_NUMBER_SHOTS) await view.locator('.app-destinations').screenshot({ path: `${process.env.AI_NUMBER_SHOTS}/dest-device-375.png` });
+  await expect(view).toContainText('件数は1時間ごとにまとめるため');
   await view.locator('#app-destinations-back').click();
   await expect(page.locator('#ai-container')).toBeVisible();
+
+  // A connection still open is in the log under a time after that full hour.
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('egressview:destinations', { detail: { mac: '00:11:22:aa:bb:01', name: 'nas' } })));
+  const log = page.waitForRequest(request => /\/api\/connections\?/.test(request.url()) && /fSrcMac/.test(request.url()));
+  const pressedAt = Date.now();
+  await view.locator('.daily-changes-open').first().click();
+  expect(Number(new URL((await log).url()).searchParams.get('to'))).toBeGreaterThanOrEqual(pressedAt - 60_000);
 });
 
 test('muted Slack notifications: mute one from its row, see it listed, and turn it back on, from a phone up', async ({ page }) => {

@@ -330,14 +330,20 @@ function createRegistry() {
 
   // GET /api/agents/app-destinations and /api/device-destinations -- whom one
   // application, or one device only a router sees, communicated with. Listed:
-  // up to 20 on a threat list, and the first 40 of each order (`LIST_MAX`),
+  // up to 20 on a threat list, one entry for all weak matches (`review`, where
+  // each target carries its own evidence), and the first 40 of each order (`LIST_MAX`),
   // with up to 10 names each; `rest` adds up what is left.
   const threatMatch = z.object({
     source: z.string(), tag: z.string().nullish(), matchType: z.string(), matchValue: z.string(),
   }).passthrough().nullable();
-  const target = { host: z.string().nullable(), address: z.string(), addresses: z.number(), ports: z.array(z.number()).max(3), portCount: z.number() };
+  const evidence = z.object({
+    threat: threatMatch, source: z.string().nullable(), org: z.string().nullable(), country: z.string().nullable(),
+    firstAt: z.number().nullable(), lastAt: z.number(),
+  }).strict().optional();
+  const target = {
+    evidence, host: z.string().nullable(), address: z.string(), addresses: z.number(), ports: z.array(z.number()).max(3), portCount: z.number() };
   const destination = {
-    kind: z.enum(['threat', 'owner', 'private', 'special', 'unknown']),
+    kind: z.enum(['threat', 'review', 'owner', 'private', 'special', 'unknown']),
     name: z.string().nullable(), address: z.string().nullable(), threat: threatMatch, source: z.string().nullable(),
     countries: z.array(z.string()).max(3), countryCount: z.number(), orgs: z.array(z.string()).max(12), targetCount: z.number(),
   };

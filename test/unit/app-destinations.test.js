@@ -83,6 +83,38 @@ describe('app-destinations: アプリの通信先と量', () => {
     assert.equal(entries[0].source, '192.168.1.10');
   });
 
+  it('弱い一致は1枚にまとめ、確かな一致だけを1枚ずつにして、根拠は宛先ごとに残す', async () => {
+    const { db, add, own } = makeDb();
+    own('8.8.8.8', 'Google LLC'); own('140.82.0.1', 'GitHub, Inc.'); own('140.82.0.2', 'GitHub, Inc.');
+    add({ bytesOut: '9000' });
+    add({ to: '140.82.0.1', host: 'api.site.example', bytesOut: '5' });
+    add({ to: '140.82.0.2', host: 'api.site.example', bytesOut: '6' });
+    add({ to: '140.82.0.2', host: 'live.site.example', bytesOut: '1' });
+    add({ to: '9.9.9.9', bytesOut: '2' });
+    // The same site, at another address, on the day before.
+    add({ to: '140.82.0.7', host: 'api.site.example', bytesOut: '40', at: FROM - H });
+    add({ at: FROM - 24 * H });
+    const match = (address, host) => (host ? { source: 'URLhaus', matchType: 'domain', matchValue: host, confidence: 'low' }
+      : address === '9.9.9.9' ? { source: 'Feodo', matchType: 'ip', matchValue: address, confidence: 'high' } : null);
+    const { entries } = summarizeAppDestinations(await find(db), match);
+    assert.deepEqual(entries.map(entry => [entry.kind, entry.bytesOut]), [['threat', 2], ['owner', 9000], ['review', 12]]);
+    const [, , review] = entries;
+    assert.deepEqual([review.threat, review.address, review.before.bytesOut], [null, null, 40]);
+    assert.deepEqual(review.targets.map(target => [target.host, target.addresses, target.evidence.threat.matchValue, target.evidence.org]),
+      [['api.site.example', 2, 'api.site.example', 'GitHub, Inc.'], ['live.site.example', 1, 'live.site.example', 'GitHub, Inc.']]);
+    assert.equal('evidence' in entries[1].targets[0], false);
+  });
+
+  it('弱い一致は、ほかの通信先が多くても残す', async () => {
+    const { db, add, own } = makeDb();
+    for (let n = 0; n < LIST_MAX + 5; n += 1) { own(`52.0.1.${n}`, `Owner ${n}`); add({ to: `52.0.1.${n}`, bytesOut: '900', bytesIn: '900' }); }
+    add({ to: '9.9.9.9', bytesOut: '1', bytesIn: '1' });
+    const match = address => (address === '9.9.9.9' ? { source: 'URLhaus', matchType: 'domain', matchValue: 'x', confidence: 'low' } : null);
+    const { entries, rest } = summarizeAppDestinations(await find(db), match);
+    assert.equal(entries.filter(entry => entry.kind === 'review').length, 1);
+    assert.equal(entries.length + rest.count, LIST_MAX + 6);
+  });
+
   it('ほかのアプリ・ほかのAgent・期間の外は数えず、終わりちょうどの記録は次の期間に入れる', async () => {
     const { db, add } = makeDb();
     add(); add({ app: 'other' }); add({ agentId: 'b' }); add({ at: FROM - 1 }); add({ at: TO }); add({ at: TO - 1 });
@@ -206,6 +238,18 @@ describe('app-destinations: Agentの無い端末', () => {
     own('9.9.9.9', 'Example Hosting', 'DE', { src: '192.168.1.4', srcMac: MAC });
     const { entries } = summarizeDeviceDestinations(read(db), () => ({ source: 'URLhaus', matchType: 'ip', matchValue: 'x' }));
     assert.deepEqual(entries.map(entry => [entry.kind, entry.flows]), [['threat', null], ['owner', 5]]);
+  });
+
+  it('弱い一致は端末でも1枚にまとめ、持ち主の件数にはそのまま入れる', () => {
+    const { db, hour, own } = withDevice();
+    hour(FROM, 'Example Hosting', 5);
+    for (const [dst, dstHost] of [['9.9.9.9', 'a.site.example'], ['9.9.9.10', 'b.site.example']]) {
+      own(dst, 'Example Hosting', 'DE', { src: '192.168.1.4', srcMac: MAC, dstHost });
+    }
+    const { entries } = summarizeDeviceDestinations(read(db), (_address, host) => ({ source: 'URLhaus', matchType: 'domain', matchValue: host, confidence: 'low' }));
+    assert.deepEqual(entries.map(entry => [entry.kind, entry.flows, entry.targetCount]), [['review', null, 2], ['owner', 5, 2]]);
+    assert.deepEqual(entries[0].targets.map(target => target.evidence.threat.matchValue).sort(), ['a.site.example', 'b.site.example']);
+    assert.equal(entries[1].targets.some(target => 'evidence' in target), false);
   });
 
   it('ルーターの記録が欠けていれば比べず、知らない端末にはnullを返す', () => {

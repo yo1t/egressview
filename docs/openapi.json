@@ -2090,6 +2090,7 @@
                             "type": "string",
                             "enum": [
                               "threat",
+                              "review",
                               "owner",
                               "private",
                               "special",
@@ -2256,6 +2257,80 @@
                             "items": {
                               "type": "object",
                               "properties": {
+                                "evidence": {
+                                  "type": "object",
+                                  "properties": {
+                                    "threat": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "source": {
+                                              "type": "string"
+                                            },
+                                            "tag": {
+                                              "type": [
+                                                "string",
+                                                "null"
+                                              ]
+                                            },
+                                            "matchType": {
+                                              "type": "string"
+                                            },
+                                            "matchValue": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "required": [
+                                            "source",
+                                            "matchType",
+                                            "matchValue"
+                                          ],
+                                          "additionalProperties": {}
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "source": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "org": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "country": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "firstAt": {
+                                      "type": [
+                                        "number",
+                                        "null"
+                                      ]
+                                    },
+                                    "lastAt": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "threat",
+                                    "source",
+                                    "org",
+                                    "country",
+                                    "firstAt",
+                                    "lastAt"
+                                  ],
+                                  "additionalProperties": false
+                                },
                                 "host": {
                                   "type": [
                                     "string",
@@ -12042,6 +12117,7 @@
                                     "type": "string",
                                     "enum": [
                                       "threat",
+                                      "review",
                                       "owner",
                                       "private",
                                       "special",
@@ -12143,6 +12219,80 @@
                                     "items": {
                                       "type": "object",
                                       "properties": {
+                                        "evidence": {
+                                          "type": "object",
+                                          "properties": {
+                                            "threat": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "source": {
+                                                      "type": "string"
+                                                    },
+                                                    "tag": {
+                                                      "type": [
+                                                        "string",
+                                                        "null"
+                                                      ]
+                                                    },
+                                                    "matchType": {
+                                                      "type": "string"
+                                                    },
+                                                    "matchValue": {
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "source",
+                                                    "matchType",
+                                                    "matchValue"
+                                                  ],
+                                                  "additionalProperties": {}
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "source": {
+                                              "type": [
+                                                "string",
+                                                "null"
+                                              ]
+                                            },
+                                            "org": {
+                                              "type": [
+                                                "string",
+                                                "null"
+                                              ]
+                                            },
+                                            "country": {
+                                              "type": [
+                                                "string",
+                                                "null"
+                                              ]
+                                            },
+                                            "firstAt": {
+                                              "type": [
+                                                "number",
+                                                "null"
+                                              ]
+                                            },
+                                            "lastAt": {
+                                              "type": "number"
+                                            }
+                                          },
+                                          "required": [
+                                            "threat",
+                                            "source",
+                                            "org",
+                                            "country",
+                                            "firstAt",
+                                            "lastAt"
+                                          ],
+                                          "additionalProperties": false
+                                        },
                                         "host": {
                                           "type": [
                                             "string",

@@ -160,6 +160,16 @@ async function findAppDestinations(run, { agentId, app, from, to }) {
   return { from, to, bucketMs, buckets: Math.ceil((to - from) / bucketMs), recordedFrom, rows, previous };
 }
 
+/**
+ * A weak match: a site many people use, listed for something once found on it.
+ * Those share one card. GitHub alone has twenty addresses in a day of an
+ * ordinary browser, and one card each pushed the destination that took a
+ * gigabyte off the screen.
+ */
+const isWeak = threat => threat?.confidence === 'low';
+const siteOf = row => row.host || row.address;
+const REVIEW = { key: 'review', kind: 'review', name: null };
+
 /** What a destination is listed under. `families` keeps names already looked up. */
 function groupOf({ address, org }, families) {
   if (isPrivateDestination(address)) return { key: `lan ${address}`, kind: 'private', name: address };
@@ -206,21 +216,23 @@ function summarizeAppDestinations(found, matchThreat) {
   const families = new Map();
   const groups = new Map();
   const addresses = new Set();
+  const reviewed = new Set();
   const total = { bytesOut: 0, bytesIn: 0, flows: 0, unsized: 0, privateBytesOut: 0, privateBytesIn: 0 };
   const sent = new Array(buckets).fill(0);
   const received = new Array(buckets).fill(0);
   for (const row of found.rows) {
     const threat = matchThreat(row.address, row.host);
+    if (isWeak(threat)) reviewed.add(siteOf(row));
     // A destination on a threat list stands by itself, never inside the total
     // of the cloud it happens to be rented from.
-    const under = threat
+    const under = isWeak(threat) ? REVIEW : threat
       ? { key: `threat ${row.address} ${row.host || ''}`, kind: 'threat', name: row.host || row.address }
       : groupOf(row, families);
     let group = groups.get(under.key);
     if (!group) {
       group = {
         ...under, address: ['threat', 'private'].includes(under.kind) ? row.address : null,
-        threat: threat || null, source: threat ? row.source : null,
+        threat: under.kind === 'threat' ? threat : null, source: under.kind === 'threat' ? row.source : null,
         bytesOut: 0, bytesIn: 0, flows: 0, unsized: 0, firstAt: Infinity, lastAt: 0,
         series: new Array(buckets).fill(0), active: new Set(), countries: new Map(), orgs: new Map(), targets: new Map(),
       };
@@ -245,7 +257,7 @@ function summarizeAppDestinations(found, matchThreat) {
     group.lastAt = Math.max(group.lastAt, row.lastAt);
     if (row.country) group.countries.set(row.country, (group.countries.get(row.country) || 0) + bytes);
     if (row.org) group.orgs.set(row.org, (group.orgs.get(row.org) || 0) + bytes);
-    addTarget(group.targets, row);
+    addTarget(group.targets, row, isWeak(threat) ? threat : null);
   }
 
   // Without its records the period before says nothing about who is new.
@@ -255,7 +267,8 @@ function summarizeAppDestinations(found, matchThreat) {
   for (const row of compared ? previous.rows : []) {
     // Held against the same card: today's threat list judges both periods.
     const threatKey = `threat ${row.address} ${row.host || ''}`;
-    const key = groups.has(threatKey) ? threatKey : groupOf(row, families).key;
+    const key = groups.has(threatKey) ? threatKey
+      : reviewed.has(siteOf(row)) ? REVIEW.key : groupOf(row, families).key;
     const sum = before.get(key) || { bytesOut: 0, bytesIn: 0, flows: 0 };
     for (const field of ['bytesOut', 'bytesIn', 'flows']) { sum[field] += row[field]; totalBefore[field] += row[field]; }
     before.set(key, sum);
@@ -284,19 +297,28 @@ function summarizeAppDestinations(found, matchThreat) {
 }
 
 /** One line of the breakdown: a name, or a bare address, and its ports. */
-function addTarget(targets, row) {
-  const key = row.host || row.address;
+function addTarget(targets, row, threat) {
+  const key = siteOf(row);
   let target = targets.get(key);
   if (!target) {
     target = {
       host: row.host, address: row.address, addresses: new Set(), ports: [], portCount: 0,
       bytesOut: 0, bytesIn: 0, flows: 0, unsized: 0,
     };
+    if (threat) target.evidence = evidenceOf(row, threat);
     targets.set(key, target);
   }
   target.addresses.add(row.address);
   addPorts(target, row);
   for (const field of ['bytesOut', 'bytesIn', 'flows', 'unsized']) target[field] += row[field];
+}
+
+/** On a card of several listed destinations, each one says why it is there. */
+function evidenceOf(row, threat) {
+  return {
+    threat, source: row.source, org: row.org || null, country: row.country || null,
+    firstAt: row.firstAt ?? null, lastAt: row.lastAt,
+  };
 }
 
 /** The same port on several addresses is one port; past the named ones, the largest count is known. */
@@ -314,12 +336,15 @@ function targetList(targets) {
   };
 }
 
-/** Threats first and always; then what either order of the screen puts first. */
+/** Threats first and always, weak matches always; then what either order of the screen puts first. */
 function shortened(entries) {
   const most = field => (a, b) => b[field] - a[field] || b.flows - a.flows;
   const threats = entries.filter(entry => entry.kind === 'threat').sort(most('bytesOut')).slice(0, THREATS_MAX);
-  const others = entries.filter(entry => entry.kind !== 'threat');
-  const kept = new Set(['bytesOut', 'bytesIn'].flatMap(field => [...others].sort(most(field)).slice(0, LIST_MAX)));
+  const others = entries.filter(entry => !['threat', 'review'].includes(entry.kind));
+  const kept = new Set([
+    ...entries.filter(entry => entry.kind === 'review'),
+    ...['bytesOut', 'bytesIn'].flatMap(field => [...others].sort(most(field)).slice(0, LIST_MAX)),
+  ]);
   const listed = [...threats, ...[...kept].sort(most('bytesOut'))];
   const inList = new Set(listed);
   const rest = { count: 0, bytesOut: 0, bytesIn: 0, flows: 0 };
@@ -412,7 +437,11 @@ function summarizeDeviceDestinations(found, matchThreat) {
   }
   for (const row of found.connections) {
     const threat = matchThreat(row.address, row.host);
-    if (threat) {
+    if (isWeak(threat)) {
+      const group = groups.get(REVIEW.key) || empty(REVIEW.kind, null);
+      groups.set(REVIEW.key, group);
+      addDeviceTarget(group, row, threat);
+    } else if (threat) {
       const group = { ...empty('threat', row.host || row.address), address: row.address, threat, source: row.source };
       groups.set(`threat ${row.address} ${row.host || ''}`, group);
       addDeviceTarget(group, row);
@@ -427,24 +456,26 @@ function summarizeDeviceDestinations(found, matchThreat) {
     targetCount: targets.size,
   }));
   const threats = all.filter(entry => entry.kind === 'threat').slice(0, THREATS_MAX);
-  const others = all.filter(entry => entry.kind !== 'threat').sort((a, b) => b.flows - a.flows);
+  const review = all.filter(entry => entry.kind === 'review');
+  const others = all.filter(entry => !['threat', 'review'].includes(entry.kind)).sort((a, b) => b.flows - a.flows);
   const left = others.slice(LIST_MAX);
   return {
     from: found.from, to: found.to, ip: found.ip, recordedFrom: found.recordedFrom,
     hasAgent: found.hasAgent, sharedMac: found.sharedMac,
     total: { ...total, owners: others.filter(entry => entry.kind === 'owner').length }, previous: found.previous.state,
-    entries: [...threats, ...others.slice(0, LIST_MAX)],
+    entries: [...threats, ...review, ...others.slice(0, LIST_MAX)],
     rest: { count: left.length, flows: left.reduce((sum, entry) => sum + entry.flows, 0) },
   };
 }
 
-function addDeviceTarget(group, row) {
+function addDeviceTarget(group, row, threat = null) {
   if (row.country) group.countries.set(row.country, (group.countries.get(row.country) || 0) + 1);
   if (row.org) group.orgs.add(row.org);
   group.lastAt = Math.max(group.lastAt || 0, row.lastAt);
-  const key = row.host || row.address;
+  const key = siteOf(row);
   const target = group.targets.get(key)
     || { host: row.host, address: row.address, addresses: new Set(), ports: [], portCount: 0, lastAt: row.lastAt };
+  if (threat && !target.evidence) target.evidence = evidenceOf(row, threat);
   target.addresses.add(row.address);
   addPorts(target, row);
   group.targets.set(key, target);
