@@ -93,6 +93,16 @@ public struct AgentLocalInsightContext: Codable, Equatable, Sendable {
     /// Not on the tab, but an answer that nothing stands out must not be given
     /// without it.
     public var threats: AgentLocalInsightThreats? = nil
+    /// Names above that are not the real destination (P3-227). Worked out when
+    /// encoded, from everything that is sent.
+    public private(set) var hiddenDestinationNames: [String]? = nil
+
+    private var namesHidingTheDestination: [String]? {
+        let names = topDestinations.map(\.name) + (outboundCandidates?.entries ?? []).compactMap(\.destination)
+            + (threats?.entries ?? []).map(\.destination)
+        let hidden = Set(names.filter { DestinationName.hidesRealDestination($0) })
+        return hidden.isEmpty ? nil : hidden.sorted()
+    }
 
     public func encodedPreview(timeZone: TimeZone = .current) throws -> Data {
         let encoder = JSONEncoder()
@@ -105,7 +115,9 @@ public struct AgentLocalInsightContext: Codable, Equatable, Sendable {
             try container.encode(formatter.string(from: date))
         }
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        return try encoder.encode(self)
+        var sent = self
+        sent.hiddenDestinationNames = namesHidingTheDestination
+        return try encoder.encode(sent)
     }
 }
 

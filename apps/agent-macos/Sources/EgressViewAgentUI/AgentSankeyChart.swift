@@ -73,6 +73,7 @@ public struct AgentSankeyChart: View {
                 // still shows a diagram rather than a scroll bar.
                 .frame(minHeight: SankeyViewport.minimumHeight, maxHeight: .infinity)
             }
+            AgentHiddenDestinationNote(among: model.destinations.map(\.name))
             if model.byteCoverageIsPartial {
                 AgentPartialCoverageNote(count: model.observationsWithoutBytes)
             }
