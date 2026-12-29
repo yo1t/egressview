@@ -43,6 +43,9 @@
 "Each row is one connection, from when it was first seen to when it ended. Showing the newest 500 in the shared period." = "1行は1つの接続です（最初の観測から終了まで）。選択期間の新しい接続を最大500件表示します。";
 "A connection that macOS opens again under the same identity is a new row each time." = "macOSが同じ識別子で開き直した接続は、開き直すたびに別の行になります。";
 "%lld shown" = "%lld件表示";
+"Searching this period…" = "この期間を探しています…";
+"Newest %lld that match" = "条件に合う新しい%lld件";
+"%lld match in this period" = "この期間に%lld件";
 "Application" = "アプリ";
 "Protocol" = "プロトコル";
 "Full" = "フル";

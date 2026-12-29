@@ -171,6 +171,96 @@ final class ObservationStoreTests: XCTestCase {
         XCTAssertEqual(try actual(pid, limit: 500).count, 1)
     }
 
+    // An empty table reads as "it never happened". Filtering by destination
+    // alone looked only at the newest 500 connections of the period.
+    func testどの条件の絞り込みも_期間全体から探す() throws {
+        let store = try makeStore()
+        let start = Date(timeIntervalSince1970: 1_700_000_000 / 3600 * 3600)
+        func row(
+            _ at: Double, process: String = "Busy", address: String = "203.0.113.5", port: UInt16 = 443,
+            kind: InternetProtocol = .tcp, bytes: UInt64? = 1, collector: CollectorKind = .networkExtension,
+            hostname: String? = "busy.example"
+        ) -> ConnectionObservation {
+            let time = start.addingTimeInterval(at)
+            return ConnectionObservation(
+                networkProtocol: kind, localAddress: "192.0.2.10", localPort: 49_152, remoteAddress: address,
+                remotePort: port, processID: 7, processName: process, bundleID: nil, firstObservedAt: time,
+                lastObservedAt: time, bytesIn: bytes, bytesOut: bytes, collector: collector, confidence: .exact,
+                remoteHostname: hostname
+            )
+        }
+        var rows: [ConnectionObservation] = []
+        for hour in 0..<72 {
+            let at = Double(hour) * 3600
+            rows += (0..<8).map { row(at + Double($0)) }
+            guard hour % 25 == 1 else { continue }
+            rows += [
+                row(at + 100, address: "198.51.100.7", hostname: "Quiet.example"),
+                row(at + 101, address: "2001:db8::9", hostname: nil),
+                row(at + 102, address: "192.168.1.9", hostname: nil),
+                row(at + 103, port: 8443), row(at + 104, kind: .udp), row(at + 105, bytes: nil),
+                row(at + 106, collector: .libproc), row(at + 107, process: "Quiet", port: 8443),
+            ]
+        }
+        try store.append(rows)
+        try store.addGeoLocations([("203.0.113.5", "JP"), ("198.51.100.7", "IE")].map {
+            GeoLocation(ip: $0.0, latitude: 0, longitude: 0, countryCode: $0.1, city: nil)
+        })
+        let countries = try store.countryCodes(forAddresses: rows.map(\.remoteAddress))
+
+        func made(_ change: (inout ConnectionLogFilter) -> Void) -> ConnectionLogFilter {
+            var filter = ConnectionLogFilter()
+            change(&filter)
+            return filter
+        }
+        let filters: [(String, ConnectionLogFilter)] = [
+            ("name", made { $0.destination = "quiet" }),
+            ("address behind a name", made { $0.destination = "198.51" }),
+            ("IPv6 as shown", made { $0.destination = "[2001:db8" }),
+            ("country", made { $0.country = "IE" }),
+            ("network", made { $0.country = NonPublicAddress.lan }),
+            ("unplaced", made { $0.isUnplacedCountryOnly = true }),
+            ("port", made { $0.port = "84" }),
+            ("not a port", made { $0.port = "%" }),
+            ("protocol", made { $0.networkProtocol = .udp }),
+            ("unmeasured", made { $0.volume = .unmeasured }),
+            ("measured", made { $0.volume = .measured }),
+            ("collector", made { $0.collector = .libproc }),
+            ("several", made { $0.application = "Quiet"; $0.port = "8443"; $0.country = "JP" }),
+            ("nothing", made { $0.destination = "absent" }),
+        ]
+        // Before and after the hours are folded, and with some of each.
+        for foldedHours in [0, 40, 72] {
+            try store.foldCompletedHoursForCharts(now: start.addingTimeInterval(Double(foldedHours) * 3600))
+            for (label, filter) in filters {
+                for grouping in DestinationGrouping.allCases {
+                    for (since, limit) in [(nil, 500), (start.addingTimeInterval(26 * 3600 + 102), 500), (nil, 2)] as [(Date?, Int)] {
+                        let expected = rows.sorted { $0.lastObservedAt > $1.lastObservedAt }.filter {
+                            $0.lastObservedAt >= since ?? .distantPast && filter.matches(
+                                $0,
+                                destinationText: ConnectionLogFilter.destinationText(
+                                    hostname: $0.remoteHostname, address: $0.remoteAddress, grouping: grouping
+                                ),
+                                countryCode: NonPublicAddress.networkName($0.remoteAddress) ?? countries[$0.remoteAddress]
+                            )
+                        }.prefix(limit).map(\.lastObservedAt)
+                        XCTAssertEqual(
+                            try store.observations(since: since, limit: limit, filter: filter, grouping: grouping)
+                                .map(\.lastObservedAt),
+                            Array(expected), "\(label) \(grouping) \(foldedHours) \(limit)"
+                        )
+                    }
+                }
+            }
+            XCTAssertEqual(try store.countryKeys(since: start), ["JP", "IE", NonPublicAddress.lan])
+            XCTAssertEqual(try store.countryKeys(since: start.addingTimeInterval(60 * 3600)), ["JP"])
+        }
+        XCTAssertEqual(
+            try store.observations(limit: 500, filter: made { $0.destination = "quiet" }).count, 3,
+            "all of them, not those among the newest 500"
+        )
+    }
+
     private func observation(
         process: String = "Safari",
         remote: String = "203.0.113.5",

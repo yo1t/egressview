@@ -46,8 +46,26 @@ describe('ネットワーク状況の追従間隔は、期間に合わせる', (
       /if self\.selectedTab == \.network \{\s*self\.matchNetworkPacerToScale\(\)\s*guard self\.networkPacer\.isTimerReadDue\(\) else \{ return \}/
     );
     assert.match(viewModel, /matchNetworkPacerToScale\(\)\s*networkPacer\.readElsewhere\(\)/);
-    // The filtered log is cheap and keeps its own pace.
-    assert.match(viewModel, /LiveLogPacer\.defaultInterval : scale\.liveFollowInterval/);
+    // The filtered log goes by what its last read took.
+    assert.match(
+      viewModel,
+      /logFilter\.isActive\s*\? LiveLogPacer\.interval\(usual: scale\.liveFollowInterval, afterReadTaking: logReadSeconds\)\s*: LiveLogPacer\.defaultInterval/
+    );
+  });
+
+  it('どの条件を変えても読み直し、期間全体から探す', () => {
+    // Only the application used to be looked for beyond the newest 500, so a
+    // destination that had been quiet for a while showed as none at all.
+    assert.match(viewModel, /guard logFilter != oldValue, selectedTab == \.log, logEvidence == nil else \{ return \}/);
+    assert.match(viewModel, /store\.observations\(since: from, limit: 500, filter: logFilter, grouping: grouping\)/);
+    // Until that read is done, "none" would not be true yet.
+    assert.match(readAgentSource('ObservationWindowController.swift'), /model\.isSearchingLog\s*\? L\("Searching this period…"\)/);
+    // The country menu too: rows of one country would offer only that one.
+    assert.match(viewModel, /if logEvidence == nil \{ keys\.formUnion\(periodCountryKeys\) \}/);
+  });
+
+  it('一時停止した通信ログは、タイマーでも読み直さない', () => {
+    assert.match(viewModel, /guard !self\.logIsPaused, self\.liveLogPacer\.isTimerReadDue\(\) else \{ return \}/);
   });
 
   it('見ていない画面のためには読まない（回帰させない）', () => {

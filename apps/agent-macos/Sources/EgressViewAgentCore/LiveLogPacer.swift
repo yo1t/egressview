@@ -22,6 +22,17 @@ public struct LiveLogPacer {
     /// 20,000-row store, which is not what should decide this.
     public static let defaultInterval: TimeInterval = FullMonitoringXPC.pollInterval
 
+    /// How often to read again something that took `seconds` to read.
+    ///
+    /// `usual`, unless that would keep a core busy for more than 2.5% of the
+    /// time. Measured 2026-12-29 on a copy of one Mac's store (1.6 million
+    /// rows, release build), a filtered log takes from 1 ms to 0.7 s: an
+    /// application that is hardly there 32 ms over thirty days, a destination
+    /// 0.26 s, a country 0.7 s. No fixed interval suits all of them.
+    public static func interval(usual: TimeInterval, afterReadTaking seconds: TimeInterval) -> TimeInterval {
+        [usual, 10].first { $0 >= usual && seconds <= $0 * 0.025 } ?? max(usual, 30)
+    }
+
     private let interval: TimeInterval
     private var isScheduled = false
     private var lastRefreshAt: Date

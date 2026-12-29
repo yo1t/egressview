@@ -711,9 +711,18 @@ struct AgentMainView: View {
                 // The count reports what is on screen. Reporting the unfiltered
                 // total beside a filtered table would make the filter look
                 // broken.
-                Text(model.logFilter.isActive
+                // A filter reads the whole period, so its count is of what
+                // matched, up to the 500 the table holds. A record's rows are
+                // read once and filtered here.
+                Text(!model.logFilter.isActive
+                     ? L("%lld shown", model.logSourceRows.count)
+                     : model.logEvidence != nil
                      ? L("%1$lld of %2$lld shown", model.visibleRows.count, model.logSourceRows.count)
-                     : L("%lld shown", model.logSourceRows.count))
+                     : model.isSearchingLog
+                     ? L("Searching this period…")
+                     : model.visibleRows.count >= 500
+                     ? L("Newest %lld that match", model.visibleRows.count)
+                     : L("%lld match in this period", model.visibleRows.count))
                     .foregroundStyle(.secondary)
                 if model.logFilter.isActive {
                     Button(L("Clear filters")) { model.logFilter = ConnectionLogFilter() }
