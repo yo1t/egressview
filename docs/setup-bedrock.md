@@ -143,8 +143,11 @@ Complete the subscription **once**, then keep the runtime role least-privilege:
 
 **Option A (recommended) — an admin subscribes; the service role is untouched.**
 A user/principal that holds `aws-marketplace:ViewSubscriptions` and
-`aws-marketplace:Subscribe` invokes the model once (Bedrock console playground,
-AWS Marketplace console, or CLI). The subscription then covers the whole account.
+`aws-marketplace:Subscribe` invokes the model once: open it from the **Model
+catalog** in the Bedrock console and use it in the playground, or call it from
+the CLI. Doing this **in one Region is enough**: the subscription covers the whole
+account, in every Region where the model is offered. That includes the Regions a
+`jp.` or `apac.` profile routes to.
 
 **Option B — temporarily grant the service role, then remove it.**
 
@@ -155,13 +158,22 @@ AWS Marketplace console, or CLI). The subscription then covers the whole account
      "Resource": "*" }
    ```
 2. Invoke the model once (e.g. the settings **Save & test connection** button, or
-   `aws bedrock-runtime converse ...`). Propagation can take ~2 minutes. For a
-   `jp.`/`apac.` profile, invoke until it succeeds consistently, since the profile
-   routes across multiple destination Regions (Tokyo + Osaka for `jp.`) and each
-   must be subscribed.
-3. **Remove the `BedrockMarketplaceSubscribe` statement** to return to
-   least-privilege. The subscription remains; generation keeps working with just
+   `aws bedrock-runtime converse ...`). If it is refused, try again after about
+   2 minutes: a newly added permission can take that long to work. One Region is
+   enough here too.
+3. Wait about 15 minutes, check that the model still answers, then **remove the
+   `BedrockMarketplaceSubscribe` statement** to return to least-privilege. The subscription remains; generation keeps working with just
    `bedrock:InvokeModel`.
+
+> **How long it takes:** AWS says up to 15 minutes. Calls may succeed before that,
+> so one answer does not prove that the subscription is complete.
+
+> **Still `AccessDeniedException`?** Check that the AWS account has a valid payment
+> method. Anthropic models earlier than Claude Opus 4.7 (for example Claude
+> Sonnet 4.5) also need Anthropic's first-time-use form, submitted once per
+> account from the Model catalog. Source:
+> [Amazon Bedrock model access](https://docs.aws.amazon.com/bedrock/latest/userguide/model-access.html)
+> (read on 2026-12-29).
 
 > **Re-subscription:** switching later to a **different, not-yet-subscribed
 > model** requires the subscription again — either repeat Option A/B for that

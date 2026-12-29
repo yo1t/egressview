@@ -130,8 +130,11 @@ Guardrailsを使う場合だけ、対象guardrail ARNへの`bedrock:ApplyGuardra
 
 **方法A（推奨）— 管理者がサブスク、サービスロールは触らない。**
 `aws-marketplace:ViewSubscriptions` と `aws-marketplace:Subscribe` を持つ
-ユーザー/プリンシパルが、対象モデルを一度呼び出す（Bedrock コンソールの playground、
-AWS Marketplace コンソール、または CLI）。以後アカウント全体で有効になります。
+ユーザー/プリンシパルが、対象モデルを一度呼び出します。Bedrock コンソールの
+**Model catalog** でモデルを開いて playground で使うか、CLI で呼び出します。
+**1つのリージョンで行えば十分**です。アカウント全体で、そのモデルを提供している
+すべてのリージョンで使えるようになります。`jp.` や `apac.` のプロファイルが
+ルーティングする先のリージョンも含みます。
 
 **方法B — サービスロールに一時付与して、後で削除する。**
 
@@ -142,11 +145,22 @@ AWS Marketplace コンソール、または CLI）。以後アカウント全体
      "Resource": "*" }
    ```
 2. モデルを一度呼び出す（設定の**保存して接続確認**ボタン、または
-   `aws bedrock-runtime converse ...`）。反映に約2分かかることがあります。
-   `jp.`/`apac.` プロファイルは複数の宛先リージョン（`jp.` なら東京＋大阪）に
-   ルーティングし各リージョンでサブスクが要るため、安定して成功するまで数回叩く。
-3. **`BedrockMarketplaceSubscribe` の Statement を削除**して最小権限に戻す。
+   `aws bedrock-runtime converse ...`）。拒否されたら、約2分待ってもう一度試します。
+   足した権限が効くまで、そのくらいかかることがあります。こちらも1つのリージョンで
+   行えば十分です。
+3. 15分ほど待ち、モデルがまだ答えることを確かめてから、
+   **`BedrockMarketplaceSubscribe` の Statement を削除**して最小権限に戻す。
    サブスクは残るので、`bedrock:InvokeModel` だけで生成は動き続けます。
+
+> **かかる時間:** AWSの説明では最大15分です。その前に呼び出しが成功することも
+> あるので、一度答えが返っても、サブスクが完了したとは限りません。
+
+> **それでも `AccessDeniedException` になるとき:** AWSアカウントに有効な支払い方法が
+> 登録されているか確かめてください。Claude Opus 4.7より前のAnthropicのモデル
+> （例: Claude Sonnet 4.5）は、Anthropicの利用目的のフォームも必要です。Model catalog
+> から、アカウントごとに一度だけ送ります。出典:
+> [Amazon Bedrockのモデルアクセス](https://docs.aws.amazon.com/bedrock/latest/userguide/model-access.html)
+> （2026-12-29に確認）。
 
 > **再サブスク:** 後で**未サブスクの別モデル**へ切り替える場合は、そのモデルに対し
 > 再度サブスクが必要です（方法A/B を再実施、または管理者がサブスク）。権限削除は
