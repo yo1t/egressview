@@ -50,6 +50,9 @@ internal static class LogFilterTests
         assert(store.ReadLogSnapshot(50, false, new("", now.AddDays(-30), Filters: new(Collector: "snapshot"))).Rows is [{ ProcessName: "Early" }]
             && store.ReadLogSnapshot(50, false, new("", now.AddDays(-10), Filters: new(Collector: "snapshot"))).Rows.Count == 0, "how it was collected, twenty days back");
 
+        IEnumerable<int> Ports(string typed) => new[] { false, true }.SelectMany(asEvents => store.ReadLogSnapshot(500, asEvents, new("Sync", now.AddDays(-30), Filters: new(Port: typed))).Rows).Select(row => row.RemotePort).Distinct().Order();
+        assert(Ports("44").SequenceEqual([443]) && Ports("84").SequenceEqual([8443]) && !Ports("43").Any() && !Ports("%3").Any(), "a port is matched from its beginning");
+
         LogSelection? selection = null;
         string Ask(object request) => IpcProtocol.Handle(JsonSerializer.Serialize(request), () => "{}", _ => [],
             logSnapshot: (limit, asEvents, value) => { selection = value; return store.ReadLogSnapshot(limit, asEvents, value); }, logCountries: store.ReadLogCountries);

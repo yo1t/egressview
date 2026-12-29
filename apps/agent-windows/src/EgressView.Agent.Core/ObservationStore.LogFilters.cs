@@ -3,7 +3,8 @@ using System.Globalization;
 namespace EgressView.Agent.Core;
 
 /// What the log's filters beside the application ask for. "all" and empty
-/// text ask for nothing.
+/// text ask for nothing. A port is matched from its beginning, as on the Mac:
+/// 44 is 443 and not 8443.
 public sealed record LogFilters(string Destination = "", string Port = "", string Country = "all",
     string Protocol = "all", string Volume = "all", string Collector = "all")
 {
@@ -23,7 +24,7 @@ public sealed record LogFilters(string Destination = "", string Port = "", strin
     public bool Matches(RecentFlow flow) =>
         (Destination.Length == 0 || flow.RemoteAddress.Contains(Destination, StringComparison.OrdinalIgnoreCase)
             || (flow.RemoteHostname?.Contains(Destination, StringComparison.OrdinalIgnoreCase) ?? false))
-        && (Port.Length == 0 || flow.RemotePort.ToString(CultureInfo.InvariantCulture).Contains(Port, StringComparison.Ordinal))
+        && (Port.Length == 0 || flow.RemotePort.ToString(CultureInfo.InvariantCulture).StartsWith(Port, StringComparison.Ordinal))
         && IsCountry(CountryKey(flow.RemoteAddress, flow.CountryCode))
         && (Protocol == "all" || flow.Protocol == Protocol)
         && (Volume == "all" || Volume == "measured" == (flow.BytesSent is not null && flow.BytesReceived is not null))
@@ -63,7 +64,7 @@ public sealed partial class ObservationStore
             var text = Text(Containing(filters.Destination));
             where.Add($"({Like($"{row}.remote_address", text)} OR {Like($"{flow}.remote_hostname", text)})");
         }
-        if (filters.Port.Length > 0) where.Add(Like($"{flow}.remote_port", Text(Containing(filters.Port))));
+        if (filters.Port.Length > 0) where.Add(Like($"{flow}.remote_port", Text(Containing(filters.Port)[1..])));
         if (filters.Protocol != "all") where.Add($"{flow}.protocol={Text(filters.Protocol)}");
         if (filters.Collector != "all") where.Add($"{row}.{(asEvents ? "source" : "origin")}={Text(filters.Collector)}");
         if (filters.Volume != "all")
