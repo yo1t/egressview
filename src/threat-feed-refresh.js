@@ -12,12 +12,11 @@
 const HOUR_MS = 60 * 60 * 1000;
 // Waits before the first and second retry: 5 and 15 minutes after the failure.
 const RETRY_WAITS_MS = [5 * 60 * 1000, 10 * 60 * 1000];
-// When the server sent a large list uncompressed, ask every 2 minutes for 20:
-// the compressed copy comes and goes, there for 2 or 3 minutes and then missing
-// for up to 17 (2026-12-29). After that the list is taken as it comes, so a
-// server that never compresses still delivers.
+// When the server sent a large list uncompressed, ask every 2 minutes, 3 times:
+// the compressed copy comes and goes. It can also be missing for more than half
+// an hour (2026-12-29), so after that the list is taken as it comes.
 const POSTPONED_WAIT_MS = 2 * 60 * 1000;
-const POSTPONED_TIMES = 10;
+const POSTPONED_TIMES = 3;
 // When another fetch was running at the time a feed was due.
 const BUSY_WAIT_MS = 60 * 1000;
 

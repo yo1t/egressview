@@ -90,11 +90,11 @@ describe('asking again for a threat feed that did not come through', () => {
 
   const putOff = { failed: [], postponed: ['urlhaus'] };
 
-  it('asks every 2 minutes for 20 for a compressed list, then takes it as it comes', async () => {
-    const { time, asked, updates } = await started([...Array(10).fill(putOff), []]);
+  it('asks 3 times, every 2 minutes, for a compressed list, then takes it as it comes', async () => {
+    const { time, asked, updates } = await started([...Array(3).fill(putOff), []]);
     await time.advance(59 * MINUTE);
-    assert.deepEqual(asked.map(([minute]) => minute), [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20]);
-    assert.deepEqual(asked.filter(entry => entry.includes('uncompressed too')), [[20, ['urlhaus'], 'uncompressed too']]);
+    assert.deepEqual(asked.map(([minute]) => minute), [0, 2, 4, 6]);
+    assert.deepEqual(asked.filter(entry => entry.includes('uncompressed too')), [[6, ['urlhaus'], 'uncompressed too']]);
     assert.equal(updates(), 2, 'the first fetch and the one that brought the list');
   });
 

@@ -16,7 +16,7 @@ describe('downloading a large threat list', () => {
   let asked;
 
   before(async () => {
-    server = http.createServer((req, res) => { asked.push(req.headers['accept-encoding']); answer(res); });
+    server = http.createServer((req, res) => { asked.push(req.headers['accept-encoding']); answer(res, req); });
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     base = `http://127.0.0.1:${server.address().port}/`;
   });
@@ -68,6 +68,54 @@ describe('downloading a large threat list', () => {
       res.writeHead(200, { 'Content-Encoding': 'gzip' });
       res.end(packed.subarray(0, packed.length >> 1));
     }), error => !error.uncompressed);
+  });
+
+  describe('an uncompressed list that is cut off', () => {
+    const bytes = Buffer.from(list);
+    const take = respond => download(respond, { acceptUncompressed: true });
+    let ranges;
+    // Sends at most `most` bytes per connection, then hangs up.
+    const cutting = (most, { etag = () => '"one"' } = {}) => {
+      ranges = [];
+      return (res, req) => {
+        const tag = etag(ranges.length);
+        const from = Number(/^bytes=(\d+)-$/.exec(req.headers.range || '')?.[1] ?? 0);
+        const partial = from > 0 && req.headers['if-range'] === tag;
+        ranges.push(req.headers.range);
+        const rest = bytes.subarray(partial ? from : 0);
+        res.writeHead(partial ? 206 : 200, {
+          ETag: tag, 'Content-Length': rest.length,
+          ...(partial && { 'Content-Range': `bytes ${from}-${bytes.length - 1}/${bytes.length}` }),
+        });
+        if (rest.length <= most) res.end(rest);
+        else res.write(rest.subarray(0, most), () => setTimeout(() => res.destroy(), 20));
+      };
+    };
+
+    it('goes on from where it stopped until it is whole', async () => {
+      const { data } = await take(cutting(Math.ceil(bytes.length / 4) + 1));
+      assert.equal(data, list, 'no byte twice, none missing, and no letter split');
+      assert.equal(ranges.length, 4);
+      assert.equal(ranges[0], undefined);
+      assert.ok(ranges.slice(1).every(range => /^bytes=\d+-$/.test(range)));
+    });
+
+    it('never joins two editions of the list', async () => {
+      await assert.rejects(take(cutting(30_000, { etag: n => `"${n}"` })), /changed while it was being downloaded/);
+      assert.equal(ranges.length, 2);
+    });
+
+    it('stops when a connection brings nothing, or when parts cannot be asked for', async () => {
+      await assert.rejects(take(cutting(0)));
+      assert.equal(ranges.length, 1);
+      await assert.rejects(take(cutting(30_000, { etag: () => 'W/"weak"' })));
+      assert.equal(ranges.length, 1);
+    });
+
+    it('does not go on for ever', async () => {
+      await assert.rejects(take(cutting(100)));
+      assert.equal(ranges.length, 16);
+    });
   });
 
   it('gives up when no data comes, but not on a slow download', async () => {

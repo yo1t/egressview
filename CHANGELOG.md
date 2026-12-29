@@ -12,11 +12,12 @@ off until you turn it on. The API token and Google sign-in are not covered. See
 [Two-step sign-in](docs/authentication.md#two-step-sign-in).
 
 **The URLhaus list fails less often.** The Hub asks for the compressed list
-(about 9 MB), but abuse.ch often sends the uncompressed one (about 77 MB), which
-took 3 to 9 minutes on our Hub and was usually cut off part way. The Hub now
-drops that answer at once and asks again every two minutes for up to twenty,
-then takes the list as it comes. Matching keeps using the list it has in the
-meantime.
+(about 9 MB), but abuse.ch often sends the uncompressed one (about 78 MB), and
+its connection is often closed after a minute, long before the end. The Hub now
+drops that answer at once and asks again up to three times, two minutes apart.
+If the compressed list is still missing, it takes the uncompressed one and, each
+time it is cut off, goes on from where it stopped. Matching keeps using the list
+it has in the meantime.
 
 ## [2.2.2] - 2026-12-13
 
