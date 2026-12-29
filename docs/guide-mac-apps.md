@@ -54,7 +54,7 @@ Recording starts here. Connections made before you installed it cannot be shown.
 
   ![Network status in the Mac Agent: a globe, which app went where, and when there was traffic](https://www.egressview.com/assets/shot-agent-en.png)
 
-- **Connection log:** filter by app name to list that app's destinations and times. A good start is to pick one app you wonder about.
+- **Connection log:** filter by app name to list that app's destinations and times. Filters search the whole period you selected and show up to 500 matching connections, newest first (version 0.5.193 or later). A good start is to pick one app you wonder about.
 - **Insights:** "What was different today" lists first-time destinations and apps that sent far more than usual. To learn what is usual, it needs 168 hours (7 days) of monitoring in total while the Mac is running.
 
 ### When you find a destination you do not know
