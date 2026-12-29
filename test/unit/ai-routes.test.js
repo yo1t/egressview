@@ -507,6 +507,50 @@ describe('AI configuration routes', () => {
     assert.equal((await request(app, 'GET', `/api/ai/conversations/${conversationId}`)).status, 404);
   });
 
+  it('送信量は、許可があるときだけAIに渡し、回答の量をそれと比べる', async () => {
+    const agentId = '33333333-3333-4333-8333-333333333333';
+    const bodies = [];
+    const provider = createAiProvider({ fetchImpl: async (url, options) => {
+      bodies.push(options.body);
+      const text = 'work-macの送信量は855.3 MBです。';
+      return new Response(JSON.stringify(url.includes('anthropic') ? { content: [{ type: 'text', text }] } : { response: text }), { status: 200 });
+    } });
+    const reads = [];
+    const app = appFor(provider, undefined, {
+      history: historyStore, threatIntel: null, routerManager: { list: () => [{ id: 'router-1', kind: 'yamaha', enabled: true }] },
+      agentIdentities: { listAgents: () => [{ agentId, hostName: 'work-mac' }, { agentId: 'gone', hostName: 'old', revokedAt: 1 }] },
+      agentIngest: { readAppTraffic: options => {
+        reads.push(options.agents.map(agent => agent.agentId));
+        return { omittedComputers: 0, computers: [{
+          name: 'work-mac', recordedFrom: 0, sentToInternet: '855.3 MB', sentToPrivateNetwork: '0 B',
+          previousSentToInternet: null, previousSentToPrivateNetwork: null, connectionsWithoutSize: 0,
+          topApps: [{ name: 'Example Sync', sentToInternet: '512.0 MB', sentToPrivateNetwork: '0 B', previousSentToInternet: null }],
+        }] };
+      } },
+    });
+    historyStore._initForTest();
+    const ask = (rest = {}) => request(app, 'POST', '/api/ai/analyze', { from: 1000, to: 2000, cloudConsentConfirmed: true, ...rest });
+    const configure = body => request(app, 'POST', '/api/config/ai', body);
+
+    const saved = await configure({ provider: 'anthropic', models: { anthropic: 'claude-x' }, keys: { anthropic: 'k' }, cloudConsent: { anthropic: true } });
+    assert.equal(saved.body.providers.anthropic.appTraffic, false, '以前の同意だけでは渡さない');
+    assert.equal((await ask()).body.verdict.numbers.items[0].status, 'notGiven');
+    assert.deepEqual([reads.length, bodies.at(-1).includes('Example Sync')], [0, false]);
+
+    await configure({ cloudAppTraffic: { anthropic: true } });
+    const [item] = (await ask()).body.verdict.numbers.items;
+    assert.deepEqual([item.status, item.facts[0].agentId], ['match', agentId]);
+    assert.deepEqual(reads, [[agentId]]);
+    assert.ok(bodies.at(-1).includes('Example Sync'));
+
+    await ask({ sourceKind: 'router', sourceId: 'router-1' });
+    assert.equal(reads.length, 1, 'ルーターだけの表示では読まない');
+
+    await configure({ provider: 'ollama', models: { ollama: 'm' } });
+    await ask();
+    assert.ok(bodies.at(-1).includes('Example Sync'), '手元のAIには渡す');
+  });
+
   it('見立てを本文から分けて返し、AIに送っていないAgentの記録と比べ、保存する', async () => {
     historyStore._initForTest();
     const agentId = '22222222-2222-4222-8222-222222222222';

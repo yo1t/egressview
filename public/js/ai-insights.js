@@ -453,7 +453,9 @@ async function analyzeCurrentRange() {
     const config = await configResponse.json().catch(() => ({}));
     if (!configResponse.ok) throw new Error(config.error || t('ai.analysis.failed'));
     const cloud = CLOUD_CONSENT_PROVIDERS.includes(config.provider);
-    if (cloud && !globalThis.confirm(tVars('ai.analysis.cloudConfirm', { provider: PROVIDER_LABELS[config.provider] || config.provider }))) {
+    const asks = tVars('ai.analysis.cloudConfirm', { provider: PROVIDER_LABELS[config.provider] || config.provider });
+    const adds = config.providers?.[config.provider]?.appTraffic ? `\n${t('ai.analysis.privacyApps')}` : '';
+    if (cloud && !globalThis.confirm(asks + adds)) {
       result.textContent = t('ai.analysis.cancelled');
       return;
     }

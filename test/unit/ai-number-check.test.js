@@ -120,4 +120,56 @@ describe('AIの回答の数字を、Hubの記録と照合する', () => {
     check(`${'1'.repeat(50000)}件`);
     assert.ok(Date.now() - started < 2000);
   });
+
+  describe('Agentの送信量', () => {
+    const agentTraffic = { computers: [
+      {
+        name: 'work-mac.local', sentToInternet: '855.3 MB', sentToPrivateNetwork: '49.3 GB',
+        previousSentToInternet: '610.0 MB', previousSentToPrivateNetwork: '1.20 GB',
+        topApps: [
+          { name: 'Example Sync', sentToInternet: '512.0 MB', sentToPrivateNetwork: '0 B', previousSentToInternet: '256.0 MB' },
+          { name: 'backupd', sentToInternet: '0 B', sentToPrivateNetwork: '48.1 GB', previousSentToInternet: '0 B' },
+        ],
+      },
+      {
+        name: 'desk-pc', sentToInternet: '104.0 MB', sentToPrivateNetwork: '9.10 MB',
+        previousSentToInternet: null, previousSentToPrivateNetwork: null, topApps: [],
+      },
+    ] };
+    const agents = [{ agentId: 'a1', hostName: 'work-mac.local' }, { agentId: 'a2', hostName: 'desk-pc' }];
+    const given = { context: { ...context, agentTraffic }, agents };
+
+    it('渡した値、丸めた値、別の単位の値を見つけ、どの端末のどのアプリかを返す', () => {
+      const result = check('work-macは855.3 MBを送信し、Example Syncが512MBでした。\nwork-macのLAN内への送信は49,300MBです。\nwork-macの送信は約0.9GBです。', given);
+      assert.deepEqual(result.items.map(item => [item.said, item.status, item.facts[0].kind, item.facts[0].to]), [
+        ['855.3 MB', 'match', 'sent', 'internet'],
+        ['512MB', 'match', 'appSent', 'internet'],
+        ['49,300MB', 'match', 'sent', 'private'],
+        ['0.9GB', 'match', 'sent', 'internet'],
+      ]);
+      assert.equal(result.items[1].facts[0].agentId, 'a1');
+      assert.equal(result.items[1].facts[0].text, '512.0 MB');
+    });
+
+    it('増減と割合は、Hubが計算して比べる', () => {
+      assert.deepEqual(brief('Example Syncの送信量は256MBから2倍に増えました', given), [['256MB', 'match'], ['2倍', 'calculated']]);
+      assert.deepEqual(brief('work-macの送信は245.3MB増えました', given), [['245.3MB', 'calculated']]);
+      assert.deepEqual(brief('Example Syncは送信量の45%です', given), [['45%', 'differs']]);
+      assert.deepEqual(brief('Example Syncは送信量の59.9%です', given), [['59.9%', 'calculated']]);
+      assert.deepEqual(brief('work-macの送信は40%減りました', given), [['40%', 'unknown']]);
+    });
+
+    it('記録の無い端末・受信量・ほかの端末の値は、一致としない', () => {
+      assert.deepEqual(brief('nasの送信量は855.3 MBです', given), [['855.3 MB', 'unknown']]);
+      assert.deepEqual(brief('work-macの受信は855.3 MBです', given), [['855.3 MB', 'received']]);
+      const [item] = check('desk-pcは855.3 MBを送信しました', given).items;
+      assert.deepEqual([item.status, item.facts[0].name, item.recorded.text], ['differs', 'work-mac.local', '104.0 MB']);
+      assert.deepEqual(brief('desk-pcは3.0 GBを送信しました', given), [['3.0 GB', 'unknown']]);
+    });
+
+    it('件数の数字の確かめ方は変わらない', () => {
+      assert.deepEqual(brief('接続は6%増え、nas は全体の6.5%を送信しました', given), [['6%', 'calculated'], ['6.5%', 'calculated']]);
+      assert.deepEqual(brief('通信量は5GBです'), [['5GB', 'notGiven']]);
+    });
+  });
 });

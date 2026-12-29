@@ -822,6 +822,7 @@ function createRegistry() {
     providers: z.record(z.string(), z.strictObject({
       keySet: z.boolean(),
       consented: z.boolean().optional(),
+      appTraffic: z.boolean().optional(),
     })),
     selectedModelPricing: z.unknown().optional(),
   }).strict());

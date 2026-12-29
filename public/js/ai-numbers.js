@@ -6,10 +6,11 @@
 import { t, tVars, currentLang } from './i18n.js?v=__ASSET_VERSION__';
 import { openLog } from './daily-changes.js?v=__ASSET_VERSION__';
 import { formatNumber, formatRange } from './ai-format.js?v=__ASSET_VERSION__';
+import { formatBytes } from './agent-view.js?v=__ASSET_VERSION__';
 
 const DAY = 24 * 60 * 60 * 1000;
 const BORNE_OUT = new Set(['match', 'calculated']);
-const STATUSES = new Set([...BORNE_OUT, 'differs', 'notGiven', 'earlier', 'unknown']);
+const STATUSES = new Set([...BORNE_OUT, 'differs', 'notGiven', 'received', 'earlier', 'unknown']);
 
 function numberNode(tag, className, text = '') {
   const node = document.createElement(tag);
@@ -24,18 +25,22 @@ function percent(value, signed = false) {
 }
 
 function factName(fact) {
-  const name = tVars(`ai.numbers.fact.${fact.kind}`, {
-    name: fact.name || '?', destination: fact.destination || '?', port: fact.port ?? '?', protocol: fact.protocol || '',
+  const name = tVars(`ai.numbers.fact.${fact.kind}${fact.to ? `.${fact.to}` : ''}`, {
+    host: fact.host || '?', name: fact.name || '?', destination: fact.destination || '?', port: fact.port ?? '?', protocol: fact.protocol || '',
   });
   return fact.period === 'previous' ? tVars('ai.numbers.previous', { fact: name }) : name;
 }
 
+const valueOf = fact => fact.text || formatNumber(fact.value);
+
 function calculation(found) {
-  const from = formatNumber(found.from);
-  const to = formatNumber(found.to);
+  // An amount is shown in the words the AI was given.
+  const from = found.fromText || formatNumber(found.from);
+  const to = found.toText || formatNumber(found.to);
+  const plain = found.bytes ? formatBytes : formatNumber;
   if (found.kind === 'share') {
     return tVars('ai.numbers.calc.share', {
-      fact: factName(found.part), part: formatNumber(found.part.value), whole: formatNumber(found.whole), result: percent(found.actual),
+      fact: factName(found.part), part: valueOf(found.part), whole: plain(found.whole), result: percent(found.actual),
     });
   }
   if (found.kind === 'average') {
@@ -43,8 +48,8 @@ function calculation(found) {
   }
   const result = found.kind === 'change' ? percent(found.actual, true)
     : found.kind === 'times' ? tVars('ai.numbers.calc.timesResult', { value: new Intl.NumberFormat(currentLang, { maximumFractionDigits: 2 }).format(found.actual) })
-      : `${found.actual > 0 ? '+' : ''}${formatNumber(found.actual)}`;
-  return tVars('ai.numbers.calc.change', { fact: factName({ kind: found.of }), from, to, result });
+      : `${found.actual > 0 ? '+' : '-'}${plain(Math.abs(found.actual))}`;
+  return tVars('ai.numbers.calc.change', { fact: factName(found.fact || { kind: found.of }), from, to, result });
 }
 
 function meaning(item) {
@@ -53,7 +58,7 @@ function meaning(item) {
     case 'match': return facts;
     case 'calculated': return calculation(item.calculated);
     case 'differs': return item.recorded
-      ? tVars('ai.numbers.belongsTo', { facts, fact: factName(item.recorded), value: formatNumber(item.recorded.value) })
+      ? tVars('ai.numbers.belongsTo', { facts, fact: factName(item.recorded), value: valueOf(item.recorded) })
       : tVars('ai.numbers.differs', { calculation: calculation(item.calculated) });
     default: return t(`ai.numbers.${item.status}`);
   }
@@ -74,6 +79,12 @@ function logOpener(fact, numbers, scope) {
     case 'destination': return open({ filters: dst });
     case 'device': case 'deviceToDestination':
       return open({ mac: fact.device?.mac || null, ip: fact.device?.ip || null, filters: dst });
+    case 'sent': case 'appSent': {
+      // What an Agent sent is in that Agent's own log.
+      if (!fact.agentId) return null;
+      const filters = fact.kind === 'appSent' ? { app: { mode: 'startsWith', value: fact.name } } : {};
+      return () => openLog({ from: range.from, until: range.to }, { filters }, { sourceKind: 'agent', sourceId: fact.agentId });
+    }
     default: return null;
   }
 }
@@ -85,7 +96,7 @@ function recordsGone(range, now = Date.now()) {
 }
 
 function numberRow(item, numbers, scope, gone) {
-  const fact = item.recorded || (item.facts || [])[0] || (item.calculated?.kind === 'share' ? item.calculated.part : null);
+  const fact = item.recorded || (item.facts || [])[0] || item.calculated?.part || item.calculated?.fact || null;
   const open = gone ? null : logOpener(fact, numbers, scope);
   const row = numberNode(open ? 'button' : 'div', `ai-number-row${BORNE_OUT.has(item.status) ? '' : ' is-open'}`);
   const text = numberNode('span', 'ai-number-text', item.said);

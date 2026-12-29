@@ -581,4 +581,21 @@ describe('AI provider — Amazon Bedrock (keyless, region-based, Converse)', () 
     const publicConfig = provider.getPublicConfig();
     assert.deepEqual(publicConfig.guardrail, { enabled: true, id: 'gr-abc', version: '' });
   });
+
+  it('呼び出しの間にproviderが変わっても、許可の無い相手には送信量を渡さない', async () => {
+    const bodies = [];
+    const provider = createAiProvider({ fetchImpl: async (_url, options) => {
+      bodies.push(options.body);
+      return jsonResponse({ content: [{ type: 'text', text: 'ok' }] });
+    } });
+    const context = { agentTraffic: { computers: [{ name: 'work-mac', topApps: [{ name: 'Example Sync' }] }] } };
+    provider.configure({ provider: 'anthropic', models: { anthropic: 'm' }, keys: { anthropic: 'k' }, cloudConsent: { anthropic: true } });
+    await provider.generateInsight(context, { cloudConsentConfirmed: true });
+    assert.equal(bodies[0].includes('Example Sync'), false);
+    provider.configure({ cloudAppTraffic: { anthropic: true } });
+    await provider.generateInsight(context, { cloudConsentConfirmed: true });
+    assert.equal(bodies[1].includes('Example Sync'), true);
+    provider.configure({ cloudConsent: { anthropic: false } });
+    assert.equal(provider.sharesAppTraffic(), false);
+  });
 });

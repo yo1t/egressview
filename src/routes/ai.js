@@ -45,6 +45,12 @@ const configSchema = z.object({
     openai: z.boolean().optional(),
     bedrock: z.boolean().optional(),
   }).strict().optional(),
+  // Application names and amounts sent, from computers with an Agent.
+  cloudAppTraffic: z.object({
+    anthropic: z.boolean().optional(),
+    openai: z.boolean().optional(),
+    bedrock: z.boolean().optional(),
+  }).strict().optional(),
   ollamaEndpoint: z.string().max(2048).optional(),
   region: regionSchema.optional(),
   // Amazon Bedrock Guardrails (opt-in). id may be a guardrail id or ARN.
@@ -166,6 +172,20 @@ module.exports = function aiRoutes({
   };
   const warnedUnpricedModels = new Set();
 
+  const enrolledAgents = sourceScope => (agentIdentities?.listAgents?.() || []).filter(agent => !agent.revokedAt
+    && (!sourceScope || String(agent.agentId) === sourceScope.sourceId));
+
+  /** What computers with an Agent sent, where the provider may have it. */
+  function appTraffic({ from, to, sourceScope }) {
+    if (!agentIngest?.readAppTraffic || sourceScope?.sourceKind === 'router' || !aiProvider.sharesAppTraffic?.()) return null;
+    try {
+      return agentIngest.readAppTraffic({ from, to, agents: enrolledAgents(sourceScope) });
+    } catch (error) {
+      logger.warn('[ai] What Agents sent could not be read:', error.message);
+      return null;
+    }
+  }
+
   /**
    * What Agents reported that the AI is not sent: attempts on decoy ports, and
    * candidates a person answered "investigate". Without them the view still
@@ -174,8 +194,7 @@ module.exports = function aiRoutes({
   function agentRecords({ from, to, sourceScope }) {
     if (!agentIngest || sourceScope?.sourceKind === 'router') return {};
     try {
-      const agents = (agentIdentities?.listAgents?.() || []).filter(agent => !agent.revokedAt
-        && (!sourceScope || String(agent.agentId) === sourceScope.sourceId));
+      const agents = enrolledAgents(sourceScope);
       const hostNames = new Map(agents.map(agent => [agent.agentId, agent.hostName || null]));
       const decoys = (agentIngest.listDecoyAttempts?.({ from, to }) || [])
         .filter(row => hostNames.has(row.agentId))
@@ -200,9 +219,10 @@ module.exports = function aiRoutes({
   function readAnswer(answer, { question, earlier, context, threats, from, to, sourceScope }) {
     const said = takeVerdict(answer);
     const lists = threatIntel?.getStats?.();
+    const reported = agentRecords({ from, to, sourceScope });
     const verdict = judgeAnswer({
       said, question, context,
-      records: { ...agentRecords({ from, to, sourceScope }), threats },
+      records: { ...reported, threats },
       threatsChecked: lists ? lists.ips + lists.domains + lists.cidrs > 0 : Boolean(threatIntel),
     });
     // A model that wrote only the first line has said its reason there.
@@ -210,7 +230,7 @@ module.exports = function aiRoutes({
     let numbers = null;
     try {
       // The reason is checked too, when it is shown above a text of its own.
-      numbers = checkNumbers({ text, reason: said.text ? verdict.reason : '', question, earlier, context });
+      numbers = checkNumbers({ text, reason: said.text ? verdict.reason : '', question, earlier, context, agents: reported.agents });
     } catch (error) {
       logger.warn('[ai] The numbers in the answer could not be compared:', error.message);
     }
@@ -308,6 +328,7 @@ module.exports = function aiRoutes({
         models: { ...previous.models, ...(parsed.data.models || {}) },
         keys: nextKeys,
         cloudConsent: nextConsent,
+        cloudAppTraffic: { ...previous.cloudAppTraffic, ...(parsed.data.cloudAppTraffic || {}) },
         ollamaEndpoint: parsed.data.ollamaEndpoint ?? previous.ollamaEndpoint,
         region: parsed.data.region ?? previous.region,
         guardrail: { ...previous.guardrail, ...(parsed.data.guardrail || {}) },
@@ -469,6 +490,7 @@ module.exports = function aiRoutes({
       });
       const { context, threats } = await buildAiContextWithThreats({
         facts, read: reader.read, routers, from, to, threatIntel: verdicts, devices, asus, sourceScope,
+        agentTraffic: appTraffic({ from, to, sourceScope }),
       });
       const result = await aiProvider.generateInsight(context, {
         signal: controller.signal,
@@ -586,6 +608,7 @@ module.exports = function aiRoutes({
       });
       const { context, threats } = await buildAiContextWithThreats({
         facts, read: reader.read, routers, from, to, threatIntel: verdicts, devices, asus, sourceScope,
+        agentTraffic: appTraffic({ from, to, sourceScope }),
       });
       const response = await aiProvider.generateInsight(context, {
         signal: controller.signal,

@@ -22,6 +22,8 @@ does not accept or store AWS keys for Bedrock; see the [Bedrock setup guide](set
 
 - Selected-period aggregates include destination IPs, hostnames, threat counts, and up to 30 devices prioritized by activity. Device fields can include IP, name, MAC, vendor, IPv6, first/last seen, source, status, and connection count.
 - When ASUS data is available, up to 10 mesh-node summaries are included, with connected-device counts and up to 5 sample devices per node.
+- **To have the AI answer "How much did this Mac send yesterday?"**, the total each computer with an Agent sent, and the names and amounts of up to five main applications, can be sent too. For a cloud provider this happens only when "Also send the names of applications and how much they sent" is on in Settings (off by default; earlier consent does not cover it). With Ollama it is always included. Automatic runs never include it.
+- Only Agents record amounts. The AI cannot answer how much a device seen only through a router, such as a NAS or a phone, sent, nor how much anything received. Without an Agent you can leave this setting off.
 - Router/node management addresses, device notes, archived devices, usernames/passwords, enable passwords, API keys, admin tokens, and raw logs are excluded.
 - The range is limited to 14 days, prompts/responses are bounded, timeout is 90 seconds, and only one generation runs server-wide.
 - Anthropic, OpenAI, and Bedrock require saved consent plus confirmation when analysis runs.
