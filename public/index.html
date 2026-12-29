@@ -1050,6 +1050,16 @@
 </div>
 <div id="error-banner"></div>
 <div id="toast-container"></div>
+<!-- Threat detail popup; outside the views, since more than one opens it -->
+<div id="threat-detail-overlay" class="threat-detail-overlay hidden">
+  <div class="threat-detail-card">
+    <div class="threat-detail-header">
+      <span data-i18n="threat.detail.title">🚨 脅威検出 詳細</span>
+      <button id="threat-detail-close" class="settings-close">✕</button>
+    </div>
+    <div class="threat-detail-body" id="threat-detail-body"></div>
+  </div>
+</div>
 
 <div class="main">
   <div id="stats-container">
@@ -1333,16 +1343,6 @@
         </div>
       </div>
     </div>
-    <!-- Threat detail popup -->
-    <div id="threat-detail-overlay" class="threat-detail-overlay hidden">
-      <div class="threat-detail-card">
-        <div class="threat-detail-header">
-          <span data-i18n="threat.detail.title">🚨 脅威検出 詳細</span>
-          <button id="threat-detail-close" class="settings-close">✕</button>
-        </div>
-        <div class="threat-detail-body" id="threat-detail-body"></div>
-      </div>
-    </div>
   </div>
   <!-- ── Device Inventory View ─────────────────────────────────────────── -->
   <div id="devices-container" class="activity-view">
@@ -1410,6 +1410,7 @@
         </div>
         <div class="dv-detail-body" id="dv-detail-body"></div>
         <div class="dv-detail-actions">
+          <button id="dv-detail-destinations" type="button" data-i18n="dest.openDevice" hidden>通信先を見る</button>
           <button id="dv-detail-investigate" data-i18n="note.investigate">🔍 自動調査</button>
           <button id="dv-detail-archive" data-i18n="devices.archive" data-i18n-title="devices.archive.title" title="端末を一覧から非表示にする（データは保持）">📦 アーカイブ</button>
           <button id="dv-detail-save" class="btn-save" data-i18n="note.save">保存</button>
@@ -1450,6 +1451,24 @@
           </section>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- ── Where an app's traffic went (opened from the other views) ─────────── -->
+  <div id="app-destinations-container" class="activity-view">
+    <div id="app-destinations-scroll" class="agent-view-body">
+      <section class="daily-changes app-destinations" aria-labelledby="app-destinations-title">
+        <div class="app-dest-head">
+          <h3 id="app-destinations-title" tabindex="-1"></h3>
+          <div class="app-dest-periods">
+            <button id="app-destinations-back" type="button" data-i18n="dest.back">‹ 戻る</button>
+            <button type="button" data-dest-period="1h" data-i18n="dest.hour">1時間</button>
+            <button type="button" data-dest-period="24h" data-i18n="dest.day">24時間</button>
+            <button type="button" data-dest-period="7d" data-i18n="dest.week">7日</button>
+          </div>
+        </div>
+        <div id="app-destinations-content" aria-live="polite"></div>
+      </section>
     </div>
   </div>
 

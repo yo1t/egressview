@@ -516,7 +516,7 @@ function renderUptime(report, uptimeState) {
   return section;
 }
 
-function renderApps(appBytes, appState) {
+function renderApps(appBytes, appState, agent) {
   const section = textElement('div', '', 'agent-card-section');
   const head = textElement('div', '', 'agent-card-section-head');
   head.append(textElement('div', t('agents.apps.title'), 'agent-card-section-title'), periodSwitch(appState.days));
@@ -534,6 +534,7 @@ function renderApps(appBytes, appState) {
   } else {
     section.appendChild(textElement('div',
       tVars('agents.apps.total', { bytes: formatBytes(beyond.bytesOut), apps: beyond.totalApps }), 'agent-card-meta'));
+    section.appendChild(textElement('div', t('dest.hint'), 'agent-card-meta'));
     // Bars are scaled to the largest, so the list reads at a glance on a
     // phone where a table of numbers would not.
     const top = Math.max(1, ...apps.map(entry => Number(entry.bytesOut) || 0));
@@ -552,7 +553,13 @@ function renderApps(appBytes, appState) {
       meter.value = Number(entry.bytesOut) || 0;
       meter.setAttribute('aria-hidden', 'true');
       item.title = entry.appIdentity;
-      item.append(label, meter);
+      const open = textElement('button', '', 'agent-app-open');
+      open.type = 'button';
+      open.append(label, meter);
+      open.addEventListener('click', () => window.dispatchEvent(new CustomEvent('egressview:destinations', { detail: {
+        agentId: agent.agentId, hostName: agent.hostName, app: entry.processName, preset: appState.days === 1 ? '24h' : '7d',
+      } })));
+      item.append(open);
       list.appendChild(item);
     }
     section.appendChild(list);
@@ -657,7 +664,7 @@ function renderCard(agent, report, now, probes, minPorts, appBytes, appState, de
   const place = (section, slot) => { section.classList.add(`agent-card-slot-${slot}`); return section; };
   body.append(
     place(renderCandidates(agent, report), 'candidates'),
-    place(renderApps(appBytes, appState), 'apps'),
+    place(renderApps(appBytes, appState, agent), 'apps'),
     place(renderUptime(uptime, uptimeState), 'uptime'),
     place(renderProbes(agent, probes, minPorts), 'probes'),
     place(renderFacts(agent, details, detailsOk, now), 'facts'));

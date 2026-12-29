@@ -89,6 +89,16 @@ function logOpener(fact, numbers, scope) {
   }
 }
 
+/** An app's amount leads to where it went, while the Agent's records are kept. */
+function destinationsOpener(fact, numbers, now = Date.now()) {
+  if (fact?.kind !== 'appSent' || !fact.agentId || !fact.name) return null;
+  const { from, to } = fact.period === 'previous' ? numbers.previousRange : numbers.range;
+  if (from < now - 7 * DAY || to - from < 60_000) return null;
+  return () => window.dispatchEvent(new CustomEvent('egressview:destinations', {
+    detail: { agentId: fact.agentId, hostName: fact.host, app: fact.name, from, to },
+  }));
+}
+
 /** Whether the records behind the answer have been deleted since. */
 function recordsGone(range, now = Date.now()) {
   const days = Number(document.getElementById('s-retention')?.dataset.saved);
@@ -97,14 +107,15 @@ function recordsGone(range, now = Date.now()) {
 
 function numberRow(item, numbers, scope, gone) {
   const fact = item.recorded || (item.facts || [])[0] || item.calculated?.part || item.calculated?.fact || null;
-  const open = gone ? null : logOpener(fact, numbers, scope);
+  const destinations = gone ? null : destinationsOpener(fact, numbers);
+  const open = gone ? null : destinations || logOpener(fact, numbers, scope);
   const row = numberNode(open ? 'button' : 'div', `ai-number-row${BORNE_OUT.has(item.status) ? '' : ' is-open'}`);
   const text = numberNode('span', 'ai-number-text', item.said);
   text.append(numberNode('small', '', meaning(item)));
   row.append(text);
   if (open) {
     row.type = 'button';
-    row.append(numberNode('span', 'ai-number-to', `${t('ai.verdict.openLog')} ›`));
+    row.append(numberNode('span', 'ai-number-to', `${t(destinations ? 'dest.to' : 'ai.verdict.openLog')} ›`));
     row.addEventListener('click', open);
   } else {
     row.tabIndex = -1; // reached from the number in the text

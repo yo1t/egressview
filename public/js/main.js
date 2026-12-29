@@ -16,6 +16,7 @@ import './router-settings.js?v=__ASSET_VERSION__';
 import { startAiInsights, stopAiInsights, refreshAiInsights, aiInsightsLiveTick } from './ai-insights.js?v=__ASSET_VERSION__';
 import { loadDailyChanges } from './daily-changes.js?v=__ASSET_VERSION__';
 import './volume-changes.js?v=__ASSET_VERSION__';
+import './app-destinations.js?v=__ASSET_VERSION__';
 import { loadRecentTraffic } from './recent-app-traffic.js?v=__ASSET_VERSION__';
 import { getDisplayScope, initDisplayScopeSelector } from './display-scope.js?v=__ASSET_VERSION__';
 import { initAgentView, loadAgentView } from './agent-view.js?v=__ASSET_VERSION__';

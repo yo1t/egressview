@@ -26,6 +26,7 @@ const { findSilentAgents } = require('./agent-silence-detector');
 const { createDailyChanges } = require('./daily-changes');
 const { createVolumeChanges } = require('./volume-changes');
 const { findRecentAppTraffic } = require('./recent-app-traffic');
+const { readAppDestinations, aboutAppRecords, findDeviceDestinations } = require('./app-destinations');
 const { createHistoryQueries } = require('./history-queries');
 const { createNotificationLogQuery } = require('./notification-log-query');
 const { createAgentAttribution } = require('./agent-attribution');
@@ -202,6 +203,19 @@ const operations = {
   'recentAppTraffic.find': ({ agentIds, now }) => {
     if (!reader) throw new Error('The read thread has no database open');
     return findRecentAppTraffic(reader.db, { agentIds, now });
+  },
+  // Where one application's traffic, or one device's, went (P3-216).
+  'appDestinations.read': args => {
+    if (!reader) throw new Error('The read thread has no database open');
+    return readAppDestinations(reader.db, args);
+  },
+  'appDestinations.about': args => {
+    if (!reader) throw new Error('The read thread has no database open');
+    return aboutAppRecords(reader.db, args);
+  },
+  'deviceDestinations.find': args => {
+    if (!reader) throw new Error('The read thread has no database open');
+    return findDeviceDestinations(reader.db, args);
   },
   // Normally quiet LAN devices reaching somewhere new (P3-203).
   'quietDevices.find': ({ from }) => {

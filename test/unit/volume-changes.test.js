@@ -237,6 +237,7 @@ describe('volume-changes route', () => {
     devices: { startedAt: 1, comparable: true, compared: 1, sharedMac: 0, grownCount: 1, shrunk: [], shrunkCount: 0,
       grown: [{ mac: CAMERA, ip: '192.168.1.40', name: null, flows: 500, before: 1, mover: null }] },
     agents: ['a', 'gone'].map(agentId => ({ agentId, comparable: true, bytesOut: 1, beforeBytesOut: 2 })),
+    apps: ['a', 'gone'].map(agentId => ({ agentId, processName: 'sync', bytesOut: 1, beforeBytesOut: 2 })),
   };
   async function get(path, run = async () => result) {
     const app = express();
@@ -259,6 +260,7 @@ describe('volume-changes route', () => {
     assert.equal(status, 200);
     assert.equal(body.devices.grown[0].name, 'cam');
     assert.deepEqual(body.agents.map(agent => agent.hostName), ['work']);
+    assert.deepEqual(body.apps.map(app => app.hostName), ['work']);
   });
 
   it('1日でない範囲、後ろの日、28日より前、古すぎる日を断る', async () => {

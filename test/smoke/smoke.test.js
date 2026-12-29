@@ -76,6 +76,7 @@ const PHASE2_JS_FILES = [
   'settings-ai.js', 'settings-security.js', 'settings-agents.js', 'agent-view.js',
   'daily-changes.js',
   'volume-changes.js',
+  'app-destinations.js',
   'ai-verdict.js',
   'ai-numbers.js',
   'recent-app-traffic.js',
@@ -1310,6 +1311,7 @@ test('how much more or less than another day: totals, lists, the other day and t
           flows: 1_900, before: 320, mover: { org: orgs[1], flows: 1_700, before: 120 } }] },
       agents: [{ agentId, hostName: 'work-mac', comparable: true, bytesOut: 8_400_000_000, beforeBytesOut: 6_040_000_000 },
         { agentId: agentId.replace('1', '2'), hostName: 'new-mac', comparable: false, bytesOut: 5, beforeBytesOut: 0 }],
+      apps: [{ agentId, hostName: 'work-mac', processName: 'An application with a rather long name Helper (Renderer)', bytesOut: 5_000_000_000, beforeBytesOut: 40_000_000 }],
     }) });
   });
   const logQueries = [];
@@ -1322,7 +1324,7 @@ test('how much more or less than another day: totals, lists, the other day and t
   await authPage(page);
   const section = page.locator('#volume-changes');
   await expect(section.locator('.volume-changes-totals .volume-changes-box')).toHaveCount(3);
-  await expect(section.locator('.volume-changes-list')).toHaveCount(4);
+  await expect(section.locator('.volume-changes-list')).toHaveCount(5);
   await expect(section.locator('.volume-changes-list').first().locator('.volume-changes-row')).toHaveCount(4);
   await section.locator('.volume-changes-all').click();
   await expect(section.locator('.volume-changes-list').first().locator('.volume-changes-row')).toHaveCount(5);
@@ -1351,7 +1353,7 @@ test('how much more or less than another day: totals, lists, the other day and t
   partial = true;
   await section.locator('[data-volume-against="7"]').click();
   await expect(section).toContainText('73%');
-  await expect(section.locator('.volume-changes-list')).toHaveCount(1);
+  await expect(section.locator('.volume-changes-list')).toHaveCount(2);
   expect(asked.at(-1).from).toBe(first.from);
   expect(new Date(asked.at(-1).against).getDay()).toBe(new Date(first.from).getDay());
   if (process.env.DAILY_CHANGES_SHOTS) {
@@ -1425,6 +1427,132 @@ test('top 10 apps by traffic: the ranking above the log, and one app\'s connecti
   await panel.locator('summary').click();
   await expect(rows.first()).toBeHidden();
   await expect(page.locator('#recent-traffic-lead')).toContainText('app-0');
+});
+
+test('app destinations: from the top 10 to where an app sent data, its breakdown, the log and back, from a phone up', async ({ page }) => {
+  if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
+  const agentId = '11111111-1111-4111-8111-111111111111';
+  const app = 'An application with a rather long name Helper (Renderer)';
+  await page.route(/\/api\/agents\/recent-traffic$/, route => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({ from: Date.now() - 1_800_000, to: Date.now(), totalApps: 1, apps: [{
+      agentId, hostName: 'work-mac', processName: app, flows: 20, flowsWithBytes: 20, bytesIn: 9e8, bytesOut: 4e7, privateBytes: 0,
+    }] }),
+  }));
+  const asked = [];
+  await page.route(/\/api\/agents\/app-destinations\?/, route => {
+    const query = new URL(route.request().url()).searchParams;
+    const [from, to] = [Number(query.get('from')), Number(query.get('to'))];
+    asked.push({ hours: (to - from) / 3_600_000, app: query.get('app') });
+    const day = to - from > 20 * 3_600_000;
+    const entry = (kind, name, bytesOut, bytesIn, more = {}) => ({
+      kind, name, address: null, threat: null, source: null, bytesOut, bytesIn, flows: 612, unsized: 0,
+      firstAt: from, lastAt: to, busy: null, mostOfPeriod: false, countries: ['US'], countryCount: 1, orgs: [name || 'x'],
+      before: day ? { bytesOut: bytesOut / 2, bytesIn, flows: 4 } : null, network: null, deviceName: null,
+      targets: Array.from({ length: 4 }, (_, n) => ({
+        host: n ? `upload-${n}.a-long-host-name-for-synchronising.example.net` : null, address: `198.51.100.${n}`, addresses: n + 1,
+        ports: [443, 8443, 8080], portCount: 3 + n, bytesOut, bytesIn, flows: 9, unsized: 0,
+      })), targetCount: 14, ...more,
+    });
+    const bars = day ? 24 : 12;
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({
+      agentId, app, hostName: 'work-mac', from, to, bucketMs: (to - from) / bars, recordedFrom: null,
+      total: { bytesOut: 512e6, bytesIn: 96e6, flows: 1284, unsized: 3, privateBytesOut: 1e6, privateBytesIn: 9e6, owners: 14, addresses: 230, newOwners: day ? 1 : null },
+      previous: day ? { state: 'full', bytesOut: 256e6, bytesIn: 91e6, flows: 1100 } : { state: 'short', bytesOut: null, bytesIn: null, flows: null },
+      sent: Array.from({ length: bars }, (_, n) => (n === 7 ? 4e8 : n * 1e6)), received: Array.from({ length: bars }, (_, n) => n * 1e6),
+      entries: [
+        entry('threat', '203.0.113.80', 2e4, 1e4, { address: '203.0.113.80', source: '192.0.2.10', threat: { source: 'URLhaus', tag: 'malware', matchType: 'ip', matchValue: '203.0.113.80' } }),
+        entry('owner', 'Example Hosting Company With A Long Name', 434e6, 13e6, { busy: { from, to: from + 3_600_000 } }),
+        entry('owner', 'Example (Cloud)', 6e7, 7e7, { orgs: ['Example (Cloud)', 'Example Cloud Asia'], before: day ? { bytesOut: 0, bytesIn: 0, flows: 0 } : null }),
+        entry('private', '192.0.2.4', 1e6, 9e6, { address: '192.0.2.4', deviceName: 'nas', network: 'LAN', countries: [], countryCount: 0 }),
+        entry('unknown', null, 1e5, 2e6, { countries: [], countryCount: 0, orgs: [] }),
+        ...Array.from({ length: 10 }, (_, n) => entry('owner', `Example ${n}`, 1e4 - n, 1e4)),
+      ],
+      rest: { count: 3, bytesOut: 100, bytesIn: 100, flows: 3 },
+    }) });
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await authPage(page);
+  await page.click('#btn-log');
+  await page.locator('.recent-traffic-to').click();
+  const view = page.locator('#app-destinations-container');
+  const cards = view.locator('.app-dest-card');
+  await expect(cards).toHaveCount(12);
+  expect(asked.at(-1)).toEqual({ hours: 1, app });
+  await expect(view.locator('[data-dest-period="1h"]')).toHaveAttribute('aria-pressed', 'true');
+  await view.locator('[data-dest-period="24h"]').click();
+  await expect(view.locator('.app-dest-totals')).toContainText('前の24時間は 256.0 MB（2倍）');
+  expect(asked.at(-1).hours).toBe(24);
+
+  // The listed destination stays first in either order.
+  await expect(cards.first()).toContainText('URLhaus');
+  await expect(cards.nth(1)).toContainText('Example Hosting');
+  await view.locator('[data-dest-order="bytesIn"]').click();
+  await expect(cards.first()).toContainText('URLhaus');
+  await expect(cards.nth(1)).toContainText('Example (Cloud)');
+  await cards.nth(1).locator('[aria-expanded]').click();
+  await expect(cards.nth(1).locator('.app-dest-targets > div')).toHaveCount(4);
+  await view.locator('.app-dest-all').click();
+  await expect(cards).toHaveCount(15);
+
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 667, height: 375 }, { width: 375, height: 812 }, { width: 320, height: 640 }]) {
+    await page.setViewportSize(viewport);
+    const layout = await view.locator('.app-destinations').evaluate(el => ({
+      page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      past: [...el.querySelectorAll('*')].filter(node => node.getBoundingClientRect().right > el.getBoundingClientRect().right + 0.5).length,
+      lowest: Math.min(...[...el.querySelectorAll('button')].map(node => node.getBoundingClientRect().height)),
+    }));
+    expect(layout.page, `page overflow at ${viewport.width}px`).toBeLessThanOrEqual(0);
+    expect(layout.past, `elements past the edge at ${viewport.width}px`).toBe(0);
+    expect(layout.lowest, 'buttons should be touchable').toBeGreaterThanOrEqual(43.5);
+    if (process.env.AI_NUMBER_SHOTS) {
+      await page.setViewportSize({ width: viewport.width, height: 2600 });
+      await page.screenshot({ path: `${process.env.AI_NUMBER_SHOTS}/dest-${viewport.width}.png` });
+    }
+  }
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await cards.first().getByRole('button', { name: '根拠を見る' }).click();
+  await expect(page.locator('#threat-detail-body')).toContainText('203.0.113.80');
+  await page.click('#threat-detail-close');
+  await view.locator('#app-destinations-back').click();
+  await expect(page.locator('#log-container')).toBeVisible();
+
+  // From a card to the log, narrowed to this app and that owner.
+  await page.locator('.recent-traffic-to').click();
+  await cards.nth(1).locator('.daily-changes-open').click();
+  await expect(page.locator('#log-container')).toBeVisible();
+  for (const column of ['app', 'org']) await expect(page.locator(`#log-container .log-search-icon[data-col="${column}"]`)).toHaveClass(/active/);
+});
+
+test('app destinations: a device without an Agent shows counts and says why there is no amount', async ({ page }) => {
+  if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
+  await page.route(/\/api\/device-destinations\?/, route => {
+    const query = new URL(route.request().url()).searchParams;
+    const [from, to] = [Number(query.get('from')), Number(query.get('to'))];
+    const entry = (name, flows, before) => ({
+      kind: 'owner', name, address: null, threat: null, source: null, countries: ['JP'], countryCount: 1, orgs: [name], flows, before, lastAt: to,
+      targets: [{ host: 'updates.example.net', address: '198.51.100.9', addresses: 1, ports: [443], portCount: 1, lastAt: to }], targetCount: 1,
+    });
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ mac: query.get('mac'), recorded: {
+      from, to, ip: '192.0.2.40', name: 'living-room-nas', vendor: null, recordedFrom: null, hasAgent: false, sharedMac: false,
+      total: { flows: 508, before: 398, owners: 2 }, previous: 'full',
+      entries: [entry('Example Update', 412, 398), entry('Example Hosting', 96, 0)], rest: { count: 0, flows: 0 },
+    } }) });
+  });
+  await page.setViewportSize({ width: 375, height: 812 });
+  await authPage(page);
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('egressview:destinations', { detail: { mac: '00:11:22:aa:bb:01', name: 'nas' } })));
+  const view = page.locator('#app-destinations-container');
+  await expect(view.locator('.app-dest-card')).toHaveCount(2);
+  await expect(view.locator('h3')).toContainText('living-room-nas');
+  await expect(view).toContainText('ルーターは通信の量を記録しない');
+  await expect(view).not.toContainText(/\d (B|KB|MB)/);
+  await expect(view.locator('.app-dest-card').nth(1)).toContainText('前の24時間には無かった相手');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  if (process.env.AI_NUMBER_SHOTS) await view.locator('.app-destinations').screenshot({ path: `${process.env.AI_NUMBER_SHOTS}/dest-device-375.png` });
+  await view.locator('#app-destinations-back').click();
+  await expect(page.locator('#ai-container')).toBeVisible();
 });
 
 test('muted Slack notifications: mute one from its row, see it listed, and turn it back on, from a phone up', async ({ page }) => {
@@ -2001,6 +2129,21 @@ test('sending application names and amounts to a cloud AI: chosen on its own, sa
       },
     }),
   }));
+  const destinationQueries = [];
+  await page.route(/\/api\/agents\/app-destinations\?/, route => {
+    const query = new URL(route.request().url()).searchParams;
+    destinationQueries.push(query);
+    const [start, end] = [Number(query.get('from')), Number(query.get('to'))];
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({
+      agentId, app: query.get('app'), hostName: 'work-mac', from: start, to: end, bucketMs: end - start, recordedFrom: null,
+      total: { bytesOut: 1, bytesIn: 1, flows: 1, unsized: 0, privateBytesOut: 0, privateBytesIn: 0, owners: 1, addresses: 1, newOwners: null },
+      previous: { state: 'short', bytesOut: null, bytesIn: null, flows: null }, sent: [1], received: [1],
+      entries: [{ kind: 'owner', name: 'Example', address: null, threat: null, source: null, bytesOut: 1, bytesIn: 1, flows: 1, unsized: 0,
+        firstAt: start, lastAt: end, busy: null, mostOfPeriod: true, countries: [], countryCount: 0, orgs: ['Example'], before: null,
+        network: null, deviceName: null, targets: [], targetCount: 0 }],
+      rest: { count: 0, bytesOut: 0, bytesIn: 0, flows: 0 },
+    }) });
+  });
   const logQueries = [];
   page.on('request', request => {
     const url = new URL(request.url());
@@ -2045,7 +2188,12 @@ test('sending application names and amounts to a cloud AI: chosen on its own, sa
   await expect(rows.nth(1)).toContainText('の An Application With A Long Name がインターネットへ送った量');
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   if (process.env.AI_NUMBER_SHOTS) await page.locator('.ai-analysis').screenshot({ path: `${process.env.AI_NUMBER_SHOTS}/sent-320.png` });
+  // An app's amount leads to where it went, for the period of the answer; the
+  // log is one press further.
   await rows.nth(1).click();
+  await expect(page.locator('#app-destinations-title')).toContainText('An Application With A Long Name');
+  await expect.poll(() => destinationQueries.at(-1)?.get('from')).toBe(String(from));
+  await page.locator('#app-destinations-container .daily-changes-open').first().click();
   await expect.poll(() => logQueries.some(query => query.get('sourceId') === agentId
     && Number(query.get('from')) === from)).toBe(true);
   await expect(page.locator('.log-search-icon[data-col="app"]:not([data-table])')).toHaveClass(/active/);

@@ -64,6 +64,9 @@ entry point; imports determine evaluation order and cache-busted asset URLs.
     analysis (P3-216, P3-195)
     - `volume-changes.js` — how much more or less than another day, for the day
       chosen in that list; opens the log through it
+    - `app-destinations.js` — where one app's traffic went and how much, or whom
+      a device without an Agent contacted (P3-216). It has no tab: the lists that
+      name an app send it an `egressview:destinations` event
 21. `recent-app-traffic.js` — the top 10 apps by traffic in the last 30 minutes,
     above the connection log (P3-216)
 22. `notif-mutes.js` — the muted Slack notifications above the detection log, and

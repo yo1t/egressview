@@ -279,6 +279,10 @@ function createRegistry() {
       agentId: z.string(), hostName: z.string().nullable(), comparable: z.boolean(),
       bytesOut: z.number(), beforeBytesOut: z.number(),
     }).strict()),
+    apps: z.array(z.object({
+      agentId: z.string(), hostName: z.string().nullable(), processName: z.string(),
+      bytesOut: z.number(), beforeBytesOut: z.number(),
+    }).strict()).max(12),
   }).strict(), { bounded: false });
 
   // GET /api/agents/app-bytes -- per enrolled Agent, at most 10 applications
@@ -322,6 +326,55 @@ function createRegistry() {
       bytesOut: z.number(),
       privateBytes: z.number(),
     }).strict()),
+  }).strict());
+
+  // GET /api/agents/app-destinations and /api/device-destinations -- whom one
+  // application, or one device only a router sees, communicated with. Listed:
+  // up to 20 on a threat list, and the first 40 of each order (`LIST_MAX`),
+  // with up to 10 names each; `rest` adds up what is left.
+  const threatMatch = z.object({
+    source: z.string(), tag: z.string().nullish(), matchType: z.string(), matchValue: z.string(),
+  }).passthrough().nullable();
+  const target = { host: z.string().nullable(), address: z.string(), addresses: z.number(), ports: z.array(z.number()).max(3), portCount: z.number() };
+  const destination = {
+    kind: z.enum(['threat', 'owner', 'private', 'special', 'unknown']),
+    name: z.string().nullable(), address: z.string().nullable(), threat: threatMatch, source: z.string().nullable(),
+    countries: z.array(z.string()).max(3), countryCount: z.number(), orgs: z.array(z.string()).max(12), targetCount: z.number(),
+  };
+  const amounts = { bytesOut: z.number(), bytesIn: z.number(), flows: z.number() };
+  registry.declare('GET /api/agents/app-destinations', 200, z.object({
+    agentId: z.string(), app: z.string(), hostName: z.string().nullable(),
+    from: z.number(), to: z.number(), bucketMs: z.number(), recordedFrom: z.number().nullable(),
+    total: z.object({
+      ...amounts, unsized: z.number(), privateBytesOut: z.number(), privateBytesIn: z.number(),
+      owners: z.number(), addresses: z.number(), newOwners: z.number().nullable(),
+    }).strict(),
+    previous: z.object({
+      state: z.enum(['full', 'sent', 'short', 'notKept']),
+      bytesOut: z.number().nullable(), bytesIn: z.number().nullable(), flows: z.number().nullable(),
+    }).strict(),
+    sent: z.array(z.number()).max(40), received: z.array(z.number()).max(40),
+    entries: z.array(z.object({
+      ...destination, ...amounts, unsized: z.number(), firstAt: z.number(), lastAt: z.number(),
+      busy: z.object({ from: z.number(), to: z.number() }).strict().nullable(), mostOfPeriod: z.boolean(),
+      before: z.object(amounts).strict().nullable(), network: z.string().nullable(), deviceName: z.string().nullable(),
+      targets: z.array(z.object({ ...target, ...amounts, unsized: z.number() }).strict()).max(10),
+    }).strict()).max(100),
+    rest: z.object({ count: z.number(), ...amounts }).strict(),
+  }).strict());
+  registry.declare('GET /api/device-destinations', 200, z.object({
+    mac: z.string(),
+    recorded: z.object({
+      from: z.number(), to: z.number(), ip: z.string(), name: z.string().nullable(), vendor: z.string().nullable(),
+      recordedFrom: z.number().nullable(), hasAgent: z.boolean(), sharedMac: z.boolean(),
+      total: z.object({ flows: z.number(), before: z.number().nullable(), owners: z.number() }).strict(),
+      previous: z.enum(['full', 'short', 'notKept']),
+      entries: z.array(z.object({
+        ...destination, flows: z.number().nullable(), before: z.number().nullable(), lastAt: z.number().nullable(),
+        targets: z.array(z.object({ ...target, lastAt: z.number() }).strict()).max(10),
+      }).strict()).max(60),
+      rest: z.object({ count: z.number(), flows: z.number() }).strict(),
+    }).strict().nullable(),
   }).strict());
 
   // GET /api/agents/inbound-probes -- per enrolled Agent, at most 20 senders

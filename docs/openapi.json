@@ -1929,6 +1929,520 @@
         }
       }
     },
+    "/api/agents/app-destinations": {
+      "get": {
+        "summary": "GET /api/agents/app-destinations",
+        "description": "Requires `auth.admin`. The request body is not described here.",
+        "security": [
+          {
+            "sessionCookie": [
+              "auth.admin"
+            ]
+          },
+          {
+            "apiToken": [
+              "auth.admin"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Declared by the server, and checked in CI.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "agentId": {
+                      "type": "string"
+                    },
+                    "app": {
+                      "type": "string"
+                    },
+                    "hostName": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "from": {
+                      "type": "number"
+                    },
+                    "to": {
+                      "type": "number"
+                    },
+                    "bucketMs": {
+                      "type": "number"
+                    },
+                    "recordedFrom": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "total": {
+                      "type": "object",
+                      "properties": {
+                        "bytesOut": {
+                          "type": "number"
+                        },
+                        "bytesIn": {
+                          "type": "number"
+                        },
+                        "flows": {
+                          "type": "number"
+                        },
+                        "unsized": {
+                          "type": "number"
+                        },
+                        "privateBytesOut": {
+                          "type": "number"
+                        },
+                        "privateBytesIn": {
+                          "type": "number"
+                        },
+                        "owners": {
+                          "type": "number"
+                        },
+                        "addresses": {
+                          "type": "number"
+                        },
+                        "newOwners": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "bytesOut",
+                        "bytesIn",
+                        "flows",
+                        "unsized",
+                        "privateBytesOut",
+                        "privateBytesIn",
+                        "owners",
+                        "addresses",
+                        "newOwners"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "previous": {
+                      "type": "object",
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "full",
+                            "sent",
+                            "short",
+                            "notKept"
+                          ]
+                        },
+                        "bytesOut": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "bytesIn": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "flows": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "state",
+                        "bytesOut",
+                        "bytesIn",
+                        "flows"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "sent": {
+                      "maxItems": 40,
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      }
+                    },
+                    "received": {
+                      "maxItems": 40,
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      }
+                    },
+                    "entries": {
+                      "maxItems": 100,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "threat",
+                              "owner",
+                              "private",
+                              "special",
+                              "unknown"
+                            ]
+                          },
+                          "name": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "address": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "threat": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "source": {
+                                    "type": "string"
+                                  },
+                                  "tag": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "matchType": {
+                                    "type": "string"
+                                  },
+                                  "matchValue": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "source",
+                                  "matchType",
+                                  "matchValue"
+                                ],
+                                "additionalProperties": {}
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "source": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "countries": {
+                            "maxItems": 3,
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "countryCount": {
+                            "type": "number"
+                          },
+                          "orgs": {
+                            "maxItems": 12,
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "targetCount": {
+                            "type": "number"
+                          },
+                          "bytesOut": {
+                            "type": "number"
+                          },
+                          "bytesIn": {
+                            "type": "number"
+                          },
+                          "flows": {
+                            "type": "number"
+                          },
+                          "unsized": {
+                            "type": "number"
+                          },
+                          "firstAt": {
+                            "type": "number"
+                          },
+                          "lastAt": {
+                            "type": "number"
+                          },
+                          "busy": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "from": {
+                                    "type": "number"
+                                  },
+                                  "to": {
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "from",
+                                  "to"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "mostOfPeriod": {
+                            "type": "boolean"
+                          },
+                          "before": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "bytesOut": {
+                                    "type": "number"
+                                  },
+                                  "bytesIn": {
+                                    "type": "number"
+                                  },
+                                  "flows": {
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "bytesOut",
+                                  "bytesIn",
+                                  "flows"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "network": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "deviceName": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "targets": {
+                            "maxItems": 10,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "host": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "address": {
+                                  "type": "string"
+                                },
+                                "addresses": {
+                                  "type": "number"
+                                },
+                                "ports": {
+                                  "maxItems": 3,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "number"
+                                  }
+                                },
+                                "portCount": {
+                                  "type": "number"
+                                },
+                                "bytesOut": {
+                                  "type": "number"
+                                },
+                                "bytesIn": {
+                                  "type": "number"
+                                },
+                                "flows": {
+                                  "type": "number"
+                                },
+                                "unsized": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "host",
+                                "address",
+                                "addresses",
+                                "ports",
+                                "portCount",
+                                "bytesOut",
+                                "bytesIn",
+                                "flows",
+                                "unsized"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "name",
+                          "address",
+                          "threat",
+                          "source",
+                          "countries",
+                          "countryCount",
+                          "orgs",
+                          "targetCount",
+                          "bytesOut",
+                          "bytesIn",
+                          "flows",
+                          "unsized",
+                          "firstAt",
+                          "lastAt",
+                          "busy",
+                          "mostOfPeriod",
+                          "before",
+                          "network",
+                          "deviceName",
+                          "targets"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "rest": {
+                      "type": "object",
+                      "properties": {
+                        "count": {
+                          "type": "number"
+                        },
+                        "bytesOut": {
+                          "type": "number"
+                        },
+                        "bytesIn": {
+                          "type": "number"
+                        },
+                        "flows": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "count",
+                        "bytesOut",
+                        "bytesIn",
+                        "flows"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "agentId",
+                    "app",
+                    "hostName",
+                    "from",
+                    "to",
+                    "bucketMs",
+                    "recordedFrom",
+                    "total",
+                    "previous",
+                    "sent",
+                    "received",
+                    "entries",
+                    "rest"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Observed under test. Shape observed under test, not a guarantee: responses are not validated on the way out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "x-observed": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No usable credential."
+          },
+          "403": {
+            "description": "Authenticated, but not permitted."
+          },
+          "404": {
+            "description": "Observed under test. Shape observed under test, not a guarantee: responses are not validated on the way out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "x-observed": true
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Observed under test. Shape observed under test, not a guarantee: responses are not validated on the way out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "x-observed": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/agents/details": {
       "get": {
         "summary": "GET /api/agents/details",
@@ -11422,6 +11936,345 @@
         }
       }
     },
+    "/api/device-destinations": {
+      "get": {
+        "summary": "GET /api/device-destinations",
+        "description": "Requires `auth.admin`. The request body is not described here.",
+        "security": [
+          {
+            "sessionCookie": [
+              "auth.admin"
+            ]
+          },
+          {
+            "apiToken": [
+              "auth.admin"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Declared by the server, and checked in CI.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mac": {
+                      "type": "string"
+                    },
+                    "recorded": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "from": {
+                              "type": "number"
+                            },
+                            "to": {
+                              "type": "number"
+                            },
+                            "ip": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "vendor": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "recordedFrom": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "hasAgent": {
+                              "type": "boolean"
+                            },
+                            "sharedMac": {
+                              "type": "boolean"
+                            },
+                            "total": {
+                              "type": "object",
+                              "properties": {
+                                "flows": {
+                                  "type": "number"
+                                },
+                                "before": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "owners": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "flows",
+                                "before",
+                                "owners"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "previous": {
+                              "type": "string",
+                              "enum": [
+                                "full",
+                                "short",
+                                "notKept"
+                              ]
+                            },
+                            "entries": {
+                              "maxItems": 60,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "threat",
+                                      "owner",
+                                      "private",
+                                      "special",
+                                      "unknown"
+                                    ]
+                                  },
+                                  "name": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "address": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "threat": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "source": {
+                                            "type": "string"
+                                          },
+                                          "tag": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "matchType": {
+                                            "type": "string"
+                                          },
+                                          "matchValue": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "source",
+                                          "matchType",
+                                          "matchValue"
+                                        ],
+                                        "additionalProperties": {}
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "source": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "countries": {
+                                    "maxItems": 3,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "countryCount": {
+                                    "type": "number"
+                                  },
+                                  "orgs": {
+                                    "maxItems": 12,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "targetCount": {
+                                    "type": "number"
+                                  },
+                                  "flows": {
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
+                                  },
+                                  "before": {
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
+                                  },
+                                  "lastAt": {
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
+                                  },
+                                  "targets": {
+                                    "maxItems": 10,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "host": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "address": {
+                                          "type": "string"
+                                        },
+                                        "addresses": {
+                                          "type": "number"
+                                        },
+                                        "ports": {
+                                          "maxItems": 3,
+                                          "type": "array",
+                                          "items": {
+                                            "type": "number"
+                                          }
+                                        },
+                                        "portCount": {
+                                          "type": "number"
+                                        },
+                                        "lastAt": {
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": [
+                                        "host",
+                                        "address",
+                                        "addresses",
+                                        "ports",
+                                        "portCount",
+                                        "lastAt"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "name",
+                                  "address",
+                                  "threat",
+                                  "source",
+                                  "countries",
+                                  "countryCount",
+                                  "orgs",
+                                  "targetCount",
+                                  "flows",
+                                  "before",
+                                  "lastAt",
+                                  "targets"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "rest": {
+                              "type": "object",
+                              "properties": {
+                                "count": {
+                                  "type": "number"
+                                },
+                                "flows": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "count",
+                                "flows"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "from",
+                            "to",
+                            "ip",
+                            "name",
+                            "vendor",
+                            "recordedFrom",
+                            "hasAgent",
+                            "sharedMac",
+                            "total",
+                            "previous",
+                            "entries",
+                            "rest"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "mac",
+                    "recorded"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Observed under test. Shape observed under test, not a guarantee: responses are not validated on the way out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "x-observed": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No usable credential."
+          },
+          "403": {
+            "description": "Authenticated, but not permitted."
+          }
+        }
+      }
+    },
     "/api/devices": {
       "get": {
         "summary": "GET /api/devices",
@@ -14765,6 +15618,41 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "apps": {
+                      "maxItems": 12,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "agentId": {
+                            "type": "string"
+                          },
+                          "hostName": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "processName": {
+                            "type": "string"
+                          },
+                          "bytesOut": {
+                            "type": "number"
+                          },
+                          "beforeBytesOut": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "agentId",
+                          "hostName",
+                          "processName",
+                          "bytesOut",
+                          "beforeBytesOut"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
@@ -14774,7 +15662,8 @@
                     "beforeTo",
                     "router",
                     "devices",
-                    "agents"
+                    "agents",
+                    "apps"
                   ],
                   "additionalProperties": false
                 }
@@ -15471,6 +16360,7 @@
       "GET /api/agent/threat-intel",
       "GET /api/agents",
       "GET /api/agents/app-bytes",
+      "GET /api/agents/app-destinations",
       "GET /api/agents/details",
       "GET /api/agents/inbound-probes",
       "GET /api/agents/outbound-candidates",
@@ -15494,6 +16384,7 @@
       "GET /api/connections/summary",
       "GET /api/connections/threat-counts",
       "GET /api/daily-changes",
+      "GET /api/device-destinations",
       "GET /api/devices",
       "GET /api/notes",
       "GET /api/notification-mutes",
