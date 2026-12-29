@@ -328,9 +328,13 @@ final class FullMonitoringCollector {
     private func consume(_ data: Data) -> Bool {
         guard isRunning else { return false }
         do {
-            let observations = data.isEmpty
+            var observations = data.isEmpty
                 ? []
                 : try FullMonitoringXPC.decoder().decode([ConnectionObservation].self, from: data)
+            // Before anything uses them, so the history, the log and the Hub
+            // all get the same name. Not with the reading turned off: a name
+            // read earlier is not brought back.
+            if readsServerName { observations = try store.carryingNames(to: observations) }
             if !observations.isEmpty {
                 let withoutBytes = observations.filter {
                     $0.bytesIn != nil && $0.bytesOut != nil && $0.bytesIn == 0 && $0.bytesOut == 0

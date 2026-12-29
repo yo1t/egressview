@@ -11,15 +11,16 @@ private let flow = UUID(uuidString: "00000000-0000-0000-0000-0000000000f1")!
 private let base = Date(timeIntervalSince1970: 1_800_000_000)
 
 private func report(
-    start: TimeInterval, end: TimeInterval, bytesOut: UInt64? = nil, flowID: UUID? = flow
+    start: TimeInterval, end: TimeInterval, bytesOut: UInt64? = nil, flowID: UUID? = flow,
+    name: String? = nil, localPort: UInt16 = 55_264, remoteAddress: String = "203.0.113.5", processID: Int32 = 4_201
 ) -> ConnectionObservation {
     ConnectionObservation(
         networkProtocol: .udp,
         localAddress: "192.0.2.10",
-        localPort: 55_264,
-        remoteAddress: "203.0.113.5",
+        localPort: localPort,
+        remoteAddress: remoteAddress,
         remotePort: 52_217,
-        processID: 4_201,
+        processID: processID,
         processName: "rapportd",
         bundleID: nil,
         firstObservedAt: base.addingTimeInterval(start),
@@ -28,6 +29,7 @@ private func report(
         bytesOut: bytesOut,
         collector: .networkExtension,
         confidence: .exact,
+        remoteHostname: name,
         flowID: flowID
     )
 }
@@ -180,6 +182,49 @@ final class FlowEpisodeStoreTests: XCTestCase {
         XCTAssertEqual(try reopened.statistics().rawCount, 2)
     }
 
+    // MARK: - The name of a flow that was open when the extension restarted
+
+    private func carried(_ report: ConnectionObservation, by store: ObservationStore) throws -> String? {
+        try XCTUnwrap(store.carryingNames(to: [report]).first).remoteHostname
+    }
+
+    func test再起動で開き直された接続は前の名前を引き継ぎ終了報告にも付く() throws {
+        let store = try store()
+        try store.append([report(start: 0, end: 0, name: "www.example.com")])
+        // Restarted twice while it was open.
+        for start in [600.0, 1_200] {
+            let again = try store.carryingNames(to: [report(start: start, end: start)])
+            XCTAssertEqual(again.map(\.remoteHostname), ["www.example.com"])
+            XCTAssertEqual(again.first?.flowID, flow)
+            try store.append(again)
+        }
+        let closing = try store.carryingNames(to: [report(start: 1_200, end: 1_300, bytesOut: 5)])
+        XCTAssertEqual(closing.map(\.remoteHostname), ["www.example.com"])
+        XCTAssertEqual(closing.map(\.bytesOut), [5])
+        XCTAssertEqual(closing.map(\.lastObservedAt), [base.addingTimeInterval(1_300)])
+        try store.append(closing)
+        let rows = try store.observations()
+        XCTAssertEqual(rows.count, 3)
+        XCTAssertEqual(Set(rows.map(\.remoteHostname)), ["www.example.com"])
+    }
+
+    func test別の接続や閉じた接続や古い接続からは名前を引き継がない() throws {
+        let store = try store()
+        try store.append([report(start: 0, end: 0, name: "www.example.com")])
+        XCTAssertEqual(try carried(report(start: 60, end: 60), by: store), "www.example.com")
+        XCTAssertEqual(try carried(report(start: 60, end: 60, localPort: 0), by: store), "www.example.com")
+        XCTAssertEqual(try carried(report(start: 60, end: 60, name: "other.example"), by: store), "other.example")
+        XCTAssertNil(try carried(report(start: 60, end: 60, flowID: UUID()), by: store))
+        XCTAssertNil(try carried(report(start: 60, end: 60, flowID: nil), by: store))
+        XCTAssertNil(try carried(report(start: 60, end: 60, localPort: 55_265), by: store))
+        XCTAssertNil(try carried(report(start: 60, end: 60, remoteAddress: "203.0.113.6"), by: store))
+        XCTAssertNil(try carried(report(start: 60, end: 60, processID: 4_202), by: store))
+        XCTAssertNil(try carried(report(start: 86_401, end: 86_401), by: store))
+        XCTAssertNil(try carried(report(start: -1, end: -1), by: store))
+        try store.append([report(start: 0, end: 30, bytesOut: 1, name: "www.example.com")])
+        XCTAssertNil(try carried(report(start: 60, end: 60), by: store))
+    }
+
     /// None of them may read the whole history: they run for every report.
     func test接続を探す問い合わせはどれも索引を使う() throws {
         let store = try store()
@@ -188,6 +233,7 @@ final class FlowEpisodeStoreTests: XCTestCase {
         for (sql, index) in [
             (ObservationStore.sameEpisodeSQL, "observations_flow_episode (flow_episode=? AND flow_id=?)"),
             (ObservationStore.latestOpenEpisodeSQL, "observations_open_flow (flow_id=?)"),
+            (ObservationStore.openFlowNameSQL, "observations_open_flow (flow_id=?)"),
             (ObservationStore.recentFlowIDsSQL, "observations_flow_episode (flow_episode>?)"),
         ] {
             let plan = try query("EXPLAIN QUERY PLAN " + sql, at: url, column: 3).joined(separator: "\n")

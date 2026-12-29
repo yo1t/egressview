@@ -4590,6 +4590,59 @@ public final class ObservationStore: @unchecked Sendable {
     ORDER BY flow_episode DESC LIMIT 1
     """
 
+    /// The same reports, with the name a flow was recorded under before the
+    /// extension restarted.
+    ///
+    /// A name is only said in a connection's first message. When the extension
+    /// restarts, as it does on every update, macOS hands it an open QUIC flow
+    /// again as a new one, after that message: the flow got a second row
+    /// showing an address instead of the name. On one Mac this was 88
+    /// connections in two weeks (2026-12-29, P3-227).
+    ///
+    /// Nothing is guessed. It has to be the same flow id, program, destination
+    /// and local port, still open in the records, within `nameCarryWindow`.
+    /// A name the report has itself is kept.
+    public func carryingNames(
+        to observations: [ConnectionObservation]
+    ) throws -> [ConnectionObservation] {
+        guard observations.contains(where: { $0.flowID != nil && $0.remoteHostname == nil }) else {
+            return observations
+        }
+        return try lock.withLock {
+            let statement = try prepare(Self.openFlowNameSQL)
+            defer { sqlite3_finalize(statement) }
+            return observations.map { observation in
+                guard let flowID = observation.flowID, observation.remoteHostname == nil else { return observation }
+                sqlite3_reset(statement)
+                bindText(statement, 1, flowID.uuidString)
+                let start = observation.firstObservedAt.timeIntervalSince1970
+                sqlite3_bind_double(statement, 2, start)
+                sqlite3_bind_double(statement, 3, start - Self.nameCarryWindow)
+                bindText(statement, 4, observation.networkProtocol.rawValue)
+                bindText(statement, 5, observation.remoteAddress)
+                sqlite3_bind_int64(statement, 6, Int64(observation.remotePort))
+                sqlite3_bind_int64(statement, 7, Int64(observation.processID))
+                sqlite3_bind_int64(statement, 8, Int64(observation.localPort))
+                guard sqlite3_step(statement) == SQLITE_ROW, let name = text(statement, 0) else { return observation }
+                return observation.named(name)
+            }
+        }
+    }
+
+    static let nameCarryWindow: TimeInterval = 24 * 60 * 60
+    /// Includes the row of this very time the flow was open, so its closing
+    /// report carries the name to the Hub as well. The `+` keeps the planner
+    /// on the index of open flows.
+    static let openFlowNameSQL = """
+    SELECT remote_hostname FROM observations
+    WHERE flow_id = ?1 AND bytes_in IS NULL AND bytes_out IS NULL
+      AND +flow_episode <= ?2 AND +flow_episode >= ?3
+      AND network_protocol = ?4 AND remote_address = ?5 AND remote_port = ?6 AND process_id = ?7
+      AND (local_port = ?8 OR local_port = 0 OR ?8 = 0)
+      AND remote_hostname <> ''
+    ORDER BY +flow_episode DESC LIMIT 1
+    """
+
     /// Country history counts connections, not opening/closing reports. Merge
     /// duplicate reports in this batch and exclude flows already present in
     /// SQLite before updating the period-independent country counters.
