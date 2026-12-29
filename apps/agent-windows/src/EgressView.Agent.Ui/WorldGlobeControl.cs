@@ -33,7 +33,7 @@ public sealed partial class WorldGlobeControl : FrameworkElement
     public WorldGlobeControl()
     {
         longitude = home?.Longitude ?? 0;
-        timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+        timer = FrameTimer.Every(TimeSpan.FromMilliseconds(200));
         timer.Tick += (_, _) => Advance();
         moving = new MovingLayer(this);
         PrepareSphere();
@@ -149,8 +149,12 @@ public sealed partial class WorldGlobeControl : FrameworkElement
         else timer.Stop();
     }
 
+    /// For render-check.
+    internal int FramesTurned { get; private set; }
+
     private void Advance()
     {
+        FramesTurned++;
         var now = DateTimeOffset.UtcNow;
         longitude = EgressView.Agent.Core.GlobePresentation.AdvanceLongitude(
             longitude, now - previousFrame, degreesPerSecond);

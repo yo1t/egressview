@@ -19,7 +19,7 @@ public sealed class WorldCountryMapControl : FrameworkElement
 
     public WorldCountryMapControl()
     {
-        glowTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1d / 15) };
+        glowTimer = FrameTimer.Every(TimeSpan.FromSeconds(1d / 15));
         glowTimer.Tick += (_, _) => { InvalidateVisual(); ReconcileGlowTimer(); };
         IsVisibleChanged += (_, _) => ReconcileGlowTimer();
         Unloaded += (_, _) => glowTimer.Stop();

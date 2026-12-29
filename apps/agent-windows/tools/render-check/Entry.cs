@@ -478,6 +478,7 @@ internal static class Entry
             VerifyInsightsRedrawKeepsWhatIsOpen();
             VerifyAiAnswer(output);
             VerifyDecoyPulseCanBeSeen(output);
+            VerifyGlobeTurnsWhileTheMouseMoves();
         }
         finally { (AgentSettings.WindowWidth, AgentSettings.WindowHeight) = (keptWidth, keptHeight); }
         foreach (var width in new[] { 630, 340 })
@@ -1181,6 +1182,34 @@ internal static class Entry
         var answer = System.Text.Json.JsonSerializer.SerializeToElement(new { decoyWatch = new { state = DecoyWatch.Watching, attempts = tried, internet = new InternetStatus(true, came, "192.0.2") } });
         Must(DecoyWatchStatus.From(answer).ShownInternet is { Direct: true, Network: "192.0.2", Arrivals: { Requests: 1284, DecoyPorts.Count: 2 } }, "The window must read what the service says about the internet.");
         Must(DecoyWatchStatus.From(System.Text.Json.JsonSerializer.SerializeToElement(new { decoyWatch = new { state = DecoyWatch.Watching, attempts = tried } })).Internet is null, "An older service says nothing about the internet.");
+    }
+
+    /// A moving mouse keeps input waiting. The globe turned on a timer that
+    /// ran only when none was, and all but stopped.
+    private static void VerifyGlobeTurnsWhileTheMouseMoves()
+    {
+        var globe = new WorldGlobeControl { FramesPerSecond = 5 };
+        var host = new Window { Content = globe, Width = 400, Height = 400, Left = -20000, Top = -20000, ShowActivated = false, ShowInTaskbar = false };
+        host.Show();
+        try
+        {
+            host.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            var before = globe.FramesTurned;
+            var frame = new System.Windows.Threading.DispatcherFrame();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            void Move()
+            {
+                if (clock.Elapsed < TimeSpan.FromSeconds(2)) host.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, Move);
+                else frame.Continue = false;
+            }
+            Move();
+            System.Windows.Threading.Dispatcher.PushFrame(frame);
+            var turned = globe.FramesTurned - before;
+            Console.WriteLine($"globe-under-input: {turned} frames in 2 seconds of input");
+            // Ten are asked for; a slow CI machine may manage fewer.
+            if (turned < 4) throw new InvalidOperationException($"The globe turned {turned} times in two seconds while input kept coming.");
+        }
+        finally { host.Close(); }
     }
 
     private static void VerifyDecoyPulseCanBeSeen(string output)
