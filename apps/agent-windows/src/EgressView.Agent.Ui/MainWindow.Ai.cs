@@ -84,14 +84,15 @@ public partial class MainWindow
     private void EnableAsking()
     {
         if (AiAskButtons is null) return;
-        AiAskButtons.IsEnabled = !StopAiButton.IsEnabled && !BedrockNeedsSignIn;
+        InsightPickers.IsEnabled = !StopAiButton.IsEnabled && !switchingAi;
+        AiAskButtons.IsEnabled = InsightPickers.IsEnabled && !BedrockNeedsSignIn;
         AskAiButton.IsEnabled = !string.IsNullOrWhiteSpace(AiQuestion.Text);
     }
 
     /// <param name="readsPeriod">Off for the buttons, which are about the period selected in the window.</param>
     private async Task AskAiAsync(string asked, bool readsPeriod = true)
     {
-        if (StopAiButton.IsEnabled) return;
+        if (StopAiButton.IsEnabled || switchingAi) return;
         if (!AgentSettings.AiEnabled(SelectedAiProvider().ToString()) || currentAnalysis is null || previousAnalysis is null)
         { AiStatus.Text = LocalizationManager.Text("ConfigureAiFirst"); return; }
         if (BedrockNeedsSignIn) { AiStatus.Text = LocalizationManager.Text("AwsSignInRequired"); RefreshAiBedrockSignIn(); return; }

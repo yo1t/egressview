@@ -470,6 +470,7 @@ internal static class Entry
             VerifyDashboardFollowsWindowHeight();
             VerifySettingsSectionsLineUp(application);
             VerifyAwsSettingsFollowTheSignIn();
+            VerifyAiPickers(output);
             VerifyLogKeepsItsRows();
             VerifyFindingCardOpens();
             VerifyChangeTicker();
@@ -2193,6 +2194,143 @@ internal static class Entry
         Call("ResumeBedrockAfterSignInAsync");
         Console.WriteLine($"aws-settings: {accounts.Items.Count} accounts, {roles.Items.Count} roles, \"{status.Text}\"");
         if (faults.Count > 0) throw new InvalidOperationException($"Settings and Insights disagree about the AWS sign-in: {string.Join("; ", faults)}");
+    }
+
+    /// A made-up AWS with three Regions: Virginia offers the model as us.,
+    /// Ireland only as global., and Nova has not been enabled in the account.
+    private sealed class BedrockRegions : System.Net.Http.HttpMessageHandler
+    {
+        public List<string> Tests { get; } = [];
+
+        protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var uri = request.RequestUri!;
+            string Profiles(params string[] geographies) => "{\"inferenceProfileSummaries\":[" + string.Join(',', geographies.Select(item => $"{{\"inferenceProfileId\":\"{item}.anthropic.claude-sonnet-5\"}}")) + "]}";
+            var (status, body) = uri.AbsolutePath switch
+            {
+                "/assignment/accounts" => (200, """{"accountList":[{"accountId":"123456789012","accountName":"Sandbox"}]}"""),
+                "/assignment/roles" => (200, """{"roleList":[{"roleName":"RenderCheck"}]}"""),
+                "/federation/credentials" => (200, """{"roleCredentials":{"accessKeyId":"ASIAROLE","secretAccessKey":"made-up","sessionToken":"made-up","expiration":4102444800000}}"""),
+                "/foundation-models" => (200, """{"modelSummaries":[{"modelId":"amazon.nova-pro-v1:0"}]}"""),
+                "/inference-profiles" => (200, uri.Host.Contains("us-east-1") ? Profiles("global", "us") : uri.Host.Contains("eu-west-1") ? Profiles("global") : Profiles("global", "jp")),
+                var path when path.EndsWith("/converse", StringComparison.Ordinal) => Converse(uri),
+                _ => (404, "{}"),
+            };
+            return Task.FromResult(new System.Net.Http.HttpResponseMessage((System.Net.HttpStatusCode)status) { Content = new System.Net.Http.StringContent(body) });
+        }
+
+        private (int, string) Converse(Uri uri)
+        {
+            Tests.Add($"{uri.Host.Split('.')[1]} {Uri.UnescapeDataString(uri.AbsolutePath.Split('/')[2])}");
+            return Tests[^1].Contains("nova", StringComparison.Ordinal)
+                ? (403, """{"message":"Model access is denied due to IAM user or service role is not authorized to perform the required AWS Marketplace actions (aws-marketplace:ViewSubscriptions, aws-marketplace:Subscribe) to enable access to this model. Refer to the Amazon Bedrock documentation for further details."}""")
+                : (200, """{"output":{"message":{"role":"assistant","content":[{"text":"OK"}]}},"usage":{"inputTokens":1,"outputTokens":1}}""");
+        }
+    }
+
+    /// The boxes at the top of Insights change what answers, and test it only
+    /// where sending was agreed to. Neither AWS nor this user's settings are
+    /// touched: both are stand-ins.
+    private static void VerifyAiPickers(string output)
+    {
+        const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        const string Portal = "https://d-1234567890.awsapps.com/start", Tokyo = "ap-northeast-1", Virginia = "us-east-1", Ireland = "eu-west-1";
+        const string Sonnet = "anthropic.claude-sonnet-5";
+        var saved = AgentSettings.Substitute = new Dictionary<string, string>
+        {
+            ["AiProvider"] = "Bedrock", ["AiEnabledBedrock"] = "1", ["AiCloudConsentBedrock"] = "1", ["AiModelBedrock"] = "jp." + Sonnet,
+            ["BedrockStartUrl"] = Portal, ["BedrockSsoRegion"] = Tokyo, ["BedrockRegion"] = Tokyo, ["BedrockAccountId"] = "123456789012", ["BedrockRoleName"] = "RenderCheck",
+        };
+        try
+        {
+            var window = new MainWindow();
+            void Set(string name, object value) => typeof(MainWindow).GetField(name, Hidden)!.SetValue(window, value);
+            object? Get(string name) => typeof(MainWindow).GetField(name, Hidden)!.GetValue(window);
+            T Find<T>(string name) => (T)window.FindName(name)!;
+            void Settle() { do window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle); while ((bool)Get("switchingAi")!); }
+            var aws = new BedrockRegions();
+            var until = DateTimeOffset.UtcNow.AddHours(8);
+            var session = new AwsSsoStoredSession(new AwsSsoConfiguration(Portal, Tokyo), new AwsSsoRegistration("client", "secret", until), new AwsSsoToken("token", until, null));
+            var json = System.Text.Json.JsonSerializer.Serialize(session, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase });
+            Set("awsSessionValue", new AwsSsoSession(new AwsSsoClient(new AwsHttp(aws)), new AwsSignInInMemory(json)));
+            Set("bedrockClientValue", new BedrockClient(new AwsHttp(aws)));
+            Set("loadingSettings", true);
+            Find<System.Windows.Controls.ComboBox>("AiProviderChoice").SelectedIndex = 3;
+            typeof(MainWindow).GetMethod("LoadBedrockSettings", Hidden)!.Invoke(window, null);
+            Set("loadingSettings", false);
+            Settle();
+
+            var provider = Find<System.Windows.Controls.ComboBox>("InsightProviderChoice");
+            var region = Find<System.Windows.Controls.ComboBox>("InsightRegionChoice");
+            var model = Find<System.Windows.Controls.ComboBox>("InsightModelChoice");
+            var badge = Find<TextBlock>("AiProviderStatus");
+            var faults = new List<string>();
+            void Expect(string when, string wantRegion, string? wantModel, bool enabled, int tests)
+            {
+                var code = System.Text.RegularExpressions.Regex.Match(region.SelectedItem?.ToString() ?? "", "Code = ([a-z0-9-]+)").Groups[1].Value;
+                if (code != wantRegion || model.SelectedItem as string != wantModel || AgentSettings.AiEnabled("Bedrock") != enabled || aws.Tests.Count != tests)
+                    faults.Add($"{when}: {code} {model.SelectedItem ?? "no model"}, enabled {AgentSettings.AiEnabled("Bedrock")}, tests [{string.Join(", ", aws.Tests)}], \"{badge.Text}\"");
+            }
+            void Region(string code) { region.SelectedItem = region.Items.Cast<object>().First(item => item.ToString()!.Contains($"Code = {code},", StringComparison.Ordinal)); Settle(); }
+            string Words(string key, params object[] values) => string.Format(System.Globalization.CultureInfo.CurrentCulture, LocalizationManager.Text(key), values);
+
+            Expect("opened", Tokyo, "jp." + Sonnet, true, 0);
+            if (region.Visibility != Visibility.Visible || !region.IsEnabled) faults.Add("the Region cannot be chosen");
+            SaveHeader("ready");
+            Region(Virginia);
+            Expect("to Virginia", Virginia, "us." + Sonnet, true, 1);
+            if (saved["BedrockRegion"] != Virginia || saved["AiModelBedrock"] != "us." + Sonnet) faults.Add("the change was not kept");
+            Region(Ireland);
+            Expect("to Ireland, which has it only as global.", Ireland, null, false, 1);
+            if (badge.Text != Words("AiModelNotInRegion", Ireland)) faults.Add($"Ireland says \"{badge.Text}\"");
+            SaveHeader("not-offered");
+            Region(Tokyo);
+            Expect("back to Tokyo", Tokyo, "jp." + Sonnet, true, 2);
+            model.SelectedItem = "amazon.nova-pro-v1:0"; Settle();
+            Expect("a model nobody has enabled", Tokyo, "amazon.nova-pro-v1:0", false, 3);
+            if (!badge.Text.StartsWith(LocalizationManager.Text("AwsModelNotEnabled").Split('\n')[0], StringComparison.Ordinal)) faults.Add($"not enabled says \"{badge.Text}\"");
+            SaveHeader("not-enabled");
+
+            // Without the agreement nothing is sent; Settings asks for it.
+            saved["AiCloudConsentBedrock"] = "0";
+            model.SelectedItem = "jp." + Sonnet; Settle();
+            Expect("without consent", Tokyo, "jp." + Sonnet, false, 3);
+            if (badge.Text != LocalizationManager.Text("AiSwitchFinishInSettings")) faults.Add($"without consent says \"{badge.Text}\"");
+
+            // A look at another provider leaves one that works switched on.
+            saved["AiCloudConsentBedrock"] = "1";
+            model.SelectedItem = "global." + Sonnet; Settle();
+            Expect("global. chosen by the person", Tokyo, "global." + Sonnet, true, 4);
+            saved["AiEnabledAnthropic"] = "1"; saved["AiModelAnthropic"] = AgentAiClient.AnthropicModels[^1];
+            provider.SelectedIndex = 2; Settle();
+            if (saved["AiProvider"] != "Anthropic" || saved["AiEnabledAnthropic"] != "1" || region.Visibility == Visibility.Visible || model.SelectedItem as string != AgentAiClient.AnthropicModels[^1])
+                faults.Add($"Anthropic: provider {saved["AiProvider"]}, enabled {saved["AiEnabledAnthropic"]}, {model.SelectedItem}");
+            provider.SelectedIndex = 1; Settle();
+            if (saved["AiProvider"] != "Anthropic" || badge.Text != LocalizationManager.Text("AiSwitchFinishInSettings")) faults.Add($"OpenAI, not set up: \"{badge.Text}\"");
+            provider.SelectedIndex = 3; Settle();
+            Expect("back to Bedrock", Tokyo, "global." + Sonnet, true, 4);
+            if (saved["AiProvider"] != "Bedrock") faults.Add("Bedrock was not kept");
+            Console.WriteLine($"ai-pickers: {string.Join(", ", aws.Tests)}");
+            if (faults.Count > 0) throw new InvalidOperationException($"The boxes at the top of Insights are wrong: {string.Join("; ", faults)}");
+
+            // The tab as it is now, at both sizes.
+            void SaveHeader(string name)
+            {
+                foreach (var (width, height) in new[] { (1400, 420), (960, 420) })
+                {
+                    var insights = window.InsightsList;
+                    var parent = (Grid)insights.Parent;
+                    parent.Children.Remove(insights);
+                    insights.SetResourceReference(Control.ForegroundProperty, "TextPrimaryBrush");
+                    insights.SetResourceReference(Control.BackgroundProperty, "AppBackgroundBrush");
+                    Save(insights, width, height, Path.Combine(output, $"ai-pickers-{name}-{width}.png"));
+                    ((Grid)insights.Parent).Children.Remove(insights);
+                    insights.Width = insights.Height = double.NaN;
+                    parent.Children.Insert(0, insights);
+                }
+            }
+        }
+        finally { AgentSettings.Substitute = null; }
     }
 
     /// The connection log stays readable under the chart of the busiest apps:

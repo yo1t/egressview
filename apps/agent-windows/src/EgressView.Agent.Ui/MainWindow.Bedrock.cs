@@ -120,6 +120,7 @@ public partial class MainWindow
         if (why is not null) BedrockSignInStatus.Text = LocalizationManager.Text(why);
         else if (signedIn && BedrockSignInStatus.Text.Length == 0)
             BedrockSignInStatus.Text = string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("BedrockSignedInTo"), AwsSession.SignedInConfiguration!.StartUrl);
+        RefreshAiPickers();
     }
 
     private void BedrockSignInField_Changed(object sender, EventArgs e)
@@ -496,15 +497,18 @@ public partial class MainWindow
         InvalidateSelectedAiConfiguration();
     }
 
-    private async Task LoadBedrockModelsAsync()
+    /// What the Region offers, or null when it could not be read.
+    private async Task<BedrockCatalog?> LoadBedrockModelsAsync()
     {
-        if (SelectedBedrockAccount() is not { } account || SelectedBedrockRole() is not { } role || SelectedRegion(BedrockRegionChoice) is not { } region) return;
+        if (SelectedBedrockAccount() is not { } account || SelectedBedrockRole() is not { } role || SelectedRegion(BedrockRegionChoice) is not { } region) return null;
         var generation = ++bedrockModelGeneration;
+        BedrockCatalog? listed = null;
         BedrockModelStatus.Text = string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("BedrockListingModels"), region);
         try
         {
             var catalog = await WithRoleCredentialsAsync(account, role, credentials => Bedrock.CatalogAsync(region, credentials, lifetime.Token));
-            if (generation != bedrockModelGeneration) return;
+            if (generation != bedrockModelGeneration) return null;
+            listed = catalog;
             var chosen = SelectedBedrockModel();
             if (chosen.Length == 0) chosen = AgentSettings.AiModel(nameof(AiProviderKind.Bedrock));
             if (chosen.Length == 0 || !catalog.Models.Contains(chosen) && AgentSettings.AiModel(nameof(AiProviderKind.Bedrock)) != chosen)
@@ -521,16 +525,17 @@ public partial class MainWindow
         catch (OperationCanceledException) { }
         catch (AwsException error)
         {
-            if (generation != bedrockModelGeneration) return;
+            if (generation != bedrockModelGeneration) return null;
             BedrockModelStatus.Text = DescribeAwsFailure(error) + " " + LocalizationManager.Text("BedrockModelHint");
             if (error.Kind == AwsFailureKind.SignInRequired) HandleBedrockSetupFailure(error);
         }
         catch (Exception error) when (IsNoConnection(error))
         {
-            if (generation != bedrockModelGeneration) return;
+            if (generation != bedrockModelGeneration) return null;
             BedrockModelStatus.Text = LocalizationManager.Text("AwsNotReached");
         }
         RefreshBedrockSteps();
+        return listed;
     }
 
     /// AWS could not be reached at all. These lists are filled from event
@@ -633,6 +638,7 @@ public partial class MainWindow
             AwsFailureKind.CredentialsExpired => Text("AwsCredentialsExpired"),
             AwsFailureKind.RoleDenied => Text("AwsRoleDenied"),
             AwsFailureKind.AccessDenied => error.Reason.Length > 0 ? Format("AwsAccessDeniedReason", error.Reason) : Text("AwsAccessDenied"),
+            AwsFailureKind.ModelNotEnabled => Format("AwsModelNotEnabled", error.Reason),
             AwsFailureKind.Rejected => error.Reason.Length > 0 ? Format("AwsRejectedReason", error.Reason) : Text("AwsRejected"),
             AwsFailureKind.Throttled => Text("AwsThrottled"),
             AwsFailureKind.OutputLimitReached => Format("AwsOutputLimit", error.Tokens ?? BedrockClient.MaximumOutputTokens),

@@ -60,6 +60,10 @@ In **Settings > AI analysis**, choose **Amazon Bedrock** and follow the three st
 2. **Choose the account and role.** Chosen for you when there is only one.
 3. **Choose a model and test it.** The Bedrock Region starts as the Identity Center Region, and one model is already picked from the list. Confirm the consent and press **Save and test**.
 
+From 0.1.231 the provider, Region and model can also be changed at the top of the Insights tab. Once you have agreed to send, a change is tested right away (no observation data is sent; the test itself may be charged). After a change of Region the same model is used under the id that Region offers, never `global.` unless you chose it.
+
+If the Agent says that a model is not enabled in your AWS account yet, an administrator opens it in the Model catalog of the Bedrock console and uses it once in the playground. It then works for the whole account.
+
 How the sign-in is kept:
 
 - You type your password on AWS's page; the Agent never sees it.
