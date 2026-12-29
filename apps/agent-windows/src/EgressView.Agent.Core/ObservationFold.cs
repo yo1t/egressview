@@ -49,6 +49,7 @@ public static class ObservationFold
                 // not carry it must not erase what the conversation knows.
                 ProcessName = existing.ProcessName ?? observation.ProcessName,
                 RemoteHostname = existing.RemoteHostname ?? observation.RemoteHostname,
+                HostnameSource = existing.RemoteHostname is null ? observation.HostnameSource : existing.HostnameSource,
                 CountryCode = existing.CountryCode ?? observation.CountryCode,
                 InterfaceId = existing.InterfaceId ?? observation.InterfaceId,
             };

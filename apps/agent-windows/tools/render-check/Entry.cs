@@ -599,14 +599,21 @@ internal static class Entry
             index % 2 == 0 ? "UDP" : "TCP", "192.0.2.1", 50_000, "224.0.0.251", 5353, index,
             index % 3 == 0 ? "Creative Cloud UI Helper" : "ChatGPT", 256 + index, 1_024 + index,
             ObservationLayer.Logical, null, "etw", index % 4 == 1 ? "egressviewagentdistribution-artifacts.s3.ap-northeast-1.amazonaws.com" : "edge-mqtt.facebook.com", "IE",
-            EndedAt: new DateTimeOffset(2026, 12, 20, 23, 59, index % 60, TimeSpan.FromHours(9))))).ToArray();
+            EndedAt: new DateTimeOffset(2026, 12, 20, 23, 59, index % 60, TimeSpan.FromHours(9)),
+            HostnameSource: (index % 4) switch { 0 => HostnameSources.Connection, 1 => HostnameSources.Dns, 2 => HostnameSources.DnsSeveral, _ => null }))).ToArray();
         VerifyLogFilters();
+        void UseStrings(string language)
+        {
+            application.Resources.MergedDictionaries.Remove(application.Resources.MergedDictionaries.First(dictionary => dictionary.Source?.OriginalString.Contains("Strings.", StringComparison.Ordinal) == true));
+            application.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri($"pack://application:,,,/EgressView.Agent.Ui;component/Resources/Strings.{language}.xaml") });
+        }
         // At the usual and the smallest window width, with the longest dates.
         var logCulture = System.Globalization.CultureInfo.CurrentCulture;
         foreach (var (width, height) in new[] { (1400, 900), ((int)MainWindow.MinimumWindowWidth - 64, 600) })
         foreach (var culture in new[] { "ja-JP", "en-US" })
         {
             System.Globalization.CultureInfo.CurrentCulture = new(culture);
+            UseStrings(culture == "ja-JP" ? "ja" : "en");
             var logWindow = new MainWindow();
             var logTab = (TabItem)logWindow.MainTabs.Items[2];
             var logPage = (Grid)logTab.Content;
@@ -616,6 +623,19 @@ internal static class Entry
             logTab.Content = null;
             logPage.SetValue(System.Windows.Documents.TextElement.ForegroundProperty, application.Resources["TextPrimaryBrush"]);
             Save(logPage, width, height, Path.Combine(output, $"connection-log-{width}x{height}{(culture == "ja-JP" ? "" : $"-{culture}")}.png"));
+            // A selected row says how its name was learned, in every way there is.
+            var origin = (TextBlock)logWindow.FindName("LogNameOrigin")!;
+            if (origin.Visibility != Visibility.Collapsed) throw new InvalidOperationException("The log speaks of a name before a row is selected.");
+            foreach (var (row, key) in new[] { (0, "NameOriginConnection"), (1, "NameOriginDns"), (2, "NameOriginDnsSeveral"), (3, "NameOriginUnknown") })
+            {
+                log.SelectedIndex = row;
+                ((Grid)logPage.Parent).Children.Remove(logPage);
+                Save(logPage, width, height, Path.Combine(output, $"connection-log-{key}-{width}x{height}{(culture == "ja-JP" ? "" : $"-{culture}")}.png"));
+                if (origin.Text != LocalizationManager.Text(key) || origin.Visibility != Visibility.Visible)
+                    throw new InvalidOperationException($"The log does not show {key}.");
+            }
+            log.SelectedItem = null;
+            log.UpdateLayout();
             var sideways = (ScrollViewer)log.Template.FindName("DG_ScrollViewer", log);
             if (log.Columns.Sum(column => column.ActualWidth) > log.ActualWidth && sideways.ComputedHorizontalScrollBarVisibility != Visibility.Visible)
                 throw new InvalidOperationException($"The log's last columns cannot be reached at {width} wide.");
@@ -634,7 +654,7 @@ internal static class Entry
                 var heading = column.Header as string ?? ((TextBlock)column.Header).Text;
                 if (Whole(heading, FontWeights.SemiBold) + 12 > column.ActualWidth)
                     throw new InvalidOperationException($"The log cuts the heading \"{heading}\" short at {width} wide.");
-                if (Whole(cell.Text, cell.FontWeight) > column.ActualWidth - cell.Margin.Left - cell.Margin.Right && (cell.TextTrimming == TextTrimming.None || cell.ToolTip as string != cell.Text))
+                if (Whole(cell.Text, cell.FontWeight) > column.ActualWidth - cell.Margin.Left - cell.Margin.Right && (cell.TextTrimming == TextTrimming.None || (cell.ToolTip as string)?.StartsWith(cell.Text, StringComparison.Ordinal) != true))
                     throw new InvalidOperationException($"The log cuts \"{cell.Text}\" short at {width} wide without saying so.");
             }
         }

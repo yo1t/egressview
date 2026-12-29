@@ -555,14 +555,14 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
         // the name has to be judged against when the traffic happened.
         var process = processNames.ResolveIdentity(pid, At(e));
         var processName = process.Name;
-        var remoteHostname = dnsNames.Resolve(process.InstanceId, remoteAddress, At(e));
+        var remoteHostname = dnsNames.Resolve(process.InstanceId, remoteAddress, At(e), out var hostnameSource);
         var layer = IsVpnTransport(processName, localInterface) ? ObservationLayer.VpnTransport : ObservationLayer.Logical;
         var observation = new NetworkObservation(
             At(e), pid,
             e.EventName.Contains("UDP", StringComparison.OrdinalIgnoreCase) ? "UDP" : "TCP",
             localAddress, localPort, remoteAddress, remotePort,
             direction == Direction.Send ? bytes : 0, direction == Direction.Receive ? bytes : 0,
-            layer, localInterface?.Id, "etw", processName, remoteHostname, process.InstanceId);
+            layer, localInterface?.Id, "etw", processName, remoteHostname, process.InstanceId, hostnameSource);
         if (processName is null
             && processNames.TryGetUnresolvedStart(pid, out var processStartedAt)
             && observation.ObservedAt >= processStartedAt
@@ -833,7 +833,7 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
     /// It is what the connection itself asked for, so it goes before a name
     /// that only led to the same address.
     private NetworkObservation WithHandshakeName(NetworkObservation observation) =>
-        ReadsHostnames && HandshakeNames.Resolve(observation) is { } name ? observation with { RemoteHostname = name } : observation;
+        ReadsHostnames && HandshakeNames.Resolve(observation) is { } name ? observation with { RemoteHostname = name, HostnameSource = HostnameSources.Connection } : observation;
 
     private enum Direction { Send, Receive, Neutral }
     private sealed record InterfaceInfo(string Id, bool IsVirtual);

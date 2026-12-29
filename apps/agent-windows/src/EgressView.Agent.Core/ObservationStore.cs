@@ -5,7 +5,7 @@ namespace EgressView.Agent.Core;
 
 public sealed partial class ObservationStore : IDisposable
 {
-    private const int CurrentSchemaVersion = 38;
+    private const int CurrentSchemaVersion = 39;
     public static readonly int[] AllowedRetentionDays = [1, 7, 30, 90];
     public const int DefaultRawRetentionDays = 14;
     public static readonly TimeSpan CoverageHeartbeatInterval = TimeSpan.FromSeconds(5);
@@ -565,7 +565,7 @@ public sealed partial class ObservationStore : IDisposable
             var existingTables = ScalarInt64("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'");
             if (existingTables != 0)
                 throw new ObservationStoreException(StoreFailureKind.SchemaInvalid, "Database has tables but no schema version; refusing to treat existing data as a new database.");
-            Execute($"BEGIN IMMEDIATE; {Version1Schema} {Version2Schema} {Version3Schema} {Version4Schema} {Version5Schema} {Version6Schema} {Version7Schema} {Version8Schema} {Version9Schema} {Version10Schema} {Version11Schema} {Version12Schema} {Version13Schema} {Version14Schema} {Version15Schema} {Version16Schema} {Version17Schema} {Version18Schema} {Version19Schema} {Version20Schema} {Version21Schema} {Version22Schema} {Version23Schema} {Version24Schema} {Version25Schema} {Version27Schema} {Version28Schema} DROP TABLE observations; ALTER TABLE observations_v27 RENAME TO observations; DROP TABLE chart_hourly; ALTER TABLE chart_hourly_v28 RENAME TO chart_hourly; CREATE INDEX IF NOT EXISTS chart_hourly_bucket ON chart_hourly(bucket_start); CREATE INDEX IF NOT EXISTS observations_observed_at ON observations(observed_at); {Version29Schema} {Version30Schema} {Version31Schema} {Version32Schema} {Version34Schema} {Version35Schema} {Version36Schema} {Version37Schema} {Version38Schema} UPDATE schema_version SET version={CurrentSchemaVersion}; COMMIT;");
+            Execute($"BEGIN IMMEDIATE; {Version1Schema} {Version2Schema} {Version3Schema} {Version4Schema} {Version5Schema} {Version6Schema} {Version7Schema} {Version8Schema} {Version9Schema} {Version10Schema} {Version11Schema} {Version12Schema} {Version13Schema} {Version14Schema} {Version15Schema} {Version16Schema} {Version17Schema} {Version18Schema} {Version19Schema} {Version20Schema} {Version21Schema} {Version22Schema} {Version23Schema} {Version24Schema} {Version25Schema} {Version27Schema} {Version28Schema} DROP TABLE observations; ALTER TABLE observations_v27 RENAME TO observations; DROP TABLE chart_hourly; ALTER TABLE chart_hourly_v28 RENAME TO chart_hourly; CREATE INDEX IF NOT EXISTS chart_hourly_bucket ON chart_hourly(bucket_start); CREATE INDEX IF NOT EXISTS observations_observed_at ON observations(observed_at); {Version29Schema} {Version30Schema} {Version31Schema} {Version32Schema} {Version34Schema} {Version35Schema} {Version36Schema} {Version37Schema} {Version38Schema} {Version39Schema} UPDATE schema_version SET version={CurrentSchemaVersion}; COMMIT;");
             return;
         }
 
@@ -614,7 +614,8 @@ public sealed partial class ObservationStore : IDisposable
         if (version == 34) { MigrateVersion34To35(); version = 35; }
         if (version == 35) { MigrateVersion35To36(); version = 36; }
         if (version == 36) { MigrateVersion36To37(); version = 37; }
-        if (version == 37) MigrateVersion37To38();
+        if (version == 37) { MigrateVersion37To38(); version = 38; }
+        if (version == 38) MigrateVersion38To39();
         ValidateSchema();
         }
         catch { ReportMigrationFailed(startedAt); throw; }
@@ -1605,6 +1606,8 @@ public sealed partial class ObservationStore : IDisposable
         var hostnameColumns = ScalarInt64("SELECT (SELECT COUNT(*) FROM pragma_table_info('observations') WHERE name='remote_hostname') + (SELECT COUNT(*) FROM pragma_table_info('flows') WHERE name='remote_hostname')");
         if (hostnameColumns != 2)
             throw new ObservationStoreException(StoreFailureKind.SchemaInvalid, "Database schema is missing remote hostname columns.");
+        if (ScalarInt64("SELECT COUNT(*) FROM pragma_table_info('flows') WHERE name='hostname_source'") != 1)
+            throw new ObservationStoreException(StoreFailureKind.SchemaInvalid, "Database schema is missing the source of destination names.");
         var instanceColumns = ScalarInt64("SELECT (SELECT COUNT(*) FROM pragma_table_info('observations') WHERE name='process_instance_id') + (SELECT COUNT(*) FROM pragma_table_info('flows') WHERE name='process_instance_id') + (SELECT COUNT(*) FROM pragma_table_info('delivery_queue') WHERE name='process_instance_id')");
         if (instanceColumns != 3 || ScalarInt64("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='startup_udp_placeholders'") != 1)
             throw new ObservationStoreException(StoreFailureKind.SchemaInvalid, "Database schema is missing process-instance identity storage.");
@@ -1642,8 +1645,8 @@ public sealed partial class ObservationStore : IDisposable
                     """;
                 const string flowSql = """
                     INSERT INTO flows(flow_key,protocol,local_address,local_port,remote_address,remote_port,
-                      process_id,first_seen,last_seen,origin,bytes_sent,bytes_received,layer,interface_id,process_name,remote_hostname,process_instance_id)
-                    VALUES(?,?,?,?,?,?,?,?,?,'etw',?,?,?,?,?,?,?)
+                      process_id,first_seen,last_seen,origin,bytes_sent,bytes_received,layer,interface_id,process_name,remote_hostname,process_instance_id,hostname_source)
+                    VALUES(?,?,?,?,?,?,?,?,?,'etw',?,?,?,?,?,?,?,?)
                     ON CONFLICT(flow_key) DO UPDATE SET
                       -- The earliest and the latest, not the latest arrival.
                       -- Observations do not reach here in time order, and
@@ -1658,6 +1661,11 @@ public sealed partial class ObservationStore : IDisposable
                       interface_id=COALESCE(excluded.interface_id,flows.interface_id),
                       process_name=COALESCE(excluded.process_name,flows.process_name),
                       remote_hostname=COALESCE(excluded.remote_hostname,flows.remote_hostname),
+                      -- Goes with the name. What the connection said itself
+                      -- stands while the name is the same one.
+                      hostname_source=CASE WHEN excluded.remote_hostname IS NULL
+                          OR flows.hostname_source='connection' AND flows.remote_hostname=excluded.remote_hostname
+                        THEN flows.hostname_source ELSE excluded.hostname_source END,
                       -- Data after the recorded end means the end did not
                       -- close this row: the same addresses and ports in use
                       -- again. It is open until another end says otherwise.
@@ -1682,8 +1690,10 @@ public sealed partial class ObservationStore : IDisposable
                         BindNullable(flowStatement, 10, item.BytesSent); BindNullable(flowStatement, 11, item.BytesReceived);
                         Bind(flowStatement, 12, item.Layer == ObservationLayer.Logical ? "logical" : "vpn_transport"); BindNullable(flowStatement, 13, item.InterfaceId);
                         BindNullable(flowStatement, 14, item.ProcessName);
-                        BindNullable(flowStatement, 15, NormalizeDomain(item.RemoteHostname));
+                        var hostname = NormalizeDomain(item.RemoteHostname);
+                        BindNullable(flowStatement, 15, hostname);
                         Bind(flowStatement, 16, instanceId);
+                        BindNullable(flowStatement, 17, hostname is null ? null : item.HostnameSource);
                         CheckQueryRow(WinSqlite.Step(flowStatement));
                         var flowId = WinSqlite.ColumnInt64(flowStatement, 0);
                         CheckDone(WinSqlite.Step(flowStatement));
@@ -1708,7 +1718,7 @@ public sealed partial class ObservationStore : IDisposable
                         Bind(statement, 7, item.Layer == ObservationLayer.Logical ? "logical" : "vpn_transport");
                         Bind(statement, 8, item.Source);
                         BindNullable(statement, 9, item.ProcessName);
-                        BindNullable(statement, 10, NormalizeDomain(item.RemoteHostname));
+                        BindNullable(statement, 10, hostname);
                         Bind(statement, 11, string.Empty);
                         CheckDone(WinSqlite.Step(statement));
                         Check(WinSqlite.Reset(statement));
@@ -1824,7 +1834,7 @@ public sealed partial class ObservationStore : IDisposable
         if (offset is < 0 or > 10_000_000) throw new ArgumentOutOfRangeException(nameof(offset));
         lock (gate)
         {
-            const string columns = "f.first_seen,f.last_seen,f.protocol,f.local_address,f.local_port,f.remote_address,f.remote_port,f.process_id,f.process_name,f.bytes_sent,f.bytes_received,f.layer,f.interface_id,f.origin,f.remote_hostname,COALESCE(g.country_code,lc.country_code),f.process_instance_id,f.ended_at";
+            const string columns = "f.first_seen,f.last_seen,f.protocol,f.local_address,f.local_port,f.remote_address,f.remote_port,f.process_id,f.process_name,f.bytes_sent,f.bytes_received,f.layer,f.interface_id,f.origin,f.remote_hostname,COALESCE(g.country_code,lc.country_code),f.process_instance_id,f.ended_at,f.hostname_source";
             var cutoff = before is null ? string.Empty : $"WHERE f.last_seen<'{Sql(before.Value.ToUniversalTime().ToString("O"))}'";
             var sql = $"SELECT {columns} FROM flows f LEFT JOIN geo_locations g ON g.ip=f.remote_address LEFT JOIN local_country_cache lc ON lc.ip=f.remote_address {cutoff} ORDER BY f.last_seen DESC,f.flow_key LIMIT {limit} OFFSET {offset}";
             return ReadRecentFlowQuery(sql);
@@ -2906,10 +2916,10 @@ public sealed partial class ObservationStore : IDisposable
 
     /// The two readings of the log, in the order ReadRecentFlowQuery takes
     /// their columns.
-    private const string ConversationRows = "SELECT f.first_seen,f.last_seen,f.protocol,f.local_address,f.local_port,f.remote_address,f.remote_port,f.process_id,f.process_name,f.bytes_sent,f.bytes_received,f.layer,f.interface_id,f.origin,f.remote_hostname,COALESCE(g.country_code,lc.country_code),f.process_instance_id,f.ended_at" +
+    private const string ConversationRows = "SELECT f.first_seen,f.last_seen,f.protocol,f.local_address,f.local_port,f.remote_address,f.remote_port,f.process_id,f.process_name,f.bytes_sent,f.bytes_received,f.layer,f.interface_id,f.origin,f.remote_hostname,COALESCE(g.country_code,lc.country_code),f.process_instance_id,f.ended_at,f.hostname_source" +
         " FROM flows f LEFT JOIN geo_locations g ON g.ip=f.remote_address LEFT JOIN local_country_cache lc ON lc.ip=f.remote_address";
     private const string EventRows = "SELECT o.observed_at,o.observed_at,fl.protocol,fl.local_address,fl.local_port,o.remote_address," +
-        "fl.remote_port,fl.process_id,o.process_name,o.bytes_sent,o.bytes_received,o.layer,fl.interface_id,o.source,NULL,COALESCE(g.country_code,lc.country_code),fl.process_instance_id,NULL" +
+        "fl.remote_port,fl.process_id,o.process_name,o.bytes_sent,o.bytes_received,o.layer,fl.interface_id,o.source,NULL,COALESCE(g.country_code,lc.country_code),fl.process_instance_id,NULL,NULL" +
         " FROM observations o JOIN flows fl ON fl.rowid=o.flow_id LEFT JOIN geo_locations g ON g.ip=o.remote_address LEFT JOIN local_country_cache lc ON lc.ip=o.remote_address";
 
     private IReadOnlyList<RecentFlow> ReadRecentFlows(int limit, int offset, LogSelection? selection)
@@ -3004,7 +3014,7 @@ public sealed partial class ObservationStore : IDisposable
         lock (gate)
         {
             const string columns = "o.observed_at,o.observed_at,fl.protocol,fl.local_address,fl.local_port,o.remote_address," +
-                "fl.remote_port,fl.process_id,o.process_name,o.bytes_sent,o.bytes_received,o.layer,fl.interface_id,o.source,NULL,COALESCE(g.country_code,lc.country_code),fl.process_instance_id,NULL";
+                "fl.remote_port,fl.process_id,o.process_name,o.bytes_sent,o.bytes_received,o.layer,fl.interface_id,o.source,NULL,COALESCE(g.country_code,lc.country_code),fl.process_instance_id,NULL,NULL";
             var sql = $"SELECT {columns},o.id FROM observations o JOIN flows fl ON fl.rowid=o.flow_id LEFT JOIN geo_locations g ON g.ip=o.remote_address LEFT JOIN local_country_cache lc ON lc.ip=o.remote_address " +
                 $"WHERE o.id>{afterId} ORDER BY o.id LIMIT {limit}";
             var rows = ReadRecentFlowQuery(sql, out var lastId);
@@ -3051,8 +3061,9 @@ public sealed partial class ObservationStore : IDisposable
                     Text(statement, 11) == "vpn_transport" ? ObservationLayer.VpnTransport : ObservationLayer.Logical,
                     NullableTextValue(statement, 12), Text(statement, 13), NullableTextValue(statement, 14), NullableTextValue(statement, 15),
                     NullableTextValue(statement, 16),
-                    WinSqlite.ColumnType(statement, 17) == 5 ? null : Moment(statement, 17)));
-                if (WinSqlite.ColumnCount(statement) > 18) lastId = WinSqlite.ColumnInt64(statement, 18);
+                    WinSqlite.ColumnType(statement, 17) == 5 ? null : Moment(statement, 17),
+                    NullableTextValue(statement, 18)));
+                if (WinSqlite.ColumnCount(statement) > 19) lastId = WinSqlite.ColumnInt64(statement, 19);
             }
         }
         finally { WinSqlite.Finalize(statement); }

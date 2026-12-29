@@ -160,6 +160,11 @@ Instead it reads the events Windows' own DNS client writes to ETW
 looked up with the addresses in the answer, inside this PC. **What it reads is
 metadata Windows itself emitted, not the content of your traffic.**
 
+The history on this PC also keeps how each name was learned, and the connection
+log says so for the connection you select. Many sites can share one address, so
+the log also says when another name the same application looked up led there
+too. This note is not sent to the Hub, and is not in exported CSV files.
+
 ### Is that enough?
 
 **For most applications, yes. For browsers, often not.** Chrome, Edge and other

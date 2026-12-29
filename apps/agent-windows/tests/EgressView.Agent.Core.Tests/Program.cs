@@ -333,6 +333,7 @@ try
     AiQuestionPeriodTests.Run(Assert);
     RecordedFromTests.Run(Assert, directory);
     HandshakeNameTests.Run(Assert, directory);
+    HostnameSourceTests.Run(Assert, directory);
     LogFilterTests.Run(Assert, directory);
     {
         // P3-191: LAN senders turned away from this PC's closed ports.
@@ -1769,7 +1770,7 @@ try
         ObservationStore.CreateVersion1FixtureForTesting(watched);
         var reported = new List<MigrationProgress>();
         using (var migrating = new ObservationStore(watched, reported.Add))
-            Assert(migrating.SchemaVersion == 38, "the fixture migrated");
+            Assert(migrating.SchemaVersion == 39, "the fixture migrated");
 
         // One per migration that rewrites the table: v26 moved the flow off
         // the row and v27 the time, and each says so before it starts.
@@ -2195,7 +2196,7 @@ try
     ObservationStore.CreateVersion1FixtureForTesting(legacyDatabase);
     using (var migrated = new ObservationStore(legacyDatabase))
     {
-        Assert(migrated.SchemaVersion == 38, "v1 database migrates through v2-v38");
+        Assert(migrated.SchemaVersion == 39, "v1 database migrates through v2-v39");
         Assert(!migrated.DeliveryEnabled, "delivery is opt-in after migration");
         Assert(migrated.Inspect().Integrity == "ok", "migrated database integrity is ok");
 
@@ -2247,7 +2248,7 @@ try
     Assert(migrationBackups.Length == 1 && migrationBackups.Single().EndsWith("pre-v29.bak", StringComparison.Ordinal),
         "migration retains only the newest consistent backup generation");
     using (var migratedAgain = new ObservationStore(legacyDatabase))
-        Assert(migratedAgain.SchemaVersion == 38, "migration is idempotent on restart");
+        Assert(migratedAgain.SchemaVersion == 39, "migration is idempotent on restart");
 
     // The backup that survives a migration is the one whose migration
     // succeeded, and nothing used to delete it. It is the size of the
@@ -4003,7 +4004,7 @@ try
             var baselineDatabase = Path.Combine(directory, "baseline.db");
             using (var store = new ObservationStore(baselineDatabase))
             {
-                Assert(store.SchemaVersion == 38 && store.ReadOutboundBaselineSummary().HoursRecorded == 0,
+                Assert(store.SchemaVersion == 39 && store.ReadOutboundBaselineSummary().HoursRecorded == 0,
                     "a new database starts with an empty baseline");
                 var now = DateTimeOffset.UtcNow;
                 var start = Hour(now).AddHours(-5);
@@ -4088,12 +4089,12 @@ try
                 var day = midnight.AddDays(-1);
                 store.ExecuteForTesting($"DELETE FROM baseline_pair_days WHERE day='{day:O}';" +
                     $"INSERT INTO baseline_pair_days(day,application,destination,bytes_out) VALUES('{day:O}','app','two.example',2300);" +
-                    "UPDATE schema_version SET version=32;");
+                    "ALTER TABLE flows DROP COLUMN hostname_source; UPDATE schema_version SET version=32;");
             }
             Assert(PairDayBytes("two.example") == 2300, "the fixture holds the merged sum");
             using (var store = new ObservationStore(rebuildDatabase))
             {
-                Assert(store.SchemaVersion == 38, "the baseline moves to v33");
+                Assert(store.SchemaVersion == 39, "the baseline moves to v33");
                 var known = store.ReadOutboundBaselineSummary();
                 store.CaptureBaselineHours(rebuildNow, maxHours: 1000);
                 Assert(store.ReadOutboundBaselineSummary() is { } after && after.PairsKnown == known.PairsKnown
@@ -6262,7 +6263,7 @@ try
         // and the new ending have to coexist.
         using (var reopened = new ObservationStore(shutdownDatabase))
         {
-            Assert(reopened.SchemaVersion == 38 && reopened.ReadRunHistory().Count == 3,
+            Assert(reopened.SchemaVersion == 39 && reopened.ReadRunHistory().Count == 3,
                 "reopening keeps every run recorded under the older vocabulary");
         }
     }

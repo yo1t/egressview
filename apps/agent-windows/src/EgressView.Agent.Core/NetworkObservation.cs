@@ -6,6 +6,19 @@ public enum ObservationLayer
     VpnTransport,
 }
 
+/// How a destination's name was learned (P3-227). Null for a name kept from
+/// before this was recorded, which nothing can tell afterwards.
+public static class HostnameSources
+{
+    /// The connection asked for it itself, in its first message.
+    public const string Connection = "connection";
+    /// The same application looked the name up shortly before, and this address
+    /// was in the answer.
+    public const string Dns = "dns";
+    /// The same, and another name it looked up led to this address too.
+    public const string DnsSeveral = "dns-several";
+}
+
 public sealed record NetworkObservation(
     DateTimeOffset ObservedAt,
     int ProcessId,
@@ -21,7 +34,8 @@ public sealed record NetworkObservation(
     string Source,
     string? ProcessName = null,
     string? RemoteHostname = null,
-    string? ProcessInstanceId = null);
+    string? ProcessInstanceId = null,
+    string? HostnameSource = null);
 
 public sealed record StartupFlow(
     string Protocol,
@@ -63,7 +77,9 @@ public sealed record RecentFlow(
     // When the TCP connection closed, if Windows said so (P3-108). Null for
     // UDP, for a single observation, and for a connection whose end did not
     // arrive.
-    DateTimeOffset? EndedAt = null);
+    DateTimeOffset? EndedAt = null,
+    // One of HostnameSources, or null when it is not known.
+    string? HostnameSource = null);
 
 public enum RunComponent { Service, Ui }
 
