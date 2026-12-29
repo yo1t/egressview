@@ -203,7 +203,11 @@ public sealed partial class ObservationStore
                 hour = hour.AddHours(1);
                 read++;
             }
-            if (read > 0) ForgetBaselinePairsOverCapacityLocked();
+            if (read > 0)
+            {
+                ForgetBaselinePairsOverCapacityLocked();
+                knownNames.Clear();
+            }
             CaptureAppHoursLocked(earliest, maxHours);
             return read;
         }
@@ -339,6 +343,7 @@ public sealed partial class ObservationStore
     /// keep part of what was asked to be deleted.
     private void DeleteBaselineLocked(DateTimeOffset? before)
     {
+        knownNames.Clear();
         if (before is not { } cutoff)
         {
             Execute("DELETE FROM baseline_hours; DELETE FROM baseline_pair_days; DELETE FROM baseline_pairs;");
@@ -435,7 +440,7 @@ public sealed partial class ObservationStore
         var judgments = ReadOutboundCandidateJudgmentsLocked();
         var expected = judgments.Values.Where(judgment => judgment.Verdict == OutboundCandidateVerdict.Expected)
             .Select(judgment => judgment.CandidateId).ToHashSet(StringComparer.Ordinal);
-        var report = OutboundCandidateRules.Evaluate(hours, days, firstSeen, now, expected)
+        var report = OutboundCandidateRules.Evaluate(hours, days, firstSeen, now, expected, ReadNamesAtAddressesLocked)
             .Adding(ReadUnusualHoursLocked(hours, now, zone ?? TimeZoneInfo.Local), now);
         return report with
         {

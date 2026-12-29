@@ -134,9 +134,12 @@ public static class OutboundCandidateRules
     /// after day, every one answered "expected"). Only that pair and that
     /// day; there is no "always expected for this app". The yardstick is a
     /// percentile, so one answered day does not move it.</param>
+    /// <param name="knownNames">For applications at bare addresses, the one
+    /// destination name each application is known to have used at that
+    /// address; see <see cref="WithoutKnownDestinations"/>.</param>
     public static OutboundCandidateReport Evaluate(
         IEnumerable<Hour> hours, IEnumerable<PairDay> pairDays, IReadOnlyDictionary<PairKey, double> firstSeen, DateTimeOffset now,
-        IReadOnlySet<string>? expected = null)
+        IReadOnlySet<string>? expected = null, Func<IReadOnlyList<PairKey>, IReadOnlyDictionary<PairKey, string>>? knownNames = null)
     {
         var ordered = hours.OrderBy(hour => hour.Start).ToList();
         long monitored = 0;
@@ -154,8 +157,11 @@ public static class OutboundCandidateRules
             return new(OutboundCandidateState.Learning, monitored / 3600.0, 0, [], 0);
 
         var days = pairDays.GroupBy(day => day.Pair).ToDictionary(group => group.Key, group => group.OrderBy(day => day.Day).ToList());
-        var found = NewPairs(days, firstSeen, learnedAt).Concat(AboveUsual(days, learnedAt, expected ?? new HashSet<string>())).Concat(Machine(ordered, learnedAt));
+        var answered = expected ?? new HashSet<string>();
         var cutoff = now.ToUnixTimeSeconds() - ListWindow;
+        var newPairs = NewPairs(days, firstSeen, learnedAt).Where(candidate => candidate.At.ToUnixTimeSeconds() >= cutoff).ToList();
+        if (knownNames is not null) newPairs = WithoutKnownDestinations(newPairs, days, firstSeen, learnedAt, answered, knownNames);
+        var found = newPairs.Concat(AboveUsual(days, learnedAt, answered)).Concat(Machine(ordered, learnedAt));
         var recent = found.Where(candidate => candidate.At.ToUnixTimeSeconds() >= cutoff)
             .OrderByDescending(candidate => candidate.At)
             .ThenByDescending(TieBreak, StringComparer.Ordinal)
@@ -203,6 +209,45 @@ public static class OutboundCandidateRules
                 break;
             }
         }
+    }
+
+    /// Leaves out "new" addresses that are a known destination without its
+    /// name. A connection whose name was not learned counts under its bare
+    /// address, so a service with many addresses came back as a new
+    /// destination for each: 15 of 28 new pairs in 14 days on one PC
+    /// (2026-12-29).
+    ///
+    /// Only when the application used one name at that very address, known
+    /// before the address was. What it sent there is added to that name's days
+    /// first: the address stays listed when the sum is more than usual, when
+    /// the name is new itself, or when a large day has too little before it to
+    /// be judged. Otherwise a large send would leave the list unseen.
+    private static List<OutboundCandidate> WithoutKnownDestinations(
+        List<OutboundCandidate> newPairs, Dictionary<PairKey, List<PairDay>> pairs, IReadOnlyDictionary<PairKey, double> firstSeen,
+        double learnedAt, IReadOnlySet<string> expected, Func<IReadOnlyList<PairKey>, IReadOnlyDictionary<PairKey, string>> knownNames)
+    {
+        var addresses = newPairs.Select(candidate => new PairKey(candidate.Application!, candidate.Destination!))
+            .Where(pair => pair.Application != OutboundBaselineKeys.UnknownApplication && System.Net.IPAddress.TryParse(pair.Destination, out _)).ToList();
+        if (addresses.Count == 0) return newPairs;
+        var known = new HashSet<PairKey>();
+        foreach (var group in knownNames(addresses).GroupBy(found => new PairKey(found.Key.Application, found.Value), found => found.Key))
+        {
+            if (!firstSeen.TryGetValue(group.Key, out var named)) continue;
+            var members = group.Where(address => firstSeen.TryGetValue(address, out var first) && named < first && pairs.ContainsKey(address)).ToList();
+            var own = pairs.GetValueOrDefault(group.Key) ?? [];
+            var together = new Dictionary<PairKey, List<PairDay>>
+            {
+                [group.Key] = own.Concat(members.SelectMany(address => pairs[address])).GroupBy(day => day.Day)
+                    .Select(day => new PairDay(day.Key, group.Key, day.Aggregate(0UL, (sum, part) => unchecked(sum + part.BytesOut))))
+                    .OrderBy(day => day.Day).ToList(),
+            };
+            if (NewPairs(together, firstSeen, learnedAt).Any()) continue;
+            var standsOut = AboveUsual(together, learnedAt, expected).Select(candidate => (double)candidate.At.ToUnixTimeSeconds()).ToHashSet();
+            foreach (var day in together[group.Key])
+                if (day.BytesOut >= AboveUsualBytes && own.Count(before => before.Day < day.Day) < AboveUsualMinimumDays) standsOut.Add(day.Day);
+            known.UnionWith(members.Where(address => !pairs[address].Any(day => standsOut.Contains(day.Day))));
+        }
+        return newPairs.Where(candidate => !known.Contains(new(candidate.Application!, candidate.Destination!))).ToList();
     }
 
     /// Against the 90th percentile, and without the days already listed: with
