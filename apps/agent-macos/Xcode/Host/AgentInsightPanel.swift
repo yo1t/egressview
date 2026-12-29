@@ -159,16 +159,24 @@ struct AgentInsightPanel: View {
                         openAgain: { if let url = ollama.bedrockVerificationURL { NSWorkspace.shared.open(url) } },
                         cancel: { ollama.stop() }
                     )
+                } else if let progress = ollama.bedrockProgress {
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        Text(progress).font(.callout).foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 7)
                 } else if let problem = ollama.problem {
                     Label(problem, systemImage: "exclamationmark.triangle.fill")
                         .font(.callout.weight(.semibold))
                         .foregroundStyle(.orange)
                         .multilineTextAlignment(.trailing)
-                        .lineLimit(3)
+                        // Room for what to do next; the rest on hover.
+                        .lineLimit(8)
+                        .help(problem)
                         .textSelection(.enabled)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 7)
-                        .background(Capsule().fill(Color.orange.opacity(0.12)))
+                        .background(RoundedRectangle(cornerRadius: 14).fill(Color.orange.opacity(0.12)))
                         .frame(maxWidth: 380, alignment: .trailing)
                 } else {
                     Label(
@@ -204,6 +212,29 @@ struct AgentInsightPanel: View {
             .frame(width: 110)
             .disabled(ollama.isRunning || preparingAskedPeriod)
 
+            // Which Region answers decides which models there are. Without an
+            // account and role there is nothing to list yet.
+            if ollama.provider == .bedrock, !ollama.bedrockAccountID.isEmpty, !ollama.bedrockRoleName.isEmpty {
+                // A menu, so the closed control shows the short code and the
+                // open one the full names.
+                Menu {
+                    Picker(L("Bedrock Region"), selection: regionBinding) {
+                        ForEach(AgentAWSRegion.choices(including: ollama.bedrockRegion), id: \.self) { region in
+                            Text(AgentAWSRegion.title(region)).tag(region)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.inline)
+                } label: {
+                    Text(ollama.bedrockRegion)
+                }
+                .frame(width: 130)
+                .disabled(ollama.isRunning || preparingAskedPeriod)
+                .help(L("Bedrock Region"))
+                .accessibilityLabel(L("Bedrock Region"))
+                .accessibilityValue(AgentAWSRegion.title(ollama.bedrockRegion))
+            }
+
             Picker(L("Model"), selection: modelBinding) {
                 if ollama.currentModelChoices.isEmpty {
                     Text(L("No model selected")).tag("")
@@ -236,6 +267,10 @@ struct AgentInsightPanel: View {
 
     private var providerBinding: Binding<AgentAIProvider> {
         Binding(get: { ollama.provider }, set: { ollama.selectProvider($0) })
+    }
+
+    private var regionBinding: Binding<String> {
+        Binding(get: { ollama.bedrockRegion }, set: { ollama.switchBedrockRegion($0) })
     }
 
     private var modelBinding: Binding<String> {

@@ -123,10 +123,32 @@ final class AgentBedrockClientTests: XCTestCase {
         XCTAssertTrue(bodies[1].contains(#""maxTokens":4096"#))
     }
 
+    /// What AWS answers when nobody has enabled a third-party model yet. The
+    /// user's screen showed it up to "Your AWS Marketplace"; the rest is a
+    /// stand-in for the part that was cut off.
+    private static let notEnabled = "Model access is denied due to IAM user or service role is not authorized to perform "
+        + "the required AWS Marketplace actions (aws-marketplace:ViewSubscriptions, aws-marketplace:Subscribe) to enable "
+        + "access to this model. Refer to the Amazon Bedrock documentation for further details. Your AWS Marketplace "
+        + "subscription for this model cannot be completed at this time. If you recently fixed this issue, try again after 2 minutes."
+
+    func testAModelIsFoundAgainInAnotherRegion() {
+        XCTAssertEqual(AgentBedrockCatalog.counterpart(of: "jp.a.x", in: ["global.a.x", "us.a.x", "us.a.y"]), "us.a.x")
+        XCTAssertEqual(AgentBedrockCatalog.counterpart(of: "us.a.x", in: ["apac.a.x", "jp.a.x", "global.a.x"]), "jp.a.x")
+        XCTAssertEqual(AgentBedrockCatalog.counterpart(of: "eu.a.x", in: ["a.x", "us.a.x"]), "a.x")
+        XCTAssertEqual(AgentBedrockCatalog.counterpart(of: "global.a.x", in: ["a.x", "global.a.x"]), "global.a.x")
+        XCTAssertNil(AgentBedrockCatalog.counterpart(of: "jp.a.x", in: ["global.a.x", "us.a.y"]), "must not widen to global by itself")
+        XCTAssertNil(AgentBedrockCatalog.counterpart(of: "arn:aws:bedrock:us-east-1:1:inference-profile/us.a.x", in: ["us.a.x"]))
+    }
+
+    func testALongReasonIsStillCut() {
+        XCTAssertEqual(AgentBedrockClient.scrub(String(repeating: "x", count: 5_000)).count, 800)
+    }
+
     func testErrorsAreMappedAndScrubbed() async throws {
         let cases: [(Int, String, String, AgentBedrockError)] = [
             (403, "AccessDeniedException", #"{"message":"User: arn:aws:sts::123456789012:assumed-role/X/y is not authorized"}"#,
              .accessDenied("User: <arn> is not authorized")),
+            (403, "AccessDeniedException", #"{"message":"\#(Self.notEnabled)"}"#, .modelNotEnabled(Self.notEnabled)),
             (403, "ExpiredTokenException", #"{"message":"expired"}"#, .credentialsExpired),
             (429, "ThrottlingException", "{}", .throttled),
             (400, "ValidationException", #"{"message":"This action doesn't support the model you provided."}"#,

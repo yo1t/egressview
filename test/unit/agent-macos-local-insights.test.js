@@ -68,6 +68,16 @@ describe('macOS Agent local insights Phase 1', () => {
     );
   });
 
+  it('offers the Bedrock Region at the top, and tests it only after consent', () => {
+    const controller = read('apps/agent-macos/Xcode/Host/AgentOllamaController.swift');
+    const pickers = panel.slice(panel.indexOf('private var modelPickers'), panel.indexOf('private var providerBinding'));
+    assert.match(pickers, /if ollama\.provider == \.bedrock, !ollama\.bedrockAccountID\.isEmpty/);
+    assert.ok(pickers.indexOf('L("Provider")') < pickers.indexOf('L("Bedrock Region")'));
+    assert.ok(pickers.indexOf('L("Bedrock Region")') < pickers.indexOf('L("Model")'));
+    const retest = controller.slice(controller.indexOf('private func retestBedrockIfConsented'));
+    assert.match(retest, /^[^}]*guard defaults\.bool\(forKey: Keys\.bedrockConsent\) else \{ return \}\s*saveAndTestBedrock/);
+  });
+
   it('requires consent in settings, names the destination by the question, and keeps the API key in Keychain', () => {
     const controller = read('apps/agent-macos/Xcode/Host/AgentOllamaController.swift');
     const settings = read('apps/agent-macos/Xcode/Host/HubDeliveryController.swift');
