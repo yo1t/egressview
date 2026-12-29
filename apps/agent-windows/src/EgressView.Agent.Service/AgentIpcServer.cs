@@ -370,7 +370,7 @@ internal sealed class AgentIpcServer(ObservationStore store, Func<CollectorSnaps
         return store.ReadPeriodAnalysis(to.AddMinutes(-minutes), to);
     });
     private AskedPeriodData AskedPeriod(DateTimeOffset from, DateTimeOffset to) => inFlight.Run($"asked/{from:O}/{to:O}", () => new AskedPeriodData(
-        store.ReadPeriodAnalysis(from, to), store.ReadPeriodAnalysis(from - (to - from), from), store.ReadThreatReport(from, to), HistoryStatus().RetentionDays));
+        store.ReadPeriodAnalysis(from, to), store.ReadPeriodAnalysis(from - (to - from), from), store.ReadThreatReport(from, to)));
     private ThreatReport Threats(int minutes) => inFlight.Run($"threats/{minutes}", () =>
         store.ReadThreatReport(DateTimeOffset.UtcNow.AddMinutes(-minutes), DateTimeOffset.UtcNow));
     private string DeliveryStatus()

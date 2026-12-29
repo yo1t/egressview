@@ -27,7 +27,7 @@ public partial class MainWindow
                 EnsureAccepted(document.RootElement);
                 var asked = document.RootElement.GetProperty("data").Deserialize<AskedPeriodData>() ?? throw new InvalidDataException();
                 return (AiInsightContextBuilder.Build(asked.Current, asked.Previous, honeypots: HoneypotsOf(asked.Current), threats: asked.Threats),
-                    PeriodNote(period, asked.RetentionDays, DateTimeOffset.UtcNow));
+                    PeriodNote(period, asked.Current));
             }
             catch (OperationCanceledException) { throw; }
             catch (Exception) { note = LocalizationManager.Text("AiPeriodUnread"); }
@@ -35,14 +35,28 @@ public partial class MainWindow
         return (await WindowAiContextAsync(), note);
     }
 
-    /// Which period was analyzed, and what of it this PC no longer has.
-    internal static string PeriodNote(AiQuestionPeriod period, int retentionDays, DateTimeOffset now)
+    private static string At(DateTimeOffset at) => at.LocalDateTime.ToString("g", CultureInfo.CurrentCulture);
+
+    /// Since when there are records, where they do not cover the whole period.
+    internal static string? RecordedFromNote(PeriodAnalysis analysis)
     {
-        static string At(DateTimeOffset at) => at.LocalDateTime.ToString("g", CultureInfo.CurrentCulture);
+        string Text(string key, params object[] values) => string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text(key), values);
+        return (analysis.ConnectionsRecordedFrom, analysis.BytesRecordedFrom) switch
+        {
+            (null, null) => null,
+            ({ } connections, { } bytes) when connections >= analysis.To && bytes >= analysis.To => Text("RecordsNone"),
+            ({ } connections, var bytes) when connections >= analysis.To => Text("RecordsBytesOnly", At(bytes ?? analysis.From)),
+            ({ } connections, { } bytes) when connections == bytes => Text("RecordsFrom", At(connections)),
+            ({ } connections, var bytes) => Text("RecordsFromApart", At(connections), At(bytes ?? analysis.From)),
+            (null, { } bytes) => Text("RecordsFrom", At(bytes)),
+        };
+    }
+
+    /// Which period was analyzed, and what of it this PC has no records of.
+    internal static string PeriodNote(AiQuestionPeriod period, PeriodAnalysis analysis)
+    {
         var note = string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text(period.Clamped ? "AiPeriodClamped" : "AiPeriodAsked"), At(period.From), At(period.To));
-        // A minute of grace: "last 30 days" was read a moment ago.
-        return period.From >= now.AddDays(-retentionDays).AddMinutes(-1) ? note
-            : note + Environment.NewLine + string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("AiPeriodRetention"), retentionDays);
+        return RecordedFromNote(analysis) is { } records ? note + Environment.NewLine + records : note;
     }
 
     /// The conversation the note is about: it goes away with that one.
