@@ -2012,7 +2012,7 @@ public sealed partial class ObservationStore : IDisposable
                         continue;
                     }
                     var key = StartupSnapshot.FlowKey(flow.Protocol, flow.LocalAddress, flow.LocalPort, flow.RemoteAddress, flow.RemotePort, flow.ProcessId, instanceId).Replace("'", "''", StringComparison.Ordinal);
-                    Execute($"INSERT INTO flows(flow_key,protocol,local_address,local_port,remote_address,remote_port,process_id,first_seen,last_seen,origin,bytes_sent,bytes_received,layer,interface_id,process_name,remote_hostname,process_instance_id) VALUES('{key}','{flow.Protocol}','{flow.LocalAddress}',{flow.LocalPort},'{flow.RemoteAddress}',{flow.RemotePort},{flow.ProcessId},'{startedAt:O}','{startedAt:O}','snapshot',NULL,NULL,'logical',NULL,{processName},NULL,'{Sql(instanceId)}') ON CONFLICT(flow_key) DO NOTHING");
+                    Execute($"INSERT INTO flows(flow_key,protocol,local_address,local_port,remote_address,remote_port,process_id,first_seen,last_seen,origin,bytes_sent,bytes_received,layer,interface_id,process_name,remote_hostname,process_instance_id,hostname_source) VALUES('{key}','{flow.Protocol}','{flow.LocalAddress}',{flow.LocalPort},'{flow.RemoteAddress}',{flow.RemotePort},{flow.ProcessId},'{startedAt:O}','{startedAt:O}','snapshot',NULL,NULL,'logical',NULL,{processName},{(flow.Hostname is { } hostname ? $"'{Sql(hostname)}'" : "NULL")},'{Sql(instanceId)}',{(flow is { Hostname: not null, HostnameSource: { } source } ? $"'{Sql(source)}'" : "NULL")}) ON CONFLICT(flow_key) DO NOTHING");
                 }
                 Execute("COMMIT");
                 return id;

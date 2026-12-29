@@ -640,6 +640,7 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
         var destination = Address(Raw(e, "daddr"));
         var sourcePort = Port(Raw(e, "sport"));
         var destinationPort = Port(Raw(e, "dport"));
+        HandshakeNames.EndCarried(source, sourcePort, destination, destinationPort, At(e));
         if (started) connectionEnds.Started(source, sourcePort, destination, destinationPort, At(e));
         else
         {
@@ -838,7 +839,7 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
     /// It is what the connection itself asked for, so it goes before a name
     /// that only led to the same address.
     private NetworkObservation WithHandshakeName(NetworkObservation observation) =>
-        ReadsHostnames && HandshakeNames.Resolve(observation) is { } name ? observation with { RemoteHostname = name, HostnameSource = HostnameSources.Connection } : observation;
+        ReadsHostnames ? HandshakeNames.Name(observation) : observation;
 
     private enum Direction { Send, Receive, Neutral }
     private sealed record InterfaceInfo(string Id, bool IsVirtual);

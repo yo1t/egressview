@@ -210,6 +210,12 @@ This reading is **on by default** and can be switched off in settings. With it
 off, destinations are shown as addresses and threat matching by domain has
 nothing left to match.
 
+From 0.1.240, when the agent restarts, for example after an update, connections
+that stayed open keep the name already saved for them in the local history. A
+name is carried over only within five minutes of the stop, and only for the same
+connection of the same process. With this reading off, none is; with the setting
+below off, none that was read from a connection is.
+
 ### Reading names from the connection (off by default)
 
 From 0.1.234 you can turn on **Also read names from the first message of a

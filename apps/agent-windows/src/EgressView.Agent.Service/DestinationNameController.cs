@@ -11,6 +11,7 @@ namespace EgressView.Agent.Service;
 /// choice, starts the helper while it is wanted, and takes the names.
 internal sealed class DestinationNameController
 {
+    internal const string MarkerName = "connection-names.enabled";
     private readonly string marker;
     private readonly HandshakeNameTable table;
     private readonly Func<bool> wantedByMonitoring;
@@ -30,7 +31,7 @@ internal sealed class DestinationNameController
         Action? start = null, string pipeName = DestinationNameHelper.PipeName, Func<SecurityIdentifier, bool>? trustedOwner = null)
     {
         // Named for being on: without the file, as on every new PC, it is off.
-        marker = Path.Combine(dataDirectory, "connection-names.enabled");
+        marker = Path.Combine(dataDirectory, MarkerName);
         this.table = table;
         this.wantedByMonitoring = wantedByMonitoring;
         this.start = start ?? StartHelper;
