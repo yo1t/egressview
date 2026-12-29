@@ -302,7 +302,49 @@ public sealed class HandshakeNameTable
         }
     }
 
-    public void Clear() { lock (gate) entries.Clear(); }
+    public void Clear() { lock (gate) { entries.Clear(); carried.Clear(); } }
+
+    private sealed class Carried(string hostname, string? source) { public readonly string Hostname = hostname; public readonly string? Source = source; public DateTimeOffset? Until; }
+    private readonly Dictionary<(string LocalAddress, int LocalPort, string RemoteAddress, int RemotePort, int ProcessId), Carried> carried = [];
+
+    /// Names of connections that were open before monitoring began, from the
+    /// history. They go with the rest when names are turned off.
+    public void Carry(IEnumerable<StartupFlow> open)
+    {
+        lock (gate)
+            foreach (var flow in open)
+                if (flow is { Protocol: "TCP", Hostname: { } name })
+                    carried[(flow.LocalAddress, flow.LocalPort, flow.RemoteAddress, flow.RemotePort, flow.ProcessId)] = new(name, flow.HostnameSource);
+    }
+
+    /// The connection ended, or another began with the same ports. What was
+    /// seen before then and is still being summed keeps the name.
+    public void EndCarried(string? address, int port, string? otherAddress, int otherPort, DateTimeOffset at)
+    {
+        lock (gate)
+        {
+            if (carried.Count == 0) return;
+            foreach (var key in carried.Keys.Where(key => key.LocalPort == port && key.RemotePort == otherPort && key.LocalAddress == address && key.RemoteAddress == otherAddress
+                         || key.LocalPort == otherPort && key.RemotePort == port && key.LocalAddress == otherAddress && key.RemoteAddress == address))
+                carried[key].Until ??= at;
+        }
+    }
+
+    /// Monitoring stopped: ends are no longer seen.
+    public void ForgetCarried() { lock (gate) carried.Clear(); }
+
+    /// The observation with the best name known for its connection: read from
+    /// it now, then read from it before a restart, then the one it came with,
+    /// then any other it had before.
+    public NetworkObservation Name(NetworkObservation observation)
+    {
+        if (Resolve(observation) is { } read) return observation with { RemoteHostname = read, HostnameSource = HostnameSources.Connection };
+        if (observation.Protocol != "TCP") return observation;
+        lock (gate)
+            return carried.TryGetValue((observation.LocalAddress, observation.LocalPort, observation.RemoteAddress, observation.RemotePort, observation.ProcessId), out var before)
+                && !(observation.ObservedAt > before.Until) && (observation.RemoteHostname is null || before.Source == HostnameSources.Connection)
+                ? observation with { RemoteHostname = before.Hostname, HostnameSource = before.Source } : observation;
+    }
 
     /// Idle ones first; when there are none, the tenth used longest ago.
     private void MakeRoom(DateTimeOffset now)

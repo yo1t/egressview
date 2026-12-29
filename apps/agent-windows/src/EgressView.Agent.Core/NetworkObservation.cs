@@ -59,7 +59,13 @@ public sealed record StartupFlow(
     int RemotePort,
     int ProcessId,
     string? ProcessName = null,
-    string? ProcessInstanceId = null);
+    string? ProcessInstanceId = null)
+{
+    /// The name the connection had before the agent restarted, and how that
+    /// was learned.
+    public string? Hostname { get; init; }
+    public string? HostnameSource { get; init; }
+}
 
 public sealed record HourlySummary(
     DateTimeOffset BucketStart,

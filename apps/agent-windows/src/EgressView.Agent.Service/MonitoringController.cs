@@ -22,6 +22,7 @@ internal sealed class MonitoringController : IAsyncDisposable
     private void StopCollector()
     {
         collector.StopAsync().GetAwaiter().GetResult();
+        collector.HandshakeNames.ForgetCarried();
         if (!collector.StopTimedOut) return;
         try { store.AddCounter("shutdown-collector-stop-timeout", 1); } catch (Exception) { }
     }
@@ -44,6 +45,7 @@ internal sealed class MonitoringController : IAsyncDisposable
         // restart of the service without the service having to ask the window.
         hostnamesMarker = Path.Combine(Path.GetDirectoryName(disabledMarker) ?? ".", "hostnames.disabled");
         collector.ReadsHostnames = !File.Exists(hostnamesMarker);
+        connectionNamesMarker = Path.Combine(Path.GetDirectoryName(disabledMarker) ?? ".", DestinationNameController.MarkerName);
         decoysMarker = Path.Combine(Path.GetDirectoryName(disabledMarker) ?? ".", "decoys.disabled");
         watchesDecoyPorts = !File.Exists(decoysMarker);
         collector.InternetArrivals.Enabled = watchesDecoyPorts;
@@ -92,6 +94,7 @@ internal sealed class MonitoringController : IAsyncDisposable
     }
 
     private readonly string hostnamesMarker;
+    private readonly string connectionNamesMarker;
 
     internal bool Enabled { get; private set; }
 
@@ -210,7 +213,14 @@ internal sealed class MonitoringController : IAsyncDisposable
 
     private void BeginCoverage(DateTimeOffset at)
     {
-        coverageId = store.BeginCoverage(StartupSnapshot.Capture(), at);
+        var open = StartupSnapshot.Capture();
+        if (collector.ReadsHostnames)
+        {
+            // An addition: without it those connections go without a name.
+            try { open = store.WithNamesFromBefore(open, at, File.Exists(connectionNamesMarker)); } catch (Exception) { }
+            collector.HandshakeNames.Carry(open);
+        }
+        coverageId = store.BeginCoverage(open, at);
         lastConfirmedAt = at;
         lastEventsLost = collector.EventsLost;
     }
