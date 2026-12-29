@@ -632,6 +632,8 @@ public partial class MainWindow : Window
         var coverageNote = data.CoverageRatio < 0.999999999
             ? string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("PartialCoverage"), Math.Min(data.CoverageRatio, 0.999))
             : string.Empty;
+        // The counts above can start later than the period does.
+        var recordedNote = RecordedFromNote(data) ?? string.Empty;
         var sleepNote = data.SleepSeconds > 0
             ? string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("SleepCoverage"), FormatDuration(data.SleepSeconds))
             : string.Empty;
@@ -690,6 +692,7 @@ public partial class MainWindow : Window
         {
             (Full: deliveryNote, Short: deliveryNote.Length == 0 ? string.Empty :
                 LocalizationManager.Text("DeliveryBackedUpShort")),
+            (Full: recordedNote, Short: recordedNote),
             (Full: coverageNote, Short: coverageNote.Length == 0 ? string.Empty :
                 LocalizationManager.Text("PartialCoverageShort")),
             (Full: unmeasuredNote, Short: unmeasuredNote.Length == 0 ? string.Empty :
@@ -797,6 +800,12 @@ public partial class MainWindow : Window
 
     private bool showAllCandidates;
     private string? shownCandidates;
+    internal void ShowRecordedFrom(PeriodAnalysis analysis)
+    {
+        InsightRecordedFrom.Text = RecordedFromNote(analysis) ?? "";
+        InsightRecordedFrom.Visibility = InsightRecordedFrom.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     private string? shownAnomalies;
     /// Which anomalies the reader has open or closed, by window start.
     private readonly Dictionary<DateTimeOffset, bool> openAnomalies = [];
@@ -833,6 +842,8 @@ public partial class MainWindow : Window
             if (request != insightsRequest) return;
             currentAnalysis = insightsAnalysis = current;
             previousAnalysis = previous;
+            previous = current.Comparable(previous);
+            ShowRecordedFrom(current);
             InsightConnections.Text = current.Connections.ToString("N0");
             InsightApplications.Text = current.Applications.ToString("N0");
             InsightDestinations.Text = current.Destinations.ToString("N0");

@@ -559,12 +559,33 @@ internal static class Entry
             insightsWindow.SetDecoyWatch(new(DecoyWatch.Watching, [new(new DateTimeOffset(2026, 12, 20, 12, 0, 0, TimeSpan.Zero), "192.0.2.93", [3389])], []));
             // Which period a question was answered from, when it named one.
             var asked = new AiQuestionPeriod(new DateTime(2026, 12, 19), new DateTime(2026, 12, 20), false);
-            insightsWindow.ShowPeriodNote(MainWindow.PeriodNote(asked, 30, new DateTime(2026, 12, 20, 21, 0, 0)));
+            PeriodAnalysis Read(DateTimeOffset from, DateTimeOffset to, DateTimeOffset? connections, DateTimeOffset? bytes) =>
+                new(from, to, 0, 0, 0, 0, 0, 1, null, 0, [], []) { ConnectionsRecordedFrom = connections, BytesRecordedFrom = bytes };
+            insightsWindow.ShowPeriodNote(MainWindow.PeriodNote(asked, Read(asked.From, asked.To, null, null)));
             var note = (TextBlock)insightsWindow.FindName("AiPeriodNote")!;
             if (note.Visibility != Visibility.Visible || note.Text.Contains('\n') || !note.Text.Contains("19", StringComparison.Ordinal))
                 throw new InvalidOperationException($"An answer must say which period it is about: {note.Text}");
-            if (!MainWindow.PeriodNote(asked with { From = asked.To.AddDays(-30), Clamped = true }, 7, asked.To).Contains(string.Format(System.Globalization.CultureInfo.CurrentCulture, LocalizationManager.Text("AiPeriodRetention"), 7), StringComparison.Ordinal))
-                throw new InvalidOperationException("A period that reaches past the history this PC keeps must say so.");
+            // A month of which the connections are kept for two weeks, and the
+            // bytes since this PC was first watched.
+            var month = Read(asked.To.AddDays(-30), asked.To, new DateTime(2026, 12, 6, 11, 15, 0), new DateTime(2026, 11, 27, 17, 4, 0));
+            foreach (var (what, analysis, key) in new[]
+            {
+                ("both", month, "RecordsFromApart"), ("one start", month with { BytesRecordedFrom = month.ConnectionsRecordedFrom }, "RecordsFrom"),
+                ("bytes only", month with { ConnectionsRecordedFrom = month.To }, "RecordsBytesOnly"), ("nothing", month with { ConnectionsRecordedFrom = month.To, BytesRecordedFrom = month.To }, "RecordsNone"),
+            })
+            {
+                var said = MainWindow.RecordedFromNote(analysis);
+                if (said is null || !said.StartsWith(LocalizationManager.Text(key).Split('{')[0], StringComparison.Ordinal) || said.Contains('{')
+                    || !MainWindow.PeriodNote(asked with { Clamped = true }, analysis).EndsWith(said, StringComparison.Ordinal))
+                    throw new InvalidOperationException($"A period with missing records ({what}) must say so: {said}");
+            }
+            insightsWindow.ShowRecordedFrom(month with { ConnectionsRecordedFrom = null, BytesRecordedFrom = null });
+            if (insightsWindow.InsightRecordedFrom.Visibility == Visibility.Visible) throw new InvalidOperationException("A whole period must not mention missing records.");
+            insightsWindow.ShowRecordedFrom(month);
+            foreach (var delta in new[] { "InsightConnectionsDelta", "InsightApplicationsDelta", "InsightDestinationsDelta" })
+                ((TextBlock)insightsWindow.FindName(delta)!).Text = LocalizationManager.Text("NoPreviousData");
+            insightsWindow.InsightChanges.Show(LocalizationManager.Text("InsightNoBaseline"), [new("svchost", 5_120, 0), new("Creative Cloud UI Helper", 1_420, 0)], [new("edge-mqtt.facebook.com", 2_311, 0)], false);
+            insightsWindow.ShowPeriodNote(MainWindow.PeriodNote(asked with { From = month.From, Clamped = true }, month));
             ((Grid)insightsTab.Content).Children.Clear();
             insights.SetResourceReference(Control.ForegroundProperty, "TextPrimaryBrush");
             insights.SetResourceReference(Control.BackgroundProperty, "AppBackgroundBrush");

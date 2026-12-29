@@ -83,5 +83,4 @@ public sealed record AiQuestionPeriod(DateTimeOffset From, DateTimeOffset To, bo
 
 /// What the service reads for a question that names a period: the period, the
 /// one of the same length just before it, and the threat matches in it.
-/// <param name="RetentionDays">History older than this is deleted, so a period can reach past it.</param>
-public sealed record AskedPeriodData(PeriodAnalysis Current, PeriodAnalysis Previous, ThreatReport Threats, int RetentionDays);
+public sealed record AskedPeriodData(PeriodAnalysis Current, PeriodAnalysis Previous, ThreatReport Threats);
