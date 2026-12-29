@@ -24,6 +24,7 @@
 
 const { isPrivateDestination, HOUR_MS } = require('./agent-app-bytes');
 const { isSpecialUseAddress } = require('./special-use-address');
+const { ownerFamily } = require('./owner-families');
 
 const DAY_MS = 24 * HOUR_MS;
 const MIN_HISTORY_MS = 7 * DAY_MS;
@@ -83,6 +84,7 @@ function createSharedDestinations({ since }) {
   // can never be new on a day that is asked about.
   let targets = new Map();
   const owners = new Map();
+  const families = new Map();
   const groups = createGroups();
   let guessed = [];
 
@@ -93,6 +95,12 @@ function createSharedDestinations({ since }) {
       local.set(dst, known);
     }
     return known;
+  };
+
+  const familyOf = org => {
+    if (!org) return null;
+    if (!families.has(org)) families.set(org, ownerFamily(org));
+    return families.get(org);
   };
 
   function add(row) {
@@ -115,9 +123,10 @@ function createSharedDestinations({ since }) {
       if (!span) device.addresses.set(row.src, { first: at, last: row.lastSeen });
       else { span.first = Math.min(span.first, at); span.last = Math.max(span.last, row.lastSeen); }
       if (row.dport < DYNAMIC_PORT_FLOOR && !COMMON_PORTS.has(row.dport)) earliest(device.ports, row.dport, at);
-      if (row.org) {
-        if (!owners.has(row.org)) owners.set(row.org, new Map());
-        earliest(owners.get(row.org), key, at);
+      const owner = familyOf(row.org);
+      if (owner) {
+        if (!owners.has(owner)) owners.set(owner, new Map());
+        earliest(owners.get(owner), key, at);
       }
     }
     if (at < since) { targets.set(row.dst, null); return; }
@@ -203,7 +212,7 @@ function createSharedDestinations({ since }) {
     }
     const usersBefore = org => {
       const users = new Set();
-      for (const [key, at] of owners.get(org) || []) if (at < from) users.add(groups.root(key));
+      for (const [key, at] of owners.get(familyOf(org)) || []) if (at < from) users.add(groups.root(key));
       return users.size;
     };
     const portIsNew = (root, port) => {
@@ -237,7 +246,7 @@ function createSharedDestinations({ since }) {
         }
       }
       // One owner's several addresses are one thing to look at.
-      const id = `${kind}\n${target.org || target.address}${kind === 'port' ? `\n${Math.min(...ports)}` : ''}`;
+      const id = `${kind}\n${familyOf(target.org) || target.address}${kind === 'port' ? `\n${Math.min(...ports)}` : ''}`;
       let entry = found.get(id);
       if (!entry) {
         entry = { kind, org: target.org, ownerUsers, ports: new Set(), targets: [], devices: new Map() };
