@@ -55,14 +55,24 @@ async function downloadCompressedList(url, { acceptUncompressed = false, idleTim
     throw uncompressedError();
   }
 
-  // axios's timeout ends once the headers of a streamed answer have arrived.
-  const stalled = () => body.destroy(new Error(`no data for ${idleTimeoutMs / 1000} seconds`));
-  let idle = setTimeout(stalled, idleTimeoutMs);
-  body.on('data', () => { clearTimeout(idle); idle = setTimeout(stalled, idleTimeoutMs); });
+  // axios may also end a silent connection by itself, saying only "aborted".
+  // Whichever comes first, the reason given is the same.
+  let lastDataAt = Date.now();
+  let idle;
+  const heard = () => {
+    lastDataAt = Date.now();
+    clearTimeout(idle);
+    idle = setTimeout(() => body.destroy(new Error('stalled')), idleTimeoutMs);
+  };
+  heard();
+  body.on('data', heard);
   const chunks = [];
   const collect = async source => { for await (const chunk of source) chunks.push(chunk); };
   try {
     await (compressed ? pipeline(body, zlib.createGunzip(), collect) : pipeline(body, collect));
+  } catch (error) {
+    if (Date.now() - lastDataAt < idleTimeoutMs * 0.9) throw error;
+    throw new Error(`no data for ${idleTimeoutMs / 1000} seconds`, { cause: error });
   } finally {
     clearTimeout(idle);
   }
