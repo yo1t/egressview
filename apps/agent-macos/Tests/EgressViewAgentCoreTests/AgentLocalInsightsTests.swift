@@ -22,7 +22,7 @@ final class AgentLocalInsightsTests: XCTestCase {
         XCTAssertEqual(snapshot.context.current.destinations, 3)
         XCTAssertEqual(snapshot.context.current.measuredBytes, 1_040)
         XCTAssertEqual(snapshot.context.current.connectionsWithoutBytes, 1)
-        XCTAssertEqual(snapshot.context.previous.connections, 4)
+        XCTAssertEqual(snapshot.context.previous?.connections, 4)
         XCTAssertEqual(snapshot.context.topApplications.first?.name, "Browser")
         XCTAssertGreaterThan(snapshot.previewSizeBytes, 0)
 
@@ -32,6 +32,43 @@ final class AgentLocalInsightsTests: XCTestCase {
         XCTAssertFalse(preview.contains("processID"))
         XCTAssertFalse(preview.contains("credential"))
         XCTAssertFalse(preview.contains("memo"))
+    }
+
+    func testComparesOnlyWithAPeriodRecordedInFull() throws {
+        let day: TimeInterval = 86_400
+        func month(recordedFrom: Date?, days: Double = 30) throws -> AgentLocalInsightContext {
+            try AgentLocalInsightBuilder.build(
+                current: [row(app: "Browser", destination: "example.com", sessions: 9, bytes: 1)],
+                previous: [row(app: "Browser", destination: "example.com", sessions: 1, bytes: 1)],
+                periodStart: start, periodEnd: start.addingTimeInterval(days * day), recordedFrom: recordedFrom
+            ).context
+        }
+        // As many days kept as the period has: all of it, nothing before it.
+        let kept = try month(recordedFrom: start.addingTimeInterval(1_800))
+        XCTAssertNil(kept.previous)
+        XCTAssertNil(kept.recordedFrom, "less than an hour short")
+        XCTAssertNil(kept.topApplications.first?.previousConnections)
+        XCTAssertFalse(String(decoding: try kept.encodedPreview(), as: UTF8.self).contains("previous"))
+
+        // Installed ten days ago, asked about seven.
+        let week = try month(recordedFrom: start.addingTimeInterval(-3 * day), days: 7)
+        XCTAssertNil(week.previous)
+        XCTAssertNil(week.recordedFrom)
+
+        // Installed during the period.
+        let partial = try month(recordedFrom: start.addingTimeInterval(20 * day))
+        XCTAssertNil(partial.previous)
+        XCTAssertEqual(partial.recordedFrom, start.addingTimeInterval(20 * day))
+        XCTAssertTrue(String(decoding: try partial.encodedPreview(), as: UTF8.self).contains("recordedFrom"))
+
+        let whole = try month(recordedFrom: start.addingTimeInterval(-30 * day))
+        XCTAssertEqual(whole.previous?.connections, 1)
+        XCTAssertEqual(whole.topApplications.first?.previousConnections, 1)
+        XCTAssertNil(whole.recordedFrom)
+
+        XCTAssertNil(try month(recordedFrom: nil).previous, "no record, or it could not be read")
+        // An hour's allowance would be all of a short period.
+        XCTAssertNil(try month(recordedFrom: start.addingTimeInterval(-1_800), days: 1 / 24).previous)
     }
 
     func testPreviewBoundsApplicationsAndDestinations() throws {

@@ -622,6 +622,8 @@
 "Click to see all of it at once." = "Click to see all of it at once.";
 "none before" = "none before";
 "The number is connections in this period; ▲ and ▼ compare it with the previous period." = "The number is connections in this period; ▲ and ▼ compare it with the previous period.";
+"The previous period was not recorded in full, so there is nothing to compare with." = "The previous period was not recorded in full, so there is nothing to compare with.";
+"Recorded since %@. The numbers cover only the time from there." = "Recorded since %@. The numbers cover only the time from there.";
 "There is no recorded activity in the previous period to compare with." = "There is no recorded activity in the previous period to compare with.";
 "No connections were recorded in either period." = "No connections were recorded in either period.";
 "Connection count was broadly stable compared with the previous period (%+lld%%)." = "Connection count was broadly stable compared with the previous period (%+lld%%).";

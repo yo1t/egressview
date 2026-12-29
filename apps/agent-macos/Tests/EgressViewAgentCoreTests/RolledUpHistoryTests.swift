@@ -52,6 +52,22 @@ final class RolledUpHistoryTests: XCTestCase {
         )
     }
 
+    func test_記録の始まりは畳まれた履歴から数え_最初の1時間は実際の時刻にする() throws {
+        XCTAssertEqual(try store.countsRecordedFrom(), hour)
+
+        let freshURL = url.appendingPathExtension("fresh")
+        defer { try? FileManager.default.removeItem(at: freshURL) }
+        let fresh = try ObservationStore(fileURL: freshURL)
+        XCTAssertNil(try fresh.countsRecordedFrom())
+        try fresh.append([observation(process: "app", address: "198.51.100.9")])
+        XCTAssertEqual(try fresh.countsRecordedFrom(), hour.addingTimeInterval(3600))
+        try fresh.insertRolledUpHourForTesting(
+            hourStart: Date(timeIntervalSince1970: ((hour.timeIntervalSince1970 + 3600) / 3600).rounded(.down) * 3600),
+            processName: "app", remoteAddress: "198.51.100.9", sessionCount: 1, bytesIn: 1, bytesOut: 1
+        )
+        XCTAssertEqual(try fresh.countsRecordedFrom(), hour.addingTimeInterval(3600), "not the start of its hour")
+    }
+
     func test_サンキーは畳まれた履歴も含める() throws {
         let totals = try store.appDestinationTotals(from: from, to: to, grouping: .address)
         let apps = Set(totals.map(\.processName))
