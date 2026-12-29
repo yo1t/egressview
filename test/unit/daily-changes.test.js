@@ -18,15 +18,15 @@ const CAMERA = 'aa:bb:cc:00:00:01';
 function makeDb() {
   const db = new Database(':memory:');
   db.exec(`CREATE TABLE connections (
-    src TEXT, dst TEXT, dport INTEGER, proto TEXT, country TEXT, dstHost TEXT,
+    src TEXT, dst TEXT, dport INTEGER, proto TEXT, country TEXT, org TEXT, dstHost TEXT,
     srcMac TEXT, srcDnsName TEXT, srcMdnsName TEXT, agentHost TEXT, process TEXT, firstSeen INTEGER, lastSeen INTEGER,
     PRIMARY KEY (src, dst, dport, proto)
   )`);
   ensureAppBytesTables(db, { now: FROM - 30 * DAY });
   const insert = db.prepare(`INSERT INTO connections VALUES
-    (@src, @dst, @dport, 'tcp', @country, @dstHost, @srcMac, NULL, @srcMdnsName, @agentHost, @process, @firstSeen, @lastSeen)`);
+    (@src, @dst, @dport, 'tcp', @country, @org, @dstHost, @srcMac, NULL, @srcMdnsName, @agentHost, @process, @firstSeen, @lastSeen)`);
   const add = row => insert.run({
-    src: '192.168.1.40', dst: '8.8.4.4', dport: 443, country: 'JP', dstHost: null, srcMac: CAMERA,
+    src: '192.168.1.40', dst: '8.8.4.4', dport: 443, country: 'JP', org: null, dstHost: null, srcMac: CAMERA,
     srcMdnsName: null, agentHost: null, process: null, firstSeen: FROM - 10 * DAY, lastSeen: FROM + H, ...row,
   });
   const app = db.prepare(`INSERT INTO agent_app_bytes_hourly VALUES (?, 'agent-1', ?, ?, ?, 1, 1, ?)`);
@@ -131,6 +131,152 @@ describe('daily-changes: ルーターの記録だけの端末', () => {
   });
 });
 
+describe('daily-changes: 複数の端末が同じ日に使い始めた宛先', () => {
+  const TV = 'aa:bb:cc:00:00:02';
+  const PC = 'aa:bb:cc:00:00:03';
+  const OUTSIDE = '1.2.3.4';
+  const known = (add, mac, n, row = {}) => add({ src: `192.168.1.${n}`, srcMac: mac, ...row });
+  const use = (add, mac, n, row = {}) => add({ src: `192.168.1.${n}`, srcMac: mac, dst: OUTSIDE, org: 'Small Host', firstSeen: FROM + H, ...row });
+
+  it('家で初めての宛先を2台が使い始めたら、端末と時刻を早い順に返す', () => {
+    const { add, find } = makeDb();
+    known(add, CAMERA, 40, { srcMdnsName: 'camera.local' });
+    known(add, TV, 41);
+    use(add, TV, 41, { firstSeen: FROM + 3 * H });
+    use(add, CAMERA, 40, { dstHost: 'sync.example.net' });
+    const { shared } = find();
+    assert.equal(shared.count, 1);
+    const [entry] = shared.entries;
+    assert.equal(entry.kind, 'destination');
+    assert.deepEqual([entry.org, entry.ownerUsers, entry.targetCount, entry.ports], ['Small Host', 0, 1, [443]]);
+    assert.deepEqual(entry.targets, [{ address: OUTSIDE, host: 'sync.example.net' }]);
+    assert.deepEqual(entry.devices.map(device => [device.mac, device.name, device.at, device.source]),
+      [[CAMERA, 'camera', FROM + H, 'router'], [TV, null, FROM + 3 * H, 'router']]);
+    assert.deepEqual([entry.firstAt, entry.lastAt], [FROM + H, FROM + 3 * H]);
+  });
+
+  it('1台だけ、別の日、前にだれかが使っていた宛先、LAN内の宛先は出さない', () => {
+    const { add, find } = makeDb();
+    known(add, CAMERA, 40); known(add, TV, 41); known(add, PC, 42);
+    use(add, CAMERA, 40, { dst: '1.2.3.1' });
+    use(add, CAMERA, 40, { dst: '1.2.3.2' });
+    use(add, TV, 41, { dst: '1.2.3.2', firstSeen: TO + H, lastSeen: TO + H });
+    use(add, CAMERA, 40, { dst: '1.2.3.3' });
+    use(add, TV, 41, { dst: '1.2.3.3' });
+    use(add, PC, 42, { dst: '1.2.3.3', srcMac: null, firstSeen: FROM - DAY });
+    use(add, CAMERA, 40, { dst: '192.168.1.5' });
+    use(add, TV, 41, { dst: '192.168.1.5' });
+    assert.deepEqual(find().shared.entries, []);
+  });
+
+  it('時刻合わせだけの宛先と、記録が7日に満たない端末は数えない', () => {
+    const { add, find } = makeDb();
+    known(add, CAMERA, 40); known(add, TV, 41);
+    known(add, PC, 42, { firstSeen: FROM - 3 * DAY });
+    use(add, CAMERA, 40, { dst: '1.2.3.1', dport: 123 });
+    use(add, TV, 41, { dst: '1.2.3.1', dport: 123 });
+    use(add, CAMERA, 40);
+    use(add, PC, 42);
+    assert.equal(find().shared.count, 0);
+  });
+
+  it('多くの端末が使う持ち主は、2台とも初めてのポートのときだけ出す', () => {
+    const { add, find } = makeDb();
+    for (let n = 0; n < 10; n += 1) known(add, `aa:bb:cc:00:01:0${n}`, 100 + n, { org: 'Big Cloud' });
+    known(add, CAMERA, 40); known(add, TV, 41); known(add, PC, 42);
+    use(add, CAMERA, 40, { org: 'Big Cloud' });
+    use(add, TV, 41, { org: 'Big Cloud' });
+    assert.equal(find().shared.count, 0, 'an everyday port');
+    // The port is new to one of the two only.
+    known(add, PC, 42, { dst: '1.0.0.1', dport: 8443 });
+    use(add, PC, 42, { org: 'Big Cloud', dport: 8443 });
+    use(add, CAMERA, 40, { org: 'Big Cloud', dport: 8443 });
+    assert.equal(find().shared.count, 0, 'one of them had used the port');
+    use(add, TV, 41, { org: 'Big Cloud', dport: 8443 });
+    const [entry] = find().shared.entries;
+    assert.equal(entry.kind, 'port');
+    assert.equal(entry.ownerUsers, 10);
+    assert.deepEqual(entry.ports, [8443]);
+    assert.deepEqual(entry.devices.map(device => device.mac).sort(), [CAMERA, TV]);
+  });
+
+  it('同じ持ち主の宛先はいくつあっても1件にまとめ、持ち主が違えば分ける', () => {
+    const { add, find } = makeDb();
+    known(add, CAMERA, 40); known(add, TV, 41);
+    for (const [dst, org] of [['1.2.3.4', 'Small Host'], ['1.2.3.5', 'Small Host'], ['1.2.9.9', 'Other Host']]) {
+      use(add, CAMERA, 40, { dst, org }); use(add, TV, 41, { dst, org });
+    }
+    const { shared } = find();
+    assert.deepEqual(shared.entries.map(entry => [entry.org, entry.targetCount]).sort(), [['Other Host', 1], ['Small Host', 2]]);
+  });
+
+  it('同じAgentの有線とWi-Fiは1台と数え、ルーターも見た通信を二重に数えない', () => {
+    const { add, find } = makeDb();
+    known(add, PC, 42, { agentHost: 'office-mac', process: 'Example' });
+    known(add, CAMERA, 43, { agentHost: 'office-mac', process: 'Example' });
+    use(add, PC, 42, { agentHost: 'office-mac', process: 'helper' });
+    use(add, CAMERA, 43); // the router's row for the same computer
+    assert.equal(find().shared.count, 0);
+    known(add, TV, 41);
+    use(add, TV, 41, { firstSeen: FROM + 2 * H });
+    const [entry] = find().shared.entries;
+    assert.equal(entry.deviceCount, 2);
+    assert.deepEqual(entry.devices.map(device => [device.name, device.source, device.process]),
+      [['office-mac', 'agent', 'helper'], [null, 'router', null]]);
+  });
+
+  it('いつも同時に同じ宛先を使い始める2つは1台とみなし、その組を返す', () => {
+    const { add, find } = makeDb();
+    known(add, CAMERA, 40); known(add, TV, 41);
+    for (let n = 0; n < 20; n += 1) {
+      const row = { dst: `1.2.4.${n}`, org: `Host ${n}`, firstSeen: FROM + n * 60000 };
+      use(add, CAMERA, 40, row);
+      use(add, TV, 41, { ...row, firstSeen: row.firstSeen + 5 * 60000 });
+    }
+    const { shared } = find();
+    assert.equal(shared.count, 0);
+    assert.deepEqual(shared.joined.map(pair => pair.map(device => device.mac).sort()), [[CAMERA, TV]]);
+  });
+
+  it('時刻が離れていれば、同じ宛先が多くても別の端末のまま出す', () => {
+    const { add, find } = makeDb();
+    known(add, CAMERA, 40); known(add, TV, 41);
+    for (let n = 0; n < 20; n += 1) {
+      use(add, CAMERA, 40, { dst: `1.2.4.${n}`, org: `Host ${n}` });
+      use(add, TV, 41, { dst: `1.2.4.${n}`, org: `Host ${n}`, firstSeen: FROM + 3 * H });
+    }
+    const { shared } = find();
+    assert.deepEqual([shared.count, shared.entries.length, shared.joined.length], [20, 12, 0]);
+  });
+
+  it('多くのアドレスを1つのMACで使う機器は、後ろの端末が分からないので数えない', () => {
+    const { add, find } = makeDb();
+    known(add, TV, 41);
+    for (let n = 0; n < 5; n += 1) known(add, CAMERA, 50 + n);
+    use(add, CAMERA, 50); use(add, TV, 41);
+    assert.equal(find().shared.count, 0);
+  });
+
+  it('その日の記録がまだ届いていないAgentを返し、届いたら1時間で読み直す', () => {
+    const { db, add } = makeDb();
+    db.exec('CREATE TABLE agent_ingest_batches (agentId TEXT, receivedAt INTEGER)');
+    const deliver = (agentId, at) => db.prepare('INSERT INTO agent_ingest_batches VALUES (?, ?)').run(agentId, at);
+    deliver('agent-1', TO - 5 * H); deliver('agent-2', TO + H);
+    known(add, CAMERA, 40); known(add, PC, 42);
+    use(add, CAMERA, 40);
+    let now = NOW;
+    const step = createDailyChanges({ getDb: () => db, clock: () => now });
+    const ask = () => { let result; do { result = step({ from: FROM, to: TO }); } while (result.pending); return result.shared; };
+    assert.deepEqual(ask().agentsBehind, [{ agentId: 'agent-1', deliveredAt: TO - 5 * H }]);
+    use(add, PC, 42, { agentHost: 'office-mac', process: 'helper', firstSeen: FROM + 20 * H });
+    deliver('agent-1', NOW + H / 2);
+    now = NOW + 2 * H;
+    const late = ask();
+    assert.equal(late.count, 1);
+    assert.deepEqual(late.agentsBehind, []);
+  });
+});
+
 describe('daily-changes: Agentのアプリ', () => {
   const MIB = 1024 * 1024;
 
@@ -212,6 +358,21 @@ describe('daily-changes route', () => {
     assert.equal(body.devices[0].name, 'door');
     assert.equal(body.devices[0].vendor, 'Example');
     assert.deepEqual(body.agents.map(agent => agent.hostName), ['office-mac']);
+  });
+
+  it('複数の端末の一覧にも端末一覧の名前を付け、登録を外したAgentの遅れは出さない', async () => {
+    const { db, add } = makeDb();
+    db.exec(`CREATE TABLE agent_ingest_batches (agentId TEXT, receivedAt INTEGER);
+      INSERT INTO agent_ingest_batches VALUES ('agent-1', ${TO - H}), ('agent-2', ${TO - H})`);
+    add();
+    add({ src: '192.168.1.42', srcMac: null, agentHost: 'office-mac', process: 'helper' });
+    add({ dst: '1.2.3.4', firstSeen: FROM + H });
+    add({ src: '192.168.1.42', srcMac: null, agentHost: 'office-mac', process: 'helper', dst: '1.2.3.4', firstSeen: FROM + 2 * H });
+    const step = createDailyChanges({ getDb: () => db, clock: () => NOW });
+    const { status, body } = await get(makeApp({ run: async (_op, args) => step(args) }), `/api/daily-changes?from=${FROM}&to=${TO}`);
+    assert.equal(status, 200);
+    assert.deepEqual(body.shared.entries[0].devices.map(device => [device.name, device.mac]), [['door', CAMERA], ['office-mac', null]]);
+    assert.deepEqual(body.shared.agentsBehind, [{ agentId: 'agent-1', hostName: 'office-mac', deliveredAt: TO - H }]);
   });
 
   it('1日より長い範囲、14日より前、これから先の日は断る', async () => {

@@ -10,6 +10,9 @@
 //   - Agents: `agent_app_bytes_hourly`, which apps were new and which sent far
 //     more than on any earlier day.
 //
+// The same pass also feeds shared-destinations.js: what several devices started
+// using on the same day (P3-195).
+//
 // A device is its MAC address, not its LAN address. On the production Hub
 // (2026-12-27) 78 of the 99 router-only addresses had been held by more than
 // one MAC: compared by address, a device would be judged against whatever
@@ -25,6 +28,7 @@
 
 const { isPrivateDestination, HOUR_MS } = require('./agent-app-bytes');
 const { isSpecialUseAddress } = require('./special-use-address');
+const { createSharedDestinations } = require('./shared-destinations');
 
 const DAY_MS = 24 * HOUR_MS;
 // How far back the screen may ask.
@@ -80,12 +84,14 @@ function noteFirst(map, value, at, target) {
 
 /**
  * One pass over the router-only rows: per MAC, the first time of everything.
+ * `shared` is given every row, the Agents' too.
  * Returns { step, firsts }; `step(ms)` reads for about that long and says
  * whether anything is left.
  */
 function createFirstsPass(db, { since }) {
   const devices = new Map();
   const noMac = new Map();
+  const shared = createSharedDestinations({ since });
   const local = new Map();
   const isLocal = dst => {
     let known = local.get(dst);
@@ -98,12 +104,13 @@ function createFirstsPass(db, { since }) {
   // An address an Agent reports from is that computer, listed from its Agent.
   const agentLast = new Map();
   const nextPage = db.prepare(`
-    SELECT src, dst, dport, proto, country, dstHost, srcMac, COALESCE(srcMdnsName, srcDnsName) AS name,
+    SELECT src, dst, dport, proto, country, org, dstHost, srcMac, agentHost, process, COALESCE(srcMdnsName, srcDnsName) AS name,
       firstSeen, lastSeen, (agentHost IS NOT NULL OR process IS NOT NULL) AS fromAgent
     FROM connections WHERE (src, dst, dport, proto) > (?, ?, ?, ?)
     ORDER BY src, dst, dport, proto LIMIT ${PAGE_ROWS}
   `);
   const add = row => {
+    shared.add(row);
     if (!PRIVATE_SRC.test(row.src)) return;
     if (row.fromAgent) {
       agentLast.set(row.src, Math.max(agentLast.get(row.src) || 0, row.lastSeen));
@@ -140,6 +147,7 @@ function createFirstsPass(db, { since }) {
     if (site) noteFirst(device.sites, site, row.firstSeen, target);
   };
   let after = ['', '', -1, ''];
+  let settled = false;
   const step = (ms = Infinity) => {
     const started = Date.now();
     for (;;) {
@@ -150,13 +158,15 @@ function createFirstsPass(db, { since }) {
       after = [last.src, last.dst, last.dport, last.proto];
       if (Date.now() - started >= ms) return true;
     }
+    // Settling the shared list takes a step of its own.
+    if (!settled) { settled = true; shared.finish(); if (Date.now() - started >= ms) return true; }
     // Sites known since before any day that can be asked about are never "new".
     for (const device of devices.values()) {
       for (const [site, seen] of device.sites) if (seen.at < since) device.sites.delete(site);
     }
     return false;
   };
-  return { step, firsts: { devices, noMac, agentLast } };
+  return { step, firsts: { devices, noMac, agentLast, shared } };
 }
 
 function splitAt(map, from, to) {
@@ -217,6 +227,21 @@ function hasTable(db, name) {
   return !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name);
 }
 
+/** When each Agent last delivered anything; asked before the rows are read. */
+function readDeliveries(db) {
+  if (!hasTable(db, 'agent_ingest_batches')) return [];
+  return db.prepare('SELECT agentId, MAX(receivedAt) AS deliveredAt FROM agent_ingest_batches GROUP BY agentId').all();
+}
+
+/**
+ * Agents whose records of the day may still be on their way: nothing came from
+ * them after it ended, or in the last hour of a day still under way.
+ */
+function agentsBehind(deliveries, { to, readAt }) {
+  const until = Math.min(to, readAt - HOUR_MS);
+  return deliveries.filter(({ deliveredAt }) => deliveredAt < until);
+}
+
 /**
  * Per Agent: apps that sent something that day and in no earlier hour on
  * record, and apps that sent far more than on their busiest earlier day.
@@ -271,7 +296,7 @@ function agentChanges(db, { from, to }) {
  * Answers one day at a time from a kept pass. While a pass is under way it
  * returns { pending: true } after each step; the caller asks again. A day that
  * had ended when the pass was made does not change, so for it the pass is good
- * for much longer.
+ * for much longer, unless an Agent's records of it were still to come.
  */
 function createDailyChanges({ getDb, clock = Date.now, stepMs = STEP_MS } = {}) {
   let kept = null;
@@ -280,21 +305,23 @@ function createDailyChanges({ getDb, clock = Date.now, stepMs = STEP_MS } = {}) 
     const now = clock();
     const age = kept ? now - kept.at : Infinity;
     const usable = kept && from >= kept.since
-      && (age < CACHE_MS || (kept.at >= to + 10 * 60 * 1000 && age < 12 * HOUR_MS));
+      && (age < CACHE_MS || (kept.at >= to + 10 * 60 * 1000 && age < 12 * HOUR_MS
+        && !agentsBehind(kept.deliveries, { to, readAt: kept.at }).length));
     if (!usable) {
       if (!pass) {
         const since = now - LOOKBACK_MS;
-        pass = { at: now, since, ...createFirstsPass(getDb(), { since }) };
+        pass = { at: now, since, deliveries: readDeliveries(getDb()), ...createFirstsPass(getDb(), { since }) };
       }
       let more;
       try { more = pass.step(stepMs); } catch (error) { pass = null; throw error; }
       if (more) return { pending: true };
-      kept = { at: pass.at, since: pass.since, firsts: pass.firsts };
+      kept = { at: pass.at, since: pass.since, deliveries: pass.deliveries, firsts: pass.firsts };
       pass = null;
     }
     return {
       from, to, readAt: kept.at,
       ...deviceChanges(kept.firsts, { from, to }),
+      shared: { ...kept.firsts.shared.find({ from, to }), agentsBehind: agentsBehind(kept.deliveries, { to, readAt: kept.at }) },
       agents: agentChanges(getDb(), { from, to }),
     };
   };

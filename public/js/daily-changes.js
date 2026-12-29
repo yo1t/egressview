@@ -3,6 +3,7 @@
 // One card per device, above the AI analysis; no AI is involved. Devices only
 // a router sees are compared by country, port and site. Agents' computers are
 // listed from what their Agent put forward and from their apps' sent bytes.
+// Above the cards: what several devices started using on the same day (P3-195).
 import { t, tVars, currentLang } from './i18n.js?v=__ASSET_VERSION__';
 import { _BASE } from './utils.js?v=__ASSET_VERSION__';
 import { apiFetch } from './auth-socket.js?v=__ASSET_VERSION__';
@@ -222,6 +223,82 @@ function foldedList(title, lines) {
   return details;
 }
 
+const clock = at => new Date(at).toLocaleTimeString(currentLang, { hour: 'numeric', minute: '2-digit' });
+
+/** One device's part in a shared destination; opens its connections there. */
+function sharedDeviceButton(device, range) {
+  const button = element('button', '', 'shared-device');
+  button.type = 'button';
+  const name = deviceName(device);
+  button.title = tVars('changes.sharedOpen', { name });
+  const line = element('span', '', 'shared-device-line');
+  line.append(element('strong', name), element('span', clock(device.at)));
+  const source = t(device.source === 'agent' ? 'changes.fromAgent' : 'changes.fromRouter');
+  button.append(line, element('small', device.process ? `${source} · ${device.process}` : source));
+  button.addEventListener('click', () => openLog(range, {
+    mac: device.mac, ip: device.ip, filters: { dst: { mode: 'contains', value: device.target } },
+  }));
+  return button;
+}
+
+function sharedCard(entry, range) {
+  const card = element('article', '', 'daily-changes-card shared-card');
+  const [target] = entry.targets;
+  const name = target.host || target.address;
+  const ports = listed(entry.ports, entry.portCount);
+  const head = element('div', '', 'daily-changes-name');
+  head.append(element('strong', entry.targetCount > 1
+    ? tVars('changes.sharedMoreTargets', { name, count: entry.targetCount - 1 }) : name));
+  const [from, to] = [clock(entry.firstAt), clock(entry.lastAt)];
+  const started = tVars(from === to ? 'changes.sharedAt' : 'changes.sharedWithin', { count: entry.deviceCount, from, to });
+  let owner = t('changes.sharedOwnerUnknown');
+  if (entry.kind === 'port') {
+    owner = tVars('changes.sharedPortNew', { ports, org: entry.org });
+  } else if (entry.org) {
+    owner = tVars(entry.ownerUsers ? 'changes.sharedOwner' : 'changes.sharedOwnerNew', { org: entry.org, count: entry.ownerUsers });
+  }
+  const where = [target.host ? target.address : '', entry.kind !== 'port' && ports ? tVars('changes.sharedPorts', { ports }) : ''].filter(Boolean).join(' · ');
+  const devices = element('div', '', 'shared-devices');
+  devices.append(...entry.devices.map(device => sharedDeviceButton(device, range)));
+  card.append(head, whyRow(entry.kind === 'port' ? 'changes.sharedPort' : 'changes.sharedDestination',
+    started, [owner, where], { info: entry.kind === 'port' }), devices);
+  if (entry.deviceCount > entry.devices.length) {
+    card.appendChild(element('div', tVars('changes.sharedMoreDevices', { count: entry.deviceCount - entry.devices.length }), 'daily-changes-sub'));
+  }
+  return card;
+}
+
+/** The list of shared destinations, or nothing on a day without one. */
+function sharedParts(shared, range) {
+  if (!shared.count) return [];
+  const grid = element('div', '', 'daily-changes-grid shared-grid');
+  grid.append(...shared.entries.map(entry => sharedCard(entry, range)));
+  const parts = [
+    element('h4', tVars('changes.sharedTitle', { count: shared.count }), 'daily-changes-group'),
+    element('p', t('changes.sharedAbout'), 'daily-changes-sub'), grid,
+  ];
+  if (shared.count > shared.entries.length) {
+    parts.push(element('p', tVars('changes.sharedMore', { count: shared.count - shared.entries.length }), 'daily-changes-sub'));
+  }
+  return parts;
+}
+
+function sharedFootLines(shared) {
+  const lines = [];
+  if (!shared.count) lines.push(t(shared.agentsBehind.length ? 'changes.sharedNoneBehind' : 'changes.sharedNone'));
+  for (const agent of shared.agentsBehind) {
+    lines.push(tVars('changes.sharedBehind', {
+      host: agent.hostName || '?',
+      time: new Date(agent.deliveredAt).toLocaleString(currentLang, { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }),
+    }));
+  }
+  if (shared.joined.length) {
+    const pairs = shared.joined.map(([a, b]) => tVars('changes.sharedPair', { a: deviceName(a), b: deviceName(b) }));
+    lines.push(tVars('changes.sharedJoined', { pairs: pairs.join(t('changes.separator')) }));
+  }
+  return [...lines, t('changes.sharedLimits')];
+}
+
 function footLines(changes, shortAgents, hasCandidates) {
   const lines = [tVars('changes.compared', { count: changes.compared })];
   for (const reason of ['shortHistory', 'noMac', 'sharedMac']) {
@@ -234,7 +311,7 @@ function footLines(changes, shortAgents, hasCandidates) {
       time: midnight.toLocaleTimeString(currentLang, { hour: 'numeric', minute: '2-digit' }),
     }));
   }
-  lines.push(t('changes.limits'));
+  lines.push(...sharedFootLines(changes.shared), t('changes.limits'));
   return lines;
 }
 
@@ -265,10 +342,12 @@ function render() {
     ...agents.filter(({ shown }) => shown.total).map(({ agent, shown }) => agentCard(agent, shown, range)),
     ...notable.map(device => deviceCard(device, range)),
   ];
-  title.textContent = tVars('changes.title', { count: cards.length });
+  title.textContent = tVars(changes.shared.count ? 'changes.titleShared' : 'changes.title',
+    { count: cards.length, shared: changes.shared.count });
 
-  const parts = [];
+  const parts = sharedParts(changes.shared, range);
   if (cards.length) {
+    if (parts.length) parts.push(element('h4', tVars('changes.perDevice', { count: cards.length }), 'daily-changes-group'));
     const grid = element('div', '', 'daily-changes-grid');
     grid.append(...cards);
     parts.push(grid);

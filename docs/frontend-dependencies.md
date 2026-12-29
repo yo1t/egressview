@@ -57,7 +57,8 @@ entry point; imports determine evaluation order and cache-busted asset URLs.
 19. `agent-view.js` — the Agent tab: whether each enrolled Agent is delivering,
     and the "worth a look" list its user chose to share (P3-194)
 20. `daily-changes.js` — what each device did that day that it had not done
-    before, above the AI analysis (P3-216)
+    before, and what several devices started using on the same day, above the AI
+    analysis (P3-216, P3-195)
     - `volume-changes.js` — how much more or less than another day, for the day
       chosen in that list; opens the log through it
 21. `recent-app-traffic.js` — the top 10 apps by traffic in the last 30 minutes,
