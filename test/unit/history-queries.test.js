@@ -1,6 +1,9 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { describe, it } = require('node:test');
 const {
   buildFilterConditions,
@@ -58,8 +61,8 @@ describe('エージェントで絞った一覧の下ごしらえの共有（P3-1
   const minute = 60_000;
   const base = Date.parse('2026-10-01T00:00:00Z');
 
-  function setup() {
-    const db = new Database(':memory:');
+  function setup(dbPath = ':memory:') {
+    const db = new Database(dbPath);
     db.exec(`
       CREATE TABLE connections (
         src TEXT, dst TEXT, dport INTEGER, proto TEXT, sport INTEGER, ttl INTEGER,
@@ -83,7 +86,7 @@ describe('エージェントで絞った一覧の下ごしらえの共有（P3-1
     let clock = base;
     const queries = createHistoryQueries({
       getDb: () => db,
-      getDbPath: () => ':memory:',
+      getDbPath: () => dbPath,
       Database,
       connectionReadColumns: alias => `${alias}.*`,
       hydrateConnectionRows: rows => rows,
@@ -144,12 +147,53 @@ describe('エージェントで絞った一覧の下ごしらえの共有（P3-1
     db.close();
   });
 
-  it('終わりの時刻がある要求は、共有せずにそのつど組み立てる', () => {
+  it('終わりの時刻がある要求は、同じ期間どうしだけで共有し、1回ずつ作った場合と同じ結果を返す', () => {
     const { db, queries, observe, tempTables } = setup();
-    observe('203.0.113.1', base - minute);
-    assert.equal(queries.countByTimeRange(base - 60 * minute, base, { sourceScope: scope }), 1);
-    assert.deepEqual(tempTables(), []);
+    const [from, to] = [base - 60 * minute + 1234, base - 5 * minute + 567];
+    for (let n = 1; n <= 5; n += 1) observe(`203.0.113.${n}`, base - (n + 9) * minute);
+    // On both sides of the end: listed under its last time inside the period.
+    observe('203.0.113.6', base - 8 * minute);
+    observe('203.0.113.6', base - minute);
+    observe('203.0.113.7', from - 1);
+    observe('203.0.113.8', to + 1);
+    // A window without an end, read first, must not lend its wider table.
+    queries.countByTimeRange(from, null, { sourceScope: scope });
+
+    const paged = [];
+    for (let offset = 0; offset < 8; offset += 2) {
+      paged.push(...queries.queryByTimeRangePaged(from, to, 2, offset, { sourceScope: scope }));
+    }
+    assert.equal(queries.countByTimeRange(from, to, { sourceScope: scope }), 6);
+    assert.equal(tempTables().length, 2, '何回に分けて読んでも、期間ごとに一時表は1つ');
+
+    const exact = connectionSource(scope, 'c', { from, to });
+    const expected = db.prepare(`${exact.cte} SELECT c.* FROM ${exact.from}
+      WHERE c.lastSeen >= ? AND c.lastSeen <= ? ORDER BY c.lastSeen DESC`).all(...exact.params, from, to);
+    assert.deepEqual(paged, expected);
+    assert.equal(paged[0].dst, '203.0.113.6');
+    assert.equal(paged[0].lastSeen, base - 8 * minute);
+
+    queries.countByTimeRange(from, to + 1, { sourceScope: scope });
+    assert.equal(tempTables().length, 3, '終わりが違えば別の表');
     db.close();
+  });
+
+  it('書き出しは別の接続で読むので、共有の表に頼らない', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'egressview-export-'));
+    const { db, queries, observe } = setup(path.join(dir, 'history.db'));
+    try {
+      observe('203.0.113.1', base - minute);
+      const [from, to] = [base - 60 * minute, base];
+      assert.equal(queries.countByTimeRange(from, to, { sourceScope: scope }), 1);
+      const reader = queries.createConnectionExportReader(from, to, { sourceScope: scope });
+      try {
+        assert.equal(reader.countByTimeRange(), 1);
+        assert.deepEqual(reader.queryByTimeRangePaged(from, to, 10, 0).map(row => row.dst), ['203.0.113.1']);
+      } finally { reader.close(); }
+    } finally {
+      db.close();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('一時表は8つまで。古いものから消す', () => {

@@ -177,29 +177,24 @@ function scopedConnectionsCte(agentOnlySql) {
     )`;
 }
 
+function observationRange(from, to) {
+  return {
+    sql: `${from == null ? '' : ' AND o.lastObservedAt >= ?'}${to == null ? '' : ' AND o.lastObservedAt <= ?'}`,
+    params: [from, to].filter(value => value != null),
+  };
+}
+
 function connectionSource(scope, alias = 'c', { from = null, to = null } = {}) {
   if (scope?.sourceKind !== 'agent') {
     return { cte: '', from: `connections ${alias}`, params: [] };
   }
   // Bound Agent-only rows before GROUP BY so short views use the time index
   // instead of rebuilding the Agent's complete retained history per query.
-  const observationRange = [];
-  const observationRangeParams = [];
-  if (from != null) {
-    observationRange.push('o.lastObservedAt >= ?');
-    observationRangeParams.push(from);
-  }
-  if (to != null) {
-    observationRange.push('o.lastObservedAt <= ?');
-    observationRangeParams.push(to);
-  }
-  const observationRangeSql = observationRange.length
-    ? ` AND ${observationRange.join(' AND ')}`
-    : '';
+  const range = observationRange(from, to);
   return {
-    cte: scopedConnectionsCte(agentOnlyFlowsSql(observationRangeSql)),
+    cte: scopedConnectionsCte(agentOnlyFlowsSql(range.sql)),
     from: `scoped_connections ${alias}`,
-    params: [scope.sourceId, scope.sourceId, ...observationRangeParams],
+    params: [scope.sourceId, scope.sourceId, ...range.params],
   };
 }
 
@@ -217,16 +212,18 @@ function connectionSource(scope, alias = 'c', { from = null, to = null } = {}) {
 // `from`, so the same flows come back. A flow's firstSeen can come out up to a
 // minute earlier than an exact build would give -- the only difference.
 //
-// Only a rolling window is shared. With an upper bound, a flow observed on
-// both sides of `to` would take its later lastSeen from the wider table and
-// could be filtered out, so those requests build their own as before. The
-// browser never sends one.
+// A window with an end is shared only between requests for exactly the same
+// `from` and `to`: from a wider table, a flow observed on both sides of `to`
+// would take its later lastSeen and could be filtered out. The log sends one
+// for a chosen period, and with a threat filter reads it 1,000 rows at a time.
+// Building the rows again for each read took 9.8 s for one computer's 24 hours
+// on the production Hub on 2026-12-29, against 2.5 s without an end (P3-216).
 const AGENT_ONLY_FLOWS_QUANTUM_MS = 60_000;
 const AGENT_ONLY_FLOWS_TTL_MS = 60_000;
 const AGENT_ONLY_FLOWS_MAX_TABLES = 8;
 
-// The browser never sends an upper bound: every rolling range is `from = now -
-// N` with `to` left null. That makes the time filter one-sided, and SQLite
+// Except for a chosen period, the browser sends no upper bound: every rolling
+// range is `from = now - N` with `to` left null. That makes the time filter one-sided, and SQLite
 // then drops the time index and drives from whichever index serves the GROUP
 // BY instead -- scanning the whole table to answer a question about the last
 // hour.
@@ -303,7 +300,7 @@ function createHistoryQueries({
   const agentOnlyTables = new WeakMap();
   let agentOnlyTableSeq = 0;
 
-  function sharedAgentOnlyFlows(db, agentId, from) {
+  function sharedAgentOnlyFlows(db, agentId, from, to) {
     let tables = agentOnlyTables.get(db);
     if (!tables) { tables = new Map(); agentOnlyTables.set(db, tables); }
     const at = now();
@@ -313,8 +310,9 @@ function createHistoryQueries({
         tables.delete(key);
       }
     }
-    const start = from == null ? null : Math.floor(from / AGENT_ONLY_FLOWS_QUANTUM_MS) * AGENT_ONLY_FLOWS_QUANTUM_MS;
-    const key = `${agentId}|${start}`;
+    const start = from == null || to != null
+      ? from : Math.floor(from / AGENT_ONLY_FLOWS_QUANTUM_MS) * AGENT_ONLY_FLOWS_QUANTUM_MS;
+    const key = `${agentId}|${start}|${to}`;
     const found = tables.get(key);
     if (found) return found.name;
     while (tables.size >= AGENT_ONLY_FLOWS_MAX_TABLES) {
@@ -323,19 +321,18 @@ function createHistoryQueries({
       tables.delete(oldestKey);
     }
     const name = `agent_only_flows_${++agentOnlyTableSeq}`;
-    const rangeSql = start == null ? '' : ' AND o.lastObservedAt >= ?';
-    db.prepare(`CREATE TEMP TABLE ${name} AS ${agentOnlyFlowsSql(rangeSql)}`)
-      .run(...(start == null ? [agentId] : [agentId, start]));
+    const range = observationRange(start, to);
+    db.prepare(`CREATE TEMP TABLE ${name} AS ${agentOnlyFlowsSql(range.sql)}`).run(agentId, ...range.params);
     tables.set(key, { name, builtAt: at });
     return name;
   }
 
   function scopedSource(scope, alias = 'c', range = {}) {
     const db = getDb();
-    if (scope?.sourceKind !== 'agent' || !db || range.to != null) {
+    if (scope?.sourceKind !== 'agent' || !db) {
       return connectionSource(scope, alias, range);
     }
-    const table = sharedAgentOnlyFlows(db, scope.sourceId, range.from ?? null);
+    const table = sharedAgentOnlyFlows(db, scope.sourceId, range.from ?? null, range.to ?? null);
     return {
       cte: scopedConnectionsCte(`SELECT * FROM temp.${table}`),
       from: `scoped_connections ${alias}`,
@@ -410,7 +407,8 @@ function createHistoryQueries({
       snapshotDb.pragma('query_only = ON');
       snapshotDb.exec('BEGIN');
       const { where, params } = buildWhereAndParams(from, to, { conditions: [], params: [] }, sourceScope, 'c');
-      const source = scopedSource(sourceScope, 'c', { from, to });
+      // Not the shared rows: they are a temporary table of the other connection.
+      const source = connectionSource(sourceScope, 'c', { from, to });
       const count = snapshotDb.prepare(`${source.cte} SELECT COUNT(*) AS cnt FROM ${source.from}${where}`)
         .get(...source.params, ...params)?.cnt || 0;
       const pageStatement = snapshotDb.prepare(
