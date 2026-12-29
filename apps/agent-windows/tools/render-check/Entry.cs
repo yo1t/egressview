@@ -468,7 +468,7 @@ internal static class Entry
         try
         {
             VerifyDashboardFollowsWindowHeight();
-            VerifySettingsSectionsLineUp(application);
+            VerifySettingsSectionsLineUp(application, output);
             VerifyAwsSettingsFollowTheSignIn();
             VerifyAiPickers(output);
             VerifyLogKeepsItsRows();
@@ -2088,12 +2088,24 @@ internal static class Entry
         }
     }
 
-    /// Every settings section starts at the same place and is as wide as the
-    /// others, its cards stand apart, no option or consent text is cut off, and the list
-    /// of sections fits its column.
-    ///
-    /// The sections are shown and hidden directly rather than selected, because
-    /// selecting one is remembered in this user's settings.
+    /// A part of a window as it stands, without taking it out of the window.
+    private static void SaveShown(FrameworkElement part, string path)
+    {
+        var size = new Size(part.ActualWidth, part.ActualHeight);
+        var drawing = new DrawingVisual();
+        using (var context = drawing.RenderOpen())
+        {
+            context.DrawRectangle((System.Windows.Media.Brush)part.FindResource("AppBackgroundBrush"), null, new Rect(size));
+            context.DrawRectangle(new VisualBrush(part) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top }, null, new Rect(size));
+        }
+        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(size.Width), (int)Math.Ceiling(size.Height), 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(drawing);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var file = File.Create(path);
+        encoder.Save(file);
+    }
+
     /// A filter's answer is counted as one of the whole period, "0" is not
     /// said before it is there, and choosing a country keeps the others.
     private static void VerifyLogFilters()
@@ -2117,7 +2129,13 @@ internal static class Entry
         Console.WriteLine("log filters: whole period, searching, matches, countries");
     }
 
-    private static void VerifySettingsSectionsLineUp(Application application)
+    /// Every settings section starts at the same place and is as wide as the
+    /// others, its cards stand apart, no option or consent text is cut off, and the list
+    /// of sections fits its column.
+    ///
+    /// The sections are shown and hidden directly rather than selected, because
+    /// selecting one is remembered in this user's settings.
+    private static void VerifySettingsSectionsLineUp(Application application, string settingsOutput)
     {
         var original = application.Resources.MergedDictionaries.First(dictionary => dictionary.Source?.OriginalString.Contains("Strings.", StringComparison.Ordinal) == true);
         var strings = original;
@@ -2144,6 +2162,15 @@ internal static class Entry
                     {
                         foreach (var section in sections) section.Panel.Visibility = section == shown ? Visibility.Visible : Visibility.Collapsed;
                         window.UpdateLayout();
+                        if (shown.Name == "Enrichment")
+                            foreach (var (state, view) in new[] { ("off", new ConnectionNamesView(true, false, "off", null, 0)), ("on", new(true, true, "reading", null, 128)), ("failed", new(true, true, "unavailable", "not-in-this-windows", 0)) })
+                            {
+                                window.ReceiveConnectionNames(view);
+                                shown.Panel.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "TextPrimaryBrush");
+                                window.UpdateLayout();
+                                if (window.PacketPrivacyNote.Text != LocalizationManager.Text(view.Enabled ? "PacketPrivacyNames" : "PacketPrivacy")) faults.Add($"{language} {state}: the network tab must say what is taken from packets");
+                                SaveShown(shown.Panel, Path.Combine(settingsOutput, $"settings-names-{state}-{language}-{width:F0}.png"));
+                            }
                         places.Add((shown.Name, shown.Panel.TranslatePoint(new System.Windows.Point(0, 0), window).X, shown.Panel.ActualWidth));
                         foreach (var toggle in Descendants<System.Windows.Controls.Primitives.ToggleButton>(shown.Panel).Where(toggle => toggle.IsVisible && toggle is System.Windows.Controls.CheckBox or System.Windows.Controls.RadioButton))
                             foreach (var text in Descendants<TextBlock>(toggle).Where(text => text.IsVisible && text.Text.Length > 0))

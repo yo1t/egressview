@@ -58,7 +58,7 @@ Updates, backups and cloud synchronization also produce unfamiliar destinations 
 ## What these methods cannot tell you
 
 - **The transmitted content.** You cannot see file names or HTTPS bodies.
-- **Every app or destination name.** Unavailable information remains unknown. Chrome, Edge and similar apps often look names up without Windows; their destinations are then shown as addresses ([details](agent-privacy-windows.md#is-that-enough)).
+- **Every app or destination name.** Unavailable information remains unknown. Chrome, Edge and similar apps often look names up without Windows; their destinations are then shown as addresses, unless you turn on reading names from connections in Settings ([details](agent-privacy-windows.md#is-that-enough)).
 - **What happened while monitoring was off.** A stopped PC or Agent does not prove there was no traffic.
 - **Other computers or IoT devices.** The Agent observes only its own PC.
 

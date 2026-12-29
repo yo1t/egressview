@@ -29,6 +29,8 @@ internal sealed class MonitoringController : IAsyncDisposable
     /// LAN probe summaries for the Hub, filled by the collector (P3-191).
     internal InboundProbeOutbox InboundProbeOutbox => collector.InboundProbeOutbox;
 
+    internal HandshakeNameTable HandshakeNames => collector.HandshakeNames;
+
     internal AppTrafficHistory AppTraffic => collector.AppTraffic;
 
     internal MonitoringController(ObservationStore store, ObservationPipeline pipeline, string disabledMarker)

@@ -76,6 +76,28 @@
              Unrestricted: the SID is added; nothing is taken away. -->
         <ServiceConfig ServiceSid="unrestricted" OnInstall="yes" OnReinstall="yes" />
       </ServiceInstall>
+      <!-- Reads the first message of connections to port 443, for the names in
+           it (P3-227). Packet Monitor, which is part of Windows, answers only
+           SYSTEM and administrators. This service alone has that, rather than
+           the Agent's: the same program with an argument, in a folder only
+           administrators can write to. On demand, and off until the setting is
+           turned on: the Agent's service starts it, and it ends by itself when
+           that lets go. No failure actions, for the same reason. -->
+      <ServiceInstall Id="NamesServiceInstall"
+                      Name="EgressViewAgentNames"
+                      DisplayName="EgressView Agent Destination Names"
+                      Description="!(loc.NamesServiceDescription)"
+                      Type="ownProcess"
+                      Start="demand"
+                      ErrorControl="normal"
+                      Account="LocalSystem"
+                      Arguments="--destination-names">
+        <!-- All it keeps of what SYSTEM may do. -->
+        <ServiceConfig OnInstall="yes" OnReinstall="yes">
+          <RequiredPrivilege Name="SeChangeNotifyPrivilege" />
+        </ServiceConfig>
+      </ServiceInstall>
+      <ServiceControl Id="NamesServiceControl" Name="EgressViewAgentNames" Stop="both" Remove="uninstall" Wait="yes" />
       <ServiceControl Id="AgentServiceControl" Name="EgressViewAgent"
                       Start="install" Stop="both" Remove="uninstall" Wait="yes" />
     </Component>
@@ -189,7 +211,14 @@
     <CustomAction Id="ForgetPreviousUser" Directory="INSTALLFOLDER"
                   ExeCommand="&quot;[System64Folder]icacls.exe&quot; &quot;[DATAFOLDER].&quot; /remove:g *[PREVIOUSUSERSID]"
                   Execute="deferred" Impersonate="no" Return="check" />
+    <!-- Lets the Agent's service, NT SERVICE\EgressViewAgent, ask for the
+         state of the names service, start it and stop it. The rest is what
+         Windows gives every service. -->
+    <CustomAction Id="AllowStartingNames" Directory="INSTALLFOLDER"
+                  ExeCommand="&quot;[System64Folder]sc.exe&quot; sdset EgressViewAgentNames D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)(A;;LCRPWP;;;S-1-5-80-3647343375-3317903249-2886918786-2439003730-1861424852)"
+                  Execute="deferred" Impersonate="no" Return="check" />
     <InstallExecuteSequence>
+      <Custom Action="AllowStartingNames" After="InstallServices" Condition="NOT REMOVE~=&quot;ALL&quot;" />
       <Custom Action="ForgetPreviousUser" After="CreateFolders"
               Condition="PREVIOUSUSERSID AND PREVIOUSUSERSID &lt;&gt; UserSID AND NOT REMOVE~=&quot;ALL&quot;" />
       <Custom Action="LockDataFolder" After="ForgetPreviousUser" Condition="NOT REMOVE~=&quot;ALL&quot;" />

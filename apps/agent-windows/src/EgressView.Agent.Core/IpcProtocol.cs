@@ -67,6 +67,7 @@ public static class IpcProtocol
         Func<AppTrafficMeasure, string?, (bool Monitoring, AppTrafficReport Report)>? appTraffic = null,
         Func<AiEvidence, AiEvidenceConnections>? aiEvidence = null,
         Func<DateTimeOffset, DateTimeOffset, AskedPeriodData>? askedPeriod = null,
+        Func<bool, bool>? setReadsConnectionNames = null,
         Func<DateTimeOffset, IReadOnlyList<string>>? logCountries = null)
     {
         try
@@ -108,6 +109,7 @@ public static class IpcProtocol
                 "diagnostics" => DynamicStatus(diagnostics),
                 "ui-run" => UiRun(root, recordUiRun),
                 "set-hostname-observation" => SetHostnameObservation(root, setReadsHostnames),
+                "set-connection-names" => SetSwitch(root, setReadsConnectionNames, "connection-names-setting-failed"),
                 "set-decoy-watch-enabled" => SetSwitch(root, setWatchesDecoyPorts, "decoy-watch-setting-failed"),
                 "set-public-threat-feeds" => SetPublicThreatFeeds(root, setPublicThreatFeeds),
                 "set-country-table-account" => SetCountryTableAccount(root, setCountryTableAccount),

@@ -72,19 +72,24 @@ describe('what the agent sends', () => {
 });
 
 describe('the Windows privacy note', () => {
-  it('復号しないと述べる。macOS版の文言を流用しない', () => {
-    // The macOS note's centre is that it decrypts one QUIC packet, and says
-    // the setting's trustworthiness rests on that admission. The Windows
-    // agent reads DNS metadata and decrypts nothing. Carrying the macOS
-    // sentence over would claim a capability this agent does not have --
-    // the wrong direction, but still wrong.
+  it('既定では復号もパケットの読み取りもしないと述べ、オンにしたときの動きを隠さない', () => {
+    // As installed, the Windows agent reads DNS metadata and decrypts
+    // nothing. One setting, off by default, reads the first message of a
+    // connection and decrypts QUIC's (P3-227). The note has to say both: that
+    // it is off, and what it does once it is on.
     for (const doc of [windowsEn, windowsJa]) {
       assert.doesNotMatch(doc, /RFC 9001/);
     }
-    assert.match(windowsEn, /decrypts nothing/i);
-    assert.match(windowsEn, /never reads a packet's contents/i);
-    assert.match(windowsJa, /復号しません/);
-    assert.match(windowsJa, /パケットの本体を一度も読みません/);
+    assert.match(windowsEn, /As installed, the Windows agent decrypts nothing and reads no packet/);
+    assert.match(windowsJa, /インストールしたままのWindows版は、何も復号せず、パケットも読みません/);
+    assert.match(windowsEn, /off until you turn it\s+on/i);
+    assert.match(windowsJa, /オンにするまで動きません/);
+    assert.match(windowsEn, /Over QUIC\s+it is encrypted, and the agent decrypts it/);
+    assert.match(windowsJa, /QUICでは暗号化されており、Agentが復号します/);
+    assert.match(windowsEn, /SYSTEM rights/);
+    assert.match(windowsJa, /SYSTEM権限/);
+    assert.match(windowsEn, /send observations to your Hub, these names go to it/);
+    assert.match(windowsJa, /この名前もHubへ送ります/);
     // And it names what it does read instead.
     for (const doc of [windowsEn, windowsJa]) {
       assert.match(doc, /DNS-Client/);
