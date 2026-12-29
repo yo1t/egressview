@@ -1106,6 +1106,8 @@ startStartupListener({ port: PORT, host: HOST, tlsOptions, subpath: SUBPATH }).t
       if (days) logger.info(`[agent-app-daily] pruned ${days} row(s) past retention`);
       const windows = history.prunePollWindows();
       if (windows) logger.info(`[router-poll-windows] pruned ${windows} row(s) past retention`);
+      const deviceRows = history.pruneDeviceVolume();
+      if (deviceRows) logger.info(`[router-device-volume] pruned ${deviceRows} row(s) past retention`);
     } catch (error) {
       logger.warn('[connection-buckets] prune failed:', error.message);
     }

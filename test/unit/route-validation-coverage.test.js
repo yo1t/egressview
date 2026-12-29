@@ -17,6 +17,7 @@ const ENDPOINT_MODULES = [
   'config.js',
   'connections.js',
   'daily-changes.js',
+  'volume-changes.js',
   'recent-app-traffic.js',
   'notification-mutes.js',
   'devices.js',

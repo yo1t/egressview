@@ -21,6 +21,7 @@ const notificationLogRoutes = require('./routes/notification-log');
 const detectionNotificationRoutes = require('./routes/detection-notifications');
 const vulnWatchRoutes = require('./routes/vuln-watch');
 const dailyChangesRoutes = require('./routes/daily-changes');
+const volumeChangesRoutes = require('./routes/volume-changes');
 const notificationMuteRoutes = require('./routes/notification-mutes');
 const recentAppTrafficRoutes = require('./routes/recent-app-traffic');
 const beaconsRoutes = require('./routes/beacons');
@@ -313,6 +314,7 @@ function configureHttpApp(app, {
   if (routeCtx.notificationMutes) app.use('/api', notificationMuteRoutes(routeCtx));
   if (routeCtx.vulnWatch) app.use('/api', vulnWatchRoutes(routeCtx));
   if (routeCtx.dbReadWorker) app.use('/api', dailyChangesRoutes(routeCtx));
+  if (routeCtx.dbReadWorker) app.use('/api', volumeChangesRoutes(routeCtx));
   if (routeCtx.dbReadWorker) app.use('/api', recentAppTrafficRoutes(routeCtx));
   app.use('/api', beaconsRoutes({
     requireAdmin,

@@ -31,6 +31,7 @@ const { reportSchemaCompleteness } = require('./schema-completeness');
 const { applyWalPragmas } = require('./sqlite-wal');
 const { createConnectionBuckets } = require('./connection-buckets');
 const routerPollWindows = require('./router-poll-windows');
+const routerDeviceVolume = require('./router-device-volume');
 const { createAgentAppDaily } = require('./agent-app-daily');
 
 const DEFAULT_DB_PATH = process.env.EGRESSVIEW_DB_PATH || process.env.EGRESSVIEW_DB
@@ -121,7 +122,19 @@ const queryNotificationLog = createNotificationLogQuery({ getDb: () => db });
 
 // When traffic happened, folded once per closed five-minute window. See
 // connection-buckets.js for why `connections` cannot answer this itself.
-const connectionBuckets = createConnectionBuckets({ getDb: () => db, logger });
+const connectionBuckets = createConnectionBuckets({
+  getDb: () => db,
+  logger,
+  // The same window by device. Its own savepoint: should it fail, the chart's
+  // count still stands.
+  onRouterWindow: (database, start, end) => {
+    try {
+      database.transaction(() => routerDeviceVolume.recordDeviceWindow(database, start, end))();
+    } catch (err) {
+      logger.warn(`[router-device-volume] could not count a window: ${err.message}`);
+    }
+  },
+});
 const agentAppDaily = createAgentAppDaily({ getDb: () => db, logger });
 
 const aiConversationStore = createAiConversationStore({ getDb: () => db });
@@ -263,6 +276,7 @@ function initDb(dbPath, { sourceRouterMap: mapOverride, onProgress } = {}) {
   // Create tables for fresh databases (idempotent — skipped if already exist)
   db.exec(CONNECTIONS_SQL);
   db.exec(OBSERVATIONS_SQL);
+  routerDeviceVolume.ensureDeviceVolumeTables(db);
   routerKinds = new Map(db.prepare('SELECT id, kind FROM routers').all().map(row => [row.id, row.kind]));
 
   db.exec(EVENTS_SQL);
@@ -795,6 +809,16 @@ function recordPollWindow({ id, ok, at } = {}) {
   }
 }
 
+function pruneDeviceVolume() {
+  if (!db) return 0;
+  try {
+    return routerDeviceVolume.pruneDeviceVolume(db);
+  } catch (err) {
+    logger.warn(`[history] could not prune the device volume: ${err.message}`);
+    return 0;
+  }
+}
+
 function prunePollWindows() {
   if (!db) return 0;
   try {
@@ -949,6 +973,7 @@ module.exports = {
   recordPollWindow,
   monitoringGaps,
   prunePollWindows,
+  pruneDeviceVolume,
   logNotification,
   getRecentNotifications,
   getNotification,

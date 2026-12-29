@@ -11,6 +11,16 @@ authenticator app, with eight single-use backup codes for a lost phone. It is
 off until you turn it on. The API token and Google sign-in are not covered. See
 [Two-step sign-in](docs/authentication.md#two-step-sign-in).
 
+**See how much more or less than another day.** The AI tab lists, under
+"Different from usual", how one day's traffic compares with the day before or
+with the same weekday a week earlier: all routers together, the organizations
+contacted much more or less, each device, and what each Agent's computer sent.
+When part of a day is missing from the records, the Hub says it cannot compare
+instead of showing a false rise. Records by device start with this release, so
+changes by device appear once both days are covered. For this, the Hub now
+keeps each Agent's hourly sent bytes by application for 35 days instead of 7.
+Single connections from Agents are still kept for 7 days.
+
 **The URLhaus list fails less often.** The Hub asks for the compressed list
 (about 9 MB), but abuse.ch often sends the uncompressed one (about 78 MB), and
 its connection is often closed after a minute, long before the end. The Hub now

@@ -15,7 +15,11 @@
 // that hold a success.
 'use strict';
 
-const { BUCKET_MS, RETENTION_MS } = require('./connection-buckets');
+const { BUCKET_MS } = require('./connection-buckets');
+
+// As long as the longest record a day is compared by (router-device-volume.js):
+// whether a day was watched is needed for as long as the day itself.
+const RETENTION_MS = 35 * 24 * 60 * 60 * 1000;
 
 // Nothing is said about time before the first window recorded here. The
 // record genuinely does not know, but hatching every day that predates this

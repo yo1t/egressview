@@ -89,6 +89,7 @@ const APP_SCRIPT_FILES = [
   'router-settings.js',
   'agent-view.js',
   'daily-changes.js',
+  'volume-changes.js',
   'ai-verdict.js',
   'recent-app-traffic.js',
   'notif-mutes.js',
@@ -616,6 +617,7 @@ describe('Frontend TDZ lint', () => {
       .sort();
     assert.deepEqual(filesWithRuntimeStyles, [
       'devices.js', 'graph-panels.js', 'log.js', 'notif-log.js', 'recent-app-traffic.js', 'stats-charts.js',
+      'volume-changes.js',
     ]);
 
     // One bar's length, a share of the longest.

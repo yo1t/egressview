@@ -218,6 +218,44 @@ function createRegistry() {
     }).strict()),
   }).strict(), { bounded: false });
 
+  // GET /api/volume-changes -- one day's amounts beside another day's. Grown
+  // and shrunk are listed up to 12 each (`MAX_LISTED`) beside their count.
+  const moved = { flows: z.number(), before: z.number() };
+  const changedList = entry => ({
+    grown: z.array(entry).max(12), grownCount: z.number(),
+    shrunk: z.array(entry).max(12), shrunkCount: z.number(),
+  });
+  const orgMove = z.object({ org: z.string(), ...moved }).strict();
+  const dayTotal = z.object({ flows: z.number(), destinations: z.number(), unknownFlows: z.number() }).strict();
+  registry.declare('GET /api/volume-changes', 200, z.object({
+    from: z.number(),
+    to: z.number(),
+    beforeFrom: z.number(),
+    beforeTo: z.number(),
+    router: z.object({
+      comparable: z.boolean(),
+      coverage: z.number(),
+      beforeCoverage: z.number(),
+      now: dayTotal,
+      before: dayTotal,
+      orgs: z.object(changedList(orgMove)).strict(),
+    }).strict().nullable(),
+    devices: z.object({
+      startedAt: z.number().nullable(),
+      comparable: z.boolean(),
+      compared: z.number(),
+      sharedMac: z.number(),
+      ...changedList(z.object({
+        mac: z.string(), ip: z.string(), name: z.string().nullable(), vendor: z.string().nullable(),
+        ...moved, mover: orgMove.nullable(),
+      }).strict()),
+    }).strict().nullable(),
+    agents: z.array(z.object({
+      agentId: z.string(), hostName: z.string().nullable(), comparable: z.boolean(),
+      bytesOut: z.number(), beforeBytesOut: z.number(),
+    }).strict()),
+  }).strict(), { bounded: false });
+
   // GET /api/agents/app-bytes -- per enrolled Agent, at most 10 applications
   // (`LIST_MAX_APPS`) beyond private addresses, and the private-address total.
   registry.declare('GET /api/agents/app-bytes', 200, z.object({
