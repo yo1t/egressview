@@ -3665,6 +3665,8 @@ public partial class MainWindow : Window
             : AgentSettings.AiEnabled(provider.ToString())
             ? string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("AiReady"), ProviderName(provider), AgentSettings.AiModel(provider.ToString()))
             : LocalizationManager.Text("AiOffNotSent"));
+        InsightFirstUseNote.Text = provider == AiProviderKind.Bedrock && pickerNote is null && !BedrockNeedsSignIn ? BedrockFirstUseNote ?? "" : "";
+        InsightFirstUseNote.Visibility = InsightFirstUseNote.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         // Asking sends at once, so who gets it is said where it is asked.
         AiAskHint.Text = provider == AiProviderKind.Ollama || !AgentSettings.AiEnabled(provider.ToString()) ? LocalizationManager.Text("AiConversationHint")
             : string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("AiConversationHintCloudFormat"), ProviderName(provider));

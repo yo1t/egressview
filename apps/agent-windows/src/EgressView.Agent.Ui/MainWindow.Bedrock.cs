@@ -258,10 +258,11 @@ public partial class MainWindow
                     return true;
                 });
                 AgentSettings.SetAiEnabled(provider, true);
+                NoteBedrockAnswer(AgentSettings.BedrockAccountId, model);
                 AiStatus.Text = LocalizationManager.Text("AiBedrockSignedInAgain");
             }
             catch (OperationCanceledException) { }
-            catch (AwsException error) { AiStatus.Text = DescribeAwsFailure(error); }
+            catch (AwsException error) { NoteBedrockRefusal(AgentSettings.BedrockAccountId, model, error); AiStatus.Text = DescribeAwsFailure(error); }
             catch (Exception error) when (IsNoConnection(error)) { AiStatus.Text = LocalizationManager.Text("AwsNotReached"); }
         }
         RefreshAiSurface();
@@ -278,6 +279,27 @@ public partial class MainWindow
         await LoadBedrockAccountsAsync();
         // Lists that were already filled stay chosen and fetch nothing.
         if (SelectedBedrockRole() is not null) await LoadBedrockModelsAsync();
+    }
+
+    /// Shown with "ready" while AWS may still go back on its first answer.
+    private static string? BedrockFirstUseNote =>
+        AgentSettings.AiEnabled(nameof(AiProviderKind.Bedrock))
+        && AgentSettings.BedrockFirstUse.MayStillBeRefused(AgentSettings.BedrockAccountId, AgentSettings.AiModel(nameof(AiProviderKind.Bedrock)), DateTimeOffset.UtcNow)
+            ? LocalizationManager.Text("BedrockJustStarted") : null;
+
+    private static void NoteBedrockAnswer(string account, string model)
+    {
+        var use = AgentSettings.BedrockFirstUse;
+        use.Answered(account, model, DateTimeOffset.UtcNow);
+        AgentSettings.BedrockFirstUse = use;
+    }
+
+    private static void NoteBedrockRefusal(string account, string model, AwsException error)
+    {
+        if (error.Kind != AwsFailureKind.ModelNotEnabled) return;
+        var use = AgentSettings.BedrockFirstUse;
+        use.Refused(account, model);
+        AgentSettings.BedrockFirstUse = use;
     }
 
     /// Bedrock was set up and agreed to, but the sign-in has ended (or an
@@ -354,6 +376,7 @@ public partial class MainWindow
         catch (Exception) { return false; }
         bedrockSignInEnded = false;
         AgentSettings.SetAiEnabled(nameof(AiProviderKind.Bedrock), false);
+        AgentSettings.BedrockFirstUse = BedrockFirstUse.Parse(null);
         loadingBedrock = true;
         BedrockAccountChoice.ItemsSource = null;
         BedrockRoleChoice.ItemsSource = null;
@@ -587,12 +610,15 @@ public partial class MainWindow
             AgentSettings.SetAiCloudConsent(provider, true);
             AgentSettings.SetAiEnabled(provider, true);
             preferredAccount = preferredRole = null;
-            AiSettingsStatus.Text = string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("AiReady"), ProviderName(AiProviderKind.Bedrock), configuration.Model);
+            NoteBedrockAnswer(account, configuration.Model);
+            AiSettingsStatus.Text = string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("AiReady"), ProviderName(AiProviderKind.Bedrock), configuration.Model)
+                + (BedrockFirstUseNote is { } note ? Environment.NewLine + note : "");
         }
         catch (OperationCanceledException) { AgentSettings.SetAiEnabled(provider, false); }
         catch (AwsException error)
         {
             AgentSettings.SetAiEnabled(provider, false);
+            NoteBedrockRefusal(account, SelectedBedrockModel(), error);
             AiSettingsStatus.Text = DescribeAwsFailure(error);
             if (error.Kind == AwsFailureKind.SignInRequired) HandleBedrockSetupFailure(error);
         }

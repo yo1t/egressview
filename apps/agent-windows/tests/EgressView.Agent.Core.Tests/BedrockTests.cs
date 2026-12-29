@@ -300,6 +300,27 @@ static class BedrockTests
             "a model nobody has enabled yet is told apart from a missing permission, with all of AWS's words");
         Assert(BedrockClient.Scrub(new string('x', 5_000)).Length == 800, "a long reason is still cut");
 
+        // A first answer is not taken as proof that a model is enabled.
+        {
+            var start = DateTimeOffset.FromUnixTimeSeconds(1_000_000);
+            DateTimeOffset After(double minutes) => start.AddMinutes(minutes);
+            var use = BedrockFirstUse.Parse(null);
+            Assert(!use.MayStillBeRefused("1", "jp.a.x", start), "a model that never answered has no note");
+            use.Answered("1", "jp.a.x", start);
+            use.Answered("1", "us.a.x", After(10));
+            use = BedrockFirstUse.Parse(use.ToString());
+            Assert(use.MayStillBeRefused("1", "jp.a.x", start) && use.MayStillBeRefused("1", "us.a.x", After(14)) && !use.MayStillBeRefused("1", "us.a.x", After(15)),
+                "for 15 minutes from the first answer, in any Region, and kept over a restart");
+            Assert(!use.MayStillBeRefused("2", "jp.a.x", start) && !use.MayStillBeRefused("1", "jp.a.x", After(-60)), "not for another account, nor after the clock was set back");
+            use.Refused("1", "jp.a.x");
+            Assert(!use.MayStillBeRefused("1", "jp.a.x", After(5)), "a refusal ends it");
+            use.Answered("1", "jp.a.x", After(60));
+            Assert(use.MayStillBeRefused("1", "jp.a.x", After(61)), "and the next answer counts as the first");
+            var own = BedrockFirstUse.Parse("not json");
+            foreach (var id in new[] { "global.amazon.ergo-1.0", "amazon.nova-lite-v1:0" }) own.Answered("1", id, start);
+            Assert(own.ToString().Length == 0, "Amazon's own models need no enabling");
+        }
+
         // The same model in another Region, as on the Mac.
         static string? Counterpart(string model, params string[] models) => new BedrockCatalog(models, new HashSet<string>()).Counterpart(model);
         Assert(Counterpart("jp.a.x", "global.a.x", "us.a.x", "us.a.y") == "us.a.x" && Counterpart("us.a.x", "apac.a.x", "jp.a.x", "global.a.x") == "jp.a.x"

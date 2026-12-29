@@ -91,6 +91,7 @@
   <system:String x:Key="AiSwitchFinishInSettings">This provider is not ready. Finish the setup in Settings &gt; AI.</system:String>
   <system:String x:Key="AiModelNotInRegion">This model is not offered in {0}. Choose another model.</system:String>
   <system:String x:Key="AwsModelNotEnabled" xml:space="preserve">This model is not enabled in your AWS account yet. Ask your AWS administrator to open it in the Model catalog of the Bedrock console and use it once in the playground. Your role needs no extra permissions. It can take up to 15 minutes before you can use it here.&#10;&#10;AWS said: {0}</system:String>
+  <system:String x:Key="BedrockJustStarted">You have just started using this model. AWS may refuse questions for up to 15 minutes, until the model is fully enabled in your account.</system:String>
   <system:String x:Key="AiPeriodAsked">Using the period in your question: {0} – {1}.</system:String>
   <system:String x:Key="AiPeriodClamped">Your question asks about more than 30 days, so the latest 30 are used: {0} – {1}.</system:String>
   <system:String x:Key="AiPeriodUnread">The period in your question could not be read, so the one selected in the window is used.</system:String>

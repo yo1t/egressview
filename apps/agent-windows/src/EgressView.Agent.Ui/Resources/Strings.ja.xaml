@@ -91,6 +91,7 @@
   <system:String x:Key="AiSwitchFinishInSettings">このプロバイダーはまだ使えません。設定 &gt; AI で設定を完了してください。</system:String>
   <system:String x:Key="AiModelNotInRegion">このモデルは {0} では提供されていません。別のモデルを選んでください。</system:String>
   <system:String x:Key="AwsModelNotEnabled" xml:space="preserve">このモデルは、お使いのAWSアカウントでまだ有効になっていません。AWSの管理者に、BedrockコンソールのModel catalogでこのモデルを開き、playgroundで一度使ってもらってください。お使いのロールに権限を足す必要はありません。ここで使えるようになるまで、最大15分かかることがあります。&#10;&#10;AWSの応答: {0}</system:String>
+  <system:String x:Key="BedrockJustStarted">このモデルは使い始めたばかりです。AWS側の有効化が終わるまで最大15分、質問が断られることがあります。</system:String>
   <system:String x:Key="AiPeriodAsked">質問にある期間で集計しました: {0}〜{1}</system:String>
   <system:String x:Key="AiPeriodClamped">30日より長い期間なので、最新の30日で集計しました: {0}〜{1}</system:String>
   <system:String x:Key="AiPeriodUnread">質問にある期間を読み込めなかったため、画面で選んだ期間で集計しました。</system:String>

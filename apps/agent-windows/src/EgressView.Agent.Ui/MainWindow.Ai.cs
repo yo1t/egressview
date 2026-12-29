@@ -147,6 +147,14 @@ public partial class MainWindow
             AiStatus.Text = DescribeAiFailure(exception, provider);
             // The question stays in the box; the Insights tab offers the sign-in.
             if (exception is AwsException { Kind: AwsFailureKind.SignInRequired }) MarkBedrockSignInEnded();
+            // The test had passed, so asking again stays possible, but "ready"
+            // must not stand there without the note.
+            if (exception is AwsException { Kind: AwsFailureKind.ModelNotEnabled } refused)
+            {
+                NoteBedrockRefusal(AgentSettings.BedrockAccountId, model, refused);
+                NoteBedrockAnswer(AgentSettings.BedrockAccountId, model);
+                RefreshAiSurface();
+            }
         }
         finally { StopAiButton.IsEnabled = false; EnableAsking(); }
     }
