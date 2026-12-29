@@ -74,8 +74,13 @@ public struct AgentLocalInsightContext: Codable, Equatable, Sendable {
     public let generatedAt: Date
     public let periodStart: Date
     public let periodEnd: Date
+    /// Set when this Mac has no records of the start of the period: the
+    /// counts then cover only the time from here.
+    public var recordedFrom: Date? = nil
     public let current: AgentLocalInsightCounts
-    public let previous: AgentLocalInsightCounts
+    /// The period of the same length before it. Absent when it was not
+    /// recorded in full: part of a period is nothing to compare with.
+    public let previous: AgentLocalInsightCounts?
     public let topApplications: [AgentLocalInsightItem]
     public let topDestinations: [AgentLocalInsightItem]
     /// Traffic worth a look over the last 14 days, with the person's answers
@@ -300,10 +305,20 @@ public enum AgentLocalInsightBuilder {
         periodStart: Date,
         periodEnd: Date,
         generatedAt: Date = Date(),
+        recordedFrom: Date? = .distantPast,
         candidates: AgentLocalInsightCandidateList? = nil,
         today: DailyChangeReview? = nil,
         threats: ThreatReport? = nil
     ) throws -> AgentLocalInsightSnapshot {
+        let duration = periodEnd.timeIntervalSince(periodStart)
+        // Old records go an hour at a time, so with as many days kept as the
+        // period has, its first hour is often gone. That is not worth a word.
+        let allowance = min(3_600, duration / 24)
+        func isRecorded(since start: Date) -> Bool {
+            recordedFrom.map { $0 <= start.addingTimeInterval(allowance) } ?? false
+        }
+        let comparable = isRecorded(since: periodStart.addingTimeInterval(-duration))
+        let previous = comparable ? previous : []
         var now = counts(current)
         now.ref = AgentLocalInsightContext.totalRef
         let context = AgentLocalInsightContext(
@@ -311,8 +326,9 @@ public enum AgentLocalInsightBuilder {
             generatedAt: generatedAt,
             periodStart: periodStart,
             periodEnd: periodEnd,
+            recordedFrom: isRecorded(since: periodStart) ? nil : recordedFrom,
             current: now,
-            previous: counts(previous),
+            previous: comparable ? counts(previous) : nil,
             topApplications: ranked(current, previous, ref: "a", name: \AppDestinationTotal.processName),
             topDestinations: ranked(current, previous, ref: "d", name: \AppDestinationTotal.destination),
             outboundCandidates: candidates,

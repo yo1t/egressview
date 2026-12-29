@@ -158,11 +158,11 @@ public enum AgentAIEvidenceReader {
         .replacingOccurrences(of: #"\s*\[\s*(?:refs?\s*[:：]?\s*)?[a-z]?\d{0,3}\s*$"#, with: "", options: .regularExpression)
     }
 
-    private static let ref = #"(?:refs?\s*[:：]?\s*)?`?(?:[a-z]\d{1,3}|current|previous|periodStart|periodEnd|threats|today|honeypots|outboundCandidates)`?"#
+    private static let ref = #"(?:refs?\s*[:：]?\s*)?`?(?:[a-z]\d{1,3}|current|previous|recordedFrom|periodStart|periodEnd|threats|today|honeypots|outboundCandidates)`?"#
     private static let mark = try! NSRegularExpression(
         pattern: #"[ \t]*`?([\[(（［【])\s*("# + ref + #"(?:(?:\s*[,、，;]\s*|\s+)"# + ref + #")*)\s*[\])）］】]`?"#
     )
-    private static let one = try! NSRegularExpression(pattern: #"[a-z]\d{1,3}|current|previous|periodStart|periodEnd|threats|today|honeypots|outboundCandidates"#)
+    private static let one = try! NSRegularExpression(pattern: #"[a-z]\d{1,3}|current|previous|recordedFrom|periodStart|periodEnd|threats|today|honeypots|outboundCandidates"#)
 
     private static func marks(
         in line: String, known: [String: AgentAIEvidence]
@@ -174,7 +174,7 @@ public enum AgentAIEvidenceReader {
             let names = one.matches(in: inner, range: NSRange(location: 0, length: (inner as NSString).length))
                 .map { (inner as NSString).substring(with: $0.range) }
                 // Models name the totals, and the period they are of, by field.
-                .map { ["current", "previous", "periodStart", "periodEnd"].contains($0) ? AgentLocalInsightContext.totalRef : $0 }
+                .map { ["current", "previous", "recordedFrom", "periodStart", "periodEnd"].contains($0) ? AgentLocalInsightContext.totalRef : $0 }
             // In round brackets it may be the answer's own words, unless it
             // names something that was sent.
             let isSquare = ["[", "［", "【"].contains(whole.substring(with: match.range(at: 1)))
@@ -231,7 +231,7 @@ extension AgentLocalInsightContext {
         add(current.ref, .total) {
             $0.periods = period
             $0.connections = current.connections
-            $0.previousConnections = previous.connections > 0 ? previous.connections : nil
+            $0.previousConnections = previous.flatMap { $0.connections > 0 ? $0.connections : nil }
             $0.bytes = current.measuredBytes
             $0.connectionsWithoutBytes = current.connectionsWithoutBytes
         }

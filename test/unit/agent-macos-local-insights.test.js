@@ -28,6 +28,14 @@ describe('macOS Agent local insights Phase 1', () => {
     assert.doesNotMatch(branch.slice(0, branch.indexOf('if tab == .log')), /observations\(since:/);
   });
 
+  it('compares only with a period recorded in full, on the screen and for a question', () => {
+    assert.equal(model.match(/recordedFrom: \(?try\?? store\.countsRecordedFrom\(\)/g)?.length, 2);
+    for (const provider of ['OpenAI', 'Ollama', 'Anthropic', 'Bedrock']) {
+      const client = read(`apps/agent-macos/Sources/EgressViewAgentCore/Agent${provider}Client.swift`);
+      assert.match(client, /`recordedFrom` appears when .* Without `previous` there is nothing to compare with/, provider);
+    }
+  });
+
   it('bounds the preview and gives it a schema independent of raw observations', () => {
     assert.match(core, /public static let itemLimit = 10/);
     assert.match(core, /public static let nameCharacterLimit = 255/);

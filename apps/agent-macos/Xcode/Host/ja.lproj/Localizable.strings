@@ -622,6 +622,8 @@
 "Click to see all of it at once." = "押すと、すべてを一覧で見られます。";
 "none before" = "前の期間はなし";
 "The number is connections in this period; ▲ and ▼ compare it with the previous period." = "数はこの期間の接続数です。▲と▼は、前の期間と比べた増減です。";
+"The previous period was not recorded in full, so there is nothing to compare with." = "前の期間の記録がそろっていないため、増減は比べていません。";
+"Recorded since %@. The numbers cover only the time from there." = "記録は%@からです。数字に入っているのは、それ以降の分だけです。";
 "There is no recorded activity in the previous period to compare with." = "比較対象となる前期間の通信記録がありません。";
 "No connections were recorded in either period." = "現在と前期間のどちらにも接続は記録されていません。";
 "Connection count was broadly stable compared with the previous period (%+lld%%)." = "接続数は前期間と概ね同じです（%+lld%%）。";

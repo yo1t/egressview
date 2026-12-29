@@ -145,6 +145,15 @@ struct AgentInsightPanel: View {
                 Label(monitoringStatus, systemImage: "dot.radiowaves.left.and.right")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                if let recordedFrom = snapshot?.context.recordedFrom {
+                    Label(
+                        L("Recorded since %@. The numbers cover only the time from there.", previewDate(recordedFrom)),
+                        systemImage: "clock.badge.exclamationmark"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 8) {
@@ -625,7 +634,7 @@ struct AgentInsightPanel: View {
     private func changes(_ snapshot: AgentLocalInsightSnapshot) -> some View {
         AgentChangeTicker(
             summary: changeSummary(snapshot.context), movements: snapshot.movements,
-            comparesPrevious: snapshot.context.previous.connections > 0
+            comparesPrevious: (snapshot.context.previous?.connections ?? 0) > 0
         )
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
@@ -708,7 +717,9 @@ struct AgentInsightPanel: View {
 
     private func changeSummary(_ context: AgentLocalInsightContext) -> String {
         let current = context.current.connections
-        let previous = context.previous.connections
+        guard let previous = context.previous?.connections else {
+            return L("The previous period was not recorded in full, so there is nothing to compare with.")
+        }
         guard previous > 0 else {
             return current > 0
                 ? L("There is no recorded activity in the previous period to compare with.")

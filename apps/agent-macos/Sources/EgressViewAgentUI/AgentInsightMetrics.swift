@@ -26,15 +26,15 @@ public struct AgentInsightMetrics: View {
             if let context {
                 count(
                     L("Connections"), current: context.current.connections,
-                    previous: context.previous.connections, symbol: "point.3.connected.trianglepath.dotted"
+                    previous: context.previous?.connections, symbol: "point.3.connected.trianglepath.dotted"
                 )
                 count(
                     L("Applications"), current: context.current.applications,
-                    previous: context.previous.applications, symbol: "app.dashed"
+                    previous: context.previous?.applications, symbol: "app.dashed"
                 )
                 count(
                     L("Destinations"), current: context.current.destinations,
-                    previous: context.previous.destinations, symbol: "network"
+                    previous: context.previous?.destinations, symbol: "network"
                 )
                 card(
                     L("Measured data"), symbol: "arrow.up.arrow.down",
@@ -48,11 +48,11 @@ public struct AgentInsightMetrics: View {
         }
     }
 
-    private func count(_ title: String, current: Int, previous: Int, symbol: String) -> some View {
+    private func count(_ title: String, current: Int, previous: Int?, symbol: String) -> some View {
         card(
             title, symbol: symbol, value: current.formatted(),
             note: Self.comparison(current: current, previous: previous),
-            noteColor: previous > 0 && current != previous ? .cyan : .secondary
+            noteColor: (previous ?? 0) > 0 && current != previous ? .cyan : .secondary
         )
     }
 
@@ -71,7 +71,8 @@ public struct AgentInsightMetrics: View {
         .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    static func comparison(current: Int, previous: Int) -> String {
+    static func comparison(current: Int, previous: Int?) -> String {
+        guard let previous else { return L("No previous baseline") }
         guard previous > 0 else {
             return current > 0 ? L("No previous baseline") : L("No change")
         }

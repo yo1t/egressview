@@ -1889,6 +1889,21 @@ public final class ObservationStore: @unchecked Sendable {
         }
     }
 
+    /// Since when connections can be counted; nil without any record. Raw rows
+    /// go after 14 days, but their hours stay until the retention ends.
+    public func countsRecordedFrom() throws -> Date? {
+        try lock.withLock {
+            let raw = try scalarDouble("SELECT MIN(last_observed_at) FROM observations")
+            let hours = [
+                try scalarDouble("SELECT MIN(hour_start) FROM chart_hourly"),
+                try scalarDouble("SELECT MIN(hour_start) FROM hourly_rollup"),
+            ].compactMap { $0 }.min()
+            // An hour begins before the first thing seen in it.
+            if let raw, let hours, Self.floorHour(raw) <= hours { return Date(timeIntervalSince1970: raw) }
+            return (hours ?? raw).map(Date.init(timeIntervalSince1970:))
+        }
+    }
+
     /// One application talking to one destination over the selected period.
     ///
     /// `bytes` is the total of the flows whose counts are known.

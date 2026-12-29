@@ -666,6 +666,7 @@ final class AgentMainViewModel: ObservableObject {
             return try? AgentLocalInsightBuilder.build(
                 current: current, previous: previous,
                 periodStart: from, periodEnd: to, generatedAt: to,
+                recordedFrom: (try? store.countsRecordedFrom()) ?? nil,
                 candidates: candidates, today: today, threats: threats
             )
         }.value
@@ -993,6 +994,7 @@ final class AgentMainViewModel: ObservableObject {
                         periodStart: from,
                         periodEnd: to,
                         generatedAt: to,
+                        recordedFrom: try store.countsRecordedFrom(),
                         candidates: (data.outboundCandidates ?? nil).map {
                             AgentLocalInsightCandidateList(
                                 report: $0, judgments: data.outboundCandidateJudgments ?? [:]
