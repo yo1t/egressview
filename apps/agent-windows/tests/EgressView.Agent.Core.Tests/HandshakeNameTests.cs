@@ -49,6 +49,17 @@ internal static class HandshakeNameTests
         assert(Send(reader, Tcp(50000, 1000, 0x18, records), At.AddSeconds(1)) is null && reader.Waiting == 0, "nothing after the first message is looked at");
         assert(Send(reader, Tcp(50001, 1000, 0x18, records), At) is null, "a connection that was open before reading began is left alone");
 
+        // A connection taken up again sends its first data with the message
+        // (RFC 8446 2.3), so other records can follow it in the same packet.
+        byte[] early = [.. records, 20, 3, 3, 0, 1, 1, 23, 3, 3, .. Two(600), .. new byte[600]];
+        reader = new HandshakeReader();
+        Send(reader, Tcp(50000, 999, 0x02, []), At);
+        assert(Send(reader, Tcp(50000, 1000, 0x18, early), At)?.Hostname == "www.example.org", "data sent along with the message does not hide its name");
+        Send(reader, Tcp(50001, 999, 0x02, []), At);
+        assert(Send(reader, Tcp(50001, 1000, 0x10, early.AsSpan(0, 1000).ToArray()), At) is null
+            && Send(reader, Tcp(50001, 2000, 0x18, early.AsSpan(1000).ToArray()), At)?.Hostname == "www.example.org", "nor when the message comes in two packets");
+        assert(ClientHello.ParseRecords([.. records.AsSpan(0, 305), 23, 3, 3, 0, 1, 0], out _) == ClientHelloResult.NotAClientHello, "half a message with something else after it never becomes whole");
+
         // Two overlapping streams: one has the opening and the end of the
         // message, the other has all of it, late.
         reader = new HandshakeReader();

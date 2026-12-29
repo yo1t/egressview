@@ -49,15 +49,18 @@ internal static class ClientHello
         return ClientHelloResult.Unnamed;
     }
 
-    /// The same, from the start of a TCP stream: the message inside its TLS records.
+    /// The same, from the start of a TCP stream: the message inside its TLS
+    /// records. Other records can follow it at once: a connection taken up again
+    /// sends its first data with the message (RFC 8446 2.3).
     public static ClientHelloResult ParseRecords(ReadOnlySpan<byte> stream, out string? name)
     {
         name = null;
         var message = new byte[stream.Length];
         var written = 0;
+        var ended = false;
         for (var at = 0; at < stream.Length;)
         {
-            if (stream[at] != 22) return ClientHelloResult.NotAClientHello;
+            if (stream[at] != 22) { ended = true; break; }
             if (at + 5 > stream.Length) break;
             var length = BinaryPrimitives.ReadUInt16BigEndian(stream[(at + 3)..]);
             var part = stream.Slice(at + 5, Math.Min(length, stream.Length - at - 5));
@@ -65,7 +68,8 @@ internal static class ClientHello
             written += part.Length;
             at += 5 + length;
         }
-        return Parse(message.AsSpan(0, written), out name);
+        var result = Parse(message.AsSpan(0, written), out name);
+        return ended && result == ClientHelloResult.Incomplete ? ClientHelloResult.NotAClientHello : result;
     }
 }
 
