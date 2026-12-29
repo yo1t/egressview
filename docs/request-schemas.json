@@ -1123,6 +1123,21 @@
           },
           "additionalProperties": false
         },
+        "cloudAppTraffic": {
+          "type": "object",
+          "properties": {
+            "anthropic": {
+              "type": "boolean"
+            },
+            "openai": {
+              "type": "boolean"
+            },
+            "bedrock": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
         "ollamaEndpoint": {
           "type": "string",
           "maxLength": 2048
@@ -4739,9 +4754,13 @@
                 "properties": {
                   "keySet": {
                     "type": "boolean"
+                  },
+                  "appTraffic": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
+                  "appTraffic",
                   "keySet"
                 ]
               },
@@ -4753,9 +4772,13 @@
                   },
                   "consented": {
                     "type": "boolean"
+                  },
+                  "appTraffic": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
+                  "appTraffic",
                   "consented",
                   "keySet"
                 ]
@@ -4768,9 +4791,13 @@
                   },
                   "consented": {
                     "type": "boolean"
+                  },
+                  "appTraffic": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
+                  "appTraffic",
                   "consented",
                   "keySet"
                 ]
@@ -4783,9 +4810,13 @@
                   },
                   "consented": {
                     "type": "boolean"
+                  },
+                  "appTraffic": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
+                  "appTraffic",
                   "consented",
                   "keySet"
                 ]
@@ -7425,6 +7456,12 @@
                     "kind"
                   ]
                 }
+              },
+              "numbers": {
+                "type": [
+                  "null",
+                  "object"
+                ]
               }
             },
             "required": [
@@ -7434,6 +7471,7 @@
               "from",
               "gap",
               "level",
+              "numbers",
               "reason",
               "threatsChecked"
             ]
@@ -7645,6 +7683,12 @@
                         "kind"
                       ]
                     }
+                  },
+                  "numbers": {
+                    "type": [
+                      "null",
+                      "object"
+                    ]
                   }
                 },
                 "required": [
@@ -7654,6 +7698,7 @@
                   "from",
                   "gap",
                   "level",
+                  "numbers",
                   "reason",
                   "threatsChecked"
                 ]
@@ -8930,9 +8975,13 @@
                 "properties": {
                   "keySet": {
                     "type": "boolean"
+                  },
+                  "appTraffic": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
+                  "appTraffic",
                   "keySet"
                 ]
               },
@@ -8944,9 +8993,13 @@
                   },
                   "consented": {
                     "type": "boolean"
+                  },
+                  "appTraffic": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
+                  "appTraffic",
                   "consented",
                   "keySet"
                 ]
@@ -8959,9 +9012,13 @@
                   },
                   "consented": {
                     "type": "boolean"
+                  },
+                  "appTraffic": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
+                  "appTraffic",
                   "consented",
                   "keySet"
                 ]
@@ -8974,9 +9031,13 @@
                   },
                   "consented": {
                     "type": "boolean"
+                  },
+                  "appTraffic": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
+                  "appTraffic",
                   "consented",
                   "keySet"
                 ]
@@ -9002,7 +9063,10 @@
                 "type": "boolean"
               },
               "pricing": {
-                "type": "null"
+                "type": [
+                  "null",
+                  "object"
+                ]
               }
             },
             "required": [

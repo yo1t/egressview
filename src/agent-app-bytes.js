@@ -167,6 +167,25 @@ function listAppBytes(db, { since, limit = LIST_MAX_APPS } = {}) {
   return { startedAt, agents: [...byAgent.values()] };
 }
 
+/** Every application's sent bytes in the hours that start in [from, to). */
+function listAppBytesBetween(db, { from, to }) {
+  return db.prepare(`
+    SELECT agentId, appIdentity, privateDestination, MAX(processName) AS processName,
+      SUM(flows) AS flows, SUM(flowsWithBytes) AS flowsWithBytes, SUM(bytesOut) AS bytesOut
+    FROM agent_app_bytes_hourly WHERE hourStart >= ? AND hourStart < ?
+    GROUP BY agentId, appIdentity, privateDestination
+  `).all(from, to);
+}
+
+/**
+ * The first hour kept of each Agent. Not `startedAt`: counting began weeks
+ * before the older hours stopped being deleted after seven days.
+ */
+function firstAppBytesHours(db) {
+  return new Map(db.prepare('SELECT agentId, MIN(hourStart) AS first FROM agent_app_bytes_hourly GROUP BY agentId')
+    .all().map(row => [row.agentId, row.first]));
+}
+
 function pruneAppBytes(db, before) {
   const hasTable = db.prepare(
     "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'agent_app_bytes_hourly'"
@@ -177,5 +196,5 @@ function pruneAppBytes(db, before) {
 
 module.exports = {
   LIST_MAX_APPS, HOUR_MS, hourStartFor, isPrivateDestination,
-  APP_BYTES_RETENTION_MS, ensureAppBytesTables, createAppBytesRecorder, listAppBytes, pruneAppBytes,
+  APP_BYTES_RETENTION_MS, ensureAppBytesTables, createAppBytesRecorder, listAppBytes, listAppBytesBetween, firstAppBytesHours, pruneAppBytes,
 };

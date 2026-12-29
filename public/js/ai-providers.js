@@ -6,7 +6,7 @@
  * it.
  */
 
-import { tVars } from './i18n.js?v=__ASSET_VERSION__';
+import { t, tVars } from './i18n.js?v=__ASSET_VERSION__';
 import { _BASE } from './utils.js?v=__ASSET_VERSION__';
 import { apiFetch } from './auth-socket.js?v=__ASSET_VERSION__';
 
@@ -22,8 +22,14 @@ async function updateProviderLabel() {
     const config = await response.json().catch(() => ({}));
     if (!response.ok) return;
     const label = PROVIDER_LABELS[config.provider];
+    const apps = Boolean(config.providers?.[config.provider]?.appTraffic);
+    document.getElementById('ai-chat-privacy-apps')?.classList.toggle('is-hidden', !apps);
     // Only rename to a specific provider; leave the generic default when disabled.
-    if (label) el.textContent = tVars('ai.analysis.privacyProvider', { provider: label });
+    if (!label) return;
+    el.textContent = [
+      tVars('ai.analysis.privacyProvider', { provider: label }),
+      apps ? t('ai.analysis.privacyApps') : '',
+    ].filter(Boolean).join(' ');
   } catch { /* keep the generic default text */ }
 }
 

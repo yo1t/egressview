@@ -1960,6 +1960,97 @@ test('the view above an AI answer: what it says, its records and the way to the 
     && query.get('fDst') === '203.0.113.80' && Number(query.get('from')) === from)).toBe(true);
 });
 
+test('sending application names and amounts to a cloud AI: chosen on its own, said where the AI is asked, from a phone up', async ({ page }) => {
+  if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
+
+  const to = Date.now();
+  const from = to - 3_600_000;
+  const agentId = '55555555-5555-4555-8555-555555555555';
+  let appTraffic = false;
+  const saved = [];
+  await page.route(/\/api\/config\/ai$/, route => {
+    if (route.request().method() === 'POST') {
+      saved.push(route.request().postDataJSON());
+      appTraffic = saved.at(-1).cloudAppTraffic.anthropic;
+    }
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({
+      provider: 'anthropic', models: { anthropic: 'claude-test' }, ollamaEndpoint: '', region: '',
+      guardrail: { enabled: false, id: '', version: '' },
+      providers: { anthropic: { keySet: true, consented: true, appTraffic } },
+    }) });
+  });
+  const text = 'work-macの送信量は855.3 MB、受信量は2.1GBです。';
+  const at = part => ({ where: 'text', start: text.indexOf(part), end: text.indexOf(part) + part.length, said: part });
+  await page.route(/\/api\/ai\/analyze$/, route => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({
+      success: true, text, provider: 'anthropic', model: 'claude-test', generatedAt: to,
+      verdict: {
+        level: 'normal', from: 'ai', reason: 'As usual', counts: { listed: 0, decoys: 0, investigating: 0 },
+        elsewhere: null, gap: null, threatsChecked: true, evidence: [],
+        numbers: {
+          countedAt: to, range: { from, to }, previousRange: { from: from - 3_600_000, to: from }, total: 2, open: 1,
+          items: [
+            { ...at('855.3 MB'), status: 'match', facts: [{
+              kind: 'appSent', period: 'current', to: 'internet', value: 855.3e6, text: '855.3 MB',
+              name: 'An Application With A Long Name', host: 'work-mac-with-a-long-name.example.internal', agentId,
+            }] },
+            { ...at('2.1GB'), status: 'received' },
+          ],
+        },
+      },
+    }),
+  }));
+  const logQueries = [];
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (url.pathname.endsWith('/api/connections')) logQueries.push(url.searchParams);
+  });
+
+  await page.setViewportSize({ width: 320, height: 640 });
+  await authPage(page);
+  await page.click('#btn-ai');
+  await expect(page.locator('#ai-analysis-privacy')).toContainText('Anthropic');
+  await expect(page.locator('#ai-analysis-privacy')).not.toContainText('アプリ名');
+  await expect(page.locator('#ai-chat-privacy-apps')).toBeHidden();
+
+  await page.click('#settings-btn');
+  await page.click('.settings-tab[data-tab="ai"]');
+  const choice = page.locator('#s-ai-app-traffic');
+  await expect(page.locator('#s-ai-cloud-consent')).toBeChecked();
+  await expect(choice, 'the consent given before does not cover it').not.toBeChecked();
+  for (const viewport of [{ width: 320, height: 640 }, { width: 375, height: 812 }, { width: 667, height: 375 }]) {
+    await page.setViewportSize(viewport);
+    await choice.scrollIntoViewIfNeeded();
+    const past = await page.locator('#ai-consent-group').evaluate(box => [...box.querySelectorAll('*')]
+      .filter(node => node.getBoundingClientRect().right > document.documentElement.clientWidth + 0.5).length);
+    expect(past, `elements past the edge at ${viewport.width}px`).toBe(0);
+    if (process.env.AI_NUMBER_SHOTS) await page.locator('#ai-consent-group').screenshot({ path: `${process.env.AI_NUMBER_SHOTS}/consent-${viewport.width}.png` });
+  }
+  await choice.check();
+  await page.click('#ai-save-btn');
+  await expect.poll(() => saved.at(-1)?.cloudAppTraffic).toEqual({ anthropic: true });
+
+  await page.reload();
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.click('#btn-ai');
+  await expect(page.locator('#ai-analysis-privacy')).toContainText('アプリ名と送信量も送信します');
+  await expect(page.locator('#ai-chat-privacy-apps')).toBeVisible();
+  let asked = '';
+  page.on('dialog', dialog => { asked = dialog.message(); return dialog.accept(); });
+  await page.click('#ai-analyze-btn');
+  const rows = page.locator('.ai-analysis .ai-number-row');
+  await expect(rows.first()).toContainText('受信量はAIに渡していません');
+  expect(asked).toContain('アプリ名と送信量も送信します');
+  await expect(rows.nth(1)).toContainText('の An Application With A Long Name がインターネットへ送った量');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  if (process.env.AI_NUMBER_SHOTS) await page.locator('.ai-analysis').screenshot({ path: `${process.env.AI_NUMBER_SHOTS}/sent-320.png` });
+  await rows.nth(1).click();
+  await expect.poll(() => logQueries.some(query => query.get('sourceId') === agentId
+    && Number(query.get('from')) === from)).toBe(true);
+  await expect(page.locator('.log-search-icon[data-col="app"]:not([data-table])')).toHaveClass(/active/);
+});
+
 test('the numbers in an AI answer: marked, explained and one press from the log, from a phone up', async ({ page }) => {
   if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
 

@@ -5,6 +5,7 @@ const {
 } = require('./agent-inbound-probes');
 const outboundCandidates = require('./agent-outbound-candidates');
 const appBytes = require('./agent-app-bytes');
+const aiAppTraffic = require('./ai-app-traffic');
 const { AGENT_INGEST_DEFAULT_RETENTION_MS } = require('./agent-ingest-schema');
 const deliveryVolume = require('./agent-delivery-volume');
 const agentAddresses = require('./agent-addresses');
@@ -862,6 +863,10 @@ function listAppBytes(options) {
   return appBytes.listAppBytes(requireDb(), options);
 }
 
+function readAppTraffic(options) {
+  return aiAppTraffic.readAppTraffic(requireDb(), options);
+}
+
 function recordDelivery(options) {
   return deliveryVolume.recordDelivery(requireDb(), options);
 }
@@ -921,7 +926,7 @@ module.exports = {
   outboundCandidateAnswersVersion,
   listInboundProbes,
   listDecoyAttempts,
-  listAppBytes,
+  listAppBytes, readAppTraffic,
   recordDelivery,
   listDeliveryVolume,
   listAgentAddresses,

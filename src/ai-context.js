@@ -6,6 +6,8 @@
 // IPs/names/MACs and bounded device/topology summaries are included so the model
 // can produce actionable guidance. What is still excluded: credentials, user
 // notes, raw per-connection logs, and router or mesh-node management addresses.
+// What each computer with an Agent sent, by application, is added only where
+// the provider may have it (ai-provider.js, sharesAppTraffic).
 // The consent/privacy UI copy reflects this boundary.
 
 const runtimeProfiler = require('./runtime-profiler');
@@ -235,6 +237,11 @@ function fitContextToByteLimit(context) {
       context.deviceInventory.included = context.deviceInventory.devices.length;
       continue;
     }
+    if (context.agentTraffic?.computers.length > 3) {
+      context.agentTraffic.computers.pop();
+      context.agentTraffic.omittedComputers += 1;
+      continue;
+    }
     if (context.threats.length > 10) {
       context.threats.pop();
       continue;
@@ -268,7 +275,7 @@ function contextReads({ read, from, to, threatIntel, sourceScope }) {
 }
 
 function assembleAiContext({
-  facts, routers, devices, asus, sourceScope, services, dstGroups, threats, activity,
+  facts, routers, devices, asus, sourceScope, services, dstGroups, threats, activity, agentTraffic = null,
 }) {
   const topServices = services
     .slice(0, MAX_SERVICES)
@@ -308,6 +315,7 @@ function assembleAiContext({
     threats,
     deviceInventory: deviceInventoryResult,
     networkTopology,
+    ...(agentTraffic ? { agentTraffic } : {}),
     limits: {
       deviceInventory: MAX_DEVICE_INVENTORY,
       networkNodes: MAX_NETWORK_NODES,
@@ -316,7 +324,8 @@ function assembleAiContext({
     },
     privacy: {
       anonymized: false,
-      includes: ['ip', 'hostname', 'deviceName', 'mac', 'vendor', 'deviceInventory', 'networkTopology'],
+      includes: ['ip', 'hostname', 'deviceName', 'mac', 'vendor', 'deviceInventory', 'networkTopology',
+        ...(agentTraffic ? ['applicationNames', 'sentBytes'] : [])],
       excluded: ['credentials', 'userNotes', 'rawLogs', 'routerAddress', 'nodeManagementAddress', 'archivedDevices'],
     },
   });
@@ -355,6 +364,7 @@ async function buildAiContextAsync(options) {
  */
 async function buildAiContextWithThreats({
   facts, read, routers = [], from, to, threatIntel = null, devices = null, asus = null, sourceScope = null,
+  agentTraffic = null,
 }) {
   const reads = contextReads({ read, from, to, threatIntel, sourceScope });
   const services = await reads.services();
@@ -366,7 +376,7 @@ async function buildAiContextWithThreats({
   const context = runtimeProfiler.measureSync('aiContext.assemble', () => assembleAiContext({
     facts, routers, devices, asus, sourceScope, services, dstGroups,
     threats: threats.map(threat => ({ ...threat, devices: [...threat.devices] })),
-    activity,
+    activity, agentTraffic,
   }));
   return { context, threats };
 }

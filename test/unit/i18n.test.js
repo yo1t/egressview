@@ -96,8 +96,9 @@ describe('shared i18n catalog', () => {
     // Grew by 54 on 2026-12-29: two-step sign-in (P3-226).
     // Grew by 23 on 2026-12-29: what several devices started using on one day (P3-195).
     // Grew by 38 on 2026-12-29: the numbers in an AI answer held against the records (P3-216).
-    assert.equal(jaKeys.size, 1506);
-    assert.equal(enKeys.size, 1506);
+    // Grew by 8 on 2026-12-29: what computers with an Agent sent, for the AI (P3-216).
+    assert.equal(jaKeys.size, 1514);
+    assert.equal(enKeys.size, 1514);
     assert.deepEqual([...jaKeys].sort(), [...enKeys].sort());
   });
 

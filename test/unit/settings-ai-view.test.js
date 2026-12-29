@@ -65,7 +65,7 @@ function makeHarness({ models = [], modelPricing = null, inferenceProfiles = und
     's-ai-region-select', 's-ai-guardrail-enabled', 'ai-guardrail-fields',
     's-ai-guardrail-select', 's-ai-guardrail-id', 's-ai-guardrail-version-select',
     's-ai-guardrail-version', 'ai-key-group', 's-ai-key', 's-ai-key-clear',
-    'ai-consent-group', 's-ai-cloud-consent', 'ai-status', 'ai-test-btn',
+    'ai-consent-group', 's-ai-cloud-consent', 's-ai-app-traffic', 'ai-status', 'ai-test-btn',
     'ai-save-btn', 'ai-model-pricing-status',
   ];
   elementIds.forEach(id => ids.set(id, new FakeElement('div', id)));

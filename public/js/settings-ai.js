@@ -336,6 +336,7 @@ function renderProvider(provider) {
   keyInput.placeholder = config?.providers?.[provider]?.keySet ? t('settings.ai.keySaved') : '';
   byId('s-ai-key-clear').checked = false;
   byId('s-ai-cloud-consent').checked = !!config?.providers?.[provider]?.consented;
+  byId('s-ai-app-traffic').checked = !!config?.providers?.[provider]?.appTraffic;
 }
 
 function renderGuardrail() {
@@ -489,6 +490,7 @@ async function saveConfig({ showSuccess = true } = {}) {
   }
   if (CONSENT_PROVIDERS.has(provider)) {
     body.cloudConsent = { [provider]: byId('s-ai-cloud-consent').checked };
+    body.cloudAppTraffic = { [provider]: byId('s-ai-app-traffic').checked };
   }
   if (provider === 'bedrock') {
     body.guardrail = {
