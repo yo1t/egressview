@@ -230,13 +230,16 @@ public sealed partial class ObservationStore
             // Only the hours a send at an unusual hour was counted in.
             if (candidate.UnusualHours is { } counted && !counted.Contains(hour)) continue;
             var next = hour.AddHours(1) < end ? hour.AddHours(1) : end;
-            var rows = new List<(string Address, string? Hostname, string Application, ulong Sent, long Connections, long First, long Last)>();
+            var rows = new List<(string Address, string? Hostname, string Application, ulong Sent, long Connections, long First, long Last, string? Source)>();
             lock (gate)
             {
                 ThrowIfDisposed();
                 CheckOperation(WinSqlite.Prepare(db, "SELECT o.remote_address,COALESCE(o.remote_hostname,f.remote_hostname),COALESCE(o.process_name,''),COUNT(*)," +
-                    "COALESCE(SUM(o.bytes_sent),0),MIN(o.observed_at),MAX(o.observed_at) FROM observations o LEFT JOIN flows f ON f.rowid=o.flow_id " +
-                    $"WHERE o.observed_at >= {hour.UtcTicks} AND o.observed_at < {next.UtcTicks}{(named is null ? "" : " AND o.process_name = ?")} GROUP BY 1,2,3", -1, out var statement, 0));
+                    "COALESCE(SUM(o.bytes_sent),0),MIN(o.observed_at),MAX(o.observed_at)," +
+                    // Kept with the conversation's name, so it speaks for a row
+                    // with another name in no way.
+                    "CASE WHEN o.remote_hostname IS NULL OR o.remote_hostname=f.remote_hostname THEN f.hostname_source END FROM observations o LEFT JOIN flows f ON f.rowid=o.flow_id " +
+                    $"WHERE o.observed_at >= {hour.UtcTicks} AND o.observed_at < {next.UtcTicks}{(named is null ? "" : " AND o.process_name = ?")} GROUP BY 1,2,3,8", -1, out var statement, 0));
                 try
                 {
                     if (named is not null) Bind(statement, 1, named);
@@ -246,7 +249,7 @@ public sealed partial class ObservationStore
                         if (PrivateAddress.StaysOnNetwork(address)) continue;
                         rows.Add((address, NullableTextValue(statement, 1), OutboundBaselineKeys.Application(Text(statement, 2)),
                             (ulong)Math.Max(0, WinSqlite.ColumnInt64(statement, 4)), WinSqlite.ColumnInt64(statement, 3),
-                            WinSqlite.ColumnInt64(statement, 5), WinSqlite.ColumnInt64(statement, 6)));
+                            WinSqlite.ColumnInt64(statement, 5), WinSqlite.ColumnInt64(statement, 6), NullableTextValue(statement, 7)));
                     }
                 }
                 finally { WinSqlite.Finalize(statement); }
@@ -266,6 +269,7 @@ public sealed partial class ObservationStore
                 // Every destination of an unusual hour: the one named is only the largest.
                 if (candidate.Kind != OutboundCandidateKind.UnusualHour && candidate.Application is { } wanted && candidate.Destination is { } destination
                     && (row.Application != wanted || OutboundBaselineKeys.Destination(hostname, row.Address) != destination)) continue;
+                var source = hostname is null ? null : string.IsNullOrWhiteSpace(row.Hostname) ? HostnameSources.SameAddress : row.Source ?? HostnameSources.Unknown;
                 var first = new DateTimeOffset(row.First, TimeSpan.Zero);
                 var last = new DateTimeOffset(row.Last, TimeSpan.Zero);
                 var flowKey = (row.Application, hostname, row.Address);
@@ -274,8 +278,9 @@ public sealed partial class ObservationStore
                     {
                         BytesOut = unchecked(held.BytesOut + row.Sent), Connections = held.Connections + row.Connections,
                         FirstAt = first < held.FirstAt ? first : held.FirstAt, LastAt = last > held.LastAt ? last : held.LastAt,
+                        HostnameSource = HostnameSources.Together(held.HostnameSource, source),
                     }
-                    : new(row.Application, hostname, row.Address, row.Sent, row.Connections, first, last);
+                    : new(row.Application, hostname, row.Address, row.Sent, row.Connections, first, last, source);
             }
         }
 

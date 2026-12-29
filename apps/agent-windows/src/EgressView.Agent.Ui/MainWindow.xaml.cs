@@ -4113,14 +4113,8 @@ public sealed class FlowRow(RecentFlow value, bool spansTime = true, DateTimeOff
     }
     /// How the name was learned, and what that leaves open (P3-227). Empty for
     /// a single observation, which is shown without a name.
-    public string NameOrigin => !spansTime ? string.Empty : LocalizationManager.Text(
-        string.IsNullOrWhiteSpace(value.RemoteHostname) ? "NameOriginNone" : value.HostnameSource switch
-        {
-            HostnameSources.Connection => "NameOriginConnection",
-            HostnameSources.Dns => "NameOriginDns",
-            HostnameSources.DnsSeveral => "NameOriginDnsSeveral",
-            _ => "NameOriginUnknown",
-        });
+    public string NameOrigin => !spansTime ? string.Empty
+        : string.IsNullOrWhiteSpace(value.RemoteHostname) ? LocalizationManager.Text("NameOriginNone") : HostnameSourceText.Sentence(value.HostnameSource);
     public string DestinationHint => NameOrigin.Length == 0 ? Destination : Destination + "\n" + NameOrigin;
     public int Port => value.RemotePort;
     public string Country => CountryKey(value) switch

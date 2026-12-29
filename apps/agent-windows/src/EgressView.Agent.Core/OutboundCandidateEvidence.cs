@@ -4,9 +4,12 @@ namespace EgressView.Agent.Core;
 /// the evidence window.
 /// <param name="Hostname">The name the baseline counted it under, or null
 /// when it went by address alone.</param>
+/// <param name="HostnameSource">How that name was learned: one of
+/// <see cref="HostnameSources"/>, or several with commas between when its
+/// connections differ. Null without a name, and from an older service.</param>
 public sealed record OutboundEvidenceFlow(
     string Application, string? Hostname, string Address, ulong BytesOut, long Connections,
-    DateTimeOffset FirstAt, DateTimeOffset LastAt);
+    DateTimeOffset FirstAt, DateTimeOffset LastAt, string? HostnameSource = null);
 
 /// The connections behind one candidate, read from the raw history, and how
 /// much of that time the Agent could see (P3-194, as on the Mac:

@@ -147,6 +147,7 @@ internal static class CandidateDetailView
                 line.SetResourceReference(TextBlock.ForegroundProperty, "WarningBrush");
                 connections.Children.Add(line);
             }
+            if (evidence.Flows.Any(flow => HostnameSourceText.IsUnsure(flow.HostnameSource))) connections.Children.Add(DailyChangesView.Note(Text("NameOriginUnsure"), 8));
             if (evidence.Flows.Count > 0) connections.Children.Add(DailyChangesView.Note(Total(evidence, candidate), 8));
             if (unusual) connections.Children.Add(DailyChangesView.Note(Text("DailyChangesLargestDestination"), 3));
             if (new InvestigationSubject(candidate).LogApplication(now) is { } application)
@@ -402,7 +403,7 @@ internal static class CandidateDetailView
     {
         // Room for the scroll bar, which is drawn over the last row.
         var table = new Grid { Margin = new Thickness(0, 0, 0, 14) };
-        string[] headings = [.. namesApplications ? new[] { Text("Process") } : [], Text("Destination"), Text("InvestigationAddress"), Text("InvestigationSent"), "", Text("Connections"), Text("InvestigationTime")];
+        string[] headings = [.. namesApplications ? new[] { Text("Process") } : [], Text("Destination"), Text("NameOriginHeading"), Text("InvestigationAddress"), Text("InvestigationSent"), "", Text("Connections"), Text("InvestigationTime")];
         for (var index = 0; index < headings.Length; index++)
         {
             table.ColumnDefinitions.Add(new ColumnDefinition { Width = headings[index].Length == 0 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto, MinWidth = headings[index].Length == 0 ? 60 : 0 });
@@ -416,6 +417,10 @@ internal static class CandidateDetailView
             var column = 0;
             if (namesApplications) Add(Cell(flow.Application, 170), row, column++);
             Add(Cell(flow.Hostname ?? "—", 340), row, column++);
+            var origin = Cell(HostnameSourceText.Short(flow.Hostname, flow.HostnameSource), 200, secondary: true);
+            origin.ToolTip = HostnameSourceText.Sentences(flow.Hostname, flow.HostnameSource);
+            AutomationProperties.SetHelpText(origin, (string)origin.ToolTip);
+            Add(origin, row, column++);
             Add(Cell(flow.Address, 240, secondary: true), row, column++);
             var sent = Cell(AnomalyDetailView.Bytes(flow.BytesOut), 120);
             sent.TextAlignment = TextAlignment.Right;
