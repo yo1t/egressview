@@ -8,6 +8,7 @@ let _offline = null;
 function setOfflinePolicy(policy) { _offline = policy; }
 
 const axios = require('axios');
+const { downloadCompressedList } = require('./threat-feed-download');
 const crypto = require('crypto');
 const { Worker } = require('node:worker_threads');
 const path = require('path');
@@ -679,14 +680,16 @@ function worthRetrying(result) {
 }
 
 /**
- * Fetch every feed, or only the named ones. Resolves to the names worth asking
- * again soon, or undefined when another fetch was still running.
+ * Fetch every feed, or only the named ones. Resolves to the names that failed
+ * and are worth asking again, and the names put off because the server sent a
+ * large list uncompressed (threat-feed-download.js), or to undefined when
+ * another fetch was still running.
  */
-async function fetchThreatIntel({ only = FEED_NAMES } = {}) {
+async function fetchThreatIntel({ only = FEED_NAMES, acceptUncompressed = false } = {}) {
   if (_offline?.allows && !_offline.allows('threat-intel')) {
     // Decided before any feed URL is touched, so nothing leaves the host.
     logger.info('[threat-intel] Offline mode: feeds are disabled');
-    return [];
+    return { failed: [], postponed: [] };
   }
   if (fetching) return undefined;
   fetching = true;
@@ -698,20 +701,27 @@ async function fetchThreatIntel({ only = FEED_NAMES } = {}) {
     const requests = {
       feodo: () => get('https://feodotracker.abuse.ch/downloads/ipblocklist.csv'),
       threatfox: () => (key ? get(abuseChExportUrl('threatfox', key)) : missingAbuseChKey()),
-      urlhaus: () => (key ? get(abuseChExportUrl('urlhaus', key)) : missingAbuseChKey()),
+      urlhaus: () => (key
+        ? downloadCompressedList(abuseChExportUrl('urlhaus', key), { acceptUncompressed })
+        : missingAbuseChKey()),
       spamhaus: () => get('https://www.spamhaus.org/drop/drop.txt'),
     };
     const settled = await Promise.allSettled(
       FEED_NAMES.map(name => (only.includes(name) ? requests[name]() : null)));
+    // Put off is not failed: the list in use stays, and no error is shown.
+    const postponed = FEED_NAMES.filter((_, index) => settled[index].reason?.uncompressed);
+    if (postponed.length) {
+      logger.info(`[threat-intel] ${postponed.join(', ')}: the server sent the list uncompressed, so it was not downloaded`);
+    }
     const results = settled.map((result, index) => (
-      only.includes(FEED_NAMES[index]) ? result : { status: 'skipped' }));
+      only.includes(FEED_NAMES[index]) && !postponed.includes(FEED_NAMES[index]) ? result : { status: 'skipped' }));
     const parsed = await parseFeedsOffThread(results);
     const cacheJobs = measured('threatIntel.apply', () => _applyFeedResults(results, { deferCache: true, parsed }));
     await persistFeeds(cacheJobs, { sliced: true });
-    return FEED_NAMES.filter((_, index) => worthRetrying(results[index]));
+    return { failed: FEED_NAMES.filter((_, index) => worthRetrying(results[index])), postponed };
   } catch (err) {
     logger.error('[threat-intel] Unexpected error during fetch/parse (existing data preserved):', err.message);
-    return [];
+    return { failed: [], postponed: [] };
   } finally {
     fetching = false;
   }

@@ -11,6 +11,13 @@ authenticator app, with eight single-use backup codes for a lost phone. It is
 off until you turn it on. The API token and Google sign-in are not covered. See
 [Two-step sign-in](docs/authentication.md#two-step-sign-in).
 
+**The URLhaus list fails less often.** The Hub asks for the compressed list
+(about 9 MB), but abuse.ch often sends the uncompressed one (about 77 MB), which
+took 3 to 9 minutes on our Hub and was usually cut off part way. The Hub now
+drops that answer at once and asks again every two minutes for up to twenty,
+then takes the list as it comes. Matching keeps using the list it has in the
+meantime.
+
 ## [2.2.2] - 2026-12-13
 
 **EgressView 2.2.2 = Hub 1.12.2.** Agents unchanged (Agent for Mac 0.5.152,
