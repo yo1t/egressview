@@ -6,6 +6,7 @@
 const crypto   = require('crypto');
 const Database = require('better-sqlite3');
 const { normalizeRole } = require('./roles');
+const { applyWalPragmas } = require('./sqlite-wal');
 
 // Use the same env var as history.js so DEMO_MODE / EGRESSVIEW_DB_PATH override works for both
 const DB_PATH = process.env.EGRESSVIEW_DB_PATH
@@ -32,7 +33,7 @@ function configuredTtlMs() {
 function initDb(dbPath) {
   _lastDbPath = dbPath || DB_PATH;
   db = new Database(_lastDbPath);
-  db.pragma('journal_mode = WAL');
+  applyWalPragmas(db);
   db.exec(`
     CREATE TABLE IF NOT EXISTS sessions (
       id          INTEGER PRIMARY KEY AUTOINCREMENT,

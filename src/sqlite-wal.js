@@ -42,6 +42,13 @@ function applyWalPragmas(db) {
 // themselves. Every connection opened through applyWalPragmas is remembered,
 // so turning it off reaches the ones already open as well as later ones, and
 // turning it back on -- when the thread is not there to do it -- does too.
+//
+// One connection left out is enough to undo this: its next commit, however
+// small, finds the log past the threshold and writes all of it back on this
+// thread. Five modules set WAL mode by themselves, and after a database check
+// had held the log back for minutes, saving one looked-up owner cost 3-12 s
+// (2026-12, 10 of 20 restarts). So nothing else in src sets the mode on the
+// Hub's database; test/unit/sqlite-wal.test.js holds that.
 const SQLITE_DEFAULT_AUTOCHECKPOINT_PAGES = 1000;
 const connections = new Set();
 let autoCheckpoint = true;

@@ -17,6 +17,7 @@
 const axios = require('axios');
 const path = require('path');
 const Database = require('better-sqlite3');
+const { applyWalPragmas } = require('./sqlite-wal');
 const logger = require('./logger');
 
 const KEV_URL = 'https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json';
@@ -43,7 +44,7 @@ const state = {
 
 function initDb(dbPath) {
   db = new Database(dbPath || DB_PATH);
-  db.pragma('journal_mode = WAL');
+  applyWalPragmas(db);
   db.pragma('busy_timeout = 5000');
   db.exec(`
     CREATE TABLE IF NOT EXISTS kev_catalog (

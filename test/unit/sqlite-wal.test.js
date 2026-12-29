@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const Database = require('better-sqlite3');
 
-const { applyWalPragmas, WAL_SIZE_LIMIT_BYTES } = require('../../src/sqlite-wal');
+const { applyWalPragmas, setAutoCheckpoint, WAL_SIZE_LIMIT_BYTES } = require('../../src/sqlite-wal');
 
 function openTempDb() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'egressview-wal-'));
@@ -63,5 +63,62 @@ describe('先行書き込みログに上限を置く', () => {
       db.close();
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('書き戻しを専用スレッドに任せている間は、どの接続も自分で書き戻さない', () => {
+  it('起動時に開くすべての接続に、設定が届く', () => {
+    const { runDbBootstrap } = require('../../src/db-bootstrap');
+    const { createExposureWatch } = require('../../src/router-exposure');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'egressview-wal-'));
+    const dbPath = path.join(dir, 'hub.db');
+    const opened = new Set();
+    // Every module sets pragmas, prepares or creates something as it opens,
+    // which is where each connection can be seen without being handed out.
+    const watched = ['exec', 'pragma', 'prepare'];
+    const originals = new Map(watched.map(name => [name, Database.prototype[name]]));
+    for (const [name, original] of originals) {
+      Database.prototype[name] = function (...args) { opened.add(this); return original.apply(this, args); };
+    }
+    try {
+      require('../../src/agent-identities').setPepper('t'.repeat(64));
+      runDbBootstrap({
+        dbPath,
+        history: require('../../src/history'),
+        sessions: require('../../src/sessions'),
+        devices: require('../../src/devices'),
+        enrichment: require('../../src/enrichment'),
+        beacons: require('../../src/beacons'),
+        authAudit: require('../../src/auth-audit'),
+        apiIdentities: require('../../src/api-identities'),
+        agentIdentities: require('../../src/agent-identities'),
+        agentIngest: require('../../src/agent-ingest-store'),
+        threatIntel: require('../../src/threat-intel'),
+        kevCatalog: require('../../src/kev-catalog'),
+        exposureWatch: createExposureWatch({}),
+      });
+      setAutoCheckpoint(false);
+      const live = [...opened].filter(db => db.open && db.name === dbPath && !db.readonly);
+      assert.ok(live.length >= 12, `開いた接続が少なすぎる: ${live.length}`);
+      assert.deepEqual(live.map(db => db.pragma('wal_autocheckpoint', { simple: true })), live.map(() => 0));
+      assert.deepEqual(live.map(db => db.pragma('journal_size_limit', { simple: true })),
+        live.map(() => WAL_SIZE_LIMIT_BYTES));
+    } finally {
+      for (const [name, original] of originals) Database.prototype[name] = original;
+      setAutoCheckpoint(true);
+      for (const db of opened) if (db.open) db.close();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('WALモードを自分で設定するモジュールを増やさない', () => {
+    const src = path.join(__dirname, '../../src');
+    // The MCP process keeps its audit in a file of its own, which no database
+    // thread writes back.
+    const allowed = new Set(['sqlite-wal.js', 'mcp-audit.js']);
+    const own = fs.readdirSync(src, { recursive: true })
+      .filter(file => file.endsWith('.js') && !allowed.has(path.basename(file)))
+      .filter(file => /journal_mode\s*=\s*WAL/i.test(fs.readFileSync(path.join(src, file), 'utf8')));
+    assert.deepEqual(own, [], 'src/sqlite-wal.js の applyWalPragmas を使う');
   });
 });
