@@ -40,9 +40,9 @@ internal static class AiQuestionPeriodTests
         var end = DateTimeOffset.UtcNow;
         PeriodAnalysis Analysis(DateTimeOffset from, DateTimeOffset to, long connections) => new(from, to, connections, 1, 1, 0, 0, 1, null, 0, [], []);
         string Ask(DateTimeOffset from, DateTimeOffset to) => IpcProtocol.Handle(JsonSerializer.Serialize(new { v = 1, op = "asked-period", from, to }), () => "{}", _ => [],
-            askedPeriod: (start, stop) => new(Analysis(start, stop, 12), Analysis(start - (stop - start), start, 7), new("not-downloaded", 0, null, 0, []), 7));
+            askedPeriod: (start, stop) => new(Analysis(start, stop, 12), Analysis(start - (stop - start), start, 7), new("not-downloaded", 0, null, 0, [])));
         using (var answer = JsonDocument.Parse(Ask(end.AddDays(-2), end.AddDays(-1))))
-            assert(answer.RootElement.GetProperty("data").Deserialize<AskedPeriodData>() is { Current.Connections: 12, Previous.Connections: 7, RetentionDays: 7 } data
+            assert(answer.RootElement.GetProperty("data").Deserialize<AskedPeriodData>() is { Current.Connections: 12, Previous.Connections: 7 } data
                    && data.Current.From == end.AddDays(-2) && data.Previous.To == data.Current.From, "the service answers for exactly the period asked about");
         foreach (var (from, to) in new[] { (end, end.AddDays(-1)), (end.AddDays(-31), end), (end.AddDays(-1), end.AddHours(1)), (end.AddDays(-90), end.AddDays(-89)) })
             assert(Ask(from, to).Contains("invalid-range", StringComparison.Ordinal), "a period that is reversed, too long, in the future or long past is refused");

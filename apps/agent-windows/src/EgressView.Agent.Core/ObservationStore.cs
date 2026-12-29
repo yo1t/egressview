@@ -3644,9 +3644,24 @@ public sealed partial class ObservationStore : IDisposable
             var coverage = ReadCoverage(from, to);
             var monitoringStartText = NullableScalarText("SELECT MIN(started_at) FROM coverage_sessions");
             var monitoringStartedAt = DateTimeOffset.TryParse(monitoringStartText, out var started) ? started : (DateTimeOffset?)null;
+            // What was deleted is known from the last cleanup, not from the
+            // oldest row: a PC that was off or asleep recorded nothing then,
+            // and that is not a record that is missing.
+            var cleanedText = NullableScalarText("SELECT last_cleanup_at FROM local_history_settings WHERE id=1");
+            DateTimeOffset? cleaned = cleanedText is null ? null : DateTimeOffset.Parse(cleanedText, System.Globalization.CultureInfo.InvariantCulture);
+            var keptDays = (int)ScalarInt64("SELECT retention_days FROM local_history_settings WHERE id=1");
+            DateTimeOffset? RecordedFrom(int days)
+            {
+                var kept = cleaned?.AddDays(-days);
+                var since = monitoringStartedAt is { } first && (kept is null || first > kept) ? first : kept;
+                // A minute of grace for a cleanup between the question and here.
+                return since > from.AddMinutes(1) ? since : null;
+            }
             return new(from, to, connections, applications, destinations, bytes, unknown, coverage,
                 monitoringStartedAt, ScalarInt64("SELECT COUNT(*) FROM flows"), links, timeline)
             {
+                ConnectionsRecordedFrom = RecordedFrom(Math.Min(DefaultRawRetentionDays, keptDays)),
+                BytesRecordedFrom = RecordedFrom(keptDays),
                 BucketCount = bucketCount,
                 NamedDestinations = namedDestinations,
                 NamedConnections = namedConnections,

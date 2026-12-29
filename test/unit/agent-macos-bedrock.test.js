@@ -112,6 +112,16 @@ describe('macOS Agent Amazon Bedrock provider safety boundary', () => {
     assert.match(badge, /cancel: \{ ollama\.stop\(\) \}/);
   });
 
+  it('使い始めのモデルでは、準備完了の下に断られることがあると出す', () => {
+    const panel = read('apps/agent-macos/Xcode/Host/AgentInsightPanel.swift');
+    const body = (name) => controller.match(new RegExp(`func ${name}\\([\\s\\S]*?\\n    \\}\\n`))[0];
+    assert.match(panel, /if let note = ollama\.bedrockFirstUseNote/);
+    assert.match(body('saveAndTestBedrock'), /bedrockAnswered\(configuration\.model\)[\s\S]*?bedrockRefused\(configuration\.model, error\)/);
+    // A question refused after a passed test starts the wait again.
+    assert.match(body('analyzeBedrock'), /bedrockRefused\(configuration\.model, error\)\s*bedrockAnswered\(configuration\.model\)/);
+    assert.match(body('signOutOfBedrock'), /removeObject\(forKey: Keys\.bedrockFirstAnswers\)/);
+  });
+
   it('removes the Keychain sign-in when the person signs out', () => {
     assert.match(controller, /try await bedrockSession\.signOut\(\)/);
     assert.match(sso, /func signOut\(\) throws \{[\s\S]*?store\.delete/);

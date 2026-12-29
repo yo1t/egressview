@@ -173,7 +173,7 @@ public static partial class AiEvidenceReader
         Add(context.Current.Ref, AiEvidenceKind.Total, item => item with
         {
             Periods = period, Connections = context.Current.Connections,
-            PreviousConnections = context.Previous.Connections > 0 ? context.Previous.Connections : null,
+            PreviousConnections = context.Previous is { Connections: > 0 } before ? before.Connections : null,
             Bytes = Unsigned(context.Current.MeasuredBytes), ConnectionsWithoutBytes = context.Current.ConnectionsWithoutBytes,
         });
         foreach (var (entries, kind) in new[] { (context.TopApplications, AiEvidenceKind.Application), (context.TopDestinations, AiEvidenceKind.Destination) })

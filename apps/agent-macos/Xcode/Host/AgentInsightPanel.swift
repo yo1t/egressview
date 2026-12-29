@@ -199,6 +199,14 @@ struct AgentInsightPanel: View {
                         .padding(.horizontal, 12)
                         .padding(.vertical, 7)
                         .background(Capsule().fill(Color.green.opacity(0.12)))
+                    if let note = ollama.bedrockFirstUseNote {
+                        Text(note)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.trailing)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: 380, alignment: .trailing)
+                    }
                 }
                 modelPickers
             }

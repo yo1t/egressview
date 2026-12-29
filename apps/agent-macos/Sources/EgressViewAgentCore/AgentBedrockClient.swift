@@ -49,6 +49,11 @@ public struct AgentBedrockCatalog: Equatable, Sendable {
             .min { widening.firstIndex(of: split($0).geography) ?? 0 < widening.firstIndex(of: split($1).geography) ?? 0 }
     }
 
+    static func withoutGeography(_ id: String) -> String {
+        guard let geography = knownGeographies.first(where: { id.hasPrefix($0) }) else { return id }
+        return String(id.dropFirst(geography.count))
+    }
+
     /// By the model itself, single-Region first, then its profiles: a
     /// profile-only model such as Ergo sits beside the other amazon.* models.
     static func sorted(_ ids: [String], profiles: Set<String>) -> [String] {
@@ -64,6 +69,45 @@ public struct AgentBedrockCatalog: Equatable, Sendable {
             if a.1 != b.1 { return a.1 < b.1 }
             return a.2 < b.2
         }
+    }
+}
+
+/// When each model first answered. AWS may answer a third-party model a first
+/// time and refuse it from then on, until an administrator has enabled it, so
+/// one answer does not prove that the model can be used.
+public struct AgentBedrockFirstUse: Equatable, Sendable {
+    /// How long AWS says enabling a model can take.
+    public static let settling: TimeInterval = 15 * 60
+
+    /// By account and model, in seconds since 1970, as kept in UserDefaults.
+    public private(set) var firstAnswers: [String: Double]
+
+    public init(firstAnswers: [String: Double] = [:]) {
+        self.firstAnswers = firstAnswers
+    }
+
+    /// Enabling covers every Region, so `jp.X` and `us.X` are one model.
+    /// Nil for Amazon's own models, which need no enabling.
+    static func key(accountID: String, model: String) -> String? {
+        let base = AgentBedrockCatalog.withoutGeography(model)
+        return base.hasPrefix("amazon.") ? nil : "\(accountID)/\(base)"
+    }
+
+    public mutating func answered(accountID: String, model: String, at now: Date) {
+        guard let key = Self.key(accountID: accountID, model: model), firstAnswers[key] == nil else { return }
+        firstAnswers[key] = now.timeIntervalSince1970
+    }
+
+    /// Not enabled after all: the next answer counts as the first again.
+    public mutating func refused(accountID: String, model: String) {
+        guard let key = Self.key(accountID: accountID, model: model) else { return }
+        firstAnswers[key] = nil
+    }
+
+    public func mayStillBeRefused(accountID: String, model: String, at now: Date) -> Bool {
+        guard let key = Self.key(accountID: accountID, model: model), let first = firstAnswers[key] else { return false }
+        // A clock set back must not keep the note up for longer.
+        return (0 ..< Self.settling).contains(now.timeIntervalSince1970 - first)
     }
 }
 

@@ -128,6 +128,21 @@ public sealed record PeriodAnalysis(
 {
     public long StorageBytes { get; init; }
 
+    /// Since when this PC still has records, where that is later than the
+    /// start of the period; null when they cover the whole of it. Connections,
+    /// applications and destinations are counted from single records, which
+    /// are kept for 14 days, bytes from hourly sums, which are kept as long as
+    /// chosen. At or after <see cref="To"/>, nothing of the period is left.
+    public DateTimeOffset? ConnectionsRecordedFrom { get; init; }
+    public DateTimeOffset? BytesRecordedFrom { get; init; }
+
+    /// The period before, if a comparison means anything. Half a period
+    /// against a whole one, or against none, reads as a rise or a fall that
+    /// never happened.
+    public PeriodAnalysis? Comparable(PeriodAnalysis? previous) =>
+        ConnectionsRecordedFrom is null && BytesRecordedFrom is null
+        && previous is { ConnectionsRecordedFrom: null, BytesRecordedFrom: null } ? previous : null;
+
     /// How many buckets this period was divided into.
     ///
     /// Said rather than inferred. The chart used to take the highest bucket it

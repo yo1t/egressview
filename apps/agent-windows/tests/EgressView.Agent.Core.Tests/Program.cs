@@ -331,6 +331,7 @@ try
 
     InternetArrivalsTests.Run(Assert);
     AiQuestionPeriodTests.Run(Assert);
+    RecordedFromTests.Run(Assert, directory);
     {
         // P3-191: LAN senders turned away from this PC's closed ports.
         var probes = new InboundProbeCounter();

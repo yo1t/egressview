@@ -986,6 +986,7 @@
 "Amazon Bedrock refused access. The role needs bedrock:InvokeModel for this model." = "Amazon Bedrockにアクセスを拒否されました。ロールにこのモデルの bedrock:InvokeModel が必要です。";
 "Amazon Bedrock refused access: %@" = "Amazon Bedrockにアクセスを拒否されました: %@";
 "This model is not enabled in your AWS account yet. Ask your AWS administrator to open it in the Model catalog of the Bedrock console and use it once in the playground. Your role needs no extra permissions. It can take up to 15 minutes before you can use it here.\n\nAWS said: %@" = "このモデルは、お使いのAWSアカウントでまだ有効になっていません。AWSの管理者に、BedrockコンソールのModel catalogでこのモデルを開き、playgroundで一度使ってもらってください。お使いのロールに権限を足す必要はありません。ここで使えるようになるまで、最大15分かかることがあります。\n\nAWSの応答: %@";
+"You have just started using this model. AWS may refuse questions for up to 15 minutes, until the model is fully enabled in your account." = "このモデルは使い始めたばかりです。AWS側の有効化が終わるまで最大15分、質問が断られることがあります。";
 "This model is not offered in %@. Choose another model." = "このモデルは %@ では提供されていません。別のモデルを選んでください。";
 "Amazon Bedrock rejected the model or Region." = "Amazon Bedrockがモデルかリージョンを受け付けませんでした。";
 "Amazon Bedrock rejected the request: %@" = "Amazon Bedrockがリクエストを受け付けませんでした: %@";
