@@ -213,6 +213,10 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
     /// When the event happened, by the wall clock.
     private DateTimeOffset At(TraceEvent e) => clock.Correct(e.TimeStamp.ToUniversalTime());
 
+    /// When it happened, for finding which process held its PID. Only for
+    /// that: what is recorded keeps the time from At.
+    private DateTimeOffset OwnedAt(TraceEvent e) => clock.CorrectExactly(e.TimeStamp.ToUniversalTime());
+
     /// How far event times have fallen behind the wall clock since the
     /// session started; corrected when a second or more.
     public TimeSpan EventClockDrift => clock.Drift;
@@ -424,7 +428,7 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
     private void RecordDnsResult(TraceEvent e)
     {
         if ((int)e.ID != 3008 || !string.Equals(Payload(e, "QueryStatus"), "0", StringComparison.Ordinal)) return;
-        var identity = processNames.ResolveIdentity(e.ProcessID, At(e));
+        var identity = processNames.ResolveIdentity(e.ProcessID, OwnedAt(e));
         dnsNames.Observe(identity.InstanceId, Payload(e, "QueryName"), Payload(e, "QueryResults"), At(e));
     }
 
@@ -442,7 +446,7 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
 
         var pid = Payload(e, "ProcessID") is { } raw && int.TryParse(raw, out var parsed) ? parsed : 0;
         if (pid <= 0) return;
-        var createdAt = CreateTime(e) ?? At(e);
+        var createdAt = CreateTime(e) ?? OwnedAt(e);
 
         if (started)
         {
@@ -452,7 +456,7 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
             return;
         }
 
-        var endedAt = At(e);
+        var endedAt = OwnedAt(e);
         dnsNames.ForgetProcessInstance(processNames.IdentityOfStopped(pid, createdAt, endedAt).InstanceId);
         var stoppedName = processNames.Observe(pid, Payload(e, "ImageName"), createdAt, endedAt);
         if (stoppedName is not null)
@@ -553,7 +557,8 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
         // The event timestamp, not the current time: events reach here through
         // a channel, so a short-lived process may already be gone by now and
         // the name has to be judged against when the traffic happened.
-        var process = processNames.ResolveIdentity(pid, At(e));
+        var ownedAt = OwnedAt(e);
+        var process = processNames.ResolveIdentity(pid, ownedAt);
         var processName = process.Name;
         var remoteHostname = dnsNames.Resolve(process.InstanceId, remoteAddress, At(e), out var hostnameSource);
         var layer = IsVpnTransport(processName, localInterface) ? ObservationLayer.VpnTransport : ObservationLayer.Logical;
@@ -565,7 +570,7 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
             layer, localInterface?.Id, "etw", processName, remoteHostname, process.InstanceId, hostnameSource);
         if (processName is null
             && processNames.TryGetUnresolvedStart(pid, out var processStartedAt)
-            && observation.ObservedAt >= processStartedAt
+            && ownedAt >= processStartedAt
             && deferredNames.TryDefer(observation, processStartedAt, observation.ObservedAt))
             return;
         CountTraffic(observation);
@@ -587,7 +592,7 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
         if (IPAddress.TryParse(remote, out var remoteIp) && (IPAddress.IsLoopback(remoteIp) || remoteIp.Equals(IPAddress.Any) || remoteIp.Equals(IPAddress.IPv6Any))) return;
         var at = At(e);
         var pid = IntValue(Raw(e, "ProcessId"), 0);
-        var process = processNames.ResolveIdentity(pid, at);
+        var process = processNames.ResolveIdentity(pid, OwnedAt(e));
         var localInterface = FindInterface(local);
         var observation = new NetworkObservation(at, pid, "TCP", local, localPort, remote, remotePort, 0, 0,
             ObservationLayer.Logical, localInterface?.Id, "etw", process.Name,

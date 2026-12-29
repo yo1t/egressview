@@ -57,4 +57,10 @@ public sealed class EventClockDrift(Func<DateTimeOffset>? wall = null, Func<long
         var drift = Drift;
         return drift.Duration() >= Threshold ? eventTime + drift : eventTime;
     }
+
+    /// The same without the threshold, for holding an event against a time the
+    /// wall clock gave: when a process started. A clock 40 ms behind put the
+    /// first traffic of a process before its start, so it was taken for
+    /// another's and lost its name (2026-12-29).
+    public DateTimeOffset CorrectExactly(DateTimeOffset eventTime) => eventTime + Drift;
 }
