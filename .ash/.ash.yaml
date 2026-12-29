@@ -23,6 +23,14 @@ global_settings:
     - path: 'apps/agent-macos/Tests/EgressViewAgentCoreTests/QUICInitialTests.swift'
       rule_id: 'SECRET-HEX-HIGH-ENTROPY-STRING'
       reason: 'RFC 9001 Appendix A published test vectors, not credentials'
+    - path: 'apps/agent-windows/tests/EgressView.Agent.Core.Tests/HandshakeNameTests.cs'
+      rule_id: 'SECRET-HEX-HIGH-ENTROPY-STRING'
+      reason: 'RFC 9001 and RFC 9369 Appendix A published test vectors, not credentials'
+    # QUIC masks a packet's header with one AES-ECB block of a sample (RFC 9001
+    # 5.4.3). The protocol fixes it; the data itself is opened with AES-GCM.
+    - path: 'apps/agent-windows/src/EgressView.Agent.Core/ClientHello.cs'
+      rule_id: 'ash.semgrep.csharp.dotnet.security.use_ecb_mode.use_ecb_mode'
+      reason: 'QUIC header protection, one block, as RFC 9001 5.4.3 requires; no data is encrypted with it'
     - path: 'apps/agent-macos/Tests/EgressViewAgentCoreTests/QUICServerNameWiringTests.swift'
       rule_id: 'SECRET-HEX-HIGH-ENTROPY-STRING'
       reason: 'The same RFC 9001 Appendix A packet, used to test which packets are decrypted'

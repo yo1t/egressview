@@ -49,7 +49,11 @@ public partial class MainWindow : Window
     private string? chosenApplication;
     /// What the rows on screen were read for. The period belongs to it only
     /// with an application: without one, the newest rows of all are read.
-    private (string Application, bool Exact, int Minutes) logReadFor = ("", false, 0);
+    private LogAsk logReadFor = LogAsk.Newest;
+    private TimeSpan logReadTook;
+    /// The countries and networks of the period, for the filter to offer.
+    private (int Minutes, DateTimeOffset At, IReadOnlyList<string> Keys) logCountries = (0, default, []);
+    private bool fillingCountries;
     private readonly DispatcherTimer countryAtlasTimer = new() { Interval = LogStreamInterval };
     private long logCursor;
     private long countryAtlasCursor;
@@ -552,7 +556,8 @@ public partial class MainWindow : Window
         countryHistoryReadAt = DateTimeOffset.UtcNow;
     }
 
-    private async Task RefreshFlowsAsync()
+    /// <param name="now">Whether the reader is waiting for it, rather than a timer.</param>
+    private async Task RefreshFlowsAsync(bool now = false)
     {
         // Paused means paused: no read, no query, no work. Holding the picture
         // while still asking for it would spend the same effort to show less.
@@ -560,12 +565,16 @@ public partial class MainWindow : Window
         // One record of an AI answer is on the screen, not the log.
         if (logQuote is not null) return;
         if (logPaused && LogQuestion == logReadFor || logSnapshotReading || logStreaming) return;
-        logSnapshotReading = true;
         var question = LogQuestion;
+        // These read the whole period. A slow one is repeated less often, so
+        // that it takes the service a fortieth of its time at most.
+        if (!now && question == logReadFor && question.Filters.Any && DateTimeOffset.UtcNow - rawFlowsReadAt < logReadTook * 40) return;
+        logSnapshotReading = true;
         try
         {
-            var limit = SelectedLimit();
-            var snapshot = await ReadLogSnapshotAsync(limit, ObservationGrain, question, lifetime.Token);
+            var began = System.Diagnostics.Stopwatch.GetTimestamp();
+            var snapshot = await ReadLogSnapshotAsync(question, lifetime.Token);
+            logReadTook = System.Diagnostics.Stopwatch.GetElapsedTime(began);
             logReadFor = question;
             if (logPaused) logPausedAt = DateTimeOffset.UtcNow;
             rawFlows = snapshot.Rows;
@@ -579,17 +588,62 @@ public partial class MainWindow : Window
         catch (Exception exception) { if (logQuote is null) LogStatus.Text = AgentFailure.Connection(exception); return; }
         finally { logSnapshotReading = false; }
         // Another application was asked for while this one was being read.
-        if (LogQuestion != logReadFor) await RefreshFlowsAsync();
+        if (LogQuestion != logReadFor) { await RefreshFlowsAsync(); return; }
+        await RefreshCountriesAsync();
+    }
+
+    /// For render-check: the log as after an answer to what is asked now, or
+    /// while that answer is still on its way.
+    internal string ShowLogRows(IReadOnlyList<RecentFlow> rows, bool answered, IReadOnlyList<string> countries)
+    {
+        (rawFlows, rawFlowsReadAt, logReadFor) = (rows, DateTimeOffset.UtcNow, answered ? LogQuestion : LogAsk.Newest);
+        logCountries.Keys = countries;
+        PopulateCountryFilter();
+        ApplyLogFilter();
+        return LogStatus.Text;
+    }
+
+    private async Task RefreshCountriesAsync()
+    {
+        var minutes = selectedMinutes;
+        if (logCountries.Minutes == minutes && DateTimeOffset.UtcNow - logCountries.At < TimeSpan.FromMinutes(5)) return;
+        // Before the answer, so that two are not asked for at once.
+        logCountries = (minutes, DateTimeOffset.UtcNow, logCountries.Keys);
+        try
+        {
+            using var document = JsonDocument.Parse(await AgentIpcClient.RequestAsync(JsonSerializer.Serialize(new { v = 1, op = "log-countries", minutes }), lifetime.Token));
+            if (document.RootElement.TryGetProperty("data", out var data) && logCountries.Minutes == minutes)
+                logCountries.Keys = data.Deserialize<string[]>() ?? [];
+        }
+        catch (Exception) { return; } // The rows shown still fill the filter.
+        PopulateCountryFilter();
     }
 
     private string AppFilterText => AppFilter.Text.Trim();
 
-    private (string Application, bool Exact, int Minutes) LogQuestion =>
-        AppFilterText is { Length: > 0 } typed ? (typed, typed == chosenApplication, selectedMinutes) : ("", false, 0);
+    /// What the log is asked for. Without a filter it is the newest rows,
+    /// whatever the period.
+    private LogAsk LogQuestion
+    {
+        get
+        {
+            var typed = AppFilterText;
+            var filters = new LogFilters(DestinationFilter.Text.Trim(), PortFilter.Text.Trim(), SelectedTag(CountryFilter),
+                SelectedTag(ProtocolFilter), SelectedTag(VolumeFilter), SelectedTag(CollectorFilter));
+            return new(typed, typed.Length > 0 && typed == chosenApplication, typed.Length > 0 || filters.Any ? selectedMinutes : 0,
+                filters, SelectedLimit(), ObservationGrain);
+        }
+    }
+
+    internal sealed record LogAsk(string Application, bool Exact, int Minutes, LogFilters Filters, int Limit, bool Events)
+    {
+        public static readonly LogAsk Newest = new("", false, 0, LogFilters.None, 0, false);
+        public int Active => Filters.Count + (Application.Length > 0 ? 1 : 0);
+    }
 
     /// A picked application is that one only: picking "codex" must not list
     /// "codex-helper" too. Typed text is looked for anywhere in the name.
-    private static bool IsOf(RecentFlow flow, (string Application, bool Exact, int Minutes) question) =>
+    private static bool IsOf(RecentFlow flow, LogAsk question) =>
         question.Application.Length == 0
         || (question.Exact ? flow.ProcessName == question.Application
             : flow.ProcessName?.Contains(question.Application, StringComparison.CurrentCultureIgnoreCase) ?? false);
@@ -1323,10 +1377,10 @@ public partial class MainWindow : Window
 
     private async void LogFilter_Changed(object sender, RoutedEventArgs e)
     {
-        if (!IsLoaded) return;
+        if (!IsLoaded || fillingCountries) return;
         if (AppFilterText != chosenApplication) AppTraffic.Chosen = chosenApplication = null;
         ApplyLogFilter();
-        // The application narrows what is read, not only what is shown.
+        // The filters narrow what is read, not only what is shown.
         if (LogQuestion != logReadFor) await RefreshFlowsAsync();
     }
 
@@ -1345,25 +1399,16 @@ public partial class MainWindow : Window
     {
         if (logQuote is not null) return;
         var question = LogQuestion;
-        var destination = DestinationFilter.Text.Trim();
-        var port = PortFilter.Text.Trim();
-        var country = SelectedTag(CountryFilter);
-        var protocol = SelectedTag(ProtocolFilter);
-        var volume = SelectedTag(VolumeFilter);
-        var collector = SelectedTag(CollectorFilter);
         var from = DateTimeOffset.UtcNow.AddMinutes(-selectedMinutes);
-        var filtered = rawFlows.Where(flow => flow.LastSeen >= from &&
-            IsOf(flow, question) &&
-            (destination.Length == 0 || flow.RemoteAddress.Contains(destination, StringComparison.OrdinalIgnoreCase) ||
-                (flow.RemoteHostname?.Contains(destination, StringComparison.CurrentCultureIgnoreCase) ?? false)) &&
-            (port.Length == 0 || flow.RemotePort.ToString(CultureInfo.InvariantCulture).Contains(port, StringComparison.Ordinal)) &&
-            (country == "all" || string.Equals(FlowRow.CountryKey(flow) ?? "unknown", country, StringComparison.OrdinalIgnoreCase)) &&
-            (protocol == "all" || flow.Protocol == protocol) &&
-            (volume == "all" || (volume == "measured" ? flow.BytesSent is not null && flow.BytesReceived is not null : flow.BytesSent is null || flow.BytesReceived is null)) &&
-            (collector == "all" || flow.Origin == collector)).ToArray();
+        // Until the answer is here, what the loaded rows have of it.
+        var answered = question == logReadFor;
+        var filtered = rawFlows.Where(flow => flow.LastSeen >= from
+            && (answered && question.Filters.Any || IsOf(flow, question) && question.Filters.Matches(flow))).ToArray();
         MergeRows(filtered.Select(flow => new FlowRow(flow, !ObservationGrain, rawFlowsReadAt)).ToArray());
-        var active = new[] { question.Application.Length > 0, destination.Length > 0, port.Length > 0, country != "all", protocol != "all", volume != "all", collector != "all" }.Count(value => value);
-        LogStatus.Text = string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("LogCountStatus"), filtered.Length, rawFlows.Count, active);
+        LogStatus.Text = question.Active == 0
+            ? string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("LogCountStatus"), filtered.Length)
+            : !answered ? LocalizationManager.Text("LogSearching")
+            : string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text(filtered.Length >= question.Limit ? "LogNewestMatches" : "LogMatches"), filtered.Length);
         // "Updated 20:41" alone does not say whether more will arrive. Paused
         // said so and following did not, so the two states read as one.
         if (!logPaused)
@@ -1397,7 +1442,7 @@ public partial class MainWindow : Window
         PauseLogButton.SetResourceReference(ContentProperty, logPaused ? "ResumeUpdates" : "PauseUpdates");
         ReconcileLogStream();
         if (logPaused) ApplyLogFilter();
-        else await RefreshFlowsAsync();
+        else await RefreshFlowsAsync(now: true);
     }
 
     /// A selected row holds the log where it is (P3-107).
@@ -1428,7 +1473,7 @@ public partial class MainWindow : Window
             logPausedAt = null;
             PauseLogButton.SetResourceReference(ContentProperty, "PauseUpdates");
             ReconcileLogStream();
-            await RefreshFlowsAsync();
+            await RefreshFlowsAsync(now: true);
         }
     }
 
@@ -1477,18 +1522,24 @@ public partial class MainWindow : Window
     private void PopulateCountryFilter()
     {
         var selected = SelectedTag(CountryFilter);
-        CountryFilter.Items.Clear();
-        CountryFilter.Items.Add(new ComboBoxItem { Tag = "all", Content = LocalizationManager.Text("AllCountries") });
-        var keys = rawFlows.Select(FlowRow.CountryKey).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var code in keys.Where(key => !PrivateAddress.IsNetworkName(key)).OrderBy(code => code))
-            CountryFilter.Items.Add(new ComboBoxItem { Tag = code, Content = code });
+        // The chosen one stays, whether or not anything has it now: taking it
+        // away would turn the filter off.
+        var keys = rawFlows.Select(FlowRow.CountryKey).OfType<string>().Concat(logCountries.Keys)
+            .Concat(selected is "all" or "unknown" ? [] : [selected]).ToHashSet(StringComparer.OrdinalIgnoreCase);
         // After the countries and before unknown, in a fixed order, and only
         // when the log has one: a choice that can only ever show nothing is
         // not one.
-        foreach (var name in PrivateAddress.NetworkNames.Where(keys.Contains))
-            CountryFilter.Items.Add(new ComboBoxItem { Tag = name, Content = name });
-        CountryFilter.Items.Add(new ComboBoxItem { Tag = "unknown", Content = LocalizationManager.Text("UnknownCountry") });
-        CountryFilter.SelectedItem = CountryFilter.Items.Cast<ComboBoxItem>().FirstOrDefault(item => string.Equals(item.Tag?.ToString(), selected, StringComparison.OrdinalIgnoreCase)) ?? CountryFilter.Items[0];
+        string[] tags = ["all", .. keys.Where(key => !PrivateAddress.IsNetworkName(key)).Order(StringComparer.Ordinal), .. PrivateAddress.NetworkNames.Where(keys.Contains), "unknown"];
+        var texts = tags.Select(tag => tag switch { "all" => LocalizationManager.Text("AllCountries"), "unknown" => LocalizationManager.Text("UnknownCountry"), _ => tag }).ToArray();
+        if (CountryFilter.Items.Cast<ComboBoxItem>().Select(item => item.Content as string).SequenceEqual(texts)) return;
+        fillingCountries = true;
+        try
+        {
+            CountryFilter.Items.Clear();
+            foreach (var (tag, text) in tags.Zip(texts)) CountryFilter.Items.Add(new ComboBoxItem { Tag = tag, Content = text });
+            CountryFilter.SelectedIndex = Math.Max(0, Array.FindIndex(tags, tag => string.Equals(tag, selected, StringComparison.OrdinalIgnoreCase)));
+        }
+        finally { fillingCountries = false; }
     }
 
     private void ClearLogFilters_Click(object sender, RoutedEventArgs e)
@@ -1513,7 +1564,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            var snapshot = await ReadLogSnapshotAsync(50, true, ("", false, 0), lifetime.Token);
+            var snapshot = await ReadLogSnapshotAsync(LogAsk.Newest with { Limit = 50, Events = true }, lifetime.Token);
             countryAtlasCursor = snapshot.Cursor;
             await RefreshCountryHistoryAsync();
             NetworkDashboard.Visibility = Visibility.Collapsed;
@@ -1847,6 +1898,7 @@ public partial class MainWindow : Window
 
     private void ShowConnectionNames()
     {
+        PacketPrivacyNote.SetResourceReference(TextBlock.TextProperty, connectionNames.Enabled ? "PacketPrivacyNames" : "PacketPrivacy");
         if (ConnectionNamesEnabled is null) return;
         ConnectionNamesEnabled.IsChecked = connectionNames.Enabled;
         // Part of reading names at all, which the box above turns off.
@@ -2468,14 +2520,13 @@ public partial class MainWindow : Window
     private int SelectedLimit() => RowLimit.SelectedItem is ComboBoxItem item && int.TryParse(item.Content?.ToString(), out var value) ? value : 100;
 
     private static async Task<ObservationPage> ReadLogSnapshotAsync(
-        int limit, bool events, (string Application, bool Exact, int Minutes) question, CancellationToken cancellationToken)
+        LogAsk question, CancellationToken cancellationToken)
     {
-        var response = await AgentIpcClient.RequestAsync(question.Application.Length == 0
-            ? JsonSerializer.Serialize(new { v = 1, op = "log-snapshot", limit, events })
-            : JsonSerializer.Serialize(new
-            {
-                v = 1, op = "log-snapshot", limit, events, application = question.Application, exact = question.Exact, minutes = question.Minutes,
-            }), cancellationToken);
+        var request = new Dictionary<string, object> { ["v"] = 1, ["op"] = "log-snapshot", ["limit"] = question.Limit, ["events"] = question.Events };
+        if (question.Application.Length > 0) (request["application"], request["exact"]) = (question.Application, question.Exact);
+        if (question.Filters.Any) request["filters"] = question.Filters;
+        if (question.Active > 0) request["minutes"] = question.Minutes;
+        var response = await AgentIpcClient.RequestAsync(JsonSerializer.Serialize(request), cancellationToken);
         using var document = JsonDocument.Parse(response);
         var root = document.RootElement;
         return new(root.GetProperty("cursor").GetInt64(), root.GetProperty("more").GetBoolean(),
@@ -2491,6 +2542,9 @@ public partial class MainWindow : Window
     private async Task StreamLogAsync()
     {
         if (logQuote is not null || logStreaming || logSnapshotReading || logPaused || !IsVisible || WindowState == WindowState.Minimized || MainTabs.SelectedIndex != 2) return;
+        // Read again as a whole instead: what a filter holds back is not known
+        // from the newest events alone.
+        if (logReadFor.Filters.Any) return;
         logStreaming = true;
         try
         {
@@ -4070,7 +4124,7 @@ public sealed class FlowRow(RecentFlow value, bool spansTime = true, DateTimeOff
     /// otherwise null. The network comes first -- a LAN address has no
     /// country, whatever a table might say about it (P3-174).
     public static string? CountryKey(RecentFlow flow) =>
-        PrivateAddress.NetworkName(flow.RemoteAddress) ?? (flow.CountryCode is { Length: 2 } code ? code : null);
+        LogFilters.CountryKey(flow.RemoteAddress, flow.CountryCode);
     public string Protocol => value.Protocol;
     public string BytesReceivedText => FormatBytes(value.BytesReceived);
     public string BytesSentText => FormatBytes(value.BytesSent);
