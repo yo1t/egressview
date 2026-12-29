@@ -21,9 +21,11 @@ centre of this page.
   installing a newer version closes it, including the files already there.
 - **There is no developer telemetry.** There is no analytics endpoint or crash
   reporter. Optional third-party lookups and cloud AI are listed below.
-- **Payloads are never read.** Monitoring is done through ETW (Event Tracing
-  for Windows), which **never hands over packet contents**. It records who
-  connected to what, not what was said.
+- **The content of your traffic is not read.** Monitoring uses ETW (Event Tracing
+  for Windows), which reports who connected where and not what was said. One
+  setting, **off unless you turn it on**, reads the first message of
+  connections to port 443 for the destination's name and keeps only that name
+  ([details](#reading-names-from-the-connection-off-by-default)).
 - **It shows which apps are busiest now.** Bytes in, bytes out and the number
   of sends and receives are added up per application, and the top ten of the
   last 30 minutes are drawn above the connection log. Windows reports sends and
@@ -139,7 +141,7 @@ credential is sent as a Bearer token to that Hub.
 This is the same list the agent shows before enrolling. **Enrolment cannot
 start until you confirm you have read it.**
 
-## How destination names are read — nothing is decrypted
+## How destination names are read
 
 **This is the largest difference from the macOS agent.**
 
@@ -149,7 +151,9 @@ that one packet**. It does so because macOS tells applications almost nothing
 about where a connection is going, and without it no browser destination could
 be named at all.
 
-**The Windows agent decrypts nothing. It never reads a packet's contents.**
+**As installed, the Windows agent decrypts nothing and reads no packet.** A
+setting that is off by default changes that; it is described
+[below](#reading-names-from-the-connection-off-by-default).
 
 Instead it reads the events Windows' own DNS client writes to ETW
 (`Microsoft-Windows-DNS-Client`, event 3008) and correlates the name that was
@@ -200,6 +204,43 @@ those are derived from the address.
 This reading is **on by default** and can be switched off in settings. With it
 off, destinations are shown as addresses and threat matching by domain has
 nothing left to match.
+
+### Reading names from the connection (off by default)
+
+From 0.1.234 you can turn on **Also read names from the first message of a
+connection** (Settings > Data enrichment). It names the destinations of browsers and
+other applications that look names up themselves. **It is off until you turn it
+on**, on new installations and after an update.
+
+While it is on:
+
+- **What is read.** Windows' own Packet Monitor hands over packets to and from
+  port 443, up to 4,096 bytes of each. The agent uses the first message of each
+  new connection, and discards the other packets in memory without examining
+  what they carry.
+- **What is decrypted.** Over TLS the first message is in the clear. **Over QUIC
+  it is encrypted, and the agent decrypts it.** The key is made from a value in
+  the same packet, so anyone on the network path can do this. It does not open
+  anything sent after that message, and the agent has no key that could.
+- **What is kept.** Only the destination name, on the connection's record in the
+  local history. No packet and no other part of the message is written to disk.
+- **Where the name goes.** The same places as a name from Windows DNS. **If you
+  send observations to your Hub, these names go to it as well**
+  (`remoteHostname`). They are also used for threat matching by domain, and are
+  included where destination names are, as in cloud AI requests and exports.
+- **What does the reading.** Packet Monitor answers only administrators and
+  Windows itself. A second, small service (`EgressViewAgentNames`) runs with
+  SYSTEM rights for this; the rest of the agent keeps its limited account. That
+  service opens no network connection, writes no file, and passes names to the
+  agent's service only. It starts when you turn the setting on and ends when you
+  turn it off, pause monitoring or stop the agent.
+
+Some names stay unknown: those hidden with Encrypted Client Hello, those of
+connections that were open before reading began, and those on ports other than
+443. During a very fast download, Windows cannot hand over every packet: in one
+test at about 1.7 Gbps, Chrome's destinations were named for 5 of 12 sites, and
+for all 12 without the download. Turning the setting off stops the reading at once. Names already in the
+history stay there until you delete that history.
 
 ## Threat matching happens on this PC
 

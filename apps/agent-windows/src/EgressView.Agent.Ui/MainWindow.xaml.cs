@@ -703,7 +703,7 @@ public partial class MainWindow : Window
                 LocalizationManager.Text("UnseparatedHoursShort")),
             (Full: nameNote, Short: nameNote.Length == 0 ? string.Empty :
                 readsHostnames
-                    ? LocalizationManager.Text("DestinationNamesShort")
+                    ? LocalizationManager.Text(connectionNames.Enabled ? "DestinationNamesShortRead" : "DestinationNamesShort")
                     : LocalizationManager.Text("DestinationNamesOffDetail")),
             (Full: sleepNote, Short: sleepNote.Length == 0 ? string.Empty :
                 LocalizationManager.Text("SleepCoverageShort"))
@@ -773,7 +773,8 @@ public partial class MainWindow : Window
             : string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("DestinationNamesByConnections"),
                 ((double)data.NamedConnections / data.Connections).ToString("P0", CultureInfo.CurrentCulture));
         return string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("DestinationNamesDetail"),
-            data.NamedDestinations, data.Destinations) + byConnections;
+            data.NamedDestinations, data.Destinations) + byConnections
+            + (connectionNames.Enabled ? string.Empty : LocalizationManager.Text("DestinationNamesBrowsers"));
     }
 
     public static string FormatDuration(double seconds)
@@ -1601,6 +1602,7 @@ public partial class MainWindow : Window
             // would tell the person that name reading is off when it is on.
             readsHostnames = !data.TryGetProperty("readsHostnames", out var reads) || reads.GetBoolean();
             if (HostnameObservationEnabled is not null) HostnameObservationEnabled.IsChecked = readsHostnames;
+            ReceiveConnectionNames(ConnectionNamesView.From(data));
             DeliveryEnabled.IsChecked = data.GetProperty("deliveryEnabled").GetBoolean();
             loadingDeliveryState = false;
             if (!healthy && System.Windows.Application.Current is App app)
@@ -1819,6 +1821,8 @@ public partial class MainWindow : Window
             using var document = JsonDocument.Parse(response);
             EnsureAccepted(document.RootElement);
             HostnameObservationStatus.Text = LocalizationManager.Text(wanted ? "ReadingNames" : "NotReadingNames");
+            readsHostnames = wanted;
+            ShowConnectionNames();
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         catch (Exception)
@@ -1830,6 +1834,49 @@ public partial class MainWindow : Window
     }
 
     private bool readsHostnames = true;
+
+    /// Reading names from the first message of a connection, as the service
+    /// last described it (P3-227).
+    private ConnectionNamesView connectionNames = ConnectionNamesView.Off;
+
+    internal void ReceiveConnectionNames(ConnectionNamesView value)
+    {
+        connectionNames = value;
+        ShowConnectionNames();
+    }
+
+    private void ShowConnectionNames()
+    {
+        if (ConnectionNamesEnabled is null) return;
+        ConnectionNamesEnabled.IsChecked = connectionNames.Enabled;
+        // Part of reading names at all, which the box above turns off.
+        ConnectionNamesEnabled.IsEnabled = readsHostnames && connectionNames.Available;
+        ConnectionNamesState.Text = connectionNames.Text(readsHostnames);
+        ConnectionNamesState.Visibility = ConnectionNamesState.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        ConnectionNamesState.SetResourceReference(TextBlock.ForegroundProperty, connectionNames.Failed && readsHostnames ? "WarningBrush" : "TextSecondaryBrush");
+    }
+
+    private async void ConnectionNamesEnabled_Click(object sender, RoutedEventArgs e)
+    {
+        if (loadingDeliveryState || loadingSettings) return;
+        var wanted = ConnectionNamesEnabled.IsChecked == true;
+        ConnectionNamesEnabled.IsEnabled = false;
+        try
+        {
+            var response = await AgentIpcClient.RequestAsync(
+                JsonSerializer.Serialize(new { v = 1, op = "set-connection-names", enabled = wanted }), lifetime.Token);
+            using var document = JsonDocument.Parse(response);
+            EnsureAccepted(document.RootElement);
+            ReceiveConnectionNames(connectionNames with { Enabled = wanted, State = wanted ? "starting" : "off", Failure = null });
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception)
+        {
+            ShowConnectionNames();
+            ConnectionNamesState.Text = LocalizationManager.Text("CannotConnect");
+            ConnectionNamesState.Visibility = Visibility.Visible;
+        }
+    }
 
     /// The service's last answer. Kept apart from the badge, which says
     /// nothing about the choice while the service cannot be reached.
@@ -2594,8 +2641,11 @@ public partial class MainWindow : Window
         var section = item.Tag?.ToString() ?? "general";
         // Sections are built when first shown, so a control that was not
         // there for the last status has to be told the state now.
-        if (section == "general" && HostnameObservationEnabled is not null)
+        if (section == "enrichment" && HostnameObservationEnabled is not null)
+        {
             HostnameObservationEnabled.IsChecked = readsHostnames;
+            ShowConnectionNames();
+        }
         if (section == "enrichment") ShowDecoyWatchSwitch();
         if (section == "enrichment" && PublicThreatFeedsEnabled is not null)
             PublicThreatFeedsEnabled.IsChecked = publicThreatFeeds;

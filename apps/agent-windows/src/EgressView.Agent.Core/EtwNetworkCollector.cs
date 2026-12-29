@@ -90,7 +90,9 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
             readsHostnames = value;
             // Turning it off forgets what was already learned, so no new
             // connection is named from names collected before the request.
-            if (!value) dnsNames.Forget();
+            if (value) return;
+            dnsNames.Forget();
+            HandshakeNames.Clear();
         }
     }
 
@@ -104,6 +106,9 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
     private readonly ProcessNameResolver processNames = new();
     private readonly DeferredProcessObservations deferredNames = new();
     private readonly DnsNameCache dnsNames = new();
+    /// Names read from the first message of a connection, when that is on
+    /// (P3-227). Empty otherwise.
+    public HandshakeNameTable HandshakeNames { get; } = new();
     private readonly object interfaceGate = new();
     private Dictionary<string, InterfaceInfo> interfaces = new(StringComparer.OrdinalIgnoreCase);
     // The directed-broadcast address of each IPv4 subnet this machine is on,
@@ -462,7 +467,7 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
                     ProcessInstanceId = stoppedIdentity.InstanceId,
                 };
                 CountTraffic(named);
-                pipeline.TrySubmit(named);
+                Submit([named]);
             }
         }
     }
@@ -820,8 +825,15 @@ public sealed class EtwNetworkCollector : IAsyncDisposable
 
     private void Submit(IEnumerable<NetworkObservation> observations)
     {
-        foreach (var observation in observations) pipeline.TrySubmit(observation);
+        foreach (var observation in observations) pipeline.TrySubmit(WithHandshakeName(observation));
     }
+
+    /// Looked up here rather than when the event arrives: an observation waits
+    /// a second or two to be summed, and by then the first message is whole.
+    /// It is what the connection itself asked for, so it goes before a name
+    /// that only led to the same address.
+    private NetworkObservation WithHandshakeName(NetworkObservation observation) =>
+        ReadsHostnames && HandshakeNames.Resolve(observation) is { } name ? observation with { RemoteHostname = name } : observation;
 
     private enum Direction { Send, Receive, Neutral }
     private sealed record InterfaceInfo(string Id, bool IsVirtual);

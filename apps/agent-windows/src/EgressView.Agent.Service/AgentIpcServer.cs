@@ -12,7 +12,8 @@ internal sealed class AgentIpcServer(ObservationStore store, Func<CollectorSnaps
     DeliveryController delivery, EnrichmentController enrichment, OutboundSharingController? sharing = null,
     Func<IReadOnlyList<DecoyAttempt>>? decoyAttempts = null,
     Func<bool>? watchesDecoyPorts = null, Func<bool, bool>? setWatchesDecoyPorts = null,
-    AppTrafficHistory? appTraffic = null, Func<InternetStatus?>? internet = null) : IAsyncDisposable
+    AppTrafficHistory? appTraffic = null, Func<InternetStatus?>? internet = null,
+    DestinationNameController? connectionNames = null) : IAsyncDisposable
 {
     public const string PipeName = "egressview-agent-v1";
 
@@ -289,7 +290,7 @@ internal sealed class AgentIpcServer(ObservationStore store, Func<CollectorSnaps
         setWatchesDecoyPorts,
         appTraffic is null ? null : (measure, keep) => (monitoringEnabled(), appTraffic.Read(measure, DateTimeOffset.UtcNow, keep: keep)),
         evidence => inFlight.Run($"ai-evidence/{System.Text.Json.JsonSerializer.Serialize(evidence)}", () => store.ReadAiEvidence(evidence)),
-        AskedPeriod);
+        AskedPeriod, connectionNames is null ? null : connectionNames.SetEnabled);
 
     /// Either the text of a GeoIP.conf, or nothing at all to withdraw.
     private bool SetCountryTableAccount(string? configuration)
@@ -343,14 +344,18 @@ internal sealed class AgentIpcServer(ObservationStore store, Func<CollectorSnaps
 
     private string Status() => statusFallback.Get(() =>
         DiagnosticsReport.CreateStatus(snapshot(), store, DiagnosticsReport.CurrentVersion, monitoringEnabled(), readsHostnames(),
-            decoyAttempts?.Invoke(), watchesDecoyPorts?.Invoke() ?? true, internet?.Invoke()));
+            decoyAttempts?.Invoke(), watchesDecoyPorts?.Invoke() ?? true, internet?.Invoke(), ConnectionNames()));
+    private ConnectionNamesStatus? ConnectionNames() => connectionNames is null ? null
+        : new(connectionNames.Enabled, connectionNames.State, connectionNames.Progress?.Failure, connectionNames.Progress?.Read ?? 0,
+            connectionNames.Progress?.Missed ?? 0, connectionNames.Progress?.PacketsLost ?? 0);
+
     /// Reports the last full read rather than performing one. Performing it
     /// here held the lock for thirty seconds and the pipe serves one caller at
     /// a time, so saving a bundle made the window show "status unavailable"
     /// for the whole of it.
     private string Diagnostics() => DiagnosticsReport.Create(snapshot(), store, DiagnosticsReport.CurrentVersion, monitoringEnabled(), verifyIntegrity: false,
         reportChannel: "authenticated-named-pipe", capabilityStatus: delivery.CapabilityStatus,
-        deliveryRuntime: delivery.Status);
+        deliveryRuntime: delivery.Status, connectionNames: ConnectionNames());
     /// The heavy reads a window asks for when a view opens, each computed once
     /// for however many callers ask it at the same time.
     private readonly InFlightReads inFlight = new();

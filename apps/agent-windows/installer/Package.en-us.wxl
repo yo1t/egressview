@@ -8,5 +8,6 @@
   <String Id="PackageDescription" Value="EgressView Agent for Windows" />
   <String Id="DowngradeError" Value="A newer version of EgressView Agent is already installed." />
   <String Id="ServiceDescription" Value="Observes outbound network connections for EgressView." />
+  <String Id="NamesServiceDescription" Value="Reads the destination name in the first message of connections to port 443 for the EgressView Agent. Runs only while that setting is on." />
   <String Id="ShortcutDescription" Value="Open EgressView Agent" />
 </WixLocalization>

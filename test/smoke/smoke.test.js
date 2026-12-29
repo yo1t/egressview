@@ -1152,10 +1152,6 @@ test('what was different from usual: cards, days, answers and the way to the log
     newCountries: [], newCountryCount: 0, knownCountries: ['JP', 'US'], knownCountryCount: 2,
     newPorts: [], newPortCount: 0, knownPorts: [123, 443], knownPortCount: 2, newSites: [], newSiteCount: 0, ...extra,
   });
-  const sharedDevice = (n, name, at, extra) => ({
-    mac: `00:11:22:aa:bb:0${n}`, ip: `192.0.2.${60 + n}`, name, at, target: '198.51.100.24', source: 'router', process: null, ...extra,
-  });
-  let none = false;
   const asked = [];
   await page.route(/\/api\/daily-changes\?/, route => {
     const query = new URL(route.request().url()).searchParams;
@@ -1164,21 +1160,6 @@ test('what was different from usual: cards, days, answers and the way to the log
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({
       from, to: Number(query.get('to')), readAt: Date.now(), compared: 62,
       notCompared: { shortHistory: 1, noMac: 1, sharedMac: 0 },
-      shared: none ? { entries: [], count: 0, joined: [], agentsBehind: [{ agentId, hostName: 'work-mac', deliveredAt: from + 54_000_000 }] } : {
-        count: 2, agentsBehind: [],
-        joined: [[{ mac: '00:11:22:aa:bb:05', ip: '192.0.2.50', name: 'work-mac' }, { mac: '00:11:22:aa:bb:06', ip: '192.0.2.51', name: null }]],
-        entries: [
-          { kind: 'destination', org: 'Example Hosting International Limited', ownerUsers: 1, targetCount: 3, ports: [443], portCount: 1,
-            targets: [{ address: '198.51.100.24', host: 'a-very-long-host-name.for-a-phone.sync.example.net' }],
-            firstAt: from + 36_720_000, lastAt: from + 37_860_000, deviceCount: 3, devices: [
-              sharedDevice(5, 'work-mac', from + 36_720_000, { source: 'agent', process: 'a-helper-with-a-rather-long-name' }),
-              sharedDevice(1, 'front-door-camera-with-a-long-name.example.internal', from + 37_200_000),
-              sharedDevice(2, null, from + 37_860_000)] },
-          { kind: 'port', org: 'Example Cloud', ownerUsers: 40, targetCount: 1, ports: [8443], portCount: 1,
-            targets: [{ address: '203.0.113.80', host: null }], firstAt: from + 50_700_000, lastAt: from + 74_400_000, deviceCount: 2,
-            devices: [sharedDevice(3, 'tv', from + 50_700_000), sharedDevice(4, 'printer', from + 74_400_000)] },
-        ],
-      },
       devices: [
         device({ name: 'front-door-camera-with-a-long-name.example.internal', newCountryCount: 1,
           newCountries: [{ value: 'NL', target: 'a-very-long-host-name.for-a-phone.example.net' }],
@@ -1216,11 +1197,8 @@ test('what was different from usual: cards, days, answers and the way to the log
   await page.setViewportSize({ width: 320, height: 640 });
   await authPage(page);
   const section = page.locator('#daily-changes');
-  await expect(section.locator('.daily-changes-card')).toHaveCount(5);
-  // Devices and shared destinations are different things: each has its count.
-  await expect(page.locator('#daily-changes-title')).toHaveText(/3\D+2/);
-  await expect(section.locator('.shared-card')).toHaveCount(2);
-  await expect(section.locator('.shared-device')).toHaveCount(5);
+  await expect(section.locator('.daily-changes-card')).toHaveCount(3);
+  await expect(page.locator('#daily-changes-title')).toContainText('3');
   await expect(section).toContainText('backup-tool');
   await expect(section).toContainText('sync-helper');
   await expect(section.locator('details')).toHaveCount(2);
@@ -1238,8 +1216,6 @@ test('what was different from usual: cards, days, answers and the way to the log
     expect(layout.page, `page overflow at ${viewport.width}px`).toBeLessThanOrEqual(0);
     expect(layout.past, `elements past the edge at ${viewport.width}px`).toBe(0);
     expect(layout.lowest, 'buttons should be touchable').toBeGreaterThanOrEqual(38);
-    const devices = await section.locator('.shared-device').evaluateAll(els => els.map(el => el.getBoundingClientRect().height));
-    expect(Math.min(...devices), 'a device should be touchable').toBeGreaterThanOrEqual(43.5);
     if (process.env.DAILY_CHANGES_SHOTS) {
       await section.screenshot({ path: `${process.env.DAILY_CHANGES_SHOTS}/changes-${viewport.width}.png` });
     }
@@ -1258,22 +1234,8 @@ test('what was different from usual: cards, days, answers and the way to the log
   await page.click('#daily-changes-next');
   await page.click('#daily-changes-next');
   await expect(page.locator('#daily-changes-next')).toBeDisabled();
-  // A day without any says so, and whose records are still to come.
-  none = true;
   await page.click('#daily-changes-prev');
   await expect(section.locator('.daily-changes-card')).toHaveCount(3);
-  await expect(section.locator('.shared-card')).toHaveCount(0);
-  await expect(section.locator('.daily-changes-foot')).toContainText('work-mac');
-  none = false;
-  await page.click('#ai-refresh-btn');
-  await expect(section.locator('.shared-card')).toHaveCount(2);
-
-  // To the log from a shared destination: that device, that address.
-  await section.locator('.shared-device', { hasText: 'printer' }).click();
-  await expect(page.locator('#log-container')).toBeVisible();
-  await expect.poll(() => logQueries.some(query => query.get('fSrcMac') === '00:11:22:aa:bb:04'
-    && query.get('fDst') === '198.51.100.24' && Number(query.get('from')) === first)).toBe(true);
-  await page.click('#btn-ai');
 
   // To the log: that device, that country, from the start of that day.
   await section.locator('.daily-changes-card', { hasText: 'front-door-camera' }).locator('.daily-changes-open').click();
@@ -1451,10 +1413,7 @@ test('muted Slack notifications: mute one from its row, see it listed, and turn 
     if (request.method() === 'DELETE') active = active.filter(mute => !url.pathname.endsWith(mute.id));
     return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ active, ended, dayChoices: [1, 7, 30] }) });
   });
-  // One time for every row: the list is newest first, and a clock that ticks
-  // between two rows would put them the other way round.
-  const detectedAt = Date.now();
-  const row = overrides => ({ detectedAt, src: '192.0.2.20', dst: '169.254.169.254', dport: 80, proto: 'tcp', slackSent: 1, ...overrides });
+  const row = overrides => ({ detectedAt: Date.now(), src: '192.0.2.20', dst: '169.254.169.254', dport: 80, proto: 'tcp', slackSent: 1, ...overrides });
   await page.route(/\/api\/notification-log(?:\?.*)?$/, route => route.fulfill({
     contentType: 'application/json',
     body: JSON.stringify({ logs: [

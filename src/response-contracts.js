@@ -181,7 +181,6 @@ function createRegistry() {
   // the devices on the network that changed, which nothing caps.
   const freshValue = value => z.object({ value, target: z.string() }).strict();
   const dayApp = { appIdentity: z.string(), processName: z.string(), bytesOut: z.number() };
-  const sharedDevice = { mac: z.string().nullable(), ip: z.string(), name: z.string().nullable() };
   registry.declare('GET /api/daily-changes', 200, z.object({
     from: z.number(),
     to: z.number(),
@@ -205,30 +204,6 @@ function createRegistry() {
       newSites: z.array(z.string()),
       newSiteCount: z.number(),
     }).strict()),
-    // What two or more devices started using that day, new to all of them.
-    shared: z.object({
-      entries: z.array(z.object({
-        kind: z.enum(['destination', 'port']),
-        org: z.string().nullable(),
-        ownerUsers: z.number(),
-        targets: z.array(z.object({ address: z.string(), host: z.string().nullable() }).strict()).max(5),
-        targetCount: z.number(),
-        ports: z.array(z.number()).max(5),
-        portCount: z.number(),
-        firstAt: z.number(),
-        lastAt: z.number(),
-        devices: z.array(z.object({
-          ...sharedDevice, at: z.number(), target: z.string(),
-          source: z.enum(['agent', 'router']), process: z.string().nullable(),
-        }).strict()).max(12),
-        deviceCount: z.number(),
-      }).strict()).max(12),
-      count: z.number(),
-      joined: z.array(z.array(z.object(sharedDevice).strict()).length(2)).max(5),
-      agentsBehind: z.array(z.object({
-        agentId: z.string(), hostName: z.string().nullable(), deliveredAt: z.number(),
-      }).strict()),
-    }).strict(),
     agents: z.array(z.object({
       agentId: z.string(),
       hostName: z.string().nullable(),

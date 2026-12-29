@@ -10,6 +10,11 @@ internal static class Program
 {
     private static int Main(string[] args)
     {
+        if (args is [DestinationNameHelper.Argument])
+        {
+            ServiceBase.Run(new DestinationNameWindowsService());
+            return 0;
+        }
         if (IsCommandLineRequest(args))
         {
             try
@@ -314,11 +319,13 @@ internal sealed class AgentWindowsService : ServiceBase
             Path.Combine(root, "geo-lookup-source.txt"));
         using var sharing = new OutboundSharingController(store, DataDirectory, credentialStore);
         deliveryController.AnswersVersion = sharing.HubAnswersVersion;
+        var connectionNames = new DestinationNameController(DataDirectory, monitoring.HandshakeNames, () => monitoring.Enabled && monitoring.ReadsHostnames);
         await using var ipc = new AgentIpcServer(store, monitoring.Snapshot, ReadAllowedUserSid(), credentialStore,
-            () => monitoring.Enabled, monitoring.SetEnabled, () => monitoring.ReadsHostnames, monitoring.SetReadsHostnames,
+            () => monitoring.Enabled, value => { try { return monitoring.SetEnabled(value); } finally { connectionNames.Reconsider(); } },
+            () => monitoring.ReadsHostnames, value => { try { return monitoring.SetReadsHostnames(value); } finally { connectionNames.Reconsider(); } },
             deliveryController, enrichmentController, sharing,
             () => monitoring.DecoyAttempts.Recent(DateTimeOffset.UtcNow),
-            () => monitoring.WatchesDecoyPorts, monitoring.SetWatchesDecoyPorts, monitoring.AppTraffic, monitoring.Internet);
+            () => monitoring.WatchesDecoyPorts, monitoring.SetWatchesDecoyPorts, monitoring.AppTraffic, monitoring.Internet, connectionNames);
         ipc.Start();
         // Written once per start, because a machine that answers nothing for
         // two minutes after a reboot looks like a machine that did not come
@@ -345,6 +352,7 @@ internal sealed class AgentWindowsService : ServiceBase
         var integrity = RunBackgroundIntegrityAsync(store, cancellationToken);
         var coverage = monitoring.RunCoverageHeartbeatAsync(cancellationToken);
         var runHeartbeat = RunHeartbeatAsync(store, runId, cancellationToken);
+        var names = connectionNames.RunAsync(cancellationToken);
         Task lifetime;
         try
         {
@@ -383,6 +391,7 @@ internal sealed class AgentWindowsService : ServiceBase
         await maintenance;
         await outboundAnomalies;
         await integrity;
+        await names;
         File.WriteAllText(Path.Combine(root, "diagnostics.json"),
             DiagnosticsReport.Create(monitoring.Snapshot(), store, DiagnosticsReport.CurrentVersion, monitoring.Enabled,
                 capabilityStatus: deliveryController.CapabilityStatus, deliveryRuntime: deliveryController.Status));

@@ -6,5 +6,6 @@
   <String Id="PackageDescription" Value="EgressView Agent for Windows" />
   <String Id="DowngradeError" Value="新しいバージョンの EgressView Agent が既にインストールされています。" />
   <String Id="ServiceDescription" Value="EgressView のために、このPCの外向きの通信を観測します。" />
+  <String Id="NamesServiceDescription" Value="EgressView Agent のために、443番ポートへの接続の最初のメッセージから宛先の名前を読み取ります。その設定がオンの間だけ動きます。" />
   <String Id="ShortcutDescription" Value="EgressView Agent を開く" />
 </WixLocalization>

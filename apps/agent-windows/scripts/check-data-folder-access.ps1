@@ -64,5 +64,45 @@ try {
     }
     if ($bad.Count) { throw ($bad -join [Environment]::NewLine) }
     Write-Host 'Only Windows, administrators, the service and the Agent''s user can open the data folder.'
+
+    # The service that reads names from connections (P3-227): not running
+    # until asked for, started by the Agent's own limited account, and gone
+    # when the setting is turned off.
+    $names = Get-CimInstance Win32_Service -Filter "Name='EgressViewAgentNames'"
+    if (-not $names -or $names.StartName -ne 'LocalSystem' -or $names.StartMode -ne 'Manual' -or $names.State -ne 'Stopped') { throw "The names service is not as it should be: $($names | Out-String)" }
+    function Send-Agent([hashtable] $request) {
+        $pipe = [IO.Pipes.NamedPipeClientStream]::new('.', 'egressview-agent-v1', 'InOut')
+        try {
+            $pipe.Connect(10000)
+            $writer = [IO.StreamWriter]::new($pipe); $writer.AutoFlush = $true
+            $writer.WriteLine(($request + @{ v = 1 } | ConvertTo-Json -Compress))
+            [IO.StreamReader]::new($pipe).ReadLine() | ConvertFrom-Json
+        }
+        finally { $pipe.Dispose() }
+    }
+    function Wait-Until([string] $what, [scriptblock] $condition) {
+        $until = [DateTime]::UtcNow.AddSeconds(40)
+        while (-not (& $condition)) {
+            if ([DateTime]::UtcNow -gt $until) { throw "Not within 40 seconds: $what. $((Send-Agent @{ op = 'status' }).data.connectionNames | ConvertTo-Json -Compress)" }
+            Start-Sleep -Milliseconds 500
+        }
+    }
+    if ((Send-Agent @{ op = 'status' }).data.connectionNames.enabled) { throw 'Reading names from connections is on in a new installation.' }
+    if ((Send-Agent @{ op = 'set-connection-names'; enabled = $true }).status -ne 'ok') { throw 'The setting could not be turned on.' }
+    Wait-Until 'the names service answers' { (Send-Agent @{ op = 'status' }).data.connectionNames.state -in 'reading', 'unavailable' }
+    if ((Get-Service EgressViewAgentNames).Status -ne 'Running') { throw 'The Agent could not start the names service.' }
+    $status = (Send-Agent @{ op = 'status' }).data.connectionNames
+    if ($status.failure -eq 'not-in-this-windows') { Write-Host 'This Windows has no Packet Monitor API; reading itself was not checked.' }
+    else {
+        Wait-Until 'a name is read' {
+            curl.exe --silent --output NUL --max-time 10 https://github.com
+            (Send-Agent @{ op = 'status' }).data.connectionNames.read -gt 0
+        }
+        Write-Host "Names were read: $((Send-Agent @{ op = 'status' }).data.connectionNames | ConvertTo-Json -Compress)"
+    }
+    if ((Send-Agent @{ op = 'set-connection-names'; enabled = $false }).status -ne 'ok') { throw 'The setting could not be turned off.' }
+    (Get-Service EgressViewAgentNames).WaitForStatus('Stopped', [TimeSpan]::FromSeconds(30))
+    Write-Host 'The names service runs only while the setting is on.'
 }
 finally { Invoke-Installer '/x' }
+if (Get-Service EgressViewAgentNames -ErrorAction SilentlyContinue) { throw 'The names service was left behind.' }

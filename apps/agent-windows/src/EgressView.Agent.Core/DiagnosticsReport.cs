@@ -4,13 +4,17 @@ using Microsoft.Win32;
 
 namespace EgressView.Agent.Core;
 
+/// Reading names from the first message of a connection (P3-227): whether it
+/// is on, what it is doing, and counts. No name and no address.
+public sealed record ConnectionNamesStatus(bool Enabled, string State, string? Failure, long Read, long Missed, long PacketsLost);
+
 public static class DiagnosticsReport
 {
     public static string CurrentVersion => typeof(DiagnosticsReport).Assembly.GetName().Version?.ToString(3) ?? "unknown";
 
     public static string CreateStatus(CollectorSnapshot snapshot, ObservationStore store, string version,
         bool monitoringEnabled = true, bool readsHostnames = true, IReadOnlyList<DecoyAttempt>? decoyAttempts = null,
-        bool watchesDecoyPorts = true, InternetStatus? internet = null)
+        bool watchesDecoyPorts = true, InternetStatus? internet = null, ConnectionNamesStatus? connectionNames = null)
     {
         // Status is polled by both the tray and the open window. Keep it independent
         // of history size: full table counts belong to the explicit diagnostics and
@@ -27,6 +31,7 @@ public static class DiagnosticsReport
             coverage = new { total = coverage.Total, active = coverage.Active, abandoned = coverage.Abandoned },
             monitoringEnabled,
             readsHostnames,
+            connectionNames = Describe(connectionNames),
             deliveryEnabled = store.DeliveryEnabled,
             // Cheap: one indexed row. The window needs to know that something
             // was judged unusual, and a count alone cannot tell a new finding
@@ -44,6 +49,9 @@ public static class DiagnosticsReport
             },
         });
     }
+
+    private static object? Describe(ConnectionNamesStatus? names) => names is null ? null
+        : new { enabled = names.Enabled, state = names.State, failure = names.Failure, read = names.Read, missed = names.Missed, packetsLost = names.PacketsLost };
 
     private static object? SafeLatestAnomaly(ObservationStore store)
     {
@@ -65,7 +73,7 @@ public static class DiagnosticsReport
 
     public static string Create(CollectorSnapshot snapshot, ObservationStore store, string version, bool monitoringEnabled = true,
         bool verifyIntegrity = false, string reportChannel = "service-internal", DeliveryCapabilityStatus? capabilityStatus = null,
-        DeliveryRuntimeStatus? deliveryRuntime = null)
+        DeliveryRuntimeStatus? deliveryRuntime = null, ConnectionNamesStatus? connectionNames = null)
     {
         // The service verified the entire database when it opened it. Re-running
         // integrity_check for every 15-second UI status request can take minutes
@@ -91,6 +99,7 @@ public static class DiagnosticsReport
             version,
             build = new { version, informationalVersion = InformationalVersion(), osVersion = Environment.OSVersion.VersionString, architecture = RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant() },
             collector = SafeCollector(snapshot),
+            connectionNames = Describe(connectionNames),
             // What happened to the last few runs of each process. A report
             // that only describes the agent that is running cannot answer the
             // question people actually ask after a silent gap.
