@@ -48,6 +48,9 @@ public sealed record BedrockCatalog(IReadOnlyList<string> Models, IReadOnlySet<s
     /// From the narrowest place a model can run in to the widest.
     private static readonly string[] Widening = ["", "jp.", "au.", "in.", "us.", "us-gov.", "eu.", "apac.", "global."];
 
+    internal static (string Geography, string Model) Split(string id) =>
+        KnownGeographies.FirstOrDefault(geography => id.StartsWith(geography, StringComparison.Ordinal)) is { } found ? (found, id[found.Length..]) : ("", id);
+
     /// The id under which this Region offers the same model: jp.X in Tokyo is
     /// us.X in Virginia. The narrowest place comes first. Never global. unless
     /// it was already: where the data is processed must not widen without the
@@ -55,8 +58,6 @@ public sealed record BedrockCatalog(IReadOnlyList<string> Models, IReadOnlySet<s
     public string? Counterpart(string model)
     {
         if (Models.Contains(model)) return model;
-        static (string Geography, string Model) Split(string id) =>
-            KnownGeographies.FirstOrDefault(geography => id.StartsWith(geography, StringComparison.Ordinal)) is { } found ? (found, id[found.Length..]) : ("", id);
         var wanted = Split(model);
         return Models.Where(id => Split(id).Model == wanted.Model && (wanted.Geography == "global." || Split(id).Geography != "global."))
             .MinBy(id => Array.IndexOf(Widening, Split(id).Geography));

@@ -2222,6 +2222,7 @@ internal static class Entry
     private sealed class BedrockRegions : System.Net.Http.HttpMessageHandler
     {
         public List<string> Tests { get; } = [];
+        public bool RefuseAll { get; set; }
 
         protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -2243,7 +2244,7 @@ internal static class Entry
         private (int, string) Converse(Uri uri)
         {
             Tests.Add($"{uri.Host.Split('.')[1]} {Uri.UnescapeDataString(uri.AbsolutePath.Split('/')[2])}");
-            return Tests[^1].Contains("nova", StringComparison.Ordinal)
+            return RefuseAll || Tests[^1].Contains("nova", StringComparison.Ordinal)
                 ? (403, """{"message":"Model access is denied due to IAM user or service role is not authorized to perform the required AWS Marketplace actions (aws-marketplace:ViewSubscriptions, aws-marketplace:Subscribe) to enable access to this model. Refer to the Amazon Bedrock documentation for further details."}""")
                 : (200, """{"output":{"message":{"role":"assistant","content":[{"text":"OK"}]}},"usage":{"inputTokens":1,"outputTokens":1}}""");
         }
@@ -2295,11 +2296,20 @@ internal static class Entry
             void Region(string code) { region.SelectedItem = region.Items.Cast<object>().First(item => item.ToString()!.Contains($"Code = {code},", StringComparison.Ordinal)); Settle(); }
             string Words(string key, params object[] values) => string.Format(System.Globalization.CultureInfo.CurrentCulture, LocalizationManager.Text(key), values);
 
+            var firstUse = window.InsightFirstUseNote;
+            void Note(string when, bool shown)
+            {
+                if ((firstUse.Visibility == Visibility.Visible) != shown || shown && firstUse.Text != LocalizationManager.Text("BedrockJustStarted"))
+                    faults.Add($"{when}: the note about a model just started says \"{firstUse.Text}\", {firstUse.Visibility}");
+            }
             Expect("opened", Tokyo, "jp." + Sonnet, true, 0);
+            Note("a model that has worked before this version", false);
             if (region.Visibility != Visibility.Visible || !region.IsEnabled) faults.Add("the Region cannot be chosen");
             SaveHeader("ready");
             Region(Virginia);
             Expect("to Virginia", Virginia, "us." + Sonnet, true, 1);
+            Note("a model that just answered for the first time", true);
+            SaveHeader("just-started");
             if (saved["BedrockRegion"] != Virginia || saved["AiModelBedrock"] != "us." + Sonnet) faults.Add("the change was not kept");
             Region(Ireland);
             Expect("to Ireland, which has it only as global.", Ireland, null, false, 1);
@@ -2311,6 +2321,7 @@ internal static class Entry
             Expect("a model nobody has enabled", Tokyo, "amazon.nova-pro-v1:0", false, 3);
             if (!badge.Text.StartsWith(LocalizationManager.Text("AwsModelNotEnabled").Split('\n')[0], StringComparison.Ordinal)) faults.Add($"not enabled says \"{badge.Text}\"");
             SaveHeader("not-enabled");
+            Note("not enabled", false);
 
             // Without the agreement nothing is sent; Settings asks for it.
             saved["AiCloudConsentBedrock"] = "0";
@@ -2322,6 +2333,21 @@ internal static class Entry
             saved["AiCloudConsentBedrock"] = "1";
             model.SelectedItem = "global." + Sonnet; Settle();
             Expect("global. chosen by the person", Tokyo, "global." + Sonnet, true, 4);
+            void Refresh() => typeof(MainWindow).GetMethod("RefreshAiSurface", Hidden)!.Invoke(window, null);
+            saved["BedrockFirstAnswers"] = System.Text.RegularExpressions.Regex.Replace(saved["BedrockFirstAnswers"], ":[0-9]+", $":{DateTimeOffset.UtcNow.AddMinutes(-15).ToUnixTimeSeconds()}");
+            Refresh();
+            Note("15 minutes later", false);
+            // Refused at the first question, though the test had passed.
+            var empty = new PeriodAnalysis(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow, 0, 0, 0, 0, 0, 1, null, 0, [], []);
+            Set("currentAnalysis", empty); Set("previousAnalysis", empty); Set("activeConversationId", Guid.NewGuid());
+            aws.RefuseAll = true;
+            var asked = (Task)typeof(MainWindow).GetMethod("AskAiAsync", Hidden)!.Invoke(window, ["?", false])!;
+            for (var wait = System.Diagnostics.Stopwatch.StartNew(); !asked.IsCompleted && wait.Elapsed < TimeSpan.FromSeconds(30);) window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            aws.RefuseAll = false;
+            if (!asked.IsCompletedSuccessfully || !Find<TextBlock>("AiStatus").Text.StartsWith(LocalizationManager.Text("AwsModelNotEnabled").Split('\n')[0], StringComparison.Ordinal))
+                faults.Add($"a refused question says \"{Find<TextBlock>("AiStatus").Text}\"");
+            Expect("refused at a question", Tokyo, "global." + Sonnet, true, 5);
+            Note("refused at a question", true);
             saved["AiEnabledAnthropic"] = "1"; saved["AiModelAnthropic"] = AgentAiClient.AnthropicModels[^1];
             provider.SelectedIndex = 2; Settle();
             if (saved["AiProvider"] != "Anthropic" || saved["AiEnabledAnthropic"] != "1" || region.Visibility == Visibility.Visible || model.SelectedItem as string != AgentAiClient.AnthropicModels[^1])
@@ -2329,7 +2355,7 @@ internal static class Entry
             provider.SelectedIndex = 1; Settle();
             if (saved["AiProvider"] != "Anthropic" || badge.Text != LocalizationManager.Text("AiSwitchFinishInSettings")) faults.Add($"OpenAI, not set up: \"{badge.Text}\"");
             provider.SelectedIndex = 3; Settle();
-            Expect("back to Bedrock", Tokyo, "global." + Sonnet, true, 4);
+            Expect("back to Bedrock", Tokyo, "global." + Sonnet, true, 5);
             if (saved["AiProvider"] != "Bedrock") faults.Add("Bedrock was not kept");
             Console.WriteLine($"ai-pickers: {string.Join(", ", aws.Tests)}");
             if (faults.Count > 0) throw new InvalidOperationException($"The boxes at the top of Insights are wrong: {string.Join("; ", faults)}");

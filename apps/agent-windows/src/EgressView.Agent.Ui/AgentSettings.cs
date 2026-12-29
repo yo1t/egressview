@@ -1,3 +1,4 @@
+using EgressView.Agent.Core;
 using Microsoft.Win32;
 
 namespace EgressView.Agent.Ui;
@@ -113,6 +114,7 @@ internal static class AgentSettings
     internal static string BedrockSsoRegion { get => Read("BedrockSsoRegion") ?? ""; set => Write("BedrockSsoRegion", value); }
     internal static string BedrockAccountId { get => Read("BedrockAccountId") ?? ""; set => Write("BedrockAccountId", value); }
     internal static string BedrockRoleName { get => Read("BedrockRoleName") ?? ""; set => Write("BedrockRoleName", value); }
+    internal static BedrockFirstUse BedrockFirstUse { get => BedrockFirstUse.Parse(Read("BedrockFirstAnswers")); set => Write("BedrockFirstAnswers", value.ToString()); }
     internal static string BedrockRegion { get => Read("BedrockRegion") ?? ""; set => Write("BedrockRegion", value); }
 
     internal static string AiModel(string provider) => Read($"AiModel{provider}") ?? "";
