@@ -984,6 +984,7 @@
 "Amazon Bedrock refused access. The role needs bedrock:InvokeModel for this model." = "Amazon Bedrock refused access. The role needs bedrock:InvokeModel for this model.";
 "Amazon Bedrock refused access: %@" = "Amazon Bedrock refused access: %@";
 "This model is not enabled in your AWS account yet. Ask your AWS administrator to open it in the Model catalog of the Bedrock console and use it once in the playground. Your role needs no extra permissions. It can take up to 15 minutes before you can use it here.\n\nAWS said: %@" = "This model is not enabled in your AWS account yet. Ask your AWS administrator to open it in the Model catalog of the Bedrock console and use it once in the playground. Your role needs no extra permissions. It can take up to 15 minutes before you can use it here.\n\nAWS said: %@";
+"You have just started using this model. AWS may refuse questions for up to 15 minutes, until the model is fully enabled in your account." = "You have just started using this model. AWS may refuse questions for up to 15 minutes, until the model is fully enabled in your account.";
 "This model is not offered in %@. Choose another model." = "This model is not offered in %@. Choose another model.";
 "Amazon Bedrock rejected the model or Region." = "Amazon Bedrock rejected the model or Region.";
 "Amazon Bedrock rejected the request: %@" = "Amazon Bedrock rejected the request: %@";

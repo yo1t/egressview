@@ -140,6 +140,35 @@ final class AgentBedrockClientTests: XCTestCase {
         XCTAssertNil(AgentBedrockCatalog.counterpart(of: "arn:aws:bedrock:us-east-1:1:inference-profile/us.a.x", in: ["us.a.x"]))
     }
 
+    func testAFirstAnswerIsNotTakenAsProof() {
+        let start = Date(timeIntervalSince1970: 1_000_000)
+        func after(_ minutes: Double) -> Date { start.addingTimeInterval(minutes * 60) }
+        var use = AgentBedrockFirstUse()
+        XCTAssertFalse(use.mayStillBeRefused(accountID: "1", model: "jp.a.x", at: start), "never answered")
+
+        use.answered(accountID: "1", model: "jp.a.x", at: start)
+        use.answered(accountID: "1", model: "us.a.x", at: after(10))
+        XCTAssertTrue(use.mayStillBeRefused(accountID: "1", model: "jp.a.x", at: start))
+        XCTAssertTrue(use.mayStillBeRefused(accountID: "1", model: "us.a.x", at: after(14)), "the same model in another Region")
+        XCTAssertFalse(use.mayStillBeRefused(accountID: "1", model: "us.a.x", at: after(15)), "counted from the first answer")
+        XCTAssertFalse(use.mayStillBeRefused(accountID: "2", model: "jp.a.x", at: start), "another account")
+        XCTAssertFalse(use.mayStillBeRefused(accountID: "1", model: "jp.a.x", at: after(-60)), "the clock was set back")
+
+        use.refused(accountID: "1", model: "jp.a.x")
+        XCTAssertFalse(use.mayStillBeRefused(accountID: "1", model: "jp.a.x", at: after(5)))
+        use.answered(accountID: "1", model: "jp.a.x", at: after(60))
+        XCTAssertTrue(use.mayStillBeRefused(accountID: "1", model: "jp.a.x", at: after(61)), "counted again after a refusal")
+    }
+
+    func testAmazonsOwnModelsNeedNoEnabling() {
+        var use = AgentBedrockFirstUse()
+        for model in ["global.amazon.ergo-1.0", "amazon.nova-lite-v1:0"] {
+            use.answered(accountID: "1", model: model, at: Date())
+            XCTAssertFalse(use.mayStillBeRefused(accountID: "1", model: model, at: Date()), model)
+        }
+        XCTAssertTrue(use.firstAnswers.isEmpty)
+    }
+
     func testALongReasonIsStillCut() {
         XCTAssertEqual(AgentBedrockClient.scrub(String(repeating: "x", count: 5_000)).count, 800)
     }

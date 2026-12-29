@@ -71,6 +71,7 @@ final class AgentOllamaController: ObservableObject {
         static let bedrockModel = "agentBedrockModel"
         static let bedrockEnabled = "agentBedrockEnabled"
         static let bedrockConsent = "agentBedrockCloudConsent"
+        static let bedrockFirstAnswers = "agentBedrockFirstAnswers"
     }
 
     @Published private(set) var endpoint: String
@@ -920,7 +921,30 @@ final class AgentOllamaController: ObservableObject {
         }
         defaults.set(true, forKey: Keys.bedrockEnabled)
         bedrockEnabled = true
+        bedrockAnswered(configuration.model)
         bedrockStatus = L("Signed in to AWS again. You can ask now.")
+    }
+
+    /// Shown with "ready" while AWS may still go back on its first answer.
+    var bedrockFirstUseNote: String? {
+        guard provider == .bedrock, bedrockEnabled,
+              bedrockFirstUse.mayStillBeRefused(accountID: bedrockAccountID, model: bedrockModel, at: Date())
+        else { return nil }
+        return L("You have just started using this model. AWS may refuse questions for up to 15 minutes, until the model is fully enabled in your account.")
+    }
+
+    private var bedrockFirstUse: AgentBedrockFirstUse {
+        get { AgentBedrockFirstUse(firstAnswers: defaults.dictionary(forKey: Keys.bedrockFirstAnswers) as? [String: Double] ?? [:]) }
+        set { defaults.set(newValue.firstAnswers, forKey: Keys.bedrockFirstAnswers) }
+    }
+
+    private func bedrockAnswered(_ model: String) {
+        bedrockFirstUse.answered(accountID: bedrockAccountID, model: model, at: Date())
+    }
+
+    private func bedrockRefused(_ model: String, _ error: Error) {
+        guard case .modelNotEnabled? = error as? AgentBedrockError else { return }
+        bedrockFirstUse.refused(accountID: bedrockAccountID, model: model)
     }
 
     /// True when Bedrock was set up and agreed to, but the sign-in has
@@ -1139,8 +1163,11 @@ final class AgentOllamaController: ObservableObject {
                 defaults.set(true, forKey: Keys.bedrockConsent)
                 defaults.set(true, forKey: Keys.bedrockEnabled)
                 bedrockEnabled = true
-                bedrockStatus = L("Connected to Amazon Bedrock. Model %@ is ready.", configuration.model)
+                bedrockAnswered(configuration.model)
+                bedrockStatus = [L("Connected to Amazon Bedrock. Model %@ is ready.", configuration.model), bedrockFirstUseNote]
+                    .compactMap { $0 }.joined(separator: "\n")
             } catch {
+                bedrockRefused(configuration.model, error)
                 disableBedrock(bedrockError(error))
             }
             isRunning = false
@@ -1157,6 +1184,7 @@ final class AgentOllamaController: ObservableObject {
             do {
                 try await bedrockSession.signOut()
                 defaults.set(false, forKey: Keys.bedrockConsent)
+                defaults.removeObject(forKey: Keys.bedrockFirstAnswers)
                 disableBedrock(L("Signed out of AWS. The sign-in was removed from Keychain."))
                 bedrockSignedIn = false
                 bedrockAccounts = []
@@ -1296,6 +1324,12 @@ final class AgentOllamaController: ObservableObject {
                 bedrockStatus = L("Analysis completed with %@.", configuration.model)
             } catch {
                 let cancelled = isCancellation(error)
+                if case .modelNotEnabled? = error as? AgentBedrockError {
+                    // The test had passed, so asking again stays possible,
+                    // but "ready" must not stand there without the note.
+                    bedrockRefused(configuration.model, error)
+                    bedrockAnswered(configuration.model)
+                }
                 // The sign-in ended (it lasts hours, not forever). Keep
                 // Bedrock on and keep the question, so signing in again on
                 // the insights screen is the only step before asking again.
