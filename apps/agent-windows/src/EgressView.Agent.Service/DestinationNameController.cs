@@ -42,6 +42,7 @@ internal sealed class DestinationNameController
     public bool Enabled => enabled;
     public string State => state;
     public DestinationNameProgress? Progress => Volatile.Read(ref progress);
+    public long Given => table.Given;
 
     public bool SetEnabled(bool value)
     {
@@ -106,6 +107,7 @@ internal sealed class DestinationNameController
         // its own names written into the history.
         if (pipe.GetAccessControl().GetOwner(typeof(SecurityIdentifier)) is not SecurityIdentifier owner || !trustedOwner(owner))
             throw new UnauthorizedAccessException("The destination-name pipe is not the helper's.");
+        table.CountAgain(); // As the helper does.
         using var reader = new StreamReader(pipe, Encoding.UTF8);
         while (await reader.ReadLineAsync(cancellation) is { } text)
         {

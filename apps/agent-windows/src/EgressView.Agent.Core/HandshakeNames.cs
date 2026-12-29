@@ -1,10 +1,33 @@
 using System.Buffers.Binary;
 using System.Net;
+using System.Text.Json.Serialization;
 
 namespace EgressView.Agent.Core;
 
 /// The name a connection asked for in its first message.
 public sealed record HandshakeName(string Protocol, string LocalAddress, int LocalPort, string RemoteAddress, DateTimeOffset StartedAt, string Hostname);
+
+/// What became of the connections that were seen to open. Numbers only: no
+/// address, no name and no application goes with them.
+/// <param name="Named">A name was read that can be used.</param>
+/// <param name="HiddenName">Only a name that stands in for many sites (Encrypted Client Hello).</param>
+/// <param name="NoName">The message was whole and had no usable name in it.</param>
+/// <param name="NotTls">What was sent first was something else.</param>
+/// <param name="OpenedOnly">Nothing was sent within ten seconds. Browsers open connections they may not need.</param>
+/// <param name="SentLate">The first message came only after those ten seconds, and was not read.</param>
+/// <param name="CutShort">Some of the message came, and never the rest.</param>
+/// <param name="TooMany">Too many were opening at once.</param>
+public sealed record HandshakeCounts(long Named = 0, long HiddenName = 0, long NoName = 0, long NotTls = 0,
+    long OpenedOnly = 0, long SentLate = 0, long CutShort = 0, long TooMany = 0)
+{
+    /// Whole first messages, with or without a name in them.
+    [JsonIgnore] public long Read => Named + HiddenName + NoName;
+    /// Connections that sent something, and may have said a name nobody read.
+    [JsonIgnore] public long Missed => SentLate + CutShort + TooMany;
+
+    public static HandshakeCounts operator +(HandshakeCounts a, HandshakeCounts b) => new(a.Named + b.Named, a.HiddenName + b.HiddenName,
+        a.NoName + b.NoName, a.NotTls + b.NotTls, a.OpenedOnly + b.OpenedOnly, a.SentLate + b.SentLate, a.CutShort + b.CutShort, a.TooMany + b.TooMany);
+}
 
 /// Finds that name in packets sent to port 443 (P3-227).
 ///
@@ -18,6 +41,8 @@ public sealed class HandshakeReader
     internal const int MaximumPending = 1024;
     private const int MaximumPackets = 20;
     private static readonly TimeSpan PendingFor = TimeSpan.FromSeconds(10);
+    private const int MaximumSilent = 4096;
+    private static readonly TimeSpan SilentFor = TimeSpan.FromMinutes(5);
 
     private readonly record struct Connection(bool Tcp, UInt128 Local, int LocalPort, UInt128 Remote);
 
@@ -31,15 +56,16 @@ public sealed class HandshakeReader
     }
 
     private readonly Dictionary<Connection, Pending> pending = [];
-    /// TCP connections done with, so that another stream's copy of the same
-    /// opening does not begin them again.
-    private readonly Dictionary<Connection, uint> concluded = [];
-    private DateTimeOffset expiredAt;
+    /// Connections done with, so that another stream's copy of the same
+    /// opening, or a packet sent again, does not begin them again. Kept for
+    /// ten to twenty seconds.
+    private Dictionary<Connection, uint> concluded = [], concludedBefore = [];
+    /// Connections let go of before they sent anything, to count those that
+    /// send later. No packet is kept.
+    private readonly Dictionary<Connection, (uint FirstByte, DateTimeOffset StartedAt)> silent = [];
+    private DateTimeOffset turnedAt;
 
-    /// Connections whose first message was read, with or without a name in it.
-    public long Read { get; private set; }
-    /// Connections given up on: not whole in time, or too many at once.
-    public long Missed { get; private set; }
+    public HandshakeCounts Counts { get; private set; } = new();
     internal int Waiting => pending.Count;
 
     /// <param name="packet">Starting at its Ethernet header, or at its IP header.</param>
@@ -83,16 +109,23 @@ public sealed class HandshakeReader
         {
             // The same packet is seen again on its way through a virtual switch.
             if (pending.TryGetValue(key, out var same) && same.FirstByte == sequence + 1) return null;
-            if (concluded.TryGetValue(key, out var done) && done == sequence + 1) return null;
+            if (IsConcluded(key, sequence + 1)) return null;
             if (Begin(key, at) is { } begun) { begun.FirstByte = sequence + 1; begun.Tcp = new(); }
             return null;
         }
         var data = segment[Math.Min(segment.Length, (segment[12] >> 4) * 4)..];
-        if (data.Length == 0 || !pending.TryGetValue(key, out var connection) || connection.Tcp is null) return null;
+        if (data.Length == 0) return null;
+        if (!pending.TryGetValue(key, out var connection) || connection.Tcp is null)
+        {
+            if (silent.TryGetValue(key, out var opened) && opened.FirstByte == sequence)
+            {
+                silent.Remove(key);
+                Counts = Counts with { OpenedOnly = Counts.OpenedOnly - 1, SentLate = Counts.SentLate + 1 };
+            }
+            return null;
+        }
         connection.Tcp.Add((int)(sequence - connection.FirstByte), data);
-        var result = Conclude(key, connection, ClientHello.ParseRecords(connection.Tcp.Joined(), out var name), name);
-        if (!pending.ContainsKey(key)) concluded[key] = connection.FirstByte;
-        return result;
+        return Conclude(key, connection, ClientHello.ParseRecords(connection.Tcp.Joined(), out var name), name);
     }
 
     private (string? Name, DateTimeOffset StartedAt)? AcceptDatagram(Connection key, ReadOnlySpan<byte> datagram, DateTimeOffset at)
@@ -102,20 +135,24 @@ public sealed class HandshakeReader
         {
             // Its own connection id opens a connection's first packets. After
             // the server has answered they carry another one, which does not.
+            var mark = Mark(id);
+            if (IsConcluded(key, mark)) return null;
             var quic = new QuicInitial(id, version);
             if (!quic.TryAdd(datagram)) { quic.Dispose(); return null; }
             connection = Begin(key, at);
             if (connection is null) { quic.Dispose(); return null; }
             connection.Quic = quic;
+            connection.FirstByte = mark;
         }
         return Conclude(key, connection, ClientHello.Parse(connection.Quic!.Message.Joined(), out var name), name);
     }
 
     private Pending? Begin(Connection key, DateTimeOffset at)
     {
-        if (pending.Remove(key, out var replaced)) replaced.Quic?.Dispose();
-        if (pending.Count >= MaximumPending || (at - expiredAt).Duration() > PendingFor) Expire(at);
-        if (pending.Count >= MaximumPending) { Missed++; return null; }
+        if (pending.Remove(key, out var replaced)) GiveUp(key, replaced, remember: false);
+        silent.Remove(key);
+        if (pending.Count >= MaximumPending || (at - turnedAt).Duration() > PendingFor) Expire(at);
+        if (pending.Count >= MaximumPending) { Counts = Counts with { TooMany = Counts.TooMany + 1 }; return null; }
         return pending[key] = new Pending(at);
     }
 
@@ -123,22 +160,52 @@ public sealed class HandshakeReader
     {
         if (result == ClientHelloResult.Incomplete && ++connection.Packets < MaximumPackets) return null;
         pending.Remove(key);
+        concluded[key] = connection.FirstByte;
         connection.Quic?.Dispose();
-        if (result is ClientHelloResult.Named or ClientHelloResult.Unnamed) Read++;
-        else if (result == ClientHelloResult.Incomplete) Missed++;
+        Counts = result switch
+        {
+            ClientHelloResult.Incomplete => Counts with { CutShort = Counts.CutShort + 1 },
+            ClientHelloResult.NotAClientHello => Counts with { NotTls = Counts.NotTls + 1 },
+            _ when HandshakeNameRules.IsShared(name) => Counts with { HiddenName = Counts.HiddenName + 1 },
+            _ when HandshakeNameRules.Clean(name) is null => Counts with { NoName = Counts.NoName + 1 },
+            _ => Counts with { Named = Counts.Named + 1 },
+        };
         return name is null ? null : (name, connection.StartedAt);
     }
 
-    /// Lets go of connections whose first message never became whole.
-    internal void Expire(DateTimeOffset now)
+    private bool IsConcluded(Connection key, uint firstByte) =>
+        concluded.TryGetValue(key, out var done) && done == firstByte || concludedBefore.TryGetValue(key, out done) && done == firstByte;
+
+    /// Tells a QUIC connection from another one on the same ports.
+    private static uint Mark(ReadOnlySpan<byte> connectionId)
     {
-        expiredAt = now;
-        concluded.Clear();
+        var hash = new HashCode();
+        hash.AddBytes(connectionId);
+        return (uint)hash.ToHashCode();
+    }
+
+    private void GiveUp(Connection key, Pending connection, bool remember)
+    {
+        connection.Quic?.Dispose();
+        if (connection.Packets > 0) { Counts = Counts with { CutShort = Counts.CutShort + 1 }; return; }
+        Counts = Counts with { OpenedOnly = Counts.OpenedOnly + 1 };
+        if (remember && silent.Count < MaximumSilent) silent[key] = (connection.FirstByte, connection.StartedAt);
+    }
+
+    /// Lets go of connections whose first message never became whole.
+    public void Expire(DateTimeOffset now)
+    {
+        if ((now - turnedAt).Duration() > PendingFor)
+        {
+            turnedAt = now;
+            (concludedBefore, concluded) = (concluded, concludedBefore);
+            concluded.Clear();
+            foreach (var key in silent.Where(item => (now - item.Value.StartedAt).Duration() > SilentFor).Select(item => item.Key).ToArray()) silent.Remove(key);
+        }
         foreach (var (key, connection) in pending.Where(item => now - item.Value.StartedAt > PendingFor || item.Value.StartedAt - now > PendingFor).ToArray())
         {
             pending.Remove(key);
-            connection.Quic?.Dispose();
-            Missed++;
+            GiveUp(key, connection, remember: true);
         }
     }
 
@@ -159,6 +226,8 @@ internal static class HandshakeNameRules
     /// a connection hides where it goes (Encrypted Client Hello). Kept as no
     /// name: shown as a destination, they would name the wrong one.
     private static readonly HashSet<string> SharedNames = new(StringComparer.Ordinal) { "cloudflare-ech.com", "public.tls-ech.dev" };
+
+    public static bool IsShared(string? value) => value is not null && SharedNames.Contains(value.TrimEnd('.').ToLowerInvariant());
 
     /// The name as it is stored, or null for what is not a host name. The
     /// text comes from whichever program made the connection.
@@ -185,11 +254,17 @@ public sealed class HandshakeNameTable
     /// Windows can report the first bytes just before the packet is seen.
     private static readonly TimeSpan Tolerance = TimeSpan.FromSeconds(1);
 
-    private sealed class Entry { public readonly List<(DateTimeOffset StartedAt, string Hostname)> Names = []; public DateTimeOffset UsedAt; }
+    private sealed class Entry { public readonly List<(DateTimeOffset StartedAt, string Hostname)> Names = []; public DateTimeOffset UsedAt; public bool Waiting; }
     private readonly Dictionary<(string Protocol, string LocalAddress, int LocalPort, string RemoteAddress), Entry> entries = [];
     private readonly object gate = new();
 
+    private long given;
+
     public int Count { get { lock (gate) return entries.Count; } }
+    /// Names put on a connection that was recorded. Fewer than were read when
+    /// a name and its connection did not find each other.
+    public long Given { get { lock (gate) return given; } }
+    public void CountAgain() { lock (gate) given = 0; }
 
     public void Add(HandshakeName found)
     {
@@ -202,6 +277,7 @@ public sealed class HandshakeNameTable
                 entries[key] = entry = new Entry();
             }
             entry.UsedAt = found.StartedAt;
+            entry.Waiting = true;
             if (entry.Names.Count > 0 && entry.Names[^1].Hostname == found.Hostname) return;
             entry.Names.Add((found.StartedAt, found.Hostname));
             if (entry.Names.Count > NamesPerKey) entry.Names.RemoveAt(0);
@@ -219,6 +295,7 @@ public sealed class HandshakeNameTable
             {
                 if (entry.Names[i].StartedAt - Tolerance > observation.ObservedAt) continue;
                 if (observation.ObservedAt > entry.UsedAt) entry.UsedAt = observation.ObservedAt;
+                if (i == entry.Names.Count - 1 && entry.Waiting) { entry.Waiting = false; given++; }
                 return entry.Names[i].Hostname;
             }
             return null;

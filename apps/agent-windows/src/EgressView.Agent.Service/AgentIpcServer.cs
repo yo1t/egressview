@@ -346,8 +346,8 @@ internal sealed class AgentIpcServer(ObservationStore store, Func<CollectorSnaps
         DiagnosticsReport.CreateStatus(snapshot(), store, DiagnosticsReport.CurrentVersion, monitoringEnabled(), readsHostnames(),
             decoyAttempts?.Invoke(), watchesDecoyPorts?.Invoke() ?? true, internet?.Invoke(), ConnectionNames()));
     private ConnectionNamesStatus? ConnectionNames() => connectionNames is null ? null
-        : new(connectionNames.Enabled, connectionNames.State, connectionNames.Progress?.Failure, connectionNames.Progress?.Read ?? 0,
-            connectionNames.Progress?.Missed ?? 0, connectionNames.Progress?.PacketsLost ?? 0);
+        : new(connectionNames.Enabled, connectionNames.State, connectionNames.Progress?.Failure, connectionNames.Progress?.Tcp ?? new(),
+            connectionNames.Progress?.Quic ?? new(), connectionNames.Given, connectionNames.Progress?.PacketsLost ?? 0);
 
     /// Reports the last full read rather than performing one. Performing it
     /// here held the lock for thirty seconds and the pipe serves one caller at

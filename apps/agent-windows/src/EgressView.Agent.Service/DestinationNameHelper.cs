@@ -18,7 +18,7 @@ internal sealed record DestinationNameLine(
 
 /// <param name="Failure">Why nothing is read: a step of Packet Monitor's and its
 /// error number, never an address or a name.</param>
-internal sealed record DestinationNameProgress(long Read, long Missed, long PacketsLost, string? Failure = null);
+internal sealed record DestinationNameProgress(HandshakeCounts Tcp, HandshakeCounts Quic, long PacketsLost, string? Failure = null);
 
 /// The second service, EgressViewAgentNames: reads the first message of
 /// connections to port 443 and hands the names to the Agent (P3-227).
@@ -66,7 +66,7 @@ internal static class DestinationNameHelper
         try
         {
             await using var writer = new StreamWriter(pipe, new UTF8Encoding(false)) { AutoFlush = false };
-            var total = new DestinationNameProgress(0, 0, 0);
+            var total = new DestinationNameProgress(new(), new(), 0);
             // Adapters are listed when reading starts, so one that arrives
             // later - a VPN, a dock - means starting again.
             var again = changed.WaitAsync(stop);
@@ -80,8 +80,8 @@ internal static class DestinationNameHelper
                     udp = new(lines.Writer, CapturedPackets.Udp);
                 }
                 catch (Exception exception) { failure = Describe(exception); }
-                DestinationNameProgress Progress() => new(total.Read + (tcp?.Reader.Read ?? 0) + (udp?.Reader.Read ?? 0),
-                    total.Missed + (tcp?.Reader.Missed ?? 0) + (udp?.Reader.Missed ?? 0), total.PacketsLost + (tcp?.Lost ?? 0) + (udp?.Lost ?? 0), failure);
+                DestinationNameProgress Progress() => new(total.Tcp + (tcp?.Counts() ?? new()), total.Quic + (udp?.Counts() ?? new()),
+                    total.PacketsLost + (tcp?.Lost ?? 0) + (udp?.Lost ?? 0), failure);
                 try
                 {
                     if (failure is not null)
@@ -122,7 +122,7 @@ internal static class DestinationNameHelper
     private sealed class Reading : IDisposable
     {
         private readonly List<PacketMonitorCapture> captures = [];
-        public HandshakeReader Reader { get; } = new();
+        private readonly HandshakeReader reader = new();
         public long Lost => captures.Sum(capture => capture.Lost);
 
         public Reading(ChannelWriter<DestinationNameLine> names, params CapturedPackets[] kinds)
@@ -132,12 +132,16 @@ internal static class DestinationNameHelper
                 foreach (var kind in kinds)
                     captures.Add(new(kind, (packet, ethernet, at) =>
                     {
-                        lock (Reader)
-                            if (Reader.Accept(packet, ethernet, at) is { } name) names.TryWrite(new(Name: name));
+                        lock (reader)
+                            if (reader.Accept(packet, ethernet, at) is { } name) names.TryWrite(new(Name: name));
                     }));
             }
             catch { Dispose(); throw; }
         }
+
+        /// Asked every two seconds, which also lets go of what is too old when
+        /// no other connection opens.
+        public HandshakeCounts Counts() { lock (reader) { reader.Expire(DateTimeOffset.UtcNow); return reader.Counts; } }
 
         public void Dispose() { foreach (var capture in captures) capture.Dispose(); }
     }
