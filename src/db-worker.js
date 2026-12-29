@@ -70,6 +70,7 @@ const HISTORY_READS = new Set([
   'groupLocationsForDsts',
   'summarizeByTimeRange',
   'countFactsByTimeRange',
+  'recordsReachBackTo',
   // The AI context and the AI notifications (P3-190).
   'groupServiceByTimeRange',
   'groupSrcForDstsByTimeRange',

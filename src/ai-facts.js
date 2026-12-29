@@ -72,6 +72,10 @@ function collectionFacts(routers) {
   };
 }
 
+/**
+ * `previous` is null when the records do not go back that far: what is missing
+ * would read as growth.
+ */
 function buildAiFacts({ history, threatIntel, routers, from, to, sourceScope = null, serverTime = Date.now() }) {
   const durationMs = to - from;
   const previousFrom = from - durationMs;
@@ -83,7 +87,8 @@ function buildAiFacts({ history, threatIntel, routers, from, to, sourceScope = n
     collection: collectionFacts(routers),
     sourceScope,
     current: periodFacts(history, threatIntel, from, to, sourceScope),
-    previous: periodFacts(history, threatIntel, previousFrom, previousTo, sourceScope),
+    previous: history.recordsReachBackTo(previousFrom, null, { sourceScope })
+      ? periodFacts(history, threatIntel, previousFrom, previousTo, sourceScope) : null,
   };
 }
 
@@ -113,7 +118,8 @@ async function buildAiFactsAsync({
   const previousFrom = from - durationMs;
   const previousTo = from;
   const current = await periodFactsAsync(read, threatIntel, from, openEnded ? null : to, sourceScope);
-  const previous = await periodFactsAsync(read, threatIntel, previousFrom, previousTo, sourceScope);
+  const previous = await read('recordsReachBackTo', previousFrom, null, { sourceScope })
+    ? await periodFactsAsync(read, threatIntel, previousFrom, previousTo, sourceScope) : null;
   return {
     serverTime,
     range: { from, to, durationMs },

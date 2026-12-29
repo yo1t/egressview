@@ -161,7 +161,8 @@ function threatCauses(facts, currentThreatDestinations, previousThreatDestinatio
   if (config.rules?.newDestination !== false
     && newCount >= config.threat.newDestinationsThreshold) causes.push('new-destination');
   const currentTotal = facts.current.warn + facts.current.danger;
-  const previousTotal = facts.previous.warn + facts.previous.danger;
+  // Too short a history to compare must not keep a first threat quiet.
+  const previousTotal = facts.previous ? facts.previous.warn + facts.previous.danger : 0;
   if (config.rules?.increase !== false
     && currentTotal - previousTotal >= config.threat.increaseThreshold) causes.push('increase');
   return causes;

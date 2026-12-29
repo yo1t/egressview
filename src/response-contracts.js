@@ -527,7 +527,8 @@ function createRegistry() {
     // Null when the caller did not scope the question to one source.
     sourceScope: z.unknown().nullable(),
     current: periodCounts,
-    previous: periodCounts,
+    // Null when the records do not reach back to the previous period.
+    previous: periodCounts.nullable(),
   }).loose(), { bounded: false, arrayElementsObserved: true });
 
   // GET /api/devices -- every device this Hub knows about.

@@ -4819,36 +4819,43 @@
                       "additionalProperties": {}
                     },
                     "previous": {
-                      "type": "object",
-                      "properties": {
-                        "connections": {
-                          "type": "number"
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "connections": {
+                              "type": "number"
+                            },
+                            "devices": {
+                              "type": "number"
+                            },
+                            "destinations": {
+                              "type": "number"
+                            },
+                            "safe": {
+                              "type": "number"
+                            },
+                            "warn": {
+                              "type": "number"
+                            },
+                            "danger": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "connections",
+                            "devices",
+                            "destinations",
+                            "safe",
+                            "warn",
+                            "danger"
+                          ],
+                          "additionalProperties": {}
                         },
-                        "devices": {
-                          "type": "number"
-                        },
-                        "destinations": {
-                          "type": "number"
-                        },
-                        "safe": {
-                          "type": "number"
-                        },
-                        "warn": {
-                          "type": "number"
-                        },
-                        "danger": {
-                          "type": "number"
+                        {
+                          "type": "null"
                         }
-                      },
-                      "required": [
-                        "connections",
-                        "devices",
-                        "destinations",
-                        "safe",
-                        "warn",
-                        "danger"
-                      ],
-                      "additionalProperties": {}
+                      ]
                     }
                   },
                   "required": [

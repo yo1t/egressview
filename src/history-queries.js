@@ -137,29 +137,46 @@ function connectionBucketCoverage(db) {
 // The agent-only half of an agent-scoped source: the agent's observations no
 // router flow accounts for, grouped per flow. `rangeSql` bounds the
 // observations and takes its parameters after the agent id.
-function agentOnlyFlowsSql(rangeSql) {
+// One row per flow of an Agent's observations that no router row was linked to.
+// `condition` follows the Agent's own.
+function groupedObservationsSql(condition, { from = 'agent_observations o', agent = 'o.agentId = ?' } = {}) {
   return `SELECT
+        MAX(o.agentId) AS agentId,
         o.localAddress AS src, o.remoteAddress AS dst, o.remotePort AS dport,
-        LOWER(o.networkProtocol) AS proto, NULLIF(o.localPort, 0) AS sport,
-        NULL AS ttl, NULL AS srcMac, NULL AS srcVendor,
-        NULL AS srcDnsName, NULL AS srcMdnsName, MAX(ac.dstHost) AS dstHost,
-        MAX(ac.country) AS country, MAX(ac.org) AS org,
-        MAX(ac.lat) AS lat, MAX(ac.lon) AS lon, MAX(ac.city) AS city,
+        LOWER(o.networkProtocol) AS proto, MAX(NULLIF(o.localPort, 0)) AS sport,
         MIN(o.firstObservedAt) AS firstSeen, MAX(o.lastObservedAt) AS lastSeen,
-        MAX(a.hostName) AS agentHost, MAX(o.processName) AS process,
-        MAX(o.processId) AS pid
-      FROM agent_observations o
-      JOIN agents a ON a.agentId = o.agentId
-      LEFT JOIN connections ac
-        ON ac.src = o.localAddress AND ac.dst = o.remoteAddress
-          AND ac.dport = o.remotePort AND ac.proto = UPPER(o.networkProtocol)
-      WHERE o.agentId = ?
-        ${rangeSql}
+        MAX(o.processName) AS process, MAX(o.processId) AS pid
+      FROM ${from}
+      WHERE ${agent}
+        ${condition}
         AND NOT EXISTS (
           SELECT 1 FROM connection_agent_observations link
           WHERE link.agentId = o.agentId AND link.observationId = o.observationId
         )
       GROUP BY o.localAddress, o.remoteAddress, o.remotePort, LOWER(o.networkProtocol)`;
+}
+
+// The same flows in the columns of `connections`, with the name, owner and
+// place a router row for the same address may have. Looked up once per flow
+// and not once per observation: 870,000 of those took 5.2 s on the production
+// Hub on 2026-12-29, against 3.9 s this way.
+function asConnectionsSql(groupedSql) {
+  return `SELECT
+        g.src, g.dst, g.dport, g.proto, g.sport,
+        NULL AS ttl, NULL AS srcMac, NULL AS srcVendor,
+        NULL AS srcDnsName, NULL AS srcMdnsName, ac.dstHost AS dstHost,
+        ac.country AS country, ac.org AS org,
+        ac.lat AS lat, ac.lon AS lon, ac.city AS city,
+        g.firstSeen, g.lastSeen,
+        a.hostName AS agentHost, g.process, g.pid
+      FROM (${groupedSql}) g
+      JOIN agents a ON a.agentId = g.agentId
+      LEFT JOIN connections ac
+        ON ac.src = g.src AND ac.dst = g.dst AND ac.dport = g.dport AND ac.proto = UPPER(g.proto)`;
+}
+
+function agentOnlyFlowsSql(rangeSql) {
+  return asConnectionsSql(groupedObservationsSql(rangeSql));
 }
 
 function scopedConnectionsCte(agentOnlySql) {
@@ -221,6 +238,26 @@ function connectionSource(scope, alias = 'c', { from = null, to = null } = {}) {
 const AGENT_ONLY_FLOWS_QUANTUM_MS = 60_000;
 const AGENT_ONLY_FLOWS_TTL_MS = 60_000;
 const AGENT_ONLY_FLOWS_MAX_TABLES = 8;
+
+// Without an end, the table above is made from a base that is kept longer and
+// only brought up to date. A week of one computer is 0.8 to 1.9 million
+// observations and took 4 to 12 s to group, and a screen showing a week asks
+// every two minutes, so the minute's table was never there to be used again
+// (production Hub, 2026-12-29). Reading the last two minutes takes 2 ms.
+//
+// Every column is a minimum or a maximum, so adding an observation twice
+// changes nothing. What can leave a flow is handled by name in `topUp`.
+//
+// The base starts where it was built, and is dropped once the asked-for start
+// has moved on by a twenty-fourth of the period, or an hour. So a flow's
+// firstSeen can come out that much early; which flows are there is exact,
+// because each query still filters on its own `from`.
+const AGENT_FLOW_BASE_MAX_AGE_MS = 60 * 60_000;
+const AGENT_FLOW_BASE_AGE_SHARE = 24;
+// A closing report changes the row its opening made, and is found by when the
+// flow ended. This is the room for one that arrives late, or from a computer
+// whose clock is behind. One later still waits for the next base.
+const AGENT_FLOW_LATE_MS = 10 * 60_000;
 
 // Except for a chosen period, the browser sends no upper bound: every rolling
 // range is `from = now - N` with `to` left null. That makes the time filter one-sided, and SQLite
@@ -321,10 +358,122 @@ function createHistoryQueries({
       tables.delete(oldestKey);
     }
     const name = `agent_only_flows_${++agentOnlyTableSeq}`;
-    const range = observationRange(start, to);
-    db.prepare(`CREATE TEMP TABLE ${name} AS ${agentOnlyFlowsSql(range.sql)}`).run(agentId, ...range.params);
+    if (to != null) {
+      const range = observationRange(start, to);
+      db.prepare(`CREATE TEMP TABLE ${name} AS ${agentOnlyFlowsSql(range.sql)}`).run(agentId, ...range.params);
+    } else {
+      const base = flowBase(db, agentId, start);
+      db.prepare(`CREATE TEMP TABLE ${name} AS ${asConnectionsSql(`SELECT * FROM temp.${base.name} WHERE lastSeen >= ?`)}`)
+        .run(start ?? 0);
+    }
     tables.set(key, { name, builtAt: at });
     return name;
+  }
+
+  const flowBases = new WeakMap();
+  const newestRowids = db => db.prepare(`SELECT
+      (SELECT COALESCE(MAX(rowid), 0) FROM agent_observations) AS observation,
+      (SELECT COALESCE(MAX(rowid), 0) FROM connection_agent_observations) AS link`).get();
+
+  /** Adds flows to a base; a flow already there keeps its extremes. */
+  function mergeFlows(db, base, groupedSql, params) {
+    db.prepare(`INSERT INTO temp.${base.name} SELECT * FROM (${groupedSql}) WHERE true
+      ON CONFLICT(src, dst, dport, proto) DO UPDATE SET
+        sport = COALESCE(MAX(sport, excluded.sport), sport, excluded.sport),
+        firstSeen = MIN(firstSeen, excluded.firstSeen), lastSeen = MAX(lastSeen, excluded.lastSeen),
+        process = MAX(process, excluded.process), pid = MAX(pid, excluded.pid)`).run(...params);
+  }
+
+  function buildBase(db, agentId, start) {
+    const base = {
+      name: `agent_flow_base_${++agentOnlyTableSeq}`, agentId, start, builtAt: now(), syncedAt: now(), rowids: newestRowids(db),
+    };
+    const range = observationRange(start, null);
+    db.exec(`CREATE TEMP TABLE ${base.name} (
+      agentId TEXT, src TEXT, dst TEXT, dport INTEGER, proto TEXT, sport INTEGER,
+      firstSeen INTEGER, lastSeen INTEGER, process TEXT, pid INTEGER,
+      PRIMARY KEY (src, dst, dport, proto)
+    ) WITHOUT ROWID`);
+    try {
+      db.prepare(`INSERT INTO temp.${base.name} ${groupedObservationsSql(range.sql)}`).run(agentId, ...range.params);
+    } catch (error) {
+      db.exec(`DROP TABLE IF EXISTS temp.${base.name}`);
+      throw error;
+    }
+    return base;
+  }
+
+  /** What was written since the base was last read, and nothing else. */
+  function topUp(db, base) {
+    const { agentId, start } = base;
+    const at = now();
+    const rowids = newestRowids(db);
+    const since = start ?? 0;
+    const changedSince = Math.max(since, base.syncedAt - AGENT_FLOW_LATE_MS);
+    // Newly arrived, however old: a computer sends what it kept while away.
+    mergeFlows(db, base, groupedObservationsSql('AND o.rowid > ? AND o.lastObservedAt >= ?', {
+      from: 'agent_observations o NOT INDEXED',
+    }), [agentId, base.rowids.observation, since]);
+    // Changed in place by a closing report.
+    mergeFlows(db, base, groupedObservationsSql('AND o.lastObservedAt >= ?'),
+      [agentId, changedSince]);
+    // Two things take an observation out of a flow, and that flow is read again:
+    // it was linked to a router row, where it is counted now, or it was opened
+    // before it had a local address and its closing report gave it one.
+    const left = db.prepare(`SELECT o.localAddress AS src, o.remoteAddress AS dst, o.remotePort AS dport,
+        LOWER(o.networkProtocol) AS proto
+      FROM connection_agent_observations link NOT INDEXED
+      CROSS JOIN agent_observations o ON o.agentId = link.agentId AND o.observationId = link.observationId
+      WHERE link.rowid > ? AND link.agentId = ?
+      UNION
+      SELECT held.src, held.dst, held.dport, held.proto
+      FROM (SELECT DISTINCT remoteAddress, remotePort, LOWER(networkProtocol) AS proto
+        FROM agent_observations WHERE agentId = ? AND lastObservedAt >= ? AND +rowid <= ?) closed
+      CROSS JOIN temp.${base.name} held ON held.src IN ('0.0.0.0', '::', '')
+        AND held.dst = closed.remoteAddress AND held.dport = closed.remotePort AND held.proto = closed.proto`)
+      .all(base.rowids.link, agentId, agentId, changedSince, base.rowids.observation);
+    const drop = db.prepare(`DELETE FROM temp.${base.name} WHERE src = ? AND dst = ? AND dport = ? AND proto = ?`);
+    for (const { src, dst, dport, proto } of left) {
+      drop.run(src, dst, dport, proto);
+      mergeFlows(db, base, groupedObservationsSql(`AND o.localAddress = ? AND o.remoteAddress = ? AND o.remotePort = ?
+        AND LOWER(o.networkProtocol) = ? AND +o.lastObservedAt >= ?`), [agentId, src, dst, dport, proto, since]);
+    }
+    base.rowids = rowids;
+    base.syncedAt = at;
+  }
+
+  /** A base that reaches back to `start` and is up to date. */
+  function flowBase(db, agentId, start) {
+    let bases = flowBases.get(db);
+    if (!bases) { bases = new Set(); flowBases.set(db, bases); }
+    const forget = base => { db.exec(`DROP TABLE IF EXISTS temp.${base.name}`); bases.delete(base); };
+    const at = now();
+    for (const base of [...bases]) if (at - base.builtAt >= AGENT_FLOW_BASE_MAX_AGE_MS) forget(base);
+    const slack = start == null ? 0
+      : Math.min(AGENT_FLOW_BASE_MAX_AGE_MS, Math.max(0, at - start) / AGENT_FLOW_BASE_AGE_SHARE);
+    let base = [...bases].find(kept => kept.agentId === agentId
+      && (start == null ? kept.start == null : kept.start != null && kept.start <= start && start - kept.start <= slack));
+    if (base) {
+      const newest = newestRowids(db);
+      // Rows are only ever added at the end, unless the table was made anew.
+      if (newest.observation < base.rowids.observation || newest.link < base.rowids.link) {
+        forget(base);
+        base = null;
+      }
+    }
+    if (base) {
+      try {
+        topUp(db, base);
+      } catch (error) {
+        forget(base);           // half brought up to date is worse than none
+        throw error;
+      }
+      return base;
+    }
+    while (bases.size >= AGENT_ONLY_FLOWS_MAX_TABLES) forget(bases.values().next().value);
+    base = buildBase(db, agentId, start);
+    bases.add(base);
+    return base;
   }
 
   function scopedSource(scope, alias = 'c', range = {}) {
@@ -388,6 +537,20 @@ function createHistoryQueries({
       devices: row.devices || 0,
       destinations: row.destinations || 0,
     };
+  }
+
+  /**
+   * Whether the records go back to `from`. An Agent's are kept for seven days,
+   * so the seven days before those are all but empty, and comparing with them
+   * reported a hundred and fifty times as many connections.
+   */
+  function recordsReachBackTo(from, _to = null, { sourceScope = null } = {}) {
+    const db = getDb();
+    if (!db) return false;
+    const { first } = sourceScope?.sourceKind === 'agent'
+      ? db.prepare('SELECT MIN(lastObservedAt) AS first FROM agent_observations WHERE agentId = ?').get(sourceScope.sourceId)
+      : db.prepare('SELECT MIN(lastSeen) AS first FROM connections').get();
+    return first != null && first <= from;
   }
 
   function createConnectionExportReader(from, to, { sourceScope = null } = {}) {
@@ -1028,6 +1191,7 @@ function createHistoryQueries({
     listSourceDeviceKeys,
     queryNewNodes,
     summarizeByTimeRange,
+    recordsReachBackTo,
   };
 }
 

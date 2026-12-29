@@ -21,7 +21,7 @@ function baseHistory() {
   return {
     events,
     usage,
-    countFactsByTimeRange: () => ({ connections: 2, devices: 1, destinations: 1 }),
+    recordsReachBackTo: () => true, countFactsByTimeRange: () => ({ connections: 2, devices: 1, destinations: 1 }),
     groupDstByTimeRange: () => [],
     groupServiceByTimeRange: () => [],
     groupSrcForDstsByTimeRange: () => [],

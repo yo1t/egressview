@@ -81,6 +81,11 @@ function deltaSummary(current, previous) {
 }
 
 function renderDelta(element, current, previous) {
+  if (previous == null) {
+    element.classList.remove('is-up', 'is-down');
+    element.textContent = '—';
+    return;
+  }
   const { delta, percent } = deltaSummary(current, previous);
   element.classList.toggle('is-up', delta > 0);
   element.classList.toggle('is-down', delta < 0);
@@ -110,11 +115,11 @@ function renderCollection(collection) {
 
 function renderFacts(data) {
   renderCollection(data.collection);
+  document.getElementById('ai-not-compared').hidden = Boolean(data.previous);
   for (const metric of METRICS) {
     const current = Number(data.current[metric]) || 0;
-    const previous = Number(data.previous[metric]) || 0;
     document.getElementById(`ai-value-${metric}`).textContent = formatNumber(current);
-    renderDelta(document.getElementById(`ai-delta-${metric}`), current, previous);
+    renderDelta(document.getElementById(`ai-delta-${metric}`), current, data.previous && (Number(data.previous[metric]) || 0));
     if (metric === 'warn' || metric === 'danger') {
       document.querySelector(`[data-ai-metric="${metric}"]`).classList.toggle('has-findings', current > 0);
     }

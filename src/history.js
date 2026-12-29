@@ -103,6 +103,7 @@ const {
   groupSrcByTimeRange,
   listSourceDeviceKeys,
   queryNewNodes,
+  recordsReachBackTo,
   summarizeByTimeRange,
 } = createHistoryQueries({
   getDb: () => db,
@@ -963,6 +964,7 @@ module.exports = {
   groupSrcForDstsByTimeRange,
   groupSrcByTimeRange,
   listSourceDeviceKeys,
+  recordsReachBackTo,
   summarizeByTimeRange,
   ...aiConversationStore,
   ...aiUsageStore,
