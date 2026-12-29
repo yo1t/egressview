@@ -90,6 +90,7 @@ const APP_SCRIPT_FILES = [
   'agent-view.js',
   'daily-changes.js',
   'volume-changes.js',
+  'app-destinations.js',
   'ai-verdict.js',
   'ai-numbers.js',
   'recent-app-traffic.js',
@@ -617,8 +618,15 @@ describe('Frontend TDZ lint', () => {
       .map(([file]) => file)
       .sort();
     assert.deepEqual(filesWithRuntimeStyles, [
-      'devices.js', 'graph-panels.js', 'log.js', 'notif-log.js', 'recent-app-traffic.js', 'stats-charts.js',
+      'app-destinations.js', 'devices.js', 'graph-panels.js', 'log.js', 'notif-log.js', 'recent-app-traffic.js', 'stats-charts.js',
       'volume-changes.js',
+    ]);
+
+    // The height of a chart's bar and the length of a card's.
+    assert.deepEqual(moduleSources['app-destinations.js'].split('\n')
+      .filter(line => /\.style(?:\.|\s*=)/.test(line)).map(line => line.trim()), [
+      'bar.style.height = `${Math.max(value / most * 100, 2)}%`;',
+      "bar.style.width = value ? `${Math.max(value / most * 100, 1)}%` : '0';",
     ]);
 
     // One bar's length, a share of the longest.

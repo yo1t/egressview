@@ -432,4 +432,4 @@ function initDailyChanges() {
 
 initDailyChanges();
 
-export { dayRange, loadDailyChanges, openLog };
+export { dayRange, loadDailyChanges, openLog, countryName };

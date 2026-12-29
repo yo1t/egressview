@@ -172,6 +172,27 @@ function agentList(changes) {
   })), changes)];
 }
 
+/** Which applications sent it; a row leads to where it went. */
+function appList(changes) {
+  if (!changes.apps.length) return [];
+  const zeroText = tVars('volume.noneSent', { day: dayLabel(changes.beforeFrom) });
+  // The records with destinations are kept seven days, the amounts longer.
+  const kept = changes.from >= Date.now() - 7 * 24 * 60 * 60 * 1000;
+  return [listBox('perApp', t('volume.perApp'), changes.apps.map(app => changeRow({
+    name: app.processName, now: app.bytesOut, before: app.beforeBytesOut, format: formatBytes, zeroText,
+    note: app.hostName || app.agentId.slice(0, 8),
+    onClick: () => {
+      if (kept) {
+        window.dispatchEvent(new CustomEvent('egressview:destinations', { detail: {
+          agentId: app.agentId, hostName: app.hostName, app: app.processName, from: changes.from, to: changes.to,
+        } }));
+      } else {
+        openLog(day, { filters: { app: { mode: 'startsWith', value: app.processName } } }, { sourceKind: 'agent', sourceId: app.agentId });
+      }
+    },
+  })), changes)];
+}
+
 function footLines(changes) {
   const lines = [];
   if (changes.to < day.to) {
@@ -218,7 +239,7 @@ function render() {
     parts.push(...(lists.length ? lists
       : [element('p', t(withDevices ? 'volume.none' : 'volume.noneOrgs'), 'daily-changes-note')]));
   }
-  parts.push(...agentList(changes));
+  parts.push(...agentList(changes), ...appList(changes));
   const foot = element('p', '', 'daily-changes-foot');
   footLines(changes).forEach((line, index) => { if (index) foot.appendChild(element('br')); foot.append(line); });
   parts.push(foot);
@@ -263,3 +284,5 @@ function initVolumeChanges() {
 }
 
 initVolumeChanges();
+
+export { difference };

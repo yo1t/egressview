@@ -169,6 +169,20 @@ function createVolumeChanges({ getDb, clock = Date.now } = {}) {
       }));
   }
 
+  /** The applications that sent most, of the Agents whose two days are on record. */
+  function appPart(db, now, before, agents) {
+    const read = db.prepare(`SELECT processName, SUM(CASE WHEN hourStart >= @from THEN bytesOut ELSE 0 END) AS bytesOut,
+        SUM(CASE WHEN hourStart < @beforeTo THEN bytesOut ELSE 0 END) AS beforeBytesOut
+      FROM agent_app_bytes_hourly
+      WHERE agentId = @agentId AND privateDestination = 0
+        AND ((hourStart >= @from AND hourStart < @to) OR (hourStart >= @beforeFrom AND hourStart < @beforeTo))
+      GROUP BY processName`);
+    return agents.filter(agent => agent.comparable).flatMap(({ agentId }) => read
+      .all({ agentId, from: now.from, to: now.to, beforeFrom: before.from, beforeTo: before.to })
+      .filter(app => app.bytesOut > 0).map(app => ({ agentId, ...app })))
+      .sort((a, b) => b.bytesOut - a.bytesOut).slice(0, MAX_LISTED);
+  }
+
   /**
    * `from`..`to` against the same length starting at `against`. A day still
    * under way is cut at the last whole hour, and so is the day beside it.
@@ -183,20 +197,22 @@ function createVolumeChanges({ getDb, clock = Date.now } = {}) {
     const now = { from, to: from + length };
     const before = { from: against, to: against + length };
     const base = { from, to: now.to, beforeFrom: before.from, beforeTo: before.to };
-    if (!length) return { ...base, router: null, devices: null, agents: [] };
+    if (!length) return { ...base, router: null, devices: null, agents: [], apps: [] };
     // Routers polled on either day; one removed before both does not count.
     const routerIds = hasTable(db, 'router_poll_windows')
       ? db.prepare(`SELECT DISTINCT routerId FROM router_poll_windows
           WHERE (bucketStart >= ? AND bucketStart < ?) OR (bucketStart >= ? AND bucketStart < ?)`)
         .all(now.from, now.to, before.from, before.to).map(row => row.routerId)
       : [];
+    const agents = agentPart(db, now, before);
     return {
       ...base,
       router: routerPart(db, now, before, routerIds),
       devices: devicePart(db, now, before, routerIds),
-      agents: agentPart(db, now, before),
+      agents,
+      apps: appPart(db, now, before, agents),
     };
   };
 }
 
-module.exports = { MAX_LISTED, createVolumeChanges };
+module.exports = { MAX_LISTED, COMPARABLE_COVERAGE, coverageOf, createVolumeChanges };

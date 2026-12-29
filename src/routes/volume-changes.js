@@ -46,6 +46,8 @@ module.exports = function volumeChangesRoutes(ctx) {
         },
         agents: result.agents.filter(agent => enrolled.has(agent.agentId))
           .map(agent => ({ ...agent, hostName: enrolled.get(agent.agentId) })),
+        apps: result.apps.filter(app => enrolled.has(app.agentId))
+          .map(app => ({ ...app, hostName: enrolled.get(app.agentId) })),
       });
     } catch (error) {
       logger.error('[volume-changes] read failed:', error.message);

@@ -297,6 +297,9 @@ function openDvDetail(d) {
     ? mergeCandidatesCache.filter(c => c.deviceIdA === d.deviceId || c.deviceIdB === d.deviceId)
     : [];
 
+  // Counts by destination exist only for a device a router sees and no Agent covers.
+  document.getElementById('dv-detail-destinations').hidden = !d.mac || Boolean(d.agent);
+
   // P1-8: archive button label
   const archiveBtn = document.getElementById('dv-detail-archive');
   if (archiveBtn) {
@@ -431,6 +434,13 @@ document.getElementById('dv-detail-save').addEventListener('click', async () => 
   } finally {
     btn.disabled = false;
   }
+});
+
+document.getElementById('dv-detail-destinations').addEventListener('click', () => {
+  if (!dvDetailDevice?.mac) return;
+  window.dispatchEvent(new CustomEvent('egressview:destinations', {
+    detail: { mac: dvDetailDevice.mac, name: deviceName(dvDetailDevice) },
+  }));
 });
 
 document.getElementById('dv-detail-investigate').addEventListener('click', async () => {

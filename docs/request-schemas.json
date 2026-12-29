@@ -2795,6 +2795,347 @@
         ]
       }
     },
+    "GET /api/agents/app-destinations": {
+      "200": {
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "hostName": {
+            "type": "string"
+          },
+          "from": {
+            "type": "integer"
+          },
+          "to": {
+            "type": "integer"
+          },
+          "bucketMs": {
+            "type": "integer"
+          },
+          "recordedFrom": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "object",
+            "properties": {
+              "bytesOut": {
+                "type": "integer"
+              },
+              "bytesIn": {
+                "type": "integer"
+              },
+              "flows": {
+                "type": "integer"
+              },
+              "unsized": {
+                "type": "integer"
+              },
+              "privateBytesOut": {
+                "type": "integer"
+              },
+              "privateBytesIn": {
+                "type": "integer"
+              },
+              "owners": {
+                "type": "integer"
+              },
+              "addresses": {
+                "type": "integer"
+              },
+              "newOwners": {
+                "type": "null"
+              }
+            },
+            "required": [
+              "addresses",
+              "bytesIn",
+              "bytesOut",
+              "flows",
+              "newOwners",
+              "owners",
+              "privateBytesIn",
+              "privateBytesOut",
+              "unsized"
+            ]
+          },
+          "previous": {
+            "type": "object",
+            "properties": {
+              "state": {
+                "type": "string"
+              },
+              "bytesOut": {
+                "type": "null"
+              },
+              "bytesIn": {
+                "type": "null"
+              },
+              "flows": {
+                "type": "null"
+              }
+            },
+            "required": [
+              "bytesIn",
+              "bytesOut",
+              "flows",
+              "state"
+            ]
+          },
+          "sent": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "received": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "address": {
+                  "type": "string"
+                },
+                "threat": {
+                  "type": [
+                    "null",
+                    "object"
+                  ]
+                },
+                "source": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "bytesOut": {
+                  "type": "integer"
+                },
+                "bytesIn": {
+                  "type": "integer"
+                },
+                "flows": {
+                  "type": "integer"
+                },
+                "unsized": {
+                  "type": "integer"
+                },
+                "firstAt": {
+                  "type": "integer"
+                },
+                "lastAt": {
+                  "type": "integer"
+                },
+                "countries": {
+                  "type": "array"
+                },
+                "countryCount": {
+                  "type": "integer"
+                },
+                "orgs": {
+                  "type": "array"
+                },
+                "busy": {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "integer"
+                    },
+                    "to": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "from",
+                    "to"
+                  ]
+                },
+                "mostOfPeriod": {
+                  "type": "boolean"
+                },
+                "before": {
+                  "type": "null"
+                },
+                "targets": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "host": {
+                        "type": "null"
+                      },
+                      "address": {
+                        "type": "string"
+                      },
+                      "addresses": {
+                        "type": "integer"
+                      },
+                      "ports": {
+                        "type": "array",
+                        "items": {
+                          "type": "integer"
+                        }
+                      },
+                      "portCount": {
+                        "type": "integer"
+                      },
+                      "bytesOut": {
+                        "type": "integer"
+                      },
+                      "bytesIn": {
+                        "type": "integer"
+                      },
+                      "flows": {
+                        "type": "integer"
+                      },
+                      "unsized": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "address",
+                      "addresses",
+                      "bytesIn",
+                      "bytesOut",
+                      "flows",
+                      "host",
+                      "portCount",
+                      "ports",
+                      "unsized"
+                    ]
+                  }
+                },
+                "targetCount": {
+                  "type": "integer"
+                },
+                "network": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "deviceName": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                }
+              },
+              "required": [
+                "address",
+                "before",
+                "busy",
+                "bytesIn",
+                "bytesOut",
+                "countries",
+                "countryCount",
+                "deviceName",
+                "firstAt",
+                "flows",
+                "kind",
+                "lastAt",
+                "mostOfPeriod",
+                "name",
+                "network",
+                "orgs",
+                "source",
+                "targetCount",
+                "targets",
+                "threat",
+                "unsized"
+              ]
+            }
+          },
+          "rest": {
+            "type": "object",
+            "properties": {
+              "count": {
+                "type": "integer"
+              },
+              "bytesOut": {
+                "type": "integer"
+              },
+              "bytesIn": {
+                "type": "integer"
+              },
+              "flows": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "bytesIn",
+              "bytesOut",
+              "count",
+              "flows"
+            ]
+          }
+        },
+        "required": [
+          "agentId",
+          "app",
+          "bucketMs",
+          "entries",
+          "from",
+          "hostName",
+          "previous",
+          "received",
+          "recordedFrom",
+          "rest",
+          "sent",
+          "to",
+          "total"
+        ]
+      },
+      "400": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "404": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "500": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ]
+      }
+    },
     "GET /api/agents/details": {
       "200": {
         "type": "object",
@@ -5935,6 +6276,34 @@
         ]
       }
     },
+    "GET /api/device-destinations": {
+      "200": {
+        "type": "object",
+        "properties": {
+          "mac": {
+            "type": "string"
+          },
+          "recorded": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "mac",
+          "recorded"
+        ]
+      },
+      "400": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ]
+      }
+    },
     "GET /api/devices": {
       "200": {
         "type": "object",
@@ -6512,10 +6881,41 @@
                 "hostName"
               ]
             }
+          },
+          "apps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "processName": {
+                  "type": "string"
+                },
+                "bytesOut": {
+                  "type": "integer"
+                },
+                "beforeBytesOut": {
+                  "type": "integer"
+                },
+                "hostName": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "agentId",
+                "beforeBytesOut",
+                "bytesOut",
+                "hostName",
+                "processName"
+              ]
+            }
           }
         },
         "required": [
           "agents",
+          "apps",
           "beforeFrom",
           "beforeTo",
           "devices",

@@ -23,7 +23,7 @@ function switchView(view) {
   agentsMode = (view === 'agents');
   // Devices, notification-log and Agent views do not follow the period, so the time filter does not apply
   document.querySelector('.time-filter')
-    ?.classList.toggle('disabled', view === 'devices' || view === 'notif-log' || view === 'agents');
+    ?.classList.toggle('disabled', ['devices', 'notif-log', 'agents', 'destinations'].includes(view));
   document.getElementById('graph-container').classList.toggle('view-active', view === 'graph');
   document.getElementById('stats-container').classList.toggle('view-active', view === 'stats');
   document.getElementById('log-container').classList.toggle('view-active', view === 'log');
@@ -31,6 +31,8 @@ function switchView(view) {
   document.getElementById('notif-log-container').classList.toggle('view-active', view === 'notif-log');
   document.getElementById('ai-container').classList.toggle('view-active', view === 'ai');
   document.getElementById('agents-container')?.classList.toggle('view-active', view === 'agents');
+  // Opened from the other views, so it has no tab of its own (app-destinations.js).
+  document.getElementById('app-destinations-container')?.classList.toggle('view-active', view === 'destinations');
   document.getElementById('btn-graph').classList.toggle('active',     view === 'graph');
   document.getElementById('btn-stats').classList.toggle('active',     view === 'stats');
   document.getElementById('btn-log').classList.toggle('active',       view === 'log');
