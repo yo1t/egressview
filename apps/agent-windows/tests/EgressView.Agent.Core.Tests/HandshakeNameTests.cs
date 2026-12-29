@@ -17,6 +17,7 @@ internal static class HandshakeNameTests
     {
         ReadsTheMessage(assert);
         ReadsPackets(assert);
+        CountsWhy(assert);
         SurvivesAnything(assert);
         MatchesConnections(assert);
         KeepsAndSends(assert, directory);
@@ -53,7 +54,7 @@ internal static class HandshakeNameTests
         reader = new HandshakeReader();
         byte[][] whole = [Tcp(51000, 999, 0x02, []), Tcp(51000, 1000, 0x10, records.AsSpan(0, 400).ToArray()), Tcp(51000, 1400, 0x18, records.AsSpan(400).ToArray())];
         var names = new[] { whole[0], whole[2], whole[0], whole[1], whole[2], whole[0], whole[1], whole[2] }.Select((packet, i) => Send(reader, packet, At.AddMilliseconds(i))).ToArray();
-        assert(names.Count(name => name is not null) == 1 && names[3]!.StartedAt == At && reader is { Read: 1, Waiting: 0 }, "a message pieced together from two streams is read once");
+        assert(names.Count(name => name is not null) == 1 && names[3]!.StartedAt == At && reader is { Counts: { Read: 1, Missed: 0 }, Waiting: 0 }, "a message pieced together from two streams is read once");
         Send(reader, Tcp(51000, 4999, 0x02, []), At.AddSeconds(1));
         assert(Send(reader, Tcp(51000, 5000, 0x18, records), At.AddSeconds(1)) is not null, "the port used again is another connection");
 
@@ -77,13 +78,60 @@ internal static class HandshakeNameTests
         Send(reader, Tcp(50000, 999, 0x02, []), At);
         assert(Send(reader, Tcp(50000, 1000, 0x18, records, port: 8443), At) is null, "another port is not looked at");
         for (var i = 0; i < HandshakeReader.MaximumPending + 50; i++) Send(reader, Tcp(1000 + i, 999, 0x02, []), At);
-        assert(reader.Waiting == HandshakeReader.MaximumPending && reader.Missed > 0, "a flood of openings is bounded");
+        assert(reader.Waiting == HandshakeReader.MaximumPending && reader.Counts.TooMany == 50, "a flood of openings is bounded");
         Send(reader, Tcp(60000, 999, 0x02, []), At.AddSeconds(30));
         assert(reader.Waiting == 1, "and let go after ten seconds");
 
         assert(HandshakeNameRules.Clean("WWW.Example.org.") == "www.example.org", "a name is kept as DNS writes it");
         foreach (var refused in new[] { "localhost", "192.0.2.1", "a b.example", "<b>.example", "a..example", "", new string('a', 260) + ".example", "cloudflare-ech.com", "public.tls-ech.dev" })
             assert(HandshakeNameRules.Clean(refused) is null, $"not a destination's name: {refused[..Math.Min(20, refused.Length)]}");
+    }
+
+    /// Every connection seen to open is counted once, for what became of it.
+    private static void CountsWhy(Action<bool, string> assert)
+    {
+        var records = Records(Hello("www.example.org"));
+        var reader = new HandshakeReader();
+        void Is(HandshakeCounts expected, string what) => assert(reader.Counts == expected, $"{what}: {reader.Counts}");
+        void Open(int port) { Send(reader, Tcp(port, 999, 0x02, []), At); Send(reader, Tcp(port, 999, 0x02, []), At); }
+
+        Open(50000); Open(50001); Open(50002); Open(50003); Open(50004); Open(50005);
+        Send(reader, Tcp(50000, 1000, 0x18, records), At);
+        Send(reader, Tcp(50001, 1000, 0x18, Records(Hello(null))), At);
+        Send(reader, Tcp(50002, 1000, 0x18, Records(Hello("cloudflare-ech.com"))), At);
+        Send(reader, Tcp(50003, 1000, 0x18, Encoding.ASCII.GetBytes("GET / HTTP/1.1")), At);
+        Send(reader, Tcp(50004, 1000, 0x18, records.AsSpan(0, 400).ToArray()), At);
+        var sofar = new HandshakeCounts(Named: 1, NoName: 1, HiddenName: 1, NotTls: 1);
+        Is(sofar, "read at once");
+        reader.Expire(At.AddSeconds(9));
+        Is(sofar, "the others have ten seconds");
+        reader.Expire(At.AddSeconds(11));
+        Is(sofar with { CutShort = 1, OpenedOnly = 1 }, "cut short, and never used");
+        assert(reader.Waiting == 0 && reader.Counts is { Read: 3, Missed: 1 }, "a connection that sent nothing was not missed");
+        Send(reader, Tcp(50005, 999, 0x10, [0]), At.AddSeconds(50));
+        Is(sofar with { CutShort = 1, OpenedOnly = 1 }, "keeping a connection alive is not sending");
+        Send(reader, Tcp(50005, 1000, 0x18, records), At.AddSeconds(60));
+        Send(reader, Tcp(50005, 1000, 0x18, records), At.AddSeconds(60));
+        Is(sofar with { CutShort = 1, SentLate = 1 }, "one that sends later was, once");
+
+        // QUIC sends its first packets again until the server answers.
+        reader = new HandshakeReader();
+        var hello = Hello("quic.example.org");
+        var half = Udp(50002, Initial(1, 0, Crypto(hello, 0, 900)), false);
+        Send(reader, half, At);
+        Send(reader, Udp(50002, Initial(1, 1, Crypto(hello, 900, hello.Length - 900)), false), At);
+        Send(reader, half, At.AddSeconds(1));
+        reader.Expire(At.AddSeconds(12));
+        Send(reader, half, At.AddSeconds(13));
+        reader.Expire(At.AddSeconds(25));
+        Is(new(Named: 1), "a packet sent again is not another connection");
+        assert(new HandshakeCounts(1, 2, 3, 4, 5, 6, 7, 8) + new HandshakeCounts(10, 20, 30, 40, 50, 60, 70, 80) == new HandshakeCounts(11, 22, 33, 44, 55, 66, 77, 88), "counts add up");
+
+        // What is said of it is numbers, under these names.
+        var said = System.Text.Json.JsonSerializer.SerializeToElement(DiagnosticsReport.Describe(new ConnectionNamesStatus(true, "reading", null, new(1, 2, 3, 4, 5, 6, 7, 8), new(Named: 9), 9, 0)));
+        assert(said.GetProperty("read").GetInt64() == 15 && said.GetProperty("missed").GetInt64() == 21 && said.GetProperty("given").GetInt64() == 9
+            && string.Join(' ', said.GetProperty("tcp").EnumerateObject().Select(item => $"{item.Name}={item.Value}")) == "named=1 hiddenName=2 noName=3 notTls=4 openedOnly=5 sentLate=6 cutShort=7 tooMany=8"
+            && said.GetProperty("quic").GetProperty("named").GetInt64() == 9, "the diagnostics say why");
     }
 
     /// Whatever arrives, nothing is thrown and nothing is kept for long.
@@ -111,6 +159,9 @@ internal static class HandshakeNameTests
         assert(table.Resolve(Observed(At.AddMilliseconds(-200))) == "one.example" && table.Resolve(Observed(At.AddMinutes(4))) == "one.example", "the connection's own name");
         assert(table.Resolve(Observed(At.AddMinutes(6))) == "two.example", "the port used again has the later connection's name");
         assert(table.Resolve(Observed(At.AddMinutes(-1))) is null, "nothing before it opened");
+        assert(table.Given == 1, "a name is counted once, when its connection has it");
+        table.Add(new("TCP", "10.0.0.5", 50000, "203.0.113.9", At.AddMinutes(8), "two.example"));
+        assert(table.Resolve(Observed(At.AddMinutes(9))) == "two.example" && table.Given == 2, "and again for the next connection to the same place");
         assert(table.Resolve(Observed(At) with { Protocol = "UDP" }) is null && table.Resolve(Observed(At) with { LocalPort = 50001 }) is null
             && table.Resolve(Observed(At) with { RemoteAddress = "203.0.113.10" }) is null && table.Resolve(Observed(At) with { LocalAddress = "10.0.0.6" }) is null,
             "another connection does not get it");

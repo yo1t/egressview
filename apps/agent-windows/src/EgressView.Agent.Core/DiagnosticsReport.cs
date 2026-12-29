@@ -6,7 +6,7 @@ namespace EgressView.Agent.Core;
 
 /// Reading names from the first message of a connection (P3-227): whether it
 /// is on, what it is doing, and counts. No name and no address.
-public sealed record ConnectionNamesStatus(bool Enabled, string State, string? Failure, long Read, long Missed, long PacketsLost);
+public sealed record ConnectionNamesStatus(bool Enabled, string State, string? Failure, HandshakeCounts Tcp, HandshakeCounts Quic, long Given, long PacketsLost);
 
 public static class DiagnosticsReport
 {
@@ -50,8 +50,13 @@ public static class DiagnosticsReport
         });
     }
 
-    private static object? Describe(ConnectionNamesStatus? names) => names is null ? null
-        : new { enabled = names.Enabled, state = names.State, failure = names.Failure, read = names.Read, missed = names.Missed, packetsLost = names.PacketsLost };
+    internal static object? Describe(ConnectionNamesStatus? names) => names is null ? null
+        : new { enabled = names.Enabled, state = names.State, failure = names.Failure, read = names.Tcp.Read + names.Quic.Read, missed = names.Tcp.Missed + names.Quic.Missed,
+            packetsLost = names.PacketsLost, given = names.Given, tcp = Describe(names.Tcp), quic = Describe(names.Quic) };
+
+    /// Why a connection has no name, in numbers alone.
+    private static object Describe(HandshakeCounts counts) => new { named = counts.Named, hiddenName = counts.HiddenName, noName = counts.NoName, notTls = counts.NotTls,
+        openedOnly = counts.OpenedOnly, sentLate = counts.SentLate, cutShort = counts.CutShort, tooMany = counts.TooMany };
 
     private static object? SafeLatestAnomaly(ObservationStore store)
     {
