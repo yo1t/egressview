@@ -3514,9 +3514,13 @@ public partial class MainWindow : Window
             var unchanged = AiModelChoice.ItemsSource is IEnumerable<string> existing && existing.SequenceEqual(models);
             if (!unchanged && !AiModelChoice.IsDropDownOpen)
             {
+                // Filling the list is not a change to a setup that works.
+                var wasLoading = loadingSettings; loadingSettings = true;
                 AiModelChoice.ItemsSource = models;
                 AiModelChoice.Text = chosen.Length > 0 ? chosen : models.FirstOrDefault() ?? string.Empty;
+                loadingSettings = wasLoading;
             }
+            RefreshAiPickers();
             if (models.Count == 0) AiSettingsStatus.Text = LocalizationManager.Text("OllamaNoModels");
             else if (!AgentSettings.AiEnabled(AiProviderKind.Ollama.ToString()))
                 AiSettingsStatus.Text = string.Format(LocalizationManager.Text("OllamaModelsFound"), models.Count);
@@ -3563,7 +3567,9 @@ public partial class MainWindow : Window
     { if (SelectedAiProvider() == AiProviderKind.Ollama) InvalidateSelectedAiConfiguration(); }
     private void AiCloudConsent_Unchecked(object sender, RoutedEventArgs e) => InvalidateSelectedAiConfiguration();
 
-    private async void SaveTestAi_Click(object sender, RoutedEventArgs e)
+    private async void SaveTestAi_Click(object sender, RoutedEventArgs e) => await SaveTestAiAsync();
+
+    private async Task SaveTestAiAsync()
     {
         if (SelectedAiProvider() == AiProviderKind.Bedrock) { await SaveTestBedrockAsync(); return; }
         var provider = SelectedAiProvider();
@@ -3640,10 +3646,14 @@ public partial class MainWindow : Window
         if (AiProviderStatus is null || AiConversation is null) return;
         if (periodNoteFor != activeConversationId) ShowPeriodNote(null);
         var provider = SelectedAiProvider();
-        AiProviderStatus.Text = BedrockNeedsSignIn ? LocalizationManager.Text("AwsSignInRequired")
+        if (AgentSettings.AiEnabled(provider.ToString()) && !switchingAi) aiPickerNote = null;
+        var pickerNote = AiPickerNote;
+        AiProviderBadge.SetResourceReference(Border.BackgroundProperty, pickerNote is null || switchingAi ? "SurfaceSecondaryBrush" : "WarningSoftBrush");
+        AiProviderStatus.ToolTip = pickerNote;
+        AiProviderStatus.Text = pickerNote ?? (BedrockNeedsSignIn ? LocalizationManager.Text("AwsSignInRequired")
             : AgentSettings.AiEnabled(provider.ToString())
             ? string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("AiReady"), ProviderName(provider), AgentSettings.AiModel(provider.ToString()))
-            : LocalizationManager.Text("AiOffNotSent");
+            : LocalizationManager.Text("AiOffNotSent"));
         // Asking sends at once, so who gets it is said where it is asked.
         AiAskHint.Text = provider == AiProviderKind.Ollama || !AgentSettings.AiEnabled(provider.ToString()) ? LocalizationManager.Text("AiConversationHint")
             : string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("AiConversationHintCloudFormat"), ProviderName(provider));
@@ -3662,6 +3672,7 @@ public partial class MainWindow : Window
         AiConversation.Visibility = messages.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         AiConversationEmptyNote.Visibility = messages.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         RefreshAiBedrockSignIn();
+        RefreshAiPickers();
     }
 
     private void AiConversationChoice_SelectionChanged(object sender, SelectionChangedEventArgs e)

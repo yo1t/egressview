@@ -46,6 +46,7 @@ centre of this page.
 | **`download.maxmind.com`** | **Only if you enable the country table** | Your MaxMind account ID and licence key. **No observed destination is sent** | The GeoLite2-Country database |
 | **`ipwho.is`** | **Only if you choose "Ask the Hub, then ipwho.is"** | **The IP addresses of destinations you observed**, at most 500 a day | The country and coordinates for that address |
 | **`api.openai.com` / `api.anthropic.com`** | **Only if you allow a cloud AI provider in Settings, and only when you ask (up to 0.1.225, only after you also confirm each question)** | The bounded preview shown on screen, your question, and conversation context | The answer |
+| **`oidc.<region>.amazonaws.com`, `portal.sso.<region>.amazonaws.com`, `bedrock.<region>.amazonaws.com`, `bedrock-runtime.<region>.amazonaws.com`** | Only if you choose Amazon Bedrock: signing in, listing accounts, roles and models, Save and test (from 0.1.231 also by itself when you change the Region or model on the Insights tab after agreeing to send), and each question you ask | For a question: the bounded preview shown on screen, your question, and conversation context. Signing in, listing and testing send no observation data | The sign-in, the lists, the answer |
 
 These are service categories, not an allowlist of every network hostname:
 downloads can redirect to a CDN. Report an unexpected connection so its

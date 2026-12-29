@@ -210,8 +210,13 @@ internal static class AgentSettings
         double.TryParse(Read(name), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var value)
             && value >= minimum && value <= maximum ? value : fallback;
 
+    /// Stands in for the registry while render-check drives the window, so a
+    /// check never reads or changes this user's own settings.
+    internal static Dictionary<string, string>? Substitute { get; set; }
+
     private static string? Read(string name)
     {
+        if (Substitute is { } substitute) return substitute.GetValueOrDefault(name);
         try { return Registry.CurrentUser.OpenSubKey(KeyPath)?.GetValue(name)?.ToString(); }
         catch { return null; }
     }
@@ -220,6 +225,7 @@ internal static class AgentSettings
 
     private static void Write(string name, string value)
     {
+        if (Substitute is { } substitute) { substitute[name] = value; return; }
         try { Registry.CurrentUser.CreateSubKey(KeyPath).SetValue(name, value); }
         catch { /* A locked-down profile must not stop monitoring or the UI. */ }
     }

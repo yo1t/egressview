@@ -24,7 +24,7 @@ public enum AwsFailureKind
 {
     InvalidStartUrl, InvalidRegion, IdentityCenterNotFound, InvalidModel, InvalidResponse, ResponseTooLarge,
     SignInRequired, SignInExpired, SignInDenied, SignInTimedOut,
-    CredentialsExpired, RoleDenied, AccessDenied, Rejected, Throttled, OutputLimitReached, Empty, HttpStatus, Timeout,
+    CredentialsExpired, RoleDenied, AccessDenied, ModelNotEnabled, Rejected, Throttled, OutputLimitReached, Empty, HttpStatus, Timeout,
 }
 
 public sealed class AwsException(AwsFailureKind kind, string reason = "", int? statusCode = null, int? tokens = null)

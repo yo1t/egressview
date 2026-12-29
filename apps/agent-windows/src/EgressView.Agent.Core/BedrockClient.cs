@@ -45,6 +45,23 @@ public sealed record BedrockCatalog(IReadOnlyList<string> Models, IReadOnlySet<s
         .OrderBy(item => item.Model, StringComparer.Ordinal).ThenBy(item => item.Rank).ThenBy(item => item.Geography, StringComparer.Ordinal)
         .Select(item => item.Id)];
 
+    /// From the narrowest place a model can run in to the widest.
+    private static readonly string[] Widening = ["", "jp.", "au.", "in.", "us.", "us-gov.", "eu.", "apac.", "global."];
+
+    /// The id under which this Region offers the same model: jp.X in Tokyo is
+    /// us.X in Virginia. The narrowest place comes first. Never global. unless
+    /// it was already: where the data is processed must not widen without the
+    /// person choosing it. Null when the model is not offered. As on the Mac.
+    public string? Counterpart(string model)
+    {
+        if (Models.Contains(model)) return model;
+        static (string Geography, string Model) Split(string id) =>
+            KnownGeographies.FirstOrDefault(geography => id.StartsWith(geography, StringComparison.Ordinal)) is { } found ? (found, id[found.Length..]) : ("", id);
+        var wanted = Split(model);
+        return Models.Where(id => Split(id).Model == wanted.Model && (wanted.Geography == "global." || Split(id).Geography != "global."))
+            .MinBy(id => Array.IndexOf(Widening, Split(id).Geography));
+    }
+
     /// The one to offer first, as the Mac does: Claude Sonnet, then Ergo,
     /// then Nova Pro, else the first listed.
     public string? Preferred()
@@ -265,6 +282,9 @@ public sealed class BedrockClient(AwsHttp http, Func<DateTimeOffset>? now = null
             {
                 (_, "ExpiredTokenException") or (_, "UnrecognizedClientException") or (HttpStatusCode.Unauthorized, _)
                     => new AwsException(AwsFailureKind.CredentialsExpired),
+                // Named only when enabling a third-party model failed. A role that
+                // lacks bedrock:InvokeModel gets a reason without these actions.
+                _ when reason.Contains("aws-marketplace:", StringComparison.Ordinal) => new AwsException(AwsFailureKind.ModelNotEnabled, reason),
                 (HttpStatusCode.Forbidden, _) or (_, "AccessDeniedException") => new AwsException(AwsFailureKind.AccessDenied, reason),
                 (HttpStatusCode.TooManyRequests, _) or (_, "ThrottlingException") or (_, "ServiceQuotaExceededException")
                     => new AwsException(AwsFailureKind.Throttled),
@@ -287,6 +307,7 @@ public sealed class BedrockClient(AwsHttp http, Func<DateTimeOffset>? now = null
         var text = Regex.Replace(message, "arn:aws[a-z-]*:[^\\s\"',)]+", "<arn>");
         text = Regex.Replace(text, "\\b[0-9]{12}\\b", "<account>");
         text = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        return text.Length > 300 ? text[..299] + "…" : text;
+        // AWS's explanations run past 300 characters, and what to do comes last.
+        return text.Length > 800 ? text[..799] + "…" : text;
     }
 }

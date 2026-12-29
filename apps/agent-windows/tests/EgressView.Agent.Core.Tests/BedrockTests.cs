@@ -292,6 +292,21 @@ static class BedrockTests
         Assert(refusedAccess is { Kind: AwsFailureKind.AccessDenied } && refusedAccess.Reason.Contains("<arn>")
                && !refusedAccess.Reason.Contains("123456789012") && refusedAccess.Reason.Contains("bedrock:InvokeModel"),
             "an access refusal keeps AWS's reason without the ARN or account id");
+        // What AWS answers when nobody has enabled a third-party model yet.
+        const string NotEnabled = "Model access is denied due to IAM user or service role is not authorized to perform the required AWS Marketplace actions "
+            + "(aws-marketplace:ViewSubscriptions, aws-marketplace:Subscribe) to enable access to this model. Refer to the Amazon Bedrock documentation for further details. "
+            + "Your AWS Marketplace subscription for this model cannot be completed at this time. If you recently fixed this issue, try again after 2 minutes.";
+        Assert(await BedrockFailure(403, System.Text.Json.JsonSerializer.Serialize(new { message = NotEnabled }), "AccessDeniedException") is { Kind: AwsFailureKind.ModelNotEnabled, Reason: NotEnabled },
+            "a model nobody has enabled yet is told apart from a missing permission, with all of AWS's words");
+        Assert(BedrockClient.Scrub(new string('x', 5_000)).Length == 800, "a long reason is still cut");
+
+        // The same model in another Region, as on the Mac.
+        static string? Counterpart(string model, params string[] models) => new BedrockCatalog(models, new HashSet<string>()).Counterpart(model);
+        Assert(Counterpart("jp.a.x", "global.a.x", "us.a.x", "us.a.y") == "us.a.x" && Counterpart("us.a.x", "apac.a.x", "jp.a.x", "global.a.x") == "jp.a.x"
+               && Counterpart("eu.a.x", "a.x", "us.a.x") == "a.x" && Counterpart("global.a.x", "a.x", "global.a.x") == "global.a.x",
+            "a model is found again in another Region, in the narrowest place it can run in");
+        Assert(Counterpart("jp.a.x", "global.a.x", "us.a.y") is null && Counterpart("arn:aws:bedrock:us-east-1:1:inference-profile/us.a.x", "us.a.x") is null,
+            "a change of Region never widens to global by itself");
         Assert((await BedrockFailure(403, """{"message":"The security token included in the request is expired"}""", "ExpiredTokenException"))?.Kind == AwsFailureKind.CredentialsExpired
                && (await BedrockFailure(429, "{}"))?.Kind == AwsFailureKind.Throttled
                && (await BedrockFailure(404, """{"message":"Model not found"}"""))?.Kind == AwsFailureKind.Rejected
