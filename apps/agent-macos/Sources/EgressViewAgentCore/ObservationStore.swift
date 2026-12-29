@@ -1663,18 +1663,54 @@ public final class ObservationStore: @unchecked Sendable {
     /// Individual sessions, newest first. Only the traffic-log table needs
     /// these, and only within the raw window.
     ///
-    /// With an application in `filter`, the newest of that application, however
-    /// far back they are; the rest of the filter is not looked at. Filtering the newest 500 of all left nothing of an app that
-    /// had been quiet for a while.
+    /// With a filter, the newest that match it, however far back in the period
+    /// they are. Filtering the newest 500 of all left nothing of an app, a
+    /// destination or a port that had been quiet for a while, and an empty
+    /// table reads as "it never happened".
+    ///
+    /// `grouping` is how destinations are shown, because that is the text the
+    /// destination filter is typed against.
     public func observations(
-        since: Date? = nil, limit: Int = 500, filter: ConnectionLogFilter = ConnectionLogFilter()
+        since: Date? = nil, limit: Int = 500, filter: ConnectionLogFilter = ConnectionLogFilter(),
+        grouping: DestinationGrouping = .name
     ) throws -> [ConnectionObservation] {
-        try lock.withLock {
-            guard !filter.application.isEmpty else {
-                return try newestObservations(from: since?.timeIntervalSince1970, until: nil, limit: limit, filter: nil)
+        guard filter.isActive else {
+            return try lock.withLock {
+                try newestObservations(from: since?.timeIntervalSince1970, until: nil, limit: limit, match: nil)
             }
-            return try newestObservations(of: filter, since: since?.timeIntervalSince1970, limit: limit)
         }
+        return try newestObservations(
+            matching: LogMatch(filter: filter, grouping: grouping),
+            since: since?.timeIntervalSince1970, limit: limit
+        )
+    }
+
+    /// The countries, and the networks that have none, that this period went
+    /// to: what the log's country menu offers. Taken from the newest rows
+    /// alone, it left out the rare country one would open the menu for.
+    public func countryKeys(since: Date) throws -> Set<String> {
+        let addresses = try lock.withLock { () -> [String] in
+            let watermark = try scalarDouble("SELECT folded_through FROM chart_hourly_state") ?? 0
+            let statement = try prepare("""
+            SELECT remote_address FROM chart_hourly WHERE hour_start >= ?1 AND hour_start < ?2
+            UNION
+            SELECT remote_address FROM observations WHERE last_observed_at >= ?3
+            """)
+            defer { sqlite3_finalize(statement) }
+            let from = since.timeIntervalSince1970
+            sqlite3_bind_double(statement, 1, (from / 3600).rounded(.down) * 3600)
+            sqlite3_bind_double(statement, 2, watermark)
+            sqlite3_bind_double(statement, 3, max(from, watermark))
+            var found: [String] = []
+            while sqlite3_step(statement) == SQLITE_ROW { found.append(text(statement, 0) ?? "") }
+            return found
+        }
+        var keys = Set<String>()
+        var located: [String] = []
+        for address in addresses {
+            if let name = NonPublicAddress.networkName(address) { keys.insert(name) } else { located.append(address) }
+        }
+        return keys.union(try countryCodes(forAddresses: located).values)
     }
 
     /// The connections behind one record an AI answer named (P3-219): the
@@ -1733,90 +1769,169 @@ public final class ObservationStore: @unchecked Sendable {
         return result
     }
 
-    /// The newest rows of one application, without reading every row of the
+    /// A log filter, with what it has already decided remembered: each
+    /// application and each destination is compared once, not once per row.
+    private final class LogMatch {
+        let filter: ConnectionLogFilter
+        let grouping: DestinationGrouping
+        private var applications: [String: Bool] = [:]
+        private var destinations: [String: [String: Bool]] = [:]
+
+        init(filter: ConnectionLogFilter, grouping: DestinationGrouping) {
+            self.filter = filter
+            self.grouping = grouping
+        }
+
+        var asksForApplication: Bool { !filter.application.isEmpty }
+        var asksForDestination: Bool { !filter.destination.isEmpty || filter.asksForCountry }
+
+        /// What a row says of itself. Bound by `bindOwnColumns`.
+        var ownColumns: [String] {
+            var conditions: [String] = []
+            if filter.networkProtocol != nil { conditions.append("network_protocol = ?") }
+            if filter.collector != nil { conditions.append("collector = ?") }
+            // The beginning of the number, as typed. Not LIKE: "%" is not a port.
+            if !filter.port.isEmpty {
+                conditions.append("substr(CAST(remote_port AS TEXT), 1, \(filter.port.count)) = ?")
+            }
+            switch filter.volume {
+            case .any: break
+            case .measured: conditions.append("(bytes_in IS NOT NULL OR bytes_out IS NOT NULL)")
+            case .unmeasured: conditions.append("bytes_in IS NULL AND bytes_out IS NULL")
+            }
+            return conditions
+        }
+
+        var ownValues: [String] {
+            [filter.networkProtocol?.rawValue, filter.collector?.rawValue, filter.port.isEmpty ? nil : filter.port]
+                .compactMap { $0 }
+        }
+
+        func application(_ name: String, processID: Int32) -> Bool {
+            guard !name.isEmpty else { return filter.matchesApplication(processName: name, processID: processID) }
+            if let known = applications[name] { return known }
+            let verdict = filter.matchesApplication(processName: name, processID: processID)
+            applications[name] = verdict
+            return verdict
+        }
+
+        /// An hour's total for unnamed processes stands for all of them, shown
+        /// as "PID n". Typed text can only match that if it is made of those
+        /// characters.
+        func foldedApplication(_ name: String) -> Bool {
+            guard name.isEmpty else { return application(name, processID: 0) }
+            if let chosen = filter.chosenApplication { return chosen.hasPrefix("PID ") }
+            return filter.application.lowercased().allSatisfy { "pid 0123456789".contains($0) }
+        }
+
+        func destination(
+            hostname: String, address: String, countryCode: (String) throws -> String?
+        ) rethrows -> Bool {
+            if let known = destinations[address]?[hostname] { return known }
+            let shown = ConnectionLogFilter.destinationText(hostname: hostname, address: address, grouping: grouping)
+            var verdict = filter.matchesDestination(shown)
+            if verdict, filter.asksForCountry {
+                verdict = filter.matchesCountry(try NonPublicAddress.networkName(address) ?? countryCode(address))
+            }
+            destinations[address, default: [:]][hostname] = verdict
+            return verdict
+        }
+    }
+
+    /// The newest rows that match a filter, without reading every row of the
     /// period.
     ///
     /// Reading the whole period and comparing each name took 0.3 to 1 s for an
     /// application that had not been seen for weeks, with the store locked, and
-    /// the log asks again every five seconds (P3-212). `chart_hourly` already
-    /// says in which hours each name was seen, so only those hours are read:
-    /// the raw rows after the fold watermark first, then the folded hours,
-    /// newest first, until the limit is reached. A row stored in an hour after
-    /// that hour was folded is not in `chart_hourly` either, so the chart and
-    /// this list leave out the same rows.
+    /// the log asks again every few seconds (P3-212). `chart_hourly` already
+    /// says in which hours each application and destination was seen, so only
+    /// those hours are read: the raw rows after the fold watermark first, then
+    /// the folded hours, newest first, until the limit is reached. A row stored
+    /// in an hour after that hour was folded is not in `chart_hourly` either,
+    /// so the chart and this list leave out the same rows.
+    ///
+    /// The port, protocol, volume and collection method are only in the rows
+    /// themselves; with nothing else to go by, every hour is read. The lock is
+    /// taken a day at a time, so that collection does not wait for a month.
     private func newestObservations(
-        of filter: ConnectionLogFilter, since: Double?, limit: Int
+        matching match: LogMatch, since: Double?, limit: Int
     ) throws -> [ConnectionObservation] {
-        let watermark = try scalarDouble("SELECT folded_through FROM chart_hourly_state") ?? 0
-        var rows = try newestObservations(
-            from: max(since ?? 0, watermark), until: nil, limit: limit, filter: filter
-        )
-        let names = try chartNames(matching: filter, since: since, before: watermark)
-        guard rows.count < limit, !names.isEmpty else { return rows }
-
-        let placeholders = Array(repeating: "?", count: names.count).joined(separator: ",")
-        let statement = try prepare("""
-        SELECT DISTINCT hour_start FROM chart_hourly
-        WHERE hour_start >= ? AND hour_start < ? AND process_name IN (\(placeholders))
-        ORDER BY hour_start DESC
-        """)
-        defer { sqlite3_finalize(statement) }
-        sqlite3_bind_double(statement, 1, ((since ?? 0) / 3600).rounded(.down) * 3600)
-        sqlite3_bind_double(statement, 2, watermark)
-        for (offset, name) in names.enumerated() {
-            sqlite3_bind_text(statement, Int32(offset + 3), name, -1, SQLITE_TRANSIENT)
-        }
-        // Stepped one hour at a time: a busy application fills the limit in
-        // its newest hour, and the rest of the list is never read.
-        while rows.count < limit, sqlite3_step(statement) == SQLITE_ROW {
-            let hour = sqlite3_column_double(statement, 0)
-            rows += try newestObservations(
-                from: max(hour, since ?? 0), until: hour + 3600,
-                limit: limit - rows.count, filter: filter
+        let (watermark, oldestHour, newest) = try lock.withLock {
+            let watermark = try scalarDouble("SELECT folded_through FROM chart_hourly_state") ?? 0
+            return (
+                watermark,
+                try scalarDouble("SELECT MIN(hour_start) FROM chart_hourly"),
+                try newestObservations(from: max(since ?? 0, watermark), until: nil, limit: limit, match: match)
             )
+        }
+        var rows = newest
+        guard let oldestHour else { return rows }
+        let firstHour = max(oldestHour, ((since ?? 0) / 3600).rounded(.down) * 3600)
+        var end = watermark
+        while rows.count < limit, end > firstHour {
+            let start = max(firstHour, end - 86_400)
+            try lock.withLock {
+                for span in try foldedSpans(matching: match, from: start, to: end) where rows.count < limit {
+                    rows += try newestObservations(
+                        from: max(span.lowerBound, since ?? 0), until: span.upperBound,
+                        limit: limit - rows.count, match: match
+                    )
+                }
+            }
+            end = start
         }
         return rows
     }
 
-    /// The names in `chart_hourly` that the application filter can match. A
-    /// picked name needs no search. Rows without a name are shown as "PID n"
-    /// and folded as "", so "" stands for all of them.
-    private func chartNames(
-        matching filter: ConnectionLogFilter, since: Double?, before watermark: Double
-    ) throws -> [String] {
-        if let chosen = filter.chosenApplication {
-            return chosen.hasPrefix("PID ") ? [chosen, ""] : [chosen]
-        }
+    /// The folded hours in `[from, to)` that can hold a match, newest first.
+    private func foldedSpans(matching match: LogMatch, from: Double, to: Double) throws -> [Range<Double>] {
+        guard match.asksForApplication || match.asksForDestination else { return [from..<to] }
         let statement = try prepare("""
-        SELECT DISTINCT process_name FROM chart_hourly WHERE hour_start >= ? AND hour_start < ?
+        SELECT DISTINCT hour_start,
+               \(match.asksForApplication ? "process_name" : "''"),
+               \(match.asksForDestination ? "remote_address, remote_hostname" : "'', ''")
+        FROM chart_hourly WHERE hour_start >= ? AND hour_start < ?
         """)
         defer { sqlite3_finalize(statement) }
-        sqlite3_bind_double(statement, 1, ((since ?? 0) / 3600).rounded(.down) * 3600)
-        sqlite3_bind_double(statement, 2, watermark)
-        // Typed text can only match "PID n" if it is made of those characters.
-        let couldNamePID = filter.application.lowercased().allSatisfy { "pid 0123456789".contains($0) }
-        var names: [String] = []
+        sqlite3_bind_double(statement, 1, from)
+        sqlite3_bind_double(statement, 2, to)
+        var hours = Set<Double>()
         while sqlite3_step(statement) == SQLITE_ROW {
-            let name = text(statement, 0) ?? ""
-            if name.isEmpty ? couldNamePID : filter.matchesApplication(processName: name, processID: 0) {
-                names.append(name)
-            }
+            let hour = sqlite3_column_double(statement, 0)
+            guard !hours.contains(hour) else { continue }
+            if match.asksForApplication, !match.foldedApplication(text(statement, 1) ?? "") { continue }
+            if match.asksForDestination, try !match.destination(
+                hostname: text(statement, 3) ?? "", address: text(statement, 2) ?? "",
+                countryCode: countryCodeLocked
+            ) { continue }
+            hours.insert(hour)
         }
-        return names
+        return hours.sorted(by: >).map { $0..<($0 + 3600) }
     }
 
-    /// Rows in `[from, until)`, newest first, keeping only those the
-    /// application filter passes when one is given.
+    private func countryCodeLocked(_ address: String) throws -> String? {
+        let statement = try prepare("SELECT country_code FROM geo_locations WHERE ip = ?")
+        defer { sqlite3_finalize(statement) }
+        bindText(statement, 1, address)
+        return sqlite3_step(statement) == SQLITE_ROW ? text(statement, 0) : nil
+    }
+
+    /// Rows in `[from, until)`, newest first, keeping only the matching ones
+    /// when there is something to match.
     private func newestObservations(
-        from: Double?, until: Double?, limit: Int, filter: ConnectionLogFilter?
+        from: Double?, until: Double?, limit: Int, match: LogMatch?
     ) throws -> [ConnectionObservation] {
-        var sql = "SELECT *, process_name, process_id FROM observations"
         var conditions: [String] = []
         if from != nil { conditions.append("last_observed_at >= ?") }
         if until != nil { conditions.append("last_observed_at < ?") }
-        if !conditions.isEmpty { sql += " WHERE " + conditions.joined(separator: " AND ") }
-        sql += " ORDER BY last_observed_at DESC LIMIT ?"
-        let statement = try prepare(sql)
+        conditions += match?.ownColumns ?? []
+        // Compared here rather than in SQL, so SQL cannot count them.
+        let comparesHere = match.map { $0.asksForApplication || $0.asksForDestination } ?? false
+        let statement = try prepare("""
+        SELECT *, process_name, process_id, remote_address, remote_hostname FROM observations
+        \(conditions.isEmpty ? "" : "WHERE " + conditions.joined(separator: " AND "))
+        ORDER BY last_observed_at DESC LIMIT ?
+        """)
         defer { sqlite3_finalize(statement) }
         var index: Int32 = 1
         for bound in [from, until] {
@@ -1824,21 +1939,23 @@ public final class ObservationStore: @unchecked Sendable {
             sqlite3_bind_double(statement, index, bound)
             index += 1
         }
-        sqlite3_bind_int64(statement, index, filter == nil ? Int64(max(0, limit)) : -1)
+        for value in match?.ownValues ?? [] {
+            bindText(statement, index, value)
+            index += 1
+        }
+        sqlite3_bind_int64(statement, index, comparesHere ? -1 : Int64(max(0, limit)))
 
-        // Each name is compared once, not once for each of its rows.
-        let nameColumn = sqlite3_column_count(statement) - 2
-        var verdicts: [String: Bool] = [:]
+        let extra = sqlite3_column_count(statement) - 4
         var rows: [ConnectionObservation] = []
         while rows.count < limit, sqlite3_step(statement) == SQLITE_ROW {
-            if let filter {
-                let name = text(statement, nameColumn) ?? ""
-                let processID = sqlite3_column_int(statement, nameColumn + 1)
-                let known = name.isEmpty ? nil : verdicts[name]
-                let matches = known
-                    ?? filter.matchesApplication(processName: name, processID: processID)
-                if !name.isEmpty { verdicts[name] = matches }
-                guard matches else { continue }
+            if let match, comparesHere {
+                if match.asksForApplication, !match.application(
+                    text(statement, extra) ?? "", processID: sqlite3_column_int(statement, extra + 1)
+                ) { continue }
+                if match.asksForDestination, try !match.destination(
+                    hostname: text(statement, extra + 3) ?? "", address: text(statement, extra + 2) ?? "",
+                    countryCode: countryCodeLocked
+                ) { continue }
             }
             rows.append(decodeObservation(statement))
         }

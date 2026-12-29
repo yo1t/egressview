@@ -3,6 +3,14 @@ import XCTest
 
 /// How often the live connection log is allowed to read.
 final class LiveLogPacerTests: XCTestCase {
+    func test_時間のかかる絞り込みほど_間をあけて読み直す() {
+        XCTAssertEqual(LiveLogPacer.interval(usual: 1, afterReadTaking: 0.01), 1)
+        XCTAssertEqual(LiveLogPacer.interval(usual: 5, afterReadTaking: 0.03), 5)
+        XCTAssertEqual(LiveLogPacer.interval(usual: 5, afterReadTaking: 0.2), 10)
+        XCTAssertEqual(LiveLogPacer.interval(usual: 5, afterReadTaking: 0.7), 30)
+        XCTAssertEqual(LiveLogPacer.interval(usual: 60, afterReadTaking: 9), 60, "never sooner than usual")
+    }
+
     private let now = Date(timeIntervalSince1970: 10_000)
 
     func test一気に届いても読み出しは1回() {

@@ -55,6 +55,28 @@ public struct ConnectionLogFilter: Equatable, Hashable, Sendable {
         self != ConnectionLogFilter()
     }
 
+    /// What the destination column shows for one end of a connection.
+    public static func destinationText(
+        hostname: String?, address: String, grouping: DestinationGrouping
+    ) -> String {
+        if grouping == .name, let hostname, !hostname.isEmpty { return hostname }
+        return address.contains(":") ? "[\(address)]" : address
+    }
+
+    public func matchesDestination(_ text: String) -> Bool {
+        destination.isEmpty || text.localizedCaseInsensitiveContains(destination)
+    }
+
+    /// `key` is what the country column goes by: the network's name for an
+    /// address with none, then the country, then nothing.
+    public func matchesCountry(_ key: String?) -> Bool {
+        if isUnplacedCountryOnly { return key == nil }
+        return country == nil || key == country
+    }
+
+    /// Whether matching needs the country of a destination looked up.
+    var asksForCountry: Bool { country != nil || isUnplacedCountryOnly }
+
     /// `destinationText` is what the row actually shows, so filtering matches
     /// what the user can see. Typing a hostname must not fail because the row
     /// is stored by address.
@@ -65,15 +87,7 @@ public struct ConnectionLogFilter: Equatable, Hashable, Sendable {
     ) -> Bool {
         guard matchesApplication(processName: observation.processName, processID: observation.processID)
         else { return false }
-        if !destination.isEmpty,
-           !destinationText.localizedCaseInsensitiveContains(destination) {
-            return false
-        }
-        if isUnplacedCountryOnly {
-            if countryCode != nil { return false }
-        } else if let country, countryCode != country {
-            return false
-        }
+        guard matchesDestination(destinationText), matchesCountry(countryCode) else { return false }
         if let networkProtocol, observation.networkProtocol != networkProtocol {
             return false
         }

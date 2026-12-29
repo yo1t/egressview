@@ -234,16 +234,19 @@ final class AgentMainViewModel: ObservableObject {
     /// battery on rows nobody is going to see.
     @Published private(set) var logPendingArrivals = 0
 
-    /// The application narrows what is read, not only what is shown, so a
-    /// change of it reads again -- also while paused, because it was asked for.
+    /// The filter narrows what is read, not only what is shown, so a change of
+    /// it reads again -- also while paused, because it was asked for. The rows
+    /// behind an AI answer's record are its own and are not read again.
     @Published var logFilter = ConnectionLogFilter() {
         didSet {
-            guard logFilter.application != oldValue.application
-                || logFilter.chosenApplication != oldValue.chosenApplication, selectedTab == .log
-            else { return }
+            guard logFilter != oldValue, selectedTab == .log, logEvidence == nil else { return }
             requestRefresh(selectionChanged: true)
         }
     }
+    /// The filter the rows were read for. Until it is the current one, the rows
+    /// are another filter's newest 500, and "none" would not be true yet.
+    private var logRowsFilter = ConnectionLogFilter()
+    var isSearchingLog: Bool { logEvidence == nil && logRowsFilter != logFilter }
     /// One record of an AI answer, which the log shows instead of the shared
     /// period until the reader goes back or on (P3-219).
     @Published private(set) var logEvidence: AgentAIQuote?
@@ -292,11 +295,25 @@ final class AgentMainViewModel: ObservableObject {
         return rows
     }
 
+    /// Every country and network the period went to, not only those among the
+    /// rows read: filtered to one country, the rows would offer only that one.
+    @Published private(set) var periodCountryKeys: Set<String> = []
+    /// What the last read of the log cost, which decides how soon to repeat it.
+    private var logReadSeconds = 0.0
+    private var periodCountryKeysReadAt: (scale: TimeScale, at: Date)?
+
+    private var offeredCountryKeys: Set<String> {
+        var keys = Set(observationRows.compactMap(\.countryKey))
+        // A record's rows are all there is to choose from while it is shown.
+        if logEvidence == nil { keys.formUnion(periodCountryKeys) }
+        if let chosen = logFilter.country { keys.insert(chosen) }
+        return keys
+    }
+
     /// Countries actually present, so the menu never offers a choice that
     /// matches nothing.
     var availableCountries: [(code: String, name: String)] {
-        let codes = Set(observationRows.filter { $0.networkName == nil }.compactMap(\.countryCode))
-        return codes.map {
+        return offeredCountryKeys.subtracting(NonPublicAddress.networkNames).map {
             (code: $0, name: Locale.current.localizedString(forRegionCode: $0) ?? $0)
         }.sorted { $0.name < $1.name }
     }
@@ -304,7 +321,7 @@ final class AgentMainViewModel: ObservableObject {
     /// LAN, loopback and CGNAT, those present, in a fixed order after the
     /// countries (P3-174).
     var availableNetworks: [String] {
-        let present = Set(observationRows.compactMap(\.networkName))
+        let present = offeredCountryKeys
         return NonPublicAddress.networkNames.filter(present.contains)
     }
     @Published private(set) var summary = AgentPeriodSummary()
@@ -401,6 +418,11 @@ final class AgentMainViewModel: ObservableObject {
                     self.matchNetworkPacerToScale()
                     guard self.networkPacer.isTimerReadDue() else { return }
                 }
+                // A paused table stays as it is, and a slow filter is not
+                // repeated sooner by the timer than by arrivals.
+                if self.selectedTab == .log, self.logEvidence == nil {
+                    guard !self.logIsPaused, self.liveLogPacer.isTimerReadDue() else { return }
+                }
                 self.ticksSinceRefresh = 0
                 self.refresh()
             }
@@ -496,12 +518,9 @@ final class AgentMainViewModel: ObservableObject {
     static func destinationText(
         _ observation: ConnectionObservation, grouping: DestinationGrouping
     ) -> String {
-        if grouping == .name, let hostname = observation.remoteHostname, !hostname.isEmpty {
-            return hostname
-        }
-        return observation.remoteAddress.contains(":")
-            ? "[\(observation.remoteAddress)]"
-            : observation.remoteAddress
+        ConnectionLogFilter.destinationText(
+            hostname: observation.remoteHostname, address: observation.remoteAddress, grouping: grouping
+        )
     }
 
     /// What the Pickers should currently show.
@@ -823,12 +842,14 @@ final class AgentMainViewModel: ObservableObject {
     private func scheduleLiveLogRefresh() {
         // Its period is over; arrivals are not part of it.
         guard logEvidence == nil else { return }
-        // The newest rows of all are read in a millisecond. Those of an app
-        // that is hardly there take the whole period: 250 ms for 800,000 rows.
-        let interval = logFilter.application.isEmpty ? LiveLogPacer.defaultInterval : scale.liveFollowInterval
+        // The newest rows of all are read in a millisecond. What is hardly
+        // there takes a look at the whole period.
+        let interval = logFilter.isActive
+            ? LiveLogPacer.interval(usual: scale.liveFollowInterval, afterReadTaking: logReadSeconds)
+            : LiveLogPacer.defaultInterval
         if interval != liveLogInterval {
             liveLogInterval = interval
-            liveLogPacer = LiveLogPacer(interval: interval)
+            liveLogPacer = LiveLogPacer(interval: interval, lastRefreshAt: Date())
         }
         guard let delay = liveLogPacer.schedule() else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
@@ -883,6 +904,8 @@ final class AgentMainViewModel: ObservableObject {
             // Whatever asked for it, so arrivals do not read again at once.
             matchNetworkPacerToScale()
             networkPacer.readElsewhere()
+        } else if selectedTab == .log {
+            liveLogPacer.readElsewhere()
         }
         let selection = VisualizationSelection(scale: scale, metric: metric, end: Date())
         let grouping = destinationGrouping
@@ -890,6 +913,9 @@ final class AgentMainViewModel: ObservableObject {
         let threatCandidateCache = threatCandidateCache
         let logFilter = logFilter
         let logEvidence = logEvidence
+        let readsCountryKeys = selectedTab == .log && logEvidence == nil && !(periodCountryKeysReadAt.map {
+            $0.scale == scale && Date().timeIntervalSince($0.at) < 300
+        } ?? false)
         // Only what the visible tab shows. Every query here scans a range of a
         // 55 MB table and sorts it -- profiling put the app's CPU in SQLite,
         // not in drawing -- and running the log's and the threat tab's queries
@@ -1008,8 +1034,11 @@ final class AgentMainViewModel: ObservableObject {
                 if tab == .log {
                     let found = try logEvidence.map { try store.evidenceConnections(for: $0.evidence, limit: 500) }
                     data.logEvidenceFound = found
+                    let readStarted = DispatchTime.now().uptimeNanoseconds
                     let observations = try found?.rows
-                        ?? store.observations(since: from, limit: 500, filter: logFilter)
+                        ?? store.observations(since: from, limit: 500, filter: logFilter, grouping: grouping)
+                    data.logReadSeconds = Double(DispatchTime.now().uptimeNanoseconds - readStarted) / 1e9
+                    if readsCountryKeys { data.countryKeys = try store.countryKeys(since: from) }
                     let countries = try store.countryCodes(
                         forAddresses: observations.map(\.remoteAddress)
                     )
@@ -1037,6 +1066,7 @@ final class AgentMainViewModel: ObservableObject {
                         )
                     }
                     data.rows = rows
+                    data.rowsFilter = logFilter
                     // Built from the same rows, so both views describe the same
                     // connections.
                     data.eventRows = ConnectionLogEvent.events(
@@ -1088,6 +1118,9 @@ final class AgentMainViewModel: ObservableObject {
         var threats: ThreatReport?
         var rows: [AgentObservationRow]?
         var eventRows: [AgentObservationRow]?
+        var rowsFilter: ConnectionLogFilter?
+        var countryKeys: Set<String>?
+        var logReadSeconds: Double?
         var logEvidenceFound: AgentAIEvidenceConnections?
         var storage: ObservationStoreStatistics?
         var measuredBytes: Bool?
@@ -1107,6 +1140,13 @@ final class AgentMainViewModel: ObservableObject {
         if let value = data.sleepPeriods { sleepPeriods = value }
         if let value = data.threats { threats = value }
         if let value = data.eventRows { eventRows = value }
+        if let value = data.logReadSeconds { logReadSeconds = value }
+        if let value = data.countryKeys {
+            periodCountryKeys = value
+            // Only applied while the selection is still the one it was read for.
+            periodCountryKeysReadAt = (scale, Date())
+        }
+        if let value = data.rowsFilter { logRowsFilter = value }
         if let value = data.rows {
             observationRows = value
             logEvidenceFound = data.logEvidenceFound
