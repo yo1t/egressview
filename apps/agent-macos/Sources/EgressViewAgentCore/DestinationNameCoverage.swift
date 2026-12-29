@@ -76,4 +76,16 @@ public enum DestinationName {
         // not already saying.
         return IPv4Address(trimmed) == nil && IPv6Address(trimmed) == nil
     }
+
+    /// Public names of ECH (Encrypted Client Hello): many sites share one, and
+    /// the site really contacted is encrypted. Only names seen in place of
+    /// another site in a controlled test (2026-12-29). A connection cannot be
+    /// told to use ECH by its shape, so no other name is guessed at: a mark on
+    /// a name that is right would be worse than none.
+    private static let sharedPublicNames: Set<String> = ["cloudflare-ech.com", "public.tls-ech.dev"]
+
+    /// Whether the name says nothing about where the traffic went.
+    public static func hidesRealDestination(_ name: String?) -> Bool {
+        name.map { sharedPublicNames.contains($0.lowercased()) } ?? false
+    }
 }

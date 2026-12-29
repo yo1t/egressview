@@ -210,6 +210,7 @@ public struct AgentDailyChangesView: View {
                 Text(verbatim: Self.size(change.bytes)).fontWeight(.medium).monospacedDigit()
             }
             .font(.callout)
+            AgentHiddenDestinationNote(change.destination)
             ForEach(reasons(change, topic: topic), id: \.self) { note($0) }
             if let candidate, let actions {
                 AgentCandidateAnswer(

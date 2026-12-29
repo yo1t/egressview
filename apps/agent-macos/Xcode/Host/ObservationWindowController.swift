@@ -777,9 +777,7 @@ struct AgentMainView: View {
                 }
                 .width(min: 130, ideal: 180)
                 TableColumn(L("Destination"), value: \.destinationText) { row in
-                    Text(row.destinationText)
-                        .monospaced()
-                        .help(row.destinationText)
+                    AgentLogDestinationCell(row.destinationText)
                 }
                 .width(min: 180, ideal: 280)
                 TableColumn(L("Country"), value: \.countryName) { row in
@@ -834,9 +832,7 @@ struct AgentMainView: View {
             }
             .width(min: 130, ideal: 180)
             TableColumn(L("Destination"), value: \.destinationText) { row in
-                Text(row.destinationText)
-                    .monospaced()
-                    .help(row.destinationText)
+                AgentLogDestinationCell(row.destinationText)
             }
             .width(min: 180, ideal: 280)
             TableColumn(L("Country"), value: \.countryName) { row in

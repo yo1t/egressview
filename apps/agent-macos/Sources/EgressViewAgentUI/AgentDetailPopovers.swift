@@ -175,6 +175,7 @@ public struct AgentOutboundAnomalyDetail: View {
                 }
                 if !breakdown.destinations.isEmpty {
                     contributors(L("Destinations sent the most"), breakdown.destinations)
+                    AgentHiddenDestinationNote(among: breakdown.destinations.map(\.name))
                     let others = breakdown.sendingDestinationCount - breakdown.destinations.count
                     if others > 0 {
                         Text(L("and %lld other destinations", others))
@@ -443,6 +444,7 @@ public struct AgentOutboundCandidatesView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(Self.title(candidate)).font(.callout)
                         Text(detail(candidate)).font(.caption).foregroundStyle(.secondary)
+                        AgentHiddenDestinationNote(candidate.destination)
                         if judgment?.answeredOnHub == true {
                             Label(L("Answered on the Hub"), systemImage: "server.rack")
                                 .font(.caption).foregroundStyle(.secondary)

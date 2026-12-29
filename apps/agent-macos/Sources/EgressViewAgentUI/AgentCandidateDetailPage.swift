@@ -141,6 +141,7 @@ private struct AgentCandidateDetailContent: View {
                 )
             }
             title
+            AgentHiddenDestinationNote(candidate.destination)
             HStack(alignment: .top, spacing: 10) { stats }.fixedSize(horizontal: false, vertical: true)
             HStack(alignment: .top, spacing: 10) {
                 box(chartTitle, symbol: "chart.bar") { chart }

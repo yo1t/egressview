@@ -34,6 +34,19 @@ final class AgentLocalInsightsTests: XCTestCase {
         XCTAssertFalse(preview.contains("memo"))
     }
 
+    func testTellsTheAIWhichNamesHideTheRealDestination() throws {
+        func preview(_ destination: String) throws -> String {
+            let context = try AgentLocalInsightBuilder.build(
+                current: [row(app: "Browser", destination: destination, sessions: 9, bytes: 1)], previous: [],
+                periodStart: start, periodEnd: start.addingTimeInterval(3_600)
+            ).context
+            return String(decoding: try context.encodedPreview(), as: UTF8.self)
+        }
+        XCTAssertTrue(try preview("cloudflare-ech.com").contains("hiddenDestinationNames"))
+        XCTAssertFalse(try preview("example.com").contains("hiddenDestinationNames"))
+        XCTAssertTrue(AgentAIEvidenceReader.instruction.contains("`hiddenDestinationNames`"))
+    }
+
     func testComparesOnlyWithAPeriodRecordedInFull() throws {
         let day: TimeInterval = 86_400
         func month(recordedFrom: Date?, days: Double = 30) throws -> AgentLocalInsightContext {

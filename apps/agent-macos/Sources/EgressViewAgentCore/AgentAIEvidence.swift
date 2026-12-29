@@ -93,7 +93,9 @@ public struct AgentAIAnswerEvidence: Codable, Equatable, Sendable {
 
 public enum AgentAIEvidenceReader {
     /// Added to what every provider is told.
-    public static let instruction = AgentAIVerdict.instruction + " Entries in the context have a `ref`, such as c1, a2 or s1 (the totals). End each bullet with the refs of the entries it is based on, in square brackets, for example [c1] or [a1][d1]; they do not count toward the length. Use only refs that appear in the context of this request, never invent one, and give none when no entry supports the bullet. Amounts read like `7.39 GB (7935000000 bytes)`: write the first form exactly as given, since the user sees the same on screen, and use the bytes only to calculate. Times are this Mac's local time: write them as given, without converting to UTC or naming a time zone."
+    public static let instruction = AgentAIVerdict.instruction + hiddenDestinations + " Entries in the context have a `ref`, such as c1, a2 or s1 (the totals). End each bullet with the refs of the entries it is based on, in square brackets, for example [c1] or [a1][d1]; they do not count toward the length. Use only refs that appear in the context of this request, never invent one, and give none when no entry supports the bullet. Amounts read like `7.39 GB (7935000000 bytes)`: write the first form exactly as given, since the user sees the same on screen, and use the bytes only to calculate. Times are this Mac's local time: write them as given, without converting to UTC or naming a time zone."
+
+    private static let hiddenDestinations = " `hiddenDestinationNames` appears when a listed destination is a name many sites share: the site really contacted is encrypted and cannot be known. Say so when you mention it, and never present that name as where the traffic went."
 
     static let refLimit = 8
 

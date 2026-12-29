@@ -1412,3 +1412,7 @@
 "This Mac can be tried from outside on this network." = "このネットワークでは、外からこのMacに接続を試せる状態です。";
 "Check the macOS firewall and the sharing settings. The \"Honeypots\" card in the Insights tab has the details." = "macOSのファイアウォールと共有の設定を確認してください。詳しくは「インサイト」タブの「おとりポート」のカードにあります。";
 "two.sentences" = "%@%@";
+"The real destination is hidden" = "本当の宛先は隠れています";
+"This is a name that many sites share. The site really contacted is encrypted (ECH), so neither EgressView nor the network in between can read it." = "これは、多くのサイトが共有する名前です。本当に接続したサイトは暗号化（ECH）されていて、EgressViewからも途中の回線からも読めません。";
+"%@: the real destination is hidden" = "%@: 本当の宛先は隠れています";
+"Hidden destination" = "隠れた宛先";

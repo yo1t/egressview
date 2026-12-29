@@ -1412,3 +1412,7 @@
 "This Mac can be tried from outside on this network." = "This Mac can be tried from outside on this network.";
 "Check the macOS firewall and the sharing settings. The \"Honeypots\" card in the Insights tab has the details." = "Check the macOS firewall and the sharing settings. The \"Honeypots\" card in the Insights tab has the details.";
 "two.sentences" = "%@ %@";
+"The real destination is hidden" = "The real destination is hidden";
+"This is a name that many sites share. The site really contacted is encrypted (ECH), so neither EgressView nor the network in between can read it." = "This is a name that many sites share. The site really contacted is encrypted (ECH), so neither EgressView nor the network in between can read it.";
+"%@: the real destination is hidden" = "%@: the real destination is hidden";
+"Hidden destination" = "Hidden destination";

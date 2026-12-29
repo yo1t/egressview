@@ -149,6 +149,15 @@ final class DestinationNameCoverageTests: XCTestCase {
         XCTAssertNil(coverage.connectionShare)
     }
 
+    func test_多くのサイトが共有する名前だけに印を付ける() {
+        XCTAssertTrue(DestinationName.hidesRealDestination("cloudflare-ech.com"))
+        XCTAssertTrue(DestinationName.hidesRealDestination("Public.TLS-ECH.dev"))
+        XCTAssertFalse(DestinationName.hidesRealDestination("www.cloudflare-ech.com"))
+        XCTAssertFalse(DestinationName.hidesRealDestination("cloudflare.com"))
+        XCTAssertFalse(DestinationName.hidesRealDestination(""))
+        XCTAssertFalse(DestinationName.hidesRealDestination(nil))
+    }
+
     func test_名前として使えるか() {
         XCTAssertTrue(DestinationName.isUsable("api.example", for: "203.0.113.1"))
         XCTAssertTrue(DestinationName.isUsable("1e100.net", for: "203.0.113.1"))

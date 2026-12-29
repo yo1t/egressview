@@ -193,6 +193,7 @@ struct AgentThreatPanel: View {
                 .font(.title3.weight(.semibold))
                 .monospaced()
                 .textSelection(.enabled)
+            AgentHiddenDestinationNote(finding.candidate.hostname)
 
             LazyVGrid(
                 columns: [GridItem(.fixed(150), alignment: .trailing),
@@ -236,6 +237,9 @@ struct AgentThreatPanel: View {
     static func tooltip(for finding: ThreatFinding) -> String {
         var lines = [finding.candidate.address]
         if let hostname = finding.candidate.hostname { lines.append(hostname) }
+        if DestinationName.hidesRealDestination(finding.candidate.hostname) {
+            lines.append(L("The real destination is hidden"))
+        }
         lines.append(L("On the list: %@", finding.match.matchedValue))
         lines.append(finding.match.indicator.tag ?? L("Listed"))
         lines.append(L("%1$@ · %2$lld connections · %3$@",
@@ -325,6 +329,7 @@ struct AgentNotificationDetailView: View {
                     Text(threat.hostname ?? threat.address)
                         .font(.callout.weight(.semibold)).monospaced()
                         .lineLimit(1).truncationMode(.middle)
+                    AgentHiddenDestinationNote(threat.hostname)
                     Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 3) {
                         if threat.hostname != nil { row(L("Address"), threat.address) }
                         row(L("Application"), threat.application)

@@ -290,6 +290,11 @@ observer cannot distinguish real ECH from GREASE — **that is what ECH is for.*
 Marking names as uncertain on that basis would put a wrong mark on the great
 majority of names that are exactly what they appear to be.
 
+**Names known to be shared are marked.** From 0.5.192 the agent shows "The real
+destination is hidden" beside `cloudflare-ech.com` and `public.tls-ech.dev`,
+the two names seen in place of another site in a controlled test. Any other
+public name is still shown without a mark.
+
 It is rare in practice: on this Mac, 8 of 521,575 named observations carried
 `cloudflare-ech.com` — 0.002%. **Rare is not a reason to leave it unwritten:
 without this, such a name reads as the place the traffic went.**
