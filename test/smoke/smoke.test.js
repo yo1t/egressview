@@ -1456,7 +1456,7 @@ test('app destinations: from the top 10 to where an app sent data, its breakdown
     });
     const bars = day ? 24 : 12;
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({
-      agentId, app, hostName: 'work-mac', from, to, bucketMs: (to - from) / bars, recordedFrom: null,
+      agentId, app, hostName: 'work-mac', from, to, bucketMs: (to - from) / bars, recordedFrom: null, silentSince: null,
       total: { bytesOut: 512e6, bytesIn: 96e6, flows: 1284, unsized: 3, privateBytesOut: 1e6, privateBytesIn: 9e6, owners: 14, addresses: 230, newOwners: day ? 1 : null },
       previous: day ? { state: 'full', bytesOut: 256e6, bytesIn: 91e6, flows: 1100 } : { state: 'short', bytesOut: null, bytesIn: null, flows: null },
       sent: Array.from({ length: bars }, (_, n) => (n === 7 ? 4e8 : n * 1e6)), received: Array.from({ length: bars }, (_, n) => n * 1e6),
@@ -1550,8 +1550,108 @@ test('app destinations: from the top 10 to where an app sent data, its breakdown
   await expect(page.locator('#log-container .log-search-icon[data-col="app"]')).toHaveClass(/active/);
 });
 
+test('app destinations: by keyboard alone the place is kept, and the evidence window opens, holds and closes', async ({ page }) => {
+  if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
+  const agentId = '11111111-1111-4111-8111-111111111111';
+  await page.route(/\/api\/agents\/recent-traffic$/, route => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({ from: Date.now() - 1_800_000, to: Date.now(), totalApps: 1, apps: [{
+      agentId, hostName: 'work-mac', processName: 'sync', flows: 20, flowsWithBytes: 20, bytesIn: 9e8, bytesOut: 4e7, privateBytes: 0,
+    }] }),
+  }));
+  await page.route(/\/api\/agents\/app-destinations\?/, route => {
+    const query = new URL(route.request().url()).searchParams;
+    const [from, to] = [Number(query.get('from')), Number(query.get('to'))];
+    const entry = (kind, name, bytesOut, more = {}) => ({
+      kind, name, address: null, threat: null, source: null, bytesOut, bytesIn: 1, flows: 6, unsized: 0, firstAt: from, lastAt: to,
+      busy: null, mostOfPeriod: true, countries: [], countryCount: 0, orgs: [name], before: null, network: null, deviceName: null,
+      targets: [], targetCount: 0, ...more,
+    });
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({
+      agentId, app: 'sync', hostName: 'work-mac', from, to, bucketMs: to - from, recordedFrom: null, silentSince: null,
+      total: { bytesOut: 1e6, bytesIn: 1, flows: 9, unsized: 0, privateBytesOut: 0, privateBytesIn: 0, owners: 14, addresses: 15, newOwners: null },
+      previous: { state: 'short', bytesOut: null, bytesIn: null, flows: null }, sent: [1], received: [1],
+      entries: [
+        entry('threat', '203.0.113.80', 1, { address: '203.0.113.80', source: '192.0.2.10', threat: { source: 'URLhaus', tag: 'malware', matchType: 'ip', matchValue: '203.0.113.80' } }),
+        ...Array.from({ length: 14 }, (_, n) => entry('owner', `Example ${n}`, 1e4 - n)),
+      ],
+      rest: { count: 0, bytesOut: 0, bytesIn: 0, flows: 0 },
+    }) });
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await authPage(page);
+  const press = async target => { await target.focus(); await page.keyboard.press('Enter'); };
+  await press(page.locator('#btn-log'));
+  await press(page.locator('.recent-traffic-to'));
+  await expect(page.locator('#app-destinations-title')).toBeFocused();
+  const view = page.locator('#app-destinations-container');
+
+  const evidence = view.locator('.app-dest-card').first().getByRole('button', { name: '根拠を見る' });
+  await press(evidence);
+  const dialog = page.getByRole('dialog', { name: /脅威検出/ });
+  await expect(dialog).toBeVisible();
+  await expect(page.locator('#threat-detail-close')).toBeFocused();
+  for (let n = 0; n < 6; n += 1) {
+    await page.keyboard.press('Tab');
+    expect(await dialog.evaluate(el => el.contains(document.activeElement)), 'Tab stays in the window').toBe(true);
+  }
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(evidence).toBeFocused();
+
+  await press(view.locator('.app-dest-all'));
+  await expect(view.locator('.app-dest-card')).toHaveCount(15);
+  await expect(view.locator('.app-dest-card').nth(12).locator('button').first()).toBeFocused();
+
+  // The log draws its top 10 again on the way back; the button is another node.
+  await press(view.locator('#app-destinations-back'));
+  await expect(page.locator('.recent-traffic-to')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await press(view.locator('.app-dest-card').nth(1).locator('.daily-changes-open'));
+  await expect(page.locator('#log-title')).toBeFocused();
+});
+
+test('app destinations: an Agent that stopped delivering is told, and half a day is not compared with a whole one', async ({ page }) => {
+  if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
+  await page.route(/\/api\/agents\/app-destinations\?/, route => {
+    const query = new URL(route.request().url()).searchParams;
+    const [from, to] = [Number(query.get('from')), Number(query.get('to'))];
+    const day = to - from > 20 * 3_600_000;
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({
+      agentId: query.get('agentId'), app: 'sync', hostName: 'work-mac', from, to, bucketMs: to - from, recordedFrom: null, silentSince: to - 12 * 3_600_000,
+      total: { bytesOut: day ? 5e6 : 0, bytesIn: 0, flows: day ? 9 : 0, unsized: 0, privateBytesOut: 0, privateBytesIn: 0, owners: 0, addresses: 0, newOwners: null },
+      previous: { state: day ? 'silent' : 'short', bytesOut: null, bytesIn: null, flows: null }, sent: [1], received: [1],
+      entries: day ? [{ kind: 'owner', name: 'Example', address: null, threat: null, source: null, bytesOut: 5e6, bytesIn: 0, flows: 9, unsized: 0,
+        firstAt: from, lastAt: to, busy: null, mostOfPeriod: false, countries: [], countryCount: 0, orgs: ['Example'], before: null,
+        network: null, deviceName: null, targets: [], targetCount: 0 }] : [],
+      rest: { count: 0, bytesOut: 0, bytesIn: 0, flows: 0 },
+    }) });
+  });
+  await authPage(page);
+  const view = page.locator('#app-destinations-container');
+  const open = preset => page.evaluate(value => window.dispatchEvent(new CustomEvent('egressview:destinations', { detail: {
+    agentId: '11111111-1111-4111-8111-111111111111', hostName: 'work-mac', app: 'sync', preset: value,
+  } })), preset);
+  await open('24h');
+  await expect(view.locator('.app-dest-silent')).toContainText('を最後に記録が届いていません');
+  await expect(view).toContainText('前の期間とは比べていません');
+  for (const width of [1280, 667, 375, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `page overflow at ${width}px`).toBeLessThanOrEqual(0);
+    if (process.env.AI_NUMBER_SHOTS) await view.locator('.app-destinations').screenshot({ path: `${process.env.AI_NUMBER_SHOTS}/dest-silent-${width}.png` });
+  }
+  await open('1h');
+  await expect(view.locator('.app-dest-silent')).toBeVisible();
+  await expect(view).toContainText('この期間の記録はありません');
+  await expect(view).not.toContainText('続いている通信はまだ出ません');
+});
+
 test('app destinations: a device without an Agent shows counts and says why there is no amount', async ({ page }) => {
   if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
+  await page.route(/\/api\/devices\?/, route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ devices: [{
+    deviceId: 1, ip: '192.0.2.40', mac: '00:11:22:aa:bb:01', dnsName: 'living-room-nas', sources: 'yamaha', status: 'active',
+    firstSeen: Date.now() - 86_400_000, lastSeen: Date.now(),
+  }] }) }));
   await page.route(/\/api\/device-destinations\?/, route => {
     const query = new URL(route.request().url()).searchParams;
     // Cut to the last full hour, as the Hub does; the connections go on.
@@ -1581,6 +1681,18 @@ test('app destinations: a device without an Agent shows counts and says why ther
   await expect(view).toContainText('件数は1時間ごとにまとめるため');
   await view.locator('#app-destinations-back').click();
   await expect(page.locator('#ai-container')).toBeVisible();
+
+  // From the device list by keyboard, back to the same button.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.click('#btn-devices');
+  await page.locator('#devices-tbody tr[data-ip]').first().click();
+  const entrance = page.locator('#dv-detail-destinations');
+  await entrance.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#app-destinations-title')).toBeFocused();
+  await view.locator('#app-destinations-back').focus();
+  await page.keyboard.press('Enter');
+  await expect(entrance).toBeFocused();
 
   // A connection still open is in the log under a time after that full hour.
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('egressview:destinations', { detail: { mac: '00:11:22:aa:bb:01', name: 'nas' } })));
@@ -2170,7 +2282,7 @@ test('sending application names and amounts to a cloud AI: chosen on its own, sa
     destinationQueries.push(query);
     const [start, end] = [Number(query.get('from')), Number(query.get('to'))];
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({
-      agentId, app: query.get('app'), hostName: 'work-mac', from: start, to: end, bucketMs: end - start, recordedFrom: null,
+      agentId, app: query.get('app'), hostName: 'work-mac', from: start, to: end, bucketMs: end - start, recordedFrom: null, silentSince: null,
       total: { bytesOut: 1, bytesIn: 1, flows: 1, unsized: 0, privateBytesOut: 0, privateBytesIn: 0, owners: 1, addresses: 1, newOwners: null },
       previous: { state: 'short', bytesOut: null, bytesIn: null, flows: null }, sent: [1], received: [1],
       entries: [{ kind: 'owner', name: 'Example', address: null, threat: null, source: null, bytesOut: 1, bytesIn: 1, flows: 1, unsized: 0,

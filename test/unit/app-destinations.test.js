@@ -196,6 +196,25 @@ describe('app-destinations: アプリの通信先と量', () => {
     assert.equal(result.recordedFrom, FROM + H);
   });
 
+  it('Agentから届かなくなった期間は、最後に届いた時刻を返し、前の期間と比べない', async () => {
+    const { db, add } = makeDb();
+    add(); add({ at: FROM - H }); add({ at: FROM - 24 * H });
+    const read = async (lastSeenAt, extra) => summarizeAppDestinations(await find(db, { lastSeenAt, ...extra }), none);
+    const stopped = await read(TO - 12 * H);
+    assert.equal(stopped.silentSince, TO - 12 * H);
+    assert.deepEqual(stopped.previous, { state: 'silent', bytesOut: null, bytesIn: null, flows: null });
+    assert.equal(stopped.entries[0].before, null);
+    // A nap at the end is told, and leaves the comparison alone.
+    const nap = await read(TO - H);
+    assert.deepEqual([nap.silentSince, nap.previous.state], [TO - H, 'full']);
+    // Delivering, or delivering again after a past period: nothing to tell.
+    for (const at of [TO - 10 * 60 * 1000, TO + H, null]) {
+      const result = await read(at);
+      assert.deepEqual([result.silentSince, result.previous.state], [null, 'full']);
+    }
+    assert.deepEqual((await read(TO - 12 * H, { from: TO - H })).previous.state, 'short');
+  });
+
   it('多いときは送信順と受信順のそれぞれ上位だけを返し、残りは合計にする', async () => {
     const { db, add, own } = makeDb();
     for (let n = 1; n <= 100; n += 1) {

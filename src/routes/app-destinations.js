@@ -50,7 +50,9 @@ module.exports = function appDestinationsRoutes(ctx) {
     const agent = (agentIdentities?.listAgents?.() || []).find(entry => entry.agentId === agentId && !entry.revokedAt);
     if (!agent) return res.status(404).json({ error: 'Agent not found' });
     try {
-      const found = await findAppDestinations((op, args) => dbReadWorker.run(op, args), { agentId, app, from, to });
+      const found = await findAppDestinations((op, args) => dbReadWorker.run(op, args), {
+        agentId, app, from, to, lastSeenAt: agent.lastSeenAt ?? null,
+      });
       const result = summarizeAppDestinations(found, await matcherFor(found.rows));
       return res.json({
         agentId, app, hostName: agent.hostName || null, ...result,

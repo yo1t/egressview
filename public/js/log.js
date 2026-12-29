@@ -1077,6 +1077,8 @@ function openLogFor({ mac = null, ip = null, filters = {}, threat = null } = {})
   if (mac || ip) setSelection(mac, ip); else clearSelection();
   updateSideHighlight();
   switchView('log');
+  // The button that led here is on a view now hidden.
+  document.getElementById('log-title')?.focus({ preventScroll: true });
 }
 
 /** The application the log is narrowed to, whoever narrowed it. */

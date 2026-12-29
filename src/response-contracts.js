@@ -350,13 +350,13 @@ function createRegistry() {
   const amounts = { bytesOut: z.number(), bytesIn: z.number(), flows: z.number() };
   registry.declare('GET /api/agents/app-destinations', 200, z.object({
     agentId: z.string(), app: z.string(), hostName: z.string().nullable(),
-    from: z.number(), to: z.number(), bucketMs: z.number(), recordedFrom: z.number().nullable(),
+    from: z.number(), to: z.number(), bucketMs: z.number(), recordedFrom: z.number().nullable(), silentSince: z.number().nullable(),
     total: z.object({
       ...amounts, unsized: z.number(), privateBytesOut: z.number(), privateBytesIn: z.number(),
       owners: z.number(), addresses: z.number(), newOwners: z.number().nullable(),
     }).strict(),
     previous: z.object({
-      state: z.enum(['full', 'sent', 'short', 'notKept']),
+      state: z.enum(['full', 'sent', 'short', 'notKept', 'silent']),
       bytesOut: z.number().nullable(), bytesIn: z.number().nullable(), flows: z.number().nullable(),
     }).strict(),
     sent: z.array(z.number()).max(40), received: z.array(z.number()).max(40),

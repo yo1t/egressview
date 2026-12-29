@@ -2820,6 +2820,9 @@
           "recordedFrom": {
             "type": "integer"
           },
+          "silentSince": {
+            "type": "null"
+          },
           "total": {
             "type": "object",
             "properties": {
@@ -3098,6 +3101,7 @@
           "recordedFrom",
           "rest",
           "sent",
+          "silentSince",
           "to",
           "total"
         ]

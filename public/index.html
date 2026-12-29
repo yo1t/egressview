@@ -1052,10 +1052,10 @@
 <div id="toast-container"></div>
 <!-- Threat detail popup; outside the views, since more than one opens it -->
 <div id="threat-detail-overlay" class="threat-detail-overlay hidden">
-  <div class="threat-detail-card">
+  <div class="threat-detail-card" role="dialog" aria-modal="true" aria-labelledby="threat-detail-title" tabindex="-1">
     <div class="threat-detail-header">
-      <span data-i18n="threat.detail.title">🚨 脅威検出 詳細</span>
-      <button id="threat-detail-close" class="settings-close">✕</button>
+      <span id="threat-detail-title" data-i18n="threat.detail.title">🚨 脅威検出 詳細</span>
+      <button id="threat-detail-close" class="settings-close" type="button" aria-label="Close">✕</button>
     </div>
     <div class="threat-detail-body" id="threat-detail-body"></div>
   </div>
@@ -1274,7 +1274,7 @@
   <!-- Connection Log View -->
   <div id="log-container" class="activity-view">
     <div class="log-header">
-      <span class="log-title" data-i18n="log.title">📋 通信ログ</span>
+      <span id="log-title" class="log-title" tabindex="-1" data-i18n="log.title">📋 通信ログ</span>
       <span id="log-count" class="activity-count"></span>
       <span id="log-device-filter" class="activity-filter"></span>
       <span id="log-threat-count"></span>

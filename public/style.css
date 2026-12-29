@@ -932,6 +932,7 @@
   .app-dest-list-head h4 { margin: 0; font-size: 13.5px; }
   .app-dest-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); grid-auto-flow: dense; gap: 10px; margin-top: 8px; }
   .app-dest-card { display: flex; flex-direction: column; box-sizing: border-box; }
+  .app-dest-silent { margin: 14px 0 0; padding: 10px 14px; border: 1px solid #b45309; border-radius: 10px; font-size: 13px; line-height: 1.6; }
   .app-dest-card.is-threat { border-color: #b45309; }
   .app-dest-targets b button { margin-top: 6px; }
   .app-dest-card.is-open { grid-column: 1 / -1; }
@@ -1064,7 +1065,7 @@
   @media (max-width: 700px) { .ai-chat-head, .ai-chat-tools, .ai-chat-compose { align-items: stretch; flex-direction: column; } .ai-chat-message { max-width: 95%; } .ai-chat-message:has(> .ai-verdict, > .ai-numbers) { width: 95%; } }
   @media (max-width: 480px) { .ai-analysis:has(.ai-verdict) { gap: 0; padding: 14px; } .ai-analysis:has(.ai-verdict) .ai-placeholder-mark { display: none; } .ai-verdict-body > strong { font-size: 14.5px; } }
   .log-header { font-size: 12px; font-weight: 600; color: var(--text); padding: 4px 8px; display: flex; align-items: center; gap: 8px; }
-  .log-title { font-size: 13px; }
+  .log-title { font-size: 13px; outline: none; }
   .activity-count { color: var(--muted); font-size: 11px; }
   .activity-count-spaced, .activity-filter-spaced { margin-left: 8px; }
   .activity-filter { display: none; }
@@ -1269,7 +1270,7 @@
   .threat-clickable { cursor: pointer; }
   .threat-detail-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 2000; display: flex; align-items: center; justify-content: center; }
   .threat-detail-overlay.hidden { display: none; }
-  .threat-detail-card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; width: 520px; max-width: calc(100vw - 20px); max-height: 80vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,0.6); }
+  .threat-detail-card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; width: 520px; max-width: calc(100vw - 20px); max-height: 80vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,0.6); outline: none; }
   .threat-detail-header { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--border); font-weight: 700; font-size: 13px; color: #ef4444; }
   .threat-detail-body { padding: 16px 18px; }
   .threat-detail-body table { width: 100%; border-collapse: collapse; font-size: 11px; }

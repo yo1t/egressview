@@ -54,6 +54,7 @@ class FakeElement {
 
   addEventListener(type, listener) { this.listeners[type] = listener; }
   click() { return this.listeners.click?.({ target: this }); }
+  focus() { FakeElement.focused = this; }
   appendChild(child) {
     if (child.tagName === '#FRAGMENT') {
       [...child.children].forEach(node => this.appendChild(node));

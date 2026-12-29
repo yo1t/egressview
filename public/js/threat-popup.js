@@ -23,6 +23,8 @@ function appendThreatSection(parent, title, rows) {
   parent.appendChild(table);
 }
 
+let openedFrom = null;          // where the keyboard goes back to
+
 function showThreatDetail(tr) {
   const raw = tr.dataset.threat;
   if (!raw) return;
@@ -124,7 +126,15 @@ function showThreatDetail(tr) {
   body.replaceChildren(detail);
   document.getElementById('threat-detail-investigate-btn').addEventListener('click', () => threatDetailInvestigate(d.src));
   document.getElementById('threat-detail-save-btn').addEventListener('click', () => threatDetailSaveNote(d.src, d.srcMac || ''));
+  openedFrom = document.activeElement;
   document.getElementById('threat-detail-overlay').classList.remove('hidden');
+  document.getElementById('threat-detail-close').focus();
+}
+
+function closeThreatDetail() {
+  document.getElementById('threat-detail-overlay').classList.add('hidden');
+  if (openedFrom?.isConnected) openedFrom.focus({ preventScroll: true });
+  openedFrom = null;
 }
 
 async function threatDetailInvestigate(ip) {
@@ -161,8 +171,17 @@ async function threatDetailSaveNote(ip, mac) {
 
 {
   const overlay = document.getElementById('threat-detail-overlay');
-  overlay?.addEventListener('click', e => { if (e.target === overlay) overlay.classList.add('hidden'); });
-  document.getElementById('threat-detail-close')?.addEventListener('click', () => overlay?.classList.add('hidden'));
+  overlay?.addEventListener('click', e => { if (e.target === overlay) closeThreatDetail(); });
+  document.getElementById('threat-detail-close')?.addEventListener('click', closeThreatDetail);
+  overlay?.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !e.isComposing) closeThreatDetail();
+    if (e.key !== 'Tab') return;
+    const stops = [...overlay.querySelectorAll('button:not(:disabled), textarea, a[href]')];
+    const edge = e.shiftKey ? stops[0] : stops[stops.length - 1];
+    if (document.activeElement !== edge) return;
+    e.preventDefault();
+    stops[e.shiftKey ? stops.length - 1 : 0].focus();
+  });
 }
 
 export { showThreatDetail };
