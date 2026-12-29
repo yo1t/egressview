@@ -277,6 +277,12 @@ there. Measured 2026-08-24: 27 flows produced 56 callbacks, 28 of them the
 second packet. **What is read is still the first message; the reach has not
 grown.**
 
+When monitoring restarts, for example after an update, a connection that was
+already open does not say its name again. From 0.5.194 the agent shows the name
+**already in this Mac's history** for that same connection (same connection ID,
+program, destination and port, at most a day old). Nothing more is read, and
+nothing is carried over while the setting is off.
+
 ### A name that was read is not always the destination
 
 On a connection using **ECH (Encrypted Client Hello)**, the name given in the

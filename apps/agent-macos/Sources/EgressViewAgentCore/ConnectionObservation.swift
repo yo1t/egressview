@@ -138,6 +138,17 @@ public struct ConnectionObservation: Codable, Equatable, Sendable {
         localPort != 0 && !Self.unspecifiedAddresses.contains(localAddress)
     }
 
+    func named(_ name: String) -> ConnectionObservation {
+        ConnectionObservation(
+            networkProtocol: networkProtocol, localAddress: localAddress, localPort: localPort,
+            remoteAddress: remoteAddress, remotePort: remotePort,
+            processID: processID, processName: processName, bundleID: bundleID,
+            firstObservedAt: firstObservedAt, lastObservedAt: lastObservedAt,
+            bytesIn: bytesIn, bytesOut: bytesOut, collector: collector, confidence: confidence,
+            remoteHostname: name, flowID: flowID
+        )
+    }
+
     func merging(_ newer: ConnectionObservation) -> ConnectionObservation {
         // A later report may know the local endpoint an earlier one did not.
         let endpointFromNewer = !hasLocalEndpoint && newer.hasLocalEndpoint
