@@ -555,6 +555,7 @@ function renderApps(appBytes, appState, agent) {
       item.title = entry.appIdentity;
       const open = textElement('button', '', 'agent-app-open');
       open.type = 'button';
+      open.dataset.place = `agent-app\n${agent.agentId}\n${entry.appIdentity}`;
       open.append(label, meter);
       open.addEventListener('click', () => window.dispatchEvent(new CustomEvent('egressview:destinations', { detail: {
         agentId: agent.agentId, hostName: agent.hostName, app: entry.processName, preset: appState.days === 1 ? '24h' : '7d',

@@ -72,6 +72,7 @@ function appRow(app, largest) {
   button.addEventListener('click', () => choose(app));
   const destinations = element('button', t('dest.to'), 'recent-traffic-to');
   destinations.type = 'button';
+  destinations.dataset.place = `top10-to\n${app.agentId}\n${app.processName}`;
   destinations.title = tVars('dest.open', { name: app.processName });
   destinations.addEventListener('click', () => window.dispatchEvent(new CustomEvent('egressview:destinations', {
     detail: { agentId: app.agentId, hostName: app.hostName, app: app.processName, preset: '1h' },
@@ -92,12 +93,12 @@ function render() {
     body.replaceChildren(element('p', t(failed ? 'recentTraffic.failed' : 'recentTraffic.loading'), 'recent-traffic-note'));
     return;
   }
-  const focused = document.activeElement?.closest?.('.recent-traffic-row')?.dataset.key;
+  const focused = body.contains(document.activeElement) ? document.activeElement.dataset.place : null;
   const list = element('div', '', 'recent-traffic-list');
   const largest = apps.length ? apps[0].bytesIn + apps[0].bytesOut : 1;
   for (const app of apps) {
     const row = appRow(app, largest);
-    row.firstChild.dataset.key = `${app.agentId}\n${app.processName}`;
+    row.firstChild.dataset.place = `top10\n${app.agentId}\n${app.processName}`;
     list.appendChild(row);
   }
   const at = new Date(report.to).toLocaleTimeString(currentLang, { hour: 'numeric', minute: '2-digit' });
@@ -106,7 +107,7 @@ function render() {
     element('p', tVars('recentTraffic.about', { time: at }), 'recent-traffic-note')
   );
   // A refresh must not take the keyboard's place away.
-  if (focused) [...list.children].map(item => item.firstChild).find(row => row.dataset.key === focused)?.focus();
+  if (focused) body.querySelector(`[data-place="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
 }
 
 async function loadRecentTraffic() {

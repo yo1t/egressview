@@ -99,8 +99,9 @@ describe('shared i18n catalog', () => {
     // Grew by 8 on 2026-12-29: what computers with an Agent sent, for the AI (P3-216).
     // Grew by 63 on 2026-12-29: where an app's traffic went, and how much (P3-216).
     // Grew by 3 on 2026-12-29: weak threat matches in one card (P3-216).
-    assert.equal(jaKeys.size, 1580);
-    assert.equal(enKeys.size, 1580);
+    // Grew by 3 on 2026-12-29: an Agent that stopped delivering, on the destinations screen (P3-216).
+    assert.equal(jaKeys.size, 1583);
+    assert.equal(enKeys.size, 1583);
     assert.deepEqual([...jaKeys].sort(), [...enKeys].sort());
   });
 

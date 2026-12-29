@@ -1980,6 +1980,12 @@
                         "null"
                       ]
                     },
+                    "silentSince": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
                     "total": {
                       "type": "object",
                       "properties": {
@@ -2036,7 +2042,8 @@
                             "full",
                             "sent",
                             "short",
-                            "notKept"
+                            "notKept",
+                            "silent"
                           ]
                         },
                         "bytesOut": {
@@ -2440,6 +2447,7 @@
                     "to",
                     "bucketMs",
                     "recordedFrom",
+                    "silentSince",
                     "total",
                     "previous",
                     "sent",

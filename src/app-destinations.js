@@ -41,6 +41,8 @@ const LIST_MAX = 40;
 const THREATS_MAX = 20;
 const TARGETS_MAX = 10;
 const PORTS_MAX = 3;
+// The Agent tab's own limit for "nothing is arriving".
+const SILENT_AFTER_MS = 15 * 60 * 1000;
 
 /** How wide one bar of the chart is. */
 function bucketFor(length) {
@@ -140,12 +142,20 @@ function aboutAppRecords(db, { agentId, app, from, to }) {
 }
 
 /**
+ * When the Agent last delivered, if the end of the period is missing because
+ * of it. A closed computer, one switched off and a stopped Agent look the same.
+ */
+function silentSinceFor(lastSeenAt, to) {
+  return lastSeenAt != null && to - lastSeenAt > SILENT_AFTER_MS ? lastSeenAt : null;
+}
+
+/**
  * Reads the period, and the one before it, a day at a time: seven days of the
  * busiest application take seconds, and other screens wait for the same thread.
  *
  * @param {(op: string, args: object) => Promise<any>} run  the read thread
  */
-async function findAppDestinations(run, { agentId, app, from, to }) {
+async function findAppDestinations(run, { agentId, app, from, to, lastSeenAt = null }) {
   const bucketMs = bucketFor(to - from);
   const read = async (start, end, chart) => {
     const rows = [];
@@ -155,9 +165,14 @@ async function findAppDestinations(run, { agentId, app, from, to }) {
     return rows;
   };
   const { recordedFrom, ...previous } = await run('appDestinations.about', { agentId, app, from, to });
+  const silentSince = silentSinceFor(lastSeenAt, to);
+  // Half a day of records beside a whole one would read as "half as much".
+  if (previous.state !== 'short' && silentSince != null && to - silentSince > (to - from) * (1 - COMPARABLE_COVERAGE)) {
+    previous.state = 'silent';
+  }
   const rows = await read(from, to, { from, bucketMs });
   if (previous.state === 'full') previous.rows = await read(from - (to - from), from, null);
-  return { from, to, bucketMs, buckets: Math.ceil((to - from) / bucketMs), recordedFrom, rows, previous };
+  return { from, to, bucketMs, buckets: Math.ceil((to - from) / bucketMs), recordedFrom, silentSince, rows, previous };
 }
 
 /**
@@ -285,7 +300,7 @@ function summarizeAppDestinations(found, matchThreat) {
   const { listed, rest } = shortened(entries);
   const owners = entries.filter(entry => entry.kind === 'owner');
   return {
-    from, to, bucketMs, recordedFrom: found.recordedFrom,
+    from, to, bucketMs, recordedFrom: found.recordedFrom, silentSince: found.silentSince,
     total: {
       ...total, owners: owners.length, addresses: addresses.size,
       newOwners: compared ? owners.filter(entry => !entry.before.flows).length : null,

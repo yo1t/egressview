@@ -315,7 +315,12 @@ function destinationList() {
   grid.append(...(showAll ? entries : entries.slice(0, CARDS_SHOWN)).map(entry => destinationCard(entry, most)));
   const parts = [head, grid];
   if (!showAll && entries.length > CARDS_SHOWN) {
-    parts.push(button(tVars('volume.showAll', { count: number(entries.length - CARDS_SHOWN) }), () => { showAll = true; render(); }, 'app-dest-all'));
+    parts.push(button(tVars('volume.showAll', { count: number(entries.length - CARDS_SHOWN) }), () => {
+      showAll = true;
+      render();
+      // The button is gone; go on from the first card it brought.
+      document.querySelectorAll('#app-destinations-content .app-dest-card')[CARDS_SHOWN]?.querySelector('button')?.focus();
+    }, 'app-dest-all'));
   }
   return parts;
 }
@@ -334,6 +339,7 @@ function footLines() {
   const state = subject.mac ? result.previous : result.previous.state;
   if (state === 'short') lines.push(t('dest.short'));
   if (state === 'notKept') lines.push(t('dest.notKept'));
+  if (state === 'silent') lines.push(t('dest.notComparedSilent'));
   if (state === 'sent') lines.push(t('dest.sentOnly'));
   if (subject.mac) {
     lines.push(t('dest.footDevice'), t('dest.footCount'));
@@ -364,16 +370,19 @@ function render() {
     content.replaceChildren(element('p', t(failed ? 'dest.failed' : 'dest.loading'), 'daily-changes-note'));
     return;
   }
+  const silent = result.silentSince == null ? []
+    : [element('p', tVars('dest.silent', { time: formatStamp(result.silentSince) }), 'app-dest-silent')];
   if (!result.entries.length) {
-    const why = subject.mac ? (result.hasAgent ? 'dest.hasAgent' : 'dest.noneDevice') : 'dest.none';
-    content.replaceChildren(element('p', t(why), 'daily-changes-note'));
+    const why = subject.mac ? (result.hasAgent ? 'dest.hasAgent' : 'dest.noneDevice')
+      : result.silentSince != null && result.silentSince <= result.from ? 'dest.noneSilent' : 'dest.none';
+    content.replaceChildren(...silent, element('p', t(why), 'daily-changes-note'));
     return;
   }
   const more = element('div', '', 'daily-changes-more');
   const foot = element('p', '', 'daily-changes-foot');
   footLines().forEach((line, index) => { if (index) foot.appendChild(element('br')); foot.append(line); });
   more.appendChild(foot);
-  content.replaceChildren(...(subject.mac ? [] : [appTotals()]), ...destinationList(), more);
+  content.replaceChildren(...silent, ...(subject.mac ? [] : [appTotals()]), ...destinationList(), more);
 }
 
 async function load() {
@@ -411,7 +420,7 @@ function placeIn(view) {
   const container = document.querySelector('.view-active');
   const scrolled = container ? [container, ...container.querySelectorAll('*')]
     .filter(node => node.scrollTop > 0).map(node => [node, node.scrollTop]) : [];
-  return { view, scrolled, page: window.scrollY, focus: document.activeElement };
+  return { view, scrolled, page: window.scrollY, focus: document.activeElement, focusKey: document.activeElement?.dataset?.place };
 }
 
 function goBack() {
@@ -422,7 +431,10 @@ function goBack() {
   requestAnimationFrame(() => requestAnimationFrame(() => {
     for (const [node, top] of place.scrolled) node.scrollTop = top;
     window.scrollTo(0, place.page);
-    if (place.focus?.isConnected) place.focus.focus({ preventScroll: true });
+    // The list may have been drawn again meanwhile: then the same button in it.
+    const target = place.focus?.isConnected && place.focus !== document.body ? place.focus
+      : place.focusKey && document.querySelector(`[data-place="${CSS.escape(place.focusKey)}"]`);
+    (target || document.getElementById(`btn-${place.view}`))?.focus({ preventScroll: true });
   }));
 }
 
