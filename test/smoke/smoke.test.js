@@ -1451,7 +1451,10 @@ test('muted Slack notifications: mute one from its row, see it listed, and turn 
     if (request.method() === 'DELETE') active = active.filter(mute => !url.pathname.endsWith(mute.id));
     return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ active, ended, dayChoices: [1, 7, 30] }) });
   });
-  const row = overrides => ({ detectedAt: Date.now(), src: '192.0.2.20', dst: '169.254.169.254', dport: 80, proto: 'tcp', slackSent: 1, ...overrides });
+  // One time for every row: the list is newest first, and a clock that ticks
+  // between two rows would put them the other way round.
+  const detectedAt = Date.now();
+  const row = overrides => ({ detectedAt, src: '192.0.2.20', dst: '169.254.169.254', dport: 80, proto: 'tcp', slackSent: 1, ...overrides });
   await page.route(/\/api\/notification-log(?:\?.*)?$/, route => route.fulfill({
     contentType: 'application/json',
     body: JSON.stringify({ logs: [
