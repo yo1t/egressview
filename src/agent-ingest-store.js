@@ -5,6 +5,7 @@ const {
 } = require('./agent-inbound-probes');
 const outboundCandidates = require('./agent-outbound-candidates');
 const appBytes = require('./agent-app-bytes');
+const { AGENT_INGEST_DEFAULT_RETENTION_MS } = require('./agent-ingest-schema');
 const deliveryVolume = require('./agent-delivery-volume');
 const agentAddresses = require('./agent-addresses');
 const agentHardware = require('./agent-hardware');
@@ -695,8 +696,10 @@ function pruneObservations({
   // Candidates an Agent shared (P3-194): replaced whole on every send, so
   // only an Agent that stopped sending leaves rows to age out.
   result.outboundCandidates = timed('receiptsMs', () => outboundCandidates.pruneOutboundCandidates(database));
-  // Sent bytes by app and hour (P3-194), kept as long as the observations.
-  result.appBytes = timed('receiptsMs', () => appBytes.pruneAppBytes(database, before));
+  // Sent bytes by app and hour (P3-194). Hourly sums, kept longer than the
+  // observations they came from so that whole weeks can be compared (P3-216).
+  const appBytesBefore = before - (appBytes.APP_BYTES_RETENTION_MS - AGENT_INGEST_DEFAULT_RETENTION_MS);
+  result.appBytes = timed('receiptsMs', () => appBytes.pruneAppBytes(database, appBytesBefore));
   // What each Agent sent to the Hub, by hour: kept as long as the observations.
   result.deliveryVolume = timed('receiptsMs', () => deliveryVolume.pruneDeliveryVolume(database, before));
   return result;

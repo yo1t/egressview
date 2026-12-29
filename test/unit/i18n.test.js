@@ -94,8 +94,8 @@ describe('shared i18n catalog', () => {
     // Grew by 48 on 2026-12-27: Slack notifications muted for a while (P3-216).
     // Grew by 8 on 2026-12-27: who makes EgressView and how it is licensed.
     // Grew by 54 on 2026-12-29: two-step sign-in (P3-226).
-    assert.equal(jaKeys.size, 1403);
-    assert.equal(enKeys.size, 1403);
+    assert.equal(jaKeys.size, 1445);
+    assert.equal(enKeys.size, 1445);
     assert.deepEqual([...jaKeys].sort(), [...enKeys].sort());
   });
 

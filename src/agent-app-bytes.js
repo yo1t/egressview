@@ -33,6 +33,10 @@ const HOUR_MS = 60 * 60 * 1000;
 const NO_APP_NAMES_SQL = "('unknown', 'macOS (file sharing)')";
 // Applications listed per Agent; the totals cover the rest.
 const LIST_MAX_APPS = 10;
+// Five weeks, longer than the observations themselves: a day can be put beside
+// the same weekday up to four weeks earlier. A week of four Agents was 26,636
+// rows and about 2 MB on the production Hub (2026-12-29).
+const APP_BYTES_RETENTION_MS = 35 * 24 * HOUR_MS;
 
 function hourStartFor(at) {
   return Math.floor(at / HOUR_MS) * HOUR_MS;
@@ -173,5 +177,5 @@ function pruneAppBytes(db, before) {
 
 module.exports = {
   LIST_MAX_APPS, HOUR_MS, hourStartFor, isPrivateDestination,
-  ensureAppBytesTables, createAppBytesRecorder, listAppBytes, pruneAppBytes,
+  APP_BYTES_RETENTION_MS, ensureAppBytesTables, createAppBytesRecorder, listAppBytes, pruneAppBytes,
 };

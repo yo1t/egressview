@@ -105,7 +105,7 @@ describe('router poll windows', () => {
   });
 
   it('drops windows past retention', () => {
-    recordPoll(db, 'r1', T0 - 20 * 24 * 60 * 60_000, { ok: true });
+    recordPoll(db, 'r1', T0 - 36 * 24 * 60 * 60_000, { ok: true });
     recordPoll(db, 'r1', T0, { ok: true });
     assert.equal(prune(db, { now: T0 + 60_000 }), 1);
     assert.equal(db.prepare('SELECT COUNT(*) n FROM router_poll_windows').get().n, 1);

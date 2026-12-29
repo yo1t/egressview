@@ -304,10 +304,20 @@ async function readJson(path) {
   return response.json();
 }
 
+/** The amounts below the list are for the same day (volume-changes.js). */
+function announceDay(range, force) {
+  window.dispatchEvent(new CustomEvent('egressview:changes-day', { detail: { range, force } }));
+}
+
 async function loadDailyChanges({ force = false } = {}) {
   const range = dayRange(daysAgo);
-  if (!force && loaded?.from === range.from && Date.now() - loaded.at < FRESH_MS) { render(); return; }
+  if (!force && loaded?.from === range.from && Date.now() - loaded.at < FRESH_MS) {
+    announceDay(range, false);
+    render();
+    return;
+  }
   const generation = ++requestGeneration;
+  announceDay(range, force);
   failed = false;
   render();
   try {

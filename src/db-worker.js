@@ -24,6 +24,7 @@ const { findRelayServices } = require('./relay-service-detector');
 const { findQuietDeviceChanges } = require('./quiet-device-detector');
 const { findSilentAgents } = require('./agent-silence-detector');
 const { createDailyChanges } = require('./daily-changes');
+const { createVolumeChanges } = require('./volume-changes');
 const { findRecentAppTraffic } = require('./recent-app-traffic');
 const { createHistoryQueries } = require('./history-queries');
 const { createNotificationLogQuery } = require('./notification-log-query');
@@ -114,7 +115,8 @@ function openReader(dbPath, sourceRouterMap = {}) {
   const refreshKinds = () => {
     kinds = new Map(db.prepare('SELECT id, kind FROM routers').all().map(row => [row.id, row.kind]));
   };
-  return { db, queries: reads, refreshKinds, dailyChanges: createDailyChanges({ getDb: () => db }) };
+  return { db, queries: reads, refreshKinds, dailyChanges: createDailyChanges({ getDb: () => db }),
+    volumeChanges: createVolumeChanges({ getDb: () => db }) };
 }
 
 function open(dbPath, options = {}) {
@@ -211,6 +213,11 @@ const operations = {
   'dailyChanges.find': ({ from, to }) => {
     if (!reader) throw new Error('The read thread has no database open');
     return reader.dailyChanges({ from, to });
+  },
+  // How much one day's traffic differs from another day's (P3-216).
+  'volumeChanges.find': ({ from, to, against }) => {
+    if (!reader) throw new Error('The read thread has no database open');
+    return reader.volumeChanges({ from, to, against });
   },
   'agentGeoCache.build': () => {
     if (!reader) throw new Error('The read thread has no database open');

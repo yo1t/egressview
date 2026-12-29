@@ -39,8 +39,10 @@ const MANY_NEW_SITES = 20;
 // One MAC seen at more addresses than this in a day is a repeater or a router
 // speaking for the devices behind it, not one device.
 const MAX_ADDRESSES_PER_DEVICE = 4;
-// The app table is kept 7 days (AGENT_INGEST_DEFAULT_RETENTION_MS), so
-// yesterday has 5 to 6 days before it.
+// An app is judged against the 6 days before. The table is kept 35 days
+// (APP_BYTES_RETENTION_MS) for whole days to be compared, and judging against
+// all of it would list fewer apps: the busiest of 35 days is a higher bar.
+const APP_LOOKBACK_MS = 6 * DAY_MS;
 const MIN_APP_HISTORY_MS = 5 * DAY_MS;
 const NEW_APP_MIN_BYTES = 1024 * 1024;
 const ABOVE_USUAL_MIN_BYTES = 100 * 1024 * 1024;
@@ -228,9 +230,9 @@ function agentChanges(db, { from, to }) {
       CASE WHEN hourStart >= @from THEN 0 ELSE (@from - hourStart + ${DAY_MS - 1}) / ${DAY_MS} END AS daysBefore,
       SUM(bytesOut) AS bytesOut
     FROM agent_app_bytes_hourly
-    WHERE hourStart < @to AND privateDestination = 0 AND processName NOT IN ('unknown', 'macOS (file sharing)')
+    WHERE hourStart >= @since AND hourStart < @to AND privateDestination = 0 AND processName NOT IN ('unknown', 'macOS (file sharing)')
     GROUP BY agentId, appIdentity, daysBefore
-  `).all({ from, to });
+  `).all({ from, to, since: from - APP_LOOKBACK_MS });
   const apps = new Map();
   for (const row of rows) {
     const key = `${row.agentId}\n${row.appIdentity}`;
@@ -239,7 +241,8 @@ function agentChanges(db, { from, to }) {
     else app.busiest = Math.max(app.busiest ?? 0, row.bytesOut);
     apps.set(key, app);
   }
-  return starts.filter(start => start.first < to).map(({ agentId, first }) => {
+  return starts.filter(start => start.first < to).map(({ agentId, first: recordedFrom }) => {
+    const first = Math.max(recordedFrom, from - APP_LOOKBACK_MS);
     const comparable = from - first >= MIN_APP_HISTORY_MS;
     const entry = {
       agentId, comparable, historyDays: Math.max(0, Math.floor((from - first) / DAY_MS)),

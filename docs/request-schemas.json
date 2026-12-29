@@ -6206,6 +6206,163 @@
         ]
       }
     },
+    "GET /api/volume-changes": {
+      "200": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "integer"
+          },
+          "to": {
+            "type": "integer"
+          },
+          "beforeFrom": {
+            "type": "integer"
+          },
+          "beforeTo": {
+            "type": "integer"
+          },
+          "router": {
+            "type": "null"
+          },
+          "devices": {
+            "type": "object",
+            "properties": {
+              "startedAt": {
+                "type": "integer"
+              },
+              "comparable": {
+                "type": "boolean"
+              },
+              "compared": {
+                "type": "integer"
+              },
+              "sharedMac": {
+                "type": "integer"
+              },
+              "grownCount": {
+                "type": "integer"
+              },
+              "shrunk": {
+                "type": "array"
+              },
+              "shrunkCount": {
+                "type": "integer"
+              },
+              "grown": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "mac": {
+                      "type": "string"
+                    },
+                    "ip": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "flows": {
+                      "type": "integer"
+                    },
+                    "before": {
+                      "type": "integer"
+                    },
+                    "mover": {
+                      "type": "null"
+                    },
+                    "vendor": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "before",
+                    "flows",
+                    "ip",
+                    "mac",
+                    "mover",
+                    "name",
+                    "vendor"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "comparable",
+              "compared",
+              "grown",
+              "grownCount",
+              "sharedMac",
+              "shrunk",
+              "shrunkCount",
+              "startedAt"
+            ]
+          },
+          "agents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "comparable": {
+                  "type": "boolean"
+                },
+                "bytesOut": {
+                  "type": "integer"
+                },
+                "beforeBytesOut": {
+                  "type": "integer"
+                },
+                "hostName": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "agentId",
+                "beforeBytesOut",
+                "bytesOut",
+                "comparable",
+                "hostName"
+              ]
+            }
+          }
+        },
+        "required": [
+          "agents",
+          "beforeFrom",
+          "beforeTo",
+          "devices",
+          "from",
+          "router",
+          "to"
+        ]
+      },
+      "400": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "500": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ]
+      }
+    },
     "GET /api/vuln-watch": {
       "200": {
         "type": "object",

@@ -1159,6 +1159,17 @@
       <p class="daily-changes-sub" data-i18n="changes.about">その日の通信を、それまでの記録と比べています。新しいというだけで、危険とは限りません。</p>
       <div id="daily-changes-body" aria-live="polite"></div>
     </section>
+    <section id="volume-changes" class="daily-changes volume-changes" aria-labelledby="volume-changes-title">
+      <div class="daily-changes-head">
+        <h3 id="volume-changes-title"></h3>
+        <div id="volume-changes-against" class="volume-changes-against" role="group" aria-label="どの日と比べるか">
+          <button type="button" data-volume-against="1" aria-pressed="true" data-i18n="volume.previousDay">前の日と比べる</button>
+          <button type="button" data-volume-against="7" aria-pressed="false" data-i18n="volume.previousWeek">前の週の同じ曜日と比べる</button>
+        </div>
+      </div>
+      <p class="daily-changes-sub" data-i18n="volume.about">上で選んだ日の通信の量を、別の日と比べています。増えたというだけで、危険とは限りません。</p>
+      <div id="volume-changes-body" aria-live="polite"></div>
+    </section>
     <div id="ai-error" class="ai-error"></div>
     <section class="ai-analysis">
       <div class="ai-placeholder-mark">✦</div>

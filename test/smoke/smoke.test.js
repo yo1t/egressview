@@ -75,6 +75,7 @@ const PHASE2_JS_FILES = [
   'devices.js', 'notif-log.js', 'main.js',
   'settings-ai.js', 'settings-security.js', 'settings-agents.js', 'agent-view.js',
   'daily-changes.js',
+  'volume-changes.js',
   'ai-verdict.js',
   'recent-app-traffic.js',
   'notif-mutes.js',
@@ -1242,6 +1243,91 @@ test('what was different from usual: cards, days, answers and the way to the log
   await expect.poll(() => logQueries.some(query => query.get('fSrcMac') === '00:11:22:aa:bb:01'
     && query.get('fCountry') === 'NL' && Number(query.get('from')) === first)).toBe(true);
   await expect(page.locator('#time-filter-select')).toHaveValue('custom');
+});
+
+test('how much more or less than another day: totals, lists, the other day and the way to the log, from a phone up', async ({ page }) => {
+  if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
+
+  const agentId = '11111111-1111-4111-8111-111111111111';
+  const orgs = ['Example Video Delivery Network International Limited', 'Example Cloud', 'Example Speaker', 'Example Games', 'Example Mail'];
+  const asked = [];
+  let partial = false;
+  await page.route(/\/api\/volume-changes\?/, route => {
+    const query = new URL(route.request().url()).searchParams;
+    const [from, to, against] = ['from', 'to', 'against'].map(key => Number(query.get(key)));
+    asked.push({ from, against });
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({
+      from, to, beforeFrom: against, beforeTo: against + to - from,
+      router: {
+        comparable: !partial, coverage: 1, beforeCoverage: partial ? 0.73 : 1,
+        now: { flows: 51_234, destinations: 2_104, unknownFlows: 812 }, before: { flows: 76_410, destinations: 1_514, unknownFlows: 640 },
+        orgs: partial ? { grown: [], grownCount: 0, shrunk: [], shrunkCount: 0 } : {
+          grown: orgs.map((org, index) => ({ org, flows: 2_900 - index * 300, before: index * 100 })), grownCount: 5,
+          shrunk: [{ org: 'Example Updates', flows: 60, before: 1_480 }], shrunkCount: 1,
+        },
+      },
+      devices: { startedAt: 1, comparable: !partial, compared: 62, sharedMac: 1, grownCount: partial ? 0 : 1, shrunk: [], shrunkCount: 0,
+        grown: partial ? [] : [{ mac: '00:11:22:aa:bb:01', ip: '192.0.2.40', name: 'front-door-camera-with-a-long-name.example.internal', vendor: null,
+          flows: 1_900, before: 320, mover: { org: orgs[1], flows: 1_700, before: 120 } }] },
+      agents: [{ agentId, hostName: 'work-mac', comparable: true, bytesOut: 8_400_000_000, beforeBytesOut: 6_040_000_000 },
+        { agentId: agentId.replace('1', '2'), hostName: 'new-mac', comparable: false, bytesOut: 5, beforeBytesOut: 0 }],
+    }) });
+  });
+  const logQueries = [];
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (url.pathname.endsWith('/api/connections')) logQueries.push(url.searchParams);
+  });
+
+  await page.setViewportSize({ width: 320, height: 640 });
+  await authPage(page);
+  const section = page.locator('#volume-changes');
+  await expect(section.locator('.volume-changes-totals .volume-changes-box')).toHaveCount(3);
+  await expect(section.locator('.volume-changes-list')).toHaveCount(4);
+  await expect(section.locator('.volume-changes-list').first().locator('.volume-changes-row')).toHaveCount(4);
+  await section.locator('.volume-changes-all').click();
+  await expect(section.locator('.volume-changes-list').first().locator('.volume-changes-row')).toHaveCount(5);
+
+  for (const viewport of [{ width: 320, height: 640 }, { width: 375, height: 812 }, { width: 667, height: 375 }, { width: 1280, height: 800 }]) {
+    await page.setViewportSize(viewport);
+    const layout = await section.evaluate(el => {
+      const right = el.getBoundingClientRect().right;
+      return {
+        page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        past: [...el.querySelectorAll('*')].filter(node => node.getBoundingClientRect().right > right + 0.5).length,
+        lowest: Math.min(...[...el.querySelectorAll('button')].map(node => node.getBoundingClientRect().height)),
+      };
+    });
+    expect(layout.page, `page overflow at ${viewport.width}px`).toBeLessThanOrEqual(0);
+    expect(layout.past, `elements past the edge at ${viewport.width}px`).toBe(0);
+    expect(layout.lowest, 'buttons should be touchable').toBeGreaterThanOrEqual(43.5);
+    if (process.env.DAILY_CHANGES_SHOTS) {
+      await section.screenshot({ path: `${process.env.DAILY_CHANGES_SHOTS}/volume-${viewport.width}.png` });
+    }
+  }
+
+  // The same weekday a week earlier, for the same day; a hole in that day's
+  // record is said, and no difference is claimed.
+  const [first] = asked;
+  partial = true;
+  await section.locator('[data-volume-against="7"]').click();
+  await expect(section).toContainText('73%');
+  await expect(section.locator('.volume-changes-list')).toHaveCount(1);
+  expect(asked.at(-1).from).toBe(first.from);
+  expect(new Date(asked.at(-1).against).getDay()).toBe(new Date(first.from).getDay());
+  if (process.env.DAILY_CHANGES_SHOTS) {
+    await section.screenshot({ path: `${process.env.DAILY_CHANGES_SHOTS}/volume-partial.png` });
+  }
+
+  // The day is chosen once, in the list above.
+  partial = false;
+  await page.click('#daily-changes-prev');
+  await expect.poll(() => asked.at(-1).from).toBeLessThan(first.from);
+  const chosen = asked.at(-1).from;
+  await section.locator('.volume-changes-row', { hasText: 'Example Cloud' }).first().click();
+  await expect(page.locator('#log-container')).toBeVisible();
+  await expect.poll(() => logQueries.some(query => query.get('fOrg') === 'Example Cloud'
+    && Number(query.get('from')) === chosen)).toBe(true);
 });
 
 test('top 10 apps by traffic: the ranking above the log, and one app\'s connections, from a phone up', async ({ page }) => {

@@ -149,6 +149,19 @@ describe('daily-changes: Agentのアプリ', () => {
     assert.deepEqual(agent.aboveUsual.map(app => [app.processName, app.usualBytesOut]), [['backup', 60 * MIB]]);
   });
 
+  it('35日分の記録があっても、直前の6日とだけ比べる', () => {
+    const { addApp, find } = makeDb();
+    addApp(FROM - 30 * DAY + H, 'backup', 5000 * MIB);
+    addApp(FROM - 30 * DAY + H, 'helper', 5 * MIB);
+    for (let day = 1; day <= 6; day += 1) addApp(FROM - day * DAY + H, 'backup', 60 * MIB);
+    addApp(FROM + H, 'backup', 300 * MIB);
+    addApp(FROM + H, 'helper', 5 * MIB);
+    const [agent] = find().agents;
+    assert.equal(agent.historyDays, 6);
+    assert.deepEqual(agent.newApps.map(app => app.processName), ['helper']);
+    assert.deepEqual(agent.aboveUsual.map(app => app.usualBytesOut), [60 * MIB]);
+  });
+
   it('アプリの記録が5日に満たなければ比べない', () => {
     const { addApp, find } = makeDb();
     addApp(FROM - 2 * DAY, 'backup', MIB);

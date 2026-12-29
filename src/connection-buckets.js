@@ -88,9 +88,11 @@ function bucketStartFor(at, bucketMs = BUCKET_MS) {
 }
 
 /**
- * @param {{ getDb: () => object, logger?: object, now?: () => number }} deps
+ * @param {{ getDb: () => object, logger?: object, now?: () => number,
+ *   onRouterWindow?: (db: object, start: number, end: number) => void }} deps
+ *   `onRouterWindow` runs in the same transaction, for the per-device record.
  */
-function createConnectionBuckets({ getDb, logger = console, now = () => Date.now() }) {
+function createConnectionBuckets({ getDb, logger = console, now = () => Date.now(), onRouterWindow = null }) {
   let lastFoldedThrough = null;
   let agentBackfilledFrom = null;
   // Windows waiting to be counted, oldest request first. Draining it one
@@ -158,6 +160,7 @@ function createConnectionBuckets({ getDb, logger = console, now = () => Date.now
     const run = db.transaction(() => {
       for (let start = from + bucketMs; start < currentStart; start += bucketMs) {
         rows += insert.run(start, start, start + bucketMs).changes;
+        onRouterWindow?.(db, start, start + bucketMs);
         folded += 1;
         lastFoldedThrough = start;
       }

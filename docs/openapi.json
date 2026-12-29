@@ -14111,6 +14111,458 @@
         }
       }
     },
+    "/api/volume-changes": {
+      "get": {
+        "summary": "GET /api/volume-changes",
+        "description": "Requires `auth.admin`. The request body is not described here.",
+        "security": [
+          {
+            "sessionCookie": [
+              "auth.admin"
+            ]
+          },
+          {
+            "apiToken": [
+              "auth.admin"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Declared by the server, and checked in CI.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "number"
+                    },
+                    "to": {
+                      "type": "number"
+                    },
+                    "beforeFrom": {
+                      "type": "number"
+                    },
+                    "beforeTo": {
+                      "type": "number"
+                    },
+                    "router": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "comparable": {
+                              "type": "boolean"
+                            },
+                            "coverage": {
+                              "type": "number"
+                            },
+                            "beforeCoverage": {
+                              "type": "number"
+                            },
+                            "now": {
+                              "type": "object",
+                              "properties": {
+                                "flows": {
+                                  "type": "number"
+                                },
+                                "destinations": {
+                                  "type": "number"
+                                },
+                                "unknownFlows": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "flows",
+                                "destinations",
+                                "unknownFlows"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "before": {
+                              "type": "object",
+                              "properties": {
+                                "flows": {
+                                  "type": "number"
+                                },
+                                "destinations": {
+                                  "type": "number"
+                                },
+                                "unknownFlows": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "flows",
+                                "destinations",
+                                "unknownFlows"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "orgs": {
+                              "type": "object",
+                              "properties": {
+                                "grown": {
+                                  "maxItems": 12,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "org": {
+                                        "type": "string"
+                                      },
+                                      "flows": {
+                                        "type": "number"
+                                      },
+                                      "before": {
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "org",
+                                      "flows",
+                                      "before"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "grownCount": {
+                                  "type": "number"
+                                },
+                                "shrunk": {
+                                  "maxItems": 12,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "org": {
+                                        "type": "string"
+                                      },
+                                      "flows": {
+                                        "type": "number"
+                                      },
+                                      "before": {
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "org",
+                                      "flows",
+                                      "before"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "shrunkCount": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "grown",
+                                "grownCount",
+                                "shrunk",
+                                "shrunkCount"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "comparable",
+                            "coverage",
+                            "beforeCoverage",
+                            "now",
+                            "before",
+                            "orgs"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "devices": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "startedAt": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "comparable": {
+                              "type": "boolean"
+                            },
+                            "compared": {
+                              "type": "number"
+                            },
+                            "sharedMac": {
+                              "type": "number"
+                            },
+                            "grown": {
+                              "maxItems": 12,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "mac": {
+                                    "type": "string"
+                                  },
+                                  "ip": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "vendor": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "flows": {
+                                    "type": "number"
+                                  },
+                                  "before": {
+                                    "type": "number"
+                                  },
+                                  "mover": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "org": {
+                                            "type": "string"
+                                          },
+                                          "flows": {
+                                            "type": "number"
+                                          },
+                                          "before": {
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "org",
+                                          "flows",
+                                          "before"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "mac",
+                                  "ip",
+                                  "name",
+                                  "vendor",
+                                  "flows",
+                                  "before",
+                                  "mover"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "grownCount": {
+                              "type": "number"
+                            },
+                            "shrunk": {
+                              "maxItems": 12,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "mac": {
+                                    "type": "string"
+                                  },
+                                  "ip": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "vendor": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "flows": {
+                                    "type": "number"
+                                  },
+                                  "before": {
+                                    "type": "number"
+                                  },
+                                  "mover": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "org": {
+                                            "type": "string"
+                                          },
+                                          "flows": {
+                                            "type": "number"
+                                          },
+                                          "before": {
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "org",
+                                          "flows",
+                                          "before"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "mac",
+                                  "ip",
+                                  "name",
+                                  "vendor",
+                                  "flows",
+                                  "before",
+                                  "mover"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "shrunkCount": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "startedAt",
+                            "comparable",
+                            "compared",
+                            "sharedMac",
+                            "grown",
+                            "grownCount",
+                            "shrunk",
+                            "shrunkCount"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "agents": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "agentId": {
+                            "type": "string"
+                          },
+                          "hostName": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "comparable": {
+                            "type": "boolean"
+                          },
+                          "bytesOut": {
+                            "type": "number"
+                          },
+                          "beforeBytesOut": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "agentId",
+                          "hostName",
+                          "comparable",
+                          "bytesOut",
+                          "beforeBytesOut"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "from",
+                    "to",
+                    "beforeFrom",
+                    "beforeTo",
+                    "router",
+                    "devices",
+                    "agents"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Observed under test. Shape observed under test, not a guarantee: responses are not validated on the way out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "x-observed": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No usable credential."
+          },
+          "403": {
+            "description": "Authenticated, but not permitted."
+          },
+          "500": {
+            "description": "Observed under test. Shape observed under test, not a guarantee: responses are not validated on the way out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "x-observed": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/vuln-watch": {
       "get": {
         "summary": "GET /api/vuln-watch",
@@ -14783,6 +15235,7 @@
       "GET /api/notification-mutes/candidate",
       "GET /api/routers",
       "GET /api/status",
+      "GET /api/volume-changes",
       "GET /api/vuln-watch",
       "POST /api/agent/ingest",
       "PUT /api/agent/outbound-candidates",

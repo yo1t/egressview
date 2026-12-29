@@ -9,6 +9,7 @@ const { Router } = require('express');
 const { z } = require('zod');
 const { parseRequest } = require('../http-validation');
 const logger = require('../logger');
+const { namesOf } = require('../device-names');
 const { LOOKBACK_MS, readDailyChanges } = require('../daily-changes');
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -16,17 +17,6 @@ const timestamp = z.string().regex(/^\d{1,16}$/).transform(Number);
 const querySchema = z.object({ from: timestamp, to: timestamp }).strict()
   // 25 hours is a day on which clocks go back.
   .refine(({ from, to }) => to > from && to - from <= 25 * HOUR_MS, { message: 'the range must be one day' });
-
-/** The names the device list holds; connection rows often carry none. */
-function namesOf(devices, { mac, ip, name }) {
-  const byMac = devices?.getByMac?.(mac) || [];
-  const row = byMac.find(device => device.ip === ip) || byMac.find(device => device.archivedAt == null) || byMac[0] || null;
-  const strip = value => (value ? value.replace(/\.local$/, '') : null);
-  return {
-    name: name || strip(row?.mdnsName) || strip(row?.dnsName) || row?.netbiosName || null,
-    vendor: row?.vendor || null,
-  };
-}
 
 /**
  * @param {{ requireAdmin, devices, agentIdentities, dbReadWorker }} ctx
