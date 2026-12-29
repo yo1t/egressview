@@ -13,6 +13,7 @@ const crypto = require('crypto');
 const { Worker } = require('node:worker_threads');
 const path = require('path');
 const Database = require('better-sqlite3');
+const { applyWalPragmas } = require('./sqlite-wal');
 
 // IP set: exact match
 const threatIps = new Map(); // ip → { source, tag, port? }
@@ -91,7 +92,7 @@ const CACHE_SCHEMA = `
 
 function initDb(dbPath) {
   db = new Database(dbPath || DB_PATH);
-  db.pragma('journal_mode = WAL');
+  applyWalPragmas(db);
   db.pragma('busy_timeout = 5000');
   rebuildCacheWithSourceKey();
   db.exec(CACHE_SCHEMA);

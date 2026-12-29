@@ -16,6 +16,7 @@ const path = require('path');
 const { isPrivateIpLiteral } = require('./offline-mode');
 const { isBlockedOutboundIpLiteral } = require('./ssrf-guard');
 const { isSpecialUseAddress } = require('./special-use-address');
+const { applyWalPragmas } = require('./sqlite-wal');
 
 const DB_PATH = path.join(__dirname, '..', '.egressview.db');
 
@@ -77,7 +78,7 @@ function getApiStats() { return apiStats; }
 function initDb(dbPath) {
   _dbPath = dbPath || DB_PATH;
   db = new Database(_dbPath);
-  db.pragma('journal_mode = WAL');
+  applyWalPragmas(db);
   db.pragma('busy_timeout = 5000');
 
   db.exec(`

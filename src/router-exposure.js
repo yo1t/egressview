@@ -16,6 +16,7 @@
 // another router may stand in front. IPv6 is not covered and the UI says so.
 
 const Database = require('better-sqlite3');
+const { applyWalPragmas } = require('./sqlite-wal');
 
 const READ_EVERY_MS = 60 * 60 * 1000;
 // An entrance missing for less than this is not announced again when it
@@ -291,7 +292,7 @@ function createExposureWatch({ now = () => Date.now() } = {}) {
   return {
     initDb(dbPath) {
       db = new Database(dbPath);
-      db.pragma('journal_mode = WAL');
+      applyWalPragmas(db);
       db.pragma('busy_timeout = 5000');
       db.exec(`
         CREATE TABLE IF NOT EXISTS router_exposures (
