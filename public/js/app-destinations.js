@@ -17,13 +17,15 @@ import { openLog, countryName } from './daily-changes.js?v=__ASSET_VERSION__';
 import { difference } from './volume-changes.js?v=__ASSET_VERSION__';
 import { showThreatDetail } from './threat-popup.js?v=__ASSET_VERSION__';
 
-const HOUR = 60 * 60 * 1000;
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
 const PRESETS = { '1h': HOUR, '24h': 24 * HOUR, '7d': 7 * 24 * HOUR };
 const CARDS_SHOWN = 12;
 
 let subject = null;            // { agentId, app, hostName } or { mac, name }
 let period = null;             // { from, to, preset }
 let result = null;
+let loadedAt = 0;               // when `result` arrived
 let failed = false;
 let order = 'bytesOut';
 let showAll = false;
@@ -122,6 +124,7 @@ function appTotals() {
 }
 
 function entryName(entry) {
+  if (entry.kind === 'review') return t('dest.review');
   if (entry.kind === 'private') return entry.deviceName ? `${entry.deviceName} (${entry.address})` : entry.address;
   return entry.name || t(entry.kind === 'special' ? 'dest.special' : 'dest.unknown');
 }
@@ -130,7 +133,7 @@ function entryPlace(entry) {
   const [first] = entry.countries;
   const country = !first ? '' : entry.countryCount > 1
     ? tVars('dest.countries', { country: countryName(first), count: entry.countryCount - 1 }) : countryName(first);
-  const badge = entry.threat ? t(entry.threat.confidence === 'low' ? 'log.badge.warn' : 'log.badge.danger') : '';
+  const badge = entry.kind === 'review' ? t('log.badge.warn') : entry.threat ? t(entry.threat.confidence === 'low' ? 'log.badge.warn' : 'log.badge.danger') : '';
   return [badge, entry.network || '', country].filter(Boolean).join(' · ');
 }
 
@@ -145,17 +148,25 @@ function filtersFor(entry) {
     ? { mode: 'regex', value: `^(${entry.orgs.map(escaped).join('|')})$` } : { mode: 'contains', value: entry.orgs[0] || entry.name } };
 }
 
-function showLog(filters = {}) {
-  const range = { from: result.from, until: result.to };
-  if (subject.mac) openLog(range, { mac: subject.mac, ip: result.ip, filters });
+/**
+ * The log lists a connection under the time it was last seen, and one still
+ * open has moved on since this was read (a device's period even ends at the
+ * last full hour). So a period that ended just now goes up to now there.
+ */
+function logRange() {
+  return { from: result.from, until: loadedAt - result.to <= HOUR + 2 * MINUTE ? Date.now() : result.to };
+}
+
+function showLog(filters = {}, threat = null) {
+  const range = logRange();
+  if (subject.mac) openLog(range, { mac: subject.mac, ip: result.ip, filters, threat });
   else {
-    openLog(range, { filters: { app: { mode: 'startsWith', value: subject.app }, ...filters } },
+    openLog(range, { threat, filters: { app: { mode: 'startsWith', value: subject.app }, ...filters } },
       { sourceKind: 'agent', sourceId: subject.agentId });
   }
 }
 
-function showEvidence(entry) {
-  const [target] = entry.targets;
+function showEvidence(entry, target = entry.targets[0]) {
   showThreatDetail({ dataset: { threat: JSON.stringify({
     threat: entry.threat, src: entry.source || '', srcLabel: subjectName(), srcMac: subject.mac || '',
     dst: entry.address, dstHost: target?.host || '', dport: target?.ports.join(', ') ?? '', proto: '',
@@ -179,6 +190,7 @@ function noteLine(entry) {
   const note = element('p', '', 'app-dest-note');
   const parts = [];
   if (entry.threat) parts.push(element('em', tVars('dest.threat', { source: entry.threat.source })));
+  if (entry.kind === 'review') parts.push(t('dest.reviewWhy'));
   // A device's bar carries its count already.
   const isApp = !subject.mac;
   const fresh = isApp ? entry.before && !entry.before.flows : entry.before === 0;
@@ -214,6 +226,14 @@ function targetRow(target) {
   if (subject.mac) amounts.textContent = tVars('dest.lastSeen', { time: timeText(target.lastAt) });
   else if (target.unsized === target.flows) amounts.textContent = t('dest.noAmount');
   else amounts.append(tVars('dest.out', { bytes: formatBytes(target.bytesOut) }), element('br'), tVars('dest.in', { bytes: formatBytes(target.bytesIn) }));
+  const { evidence } = target;
+  if (evidence) {
+    const why = button(t('dest.evidence'), () => showEvidence({
+      ...evidence, address: target.address, countries: [evidence.country], orgs: [evidence.org],
+    }, target));
+    why.setAttribute('aria-label', `${t('dest.evidence')}: ${target.host || target.address}`);
+    amounts.append(element('br'), why);
+  }
   row.append(name, amounts);
   return row;
 }
@@ -261,8 +281,9 @@ function destinationCard(entry, most) {
     toggle.setAttribute('aria-expanded', String(isOpen));
     actions.appendChild(toggle);
   }
-  const filters = filtersFor(entry);
-  if (filters) actions.appendChild(button(t('ai.verdict.openLog'), () => showLog(filters), 'daily-changes-open'));
+  const weak = entry.kind === 'review';
+  const filters = weak ? {} : filtersFor(entry);
+  if (filters) actions.appendChild(button(t('ai.verdict.openLog'), () => showLog(filters, weak ? 'warn' : null), 'daily-changes-open'));
   card.appendChild(actions);
   return card;
 }
@@ -271,6 +292,9 @@ function destinationList() {
   const byAmount = subject.mac ? 'flows' : order;
   const rank = entry => (entry.kind === 'threat' ? 1 : 0);
   const entries = [...result.entries].sort((a, b) => rank(b) - rank(a) || b[byAmount] - a[byAmount]);
+  // Weak matches do not lead the list, but are never behind "show the others".
+  const weak = entries.findIndex(entry => entry.kind === 'review');
+  if (weak >= CARDS_SHOWN) entries.splice(CARDS_SHOWN - 1, 0, ...entries.splice(weak, 1));
   const most = subject.mac ? Math.max(1, ...entries.map(entry => entry.flows || 0))
     : Math.max(1, ...entries.map(entry => Math.max(entry.bytesOut, entry.bytesIn)));
   const head = element('div', '', 'app-dest-list-head');
@@ -299,6 +323,9 @@ function destinationList() {
 function footLines() {
   const lines = [];
   if (result.recordedFrom) lines.push(tVars('dest.recordedFrom', { time: new Date(result.recordedFrom).toLocaleString(currentLang) }));
+  if (subject.mac && loadedAt - result.to > 2 * MINUTE && loadedAt - result.to <= HOUR + 2 * MINUTE) {
+    lines.push(tVars('dest.toHour', { time: timeText(result.to) }));
+  }
   const { rest } = result;
   if (rest.count) {
     lines.push(subject.mac ? tVars('dest.restCount', { count: number(rest.count), flows: number(rest.flows) })
@@ -362,6 +389,7 @@ async function load() {
     if (!response.ok) throw new Error(String(response.status));
     const body = await response.json();
     if (generation !== requestGeneration) return;
+    loadedAt = Date.now();
     result = !subject.mac ? body : body.recorded || { ...period, entries: [], hasAgent: false };
   } catch {
     if (generation !== requestGeneration) return;
