@@ -66,7 +66,8 @@ public static class IpcProtocol
         Func<bool, bool>? setWatchesDecoyPorts = null,
         Func<AppTrafficMeasure, string?, (bool Monitoring, AppTrafficReport Report)>? appTraffic = null,
         Func<AiEvidence, AiEvidenceConnections>? aiEvidence = null,
-        Func<DateTimeOffset, DateTimeOffset, AskedPeriodData>? askedPeriod = null)
+        Func<DateTimeOffset, DateTimeOffset, AskedPeriodData>? askedPeriod = null,
+        Func<DateTimeOffset, IReadOnlyList<string>>? logCountries = null)
     {
         try
         {
@@ -84,6 +85,8 @@ public static class IpcProtocol
                 // conversation that spans time, or one event that happened.
                 "recent-observations" => RecentFlows(root, recentObservations),
                 "log-snapshot" => LogSnapshot(root, logSnapshot),
+                "log-countries" => ReadRangeMinutes(root) is var minutes and > 0 && logCountries is not null
+                    ? JsonSerializer.Serialize(new { status = "ok", data = logCountries(DateTimeOffset.UtcNow.AddMinutes(-minutes)) }) : Reject("invalid-range"),
                 "log-delta" => LogDelta(root, observationsSince),
                 "globe" => Globe(root, globePoints),
                 "app-traffic" => AppTraffic(root, appTraffic),
@@ -478,12 +481,19 @@ public static class IpcProtocol
         var asEvents = root.TryGetProperty("events", out var events) && events.ValueKind == JsonValueKind.True;
         if (!TryReadApplication(root, "application", out var application)) return Reject("invalid-application");
         LogSelection? selection = null;
-        if (application is not null)
+        LogFilters? filters = null;
+        if (root.TryGetProperty("filters", out var asked))
+        {
+            try { filters = asked.Deserialize<LogFilters>(); } catch (JsonException) { }
+            if (filters is null || new[] { filters.Destination, filters.Port, filters.Country, filters.Protocol, filters.Volume, filters.Collector }.Any(text => text is null or { Length: > 260 }))
+                return Reject("invalid-filters");
+        }
+        if (application is not null || filters is { Any: true })
         {
             var minutes = ReadRangeMinutes(root);
             if (minutes == 0) return Reject("invalid-range");
-            selection = new(application, DateTimeOffset.UtcNow.AddMinutes(-minutes),
-                root.TryGetProperty("exact", out var exact) && exact.ValueKind == JsonValueKind.True);
+            selection = new(application ?? string.Empty, DateTimeOffset.UtcNow.AddMinutes(-minutes),
+                root.TryGetProperty("exact", out var exact) && exact.ValueKind == JsonValueKind.True, filters);
         }
         var page = read(limit, asEvents, selection);
         return JsonSerializer.Serialize(new { status = "ok", limit, cursor = page.Cursor, more = page.More, data = page.Rows });

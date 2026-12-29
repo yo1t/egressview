@@ -2904,16 +2904,23 @@ public sealed partial class ObservationStore : IDisposable
 
     public IReadOnlyList<RecentFlow> ReadRecentFlows(int limit, int offset = 0) => ReadRecentFlows(limit, offset, null);
 
+    /// The two readings of the log, in the order ReadRecentFlowQuery takes
+    /// their columns.
+    private const string ConversationRows = "SELECT f.first_seen,f.last_seen,f.protocol,f.local_address,f.local_port,f.remote_address,f.remote_port,f.process_id,f.process_name,f.bytes_sent,f.bytes_received,f.layer,f.interface_id,f.origin,f.remote_hostname,COALESCE(g.country_code,lc.country_code),f.process_instance_id,f.ended_at" +
+        " FROM flows f LEFT JOIN geo_locations g ON g.ip=f.remote_address LEFT JOIN local_country_cache lc ON lc.ip=f.remote_address";
+    private const string EventRows = "SELECT o.observed_at,o.observed_at,fl.protocol,fl.local_address,fl.local_port,o.remote_address," +
+        "fl.remote_port,fl.process_id,o.process_name,o.bytes_sent,o.bytes_received,o.layer,fl.interface_id,o.source,NULL,COALESCE(g.country_code,lc.country_code),fl.process_instance_id,NULL" +
+        " FROM observations o JOIN flows fl ON fl.rowid=o.flow_id LEFT JOIN geo_locations g ON g.ip=o.remote_address LEFT JOIN local_country_cache lc ON lc.ip=o.remote_address";
+
     private IReadOnlyList<RecentFlow> ReadRecentFlows(int limit, int offset, LogSelection? selection)
     {
         if (limit is not (50 or 100 or 200 or 500)) throw new ArgumentOutOfRangeException(nameof(limit));
         if (offset is < 0 or > 1_000_000) throw new ArgumentOutOfRangeException(nameof(offset));
         lock (gate)
         {
-            const string columns = "f.first_seen,f.last_seen,f.protocol,f.local_address,f.local_port,f.remote_address,f.remote_port,f.process_id,f.process_name,f.bytes_sent,f.bytes_received,f.layer,f.interface_id,f.origin,f.remote_hostname,COALESCE(g.country_code,lc.country_code),f.process_instance_id,f.ended_at";
             var names = selection is null ? null : SelectedApplications(selection, "flows");
             if (names is { Count: 0 }) return [];
-            var sql = $"SELECT {columns} FROM flows f LEFT JOIN geo_locations g ON g.ip=f.remote_address LEFT JOIN local_country_cache lc ON lc.ip=f.remote_address " +
+            var sql = ConversationRows + " " +
                 (names is null ? "" : $"WHERE f.rowid IN ({NewestOfEach(names.Count, "rowid", "flows", "last_seen>=?1", "last_seen DESC,flow_key", limit + offset)}) ") +
                 $"ORDER BY f.last_seen DESC,f.flow_key LIMIT {limit} OFFSET {offset}";
             return ReadRecentFlowQuery(sql, out _, names is null ? null : statement =>
@@ -2946,11 +2953,9 @@ public sealed partial class ObservationStore : IDisposable
             // observed_at twice: an event begins and ends at the same instant.
             // No hostname column here -- enrichment lands on the flow, not on
             // the event, so this reads as unresolved rather than as wrong.
-            const string columns = "o.observed_at,o.observed_at,fl.protocol,fl.local_address,fl.local_port,o.remote_address," +
-                "fl.remote_port,fl.process_id,o.process_name,o.bytes_sent,o.bytes_received,o.layer,fl.interface_id,o.source,NULL,COALESCE(g.country_code,lc.country_code),fl.process_instance_id,NULL";
             var names = selection is null ? null : SelectedApplications(selection, "observations");
             if (names is { Count: 0 }) return [];
-            var sql = $"SELECT {columns} FROM observations o JOIN flows fl ON fl.rowid=o.flow_id LEFT JOIN geo_locations g ON g.ip=o.remote_address LEFT JOIN local_country_cache lc ON lc.ip=o.remote_address " +
+            var sql = EventRows + " " +
                 (names is null ? "" : $"WHERE o.id IN ({NewestOfEach(names.Count, "id", "observations", $"observed_at>={selection!.From.UtcTicks}", "observed_at DESC,id DESC", limit + offset)}) ") +
                 $"ORDER BY o.observed_at DESC,o.id DESC LIMIT {limit} OFFSET {offset}";
             return ReadRecentFlowQuery(sql, out _, names is null ? null : statement =>
@@ -2972,6 +2977,12 @@ public sealed partial class ObservationStore : IDisposable
     public ObservationPage ReadLogSnapshot(int limit, bool asEvents, LogSelection? selection = null)
     {
         if (limit is not (50 or 100 or 200 or 500)) throw new ArgumentOutOfRangeException(nameof(limit));
+        if (selection?.Filters is { Any: true } filters)
+        {
+            long before;
+            lock (gate) before = ScalarInt64("SELECT COALESCE(MAX(id),0) FROM observations");
+            return new(before, false, ReadMatching(limit, asEvents, selection, filters));
+        }
         lock (gate)
         {
             var cursor = ScalarInt64("SELECT COALESCE(MAX(id),0) FROM observations");
@@ -3017,7 +3028,8 @@ public sealed partial class ObservationStore : IDisposable
 
     private IReadOnlyList<RecentFlow> ReadRecentFlowQuery(string sql) => ReadRecentFlowQuery(sql, out _);
 
-    private IReadOnlyList<RecentFlow> ReadRecentFlowQuery(string sql, out long lastId, Action<nint>? bind = null)
+    private IReadOnlyList<RecentFlow> ReadRecentFlowQuery(string sql, out long lastId, Action<nint>? bind = null,
+        Func<string, string?, bool>? keep = null, int most = int.MaxValue)
     {
         CheckOperation(WinSqlite.Prepare(db, sql, -1, out var statement, 0));
         var result = new List<RecentFlow>();
@@ -3025,11 +3037,12 @@ public sealed partial class ObservationStore : IDisposable
         try
         {
             bind?.Invoke(statement);
-            while (true)
+            while (result.Count < most)
             {
                 var code = WinSqlite.Step(statement);
                 if (code == WinSqlite.Done) break;
                 CheckQueryRow(code);
+                if (keep is not null && !keep(Text(statement, 5), NullableTextValue(statement, 15))) continue;
                 result.Add(new RecentFlow(
                     Moment(statement, 0), Moment(statement, 1),
                     Text(statement, 2), Text(statement, 3), (int)WinSqlite.ColumnInt64(statement, 4),
