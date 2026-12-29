@@ -27,7 +27,12 @@ internal sealed class DnsNameCache(TimeSpan? ttl = null, int capacity = 50_000)
             if (entries.Count + addresses.Length > capacity)
                 foreach (var key in entries.OrderBy(item => item.Value.ObservedAt).Take(entries.Count + addresses.Length - capacity).Select(item => item.Key).ToArray())
                     entries.Remove(key);
-            foreach (var address in addresses) entries[(processInstanceId, address!)] = new(hostname, observedAt);
+            foreach (var address in addresses)
+            {
+                var other = !entries.TryGetValue((processInstanceId, address!), out var known) ? null
+                    : known.Hostname == hostname ? known.OtherNameAt : known.ObservedAt;
+                entries[(processInstanceId, address!)] = new(hostname, observedAt, other);
+            }
         }
     }
 
@@ -54,8 +59,15 @@ internal sealed class DnsNameCache(TimeSpan? ttl = null, int capacity = 50_000)
                 entries.Remove(key);
     }
 
-    public string? Resolve(string? processInstanceId, string address, DateTimeOffset observedAt)
+    public string? Resolve(string? processInstanceId, string address, DateTimeOffset observedAt) =>
+        Resolve(processInstanceId, address, observedAt, out _);
+
+    /// <param name="source">Whether another name led to the same address
+    /// within the time a name is kept: many sites share one, and which of
+    /// them a connection went to is then a guess.</param>
+    public string? Resolve(string? processInstanceId, string address, DateTimeOffset observedAt, out string? source)
     {
+        source = null;
         var canonical = CanonicalAddress(address);
         if (string.IsNullOrWhiteSpace(processInstanceId) || canonical is null) { lock (gate) CacheMisses++; return null; }
         lock (gate)
@@ -63,6 +75,7 @@ internal sealed class DnsNameCache(TimeSpan? ttl = null, int capacity = 50_000)
             if (entries.TryGetValue((processInstanceId, canonical), out var entry) && observedAt - entry.ObservedAt <= ttl && observedAt >= entry.ObservedAt - TimeSpan.FromSeconds(2))
             {
                 CacheHits++;
+                source = entry.OtherNameAt is { } other && observedAt - other <= ttl ? HostnameSources.DnsSeveral : HostnameSources.Dns;
                 return entry.Hostname;
             }
             CacheMisses++;
@@ -96,5 +109,6 @@ internal sealed class DnsNameCache(TimeSpan? ttl = null, int capacity = 50_000)
         return address.ToString();
     }
 
-    private sealed record Entry(string Hostname, DateTimeOffset ObservedAt);
+    /// <param name="OtherNameAt">When a different name last led to the address.</param>
+    private sealed record Entry(string Hostname, DateTimeOffset ObservedAt, DateTimeOffset? OtherNameAt);
 }

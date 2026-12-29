@@ -109,11 +109,11 @@ internal static class UnusualHoursTests
                    && store.ReadOutboundCandidateDetail(new OutboundCandidate(OutboundCandidateKind.NewPair, item.At, "sync.exe", "relay.example", 1, null), hourNow, tokyo).EarlierAnswers.Count == 0,
                 "an answer about unusual hours is an earlier answer to those alone");
             // An update must not make everyone wait two weeks: the history is there.
-            store.ExecuteForTesting("DROP TABLE baseline_app_hours; DROP TABLE baseline_app_hours_state; UPDATE schema_version SET version=37;");
+            store.ExecuteForTesting("DROP TABLE baseline_app_hours; DROP TABLE baseline_app_hours_state; ALTER TABLE flows DROP COLUMN hostname_source; UPDATE schema_version SET version=37;");
         }
         using (var store = new ObservationStore(unusualPath))
         {
-            Assert(store.SchemaVersion == 38 && store.ReadOutboundCandidates(hourNow, tokyo).UnusualHourTotal == 0, "an earlier version's database gains the table, empty");
+            Assert(store.SchemaVersion == 39 && store.ReadOutboundCandidates(hourNow, tokyo).UnusualHourTotal == 0, "an earlier version's database gains the table, empty");
             Assert(store.CaptureBaselineHours(hourNow, maxHours: 1000) == 0 && Stored(store).BytesOut == 5 << 20, "and the next capture reads the history it still has");
             store.DeleteLocalHistory(null, hourNow);
             Assert(store.ReadOutboundCandidates(hourNow, tokyo).UnusualHourTotal == 0 && store.ReadOutboundCandidateDetail(Moved(), hourNow, tokyo).Hours.All(hour => hour.DaysSeen == 0),

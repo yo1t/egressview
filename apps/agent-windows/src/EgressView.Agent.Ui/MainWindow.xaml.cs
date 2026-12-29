@@ -4111,6 +4111,17 @@ public sealed class FlowRow(RecentFlow value, bool spansTime = true, DateTimeOff
             return string.IsNullOrWhiteSpace(value.RemoteHostname) ? value.RemoteAddress : $"{value.RemoteHostname} ({value.RemoteAddress})";
         }
     }
+    /// How the name was learned, and what that leaves open (P3-227). Empty for
+    /// a single observation, which is shown without a name.
+    public string NameOrigin => !spansTime ? string.Empty : LocalizationManager.Text(
+        string.IsNullOrWhiteSpace(value.RemoteHostname) ? "NameOriginNone" : value.HostnameSource switch
+        {
+            HostnameSources.Connection => "NameOriginConnection",
+            HostnameSources.Dns => "NameOriginDns",
+            HostnameSources.DnsSeveral => "NameOriginDnsSeveral",
+            _ => "NameOriginUnknown",
+        });
+    public string DestinationHint => NameOrigin.Length == 0 ? Destination : Destination + "\n" + NameOrigin;
     public int Port => value.RemotePort;
     public string Country => CountryKey(value) switch
     {
@@ -4145,7 +4156,7 @@ public sealed class FlowRow(RecentFlow value, bool spansTime = true, DateTimeOff
         // changes nothing else, so without this the row kept its empty cell.
         EndedText == other.EndedText &&
         BytesSentText == other.BytesSentText && BytesReceivedText == other.BytesReceivedText &&
-        Destination == other.Destination && Country == other.Country && ProcessName == other.ProcessName;
+        DestinationHint == other.DestinationHint && Country == other.Country && ProcessName == other.ProcessName;
 
     internal static string FormatBytes(long? bytes) => bytes is { } value ? ByteText.Of(value) : "—";
 }

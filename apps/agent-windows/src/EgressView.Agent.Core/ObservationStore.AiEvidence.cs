@@ -77,7 +77,7 @@ public sealed partial class ObservationStore
                 : $" AND (COALESCE(NULLIF(process_name,''),'Unknown'),remote_address) IN (VALUES {string.Join(",", pairs.Select(pair => $"({Bound(pair.Application)},{Bound(pair.Address)})"))})";
         }
 
-        const string columns = "f.first_seen,f.last_seen,f.protocol,f.local_address,f.local_port,f.remote_address,f.remote_port,f.process_id,f.process_name,f.bytes_sent,f.bytes_received,f.layer,f.interface_id,f.origin,f.remote_hostname,COALESCE(g.country_code,lc.country_code),f.process_instance_id,f.ended_at";
+        const string columns = "f.first_seen,f.last_seen,f.protocol,f.local_address,f.local_port,f.remote_address,f.remote_port,f.process_id,f.process_name,f.bytes_sent,f.bytes_received,f.layer,f.interface_id,f.origin,f.remote_hostname,COALESCE(g.country_code,lc.country_code),f.process_instance_id,f.ended_at,f.hostname_source";
         var rows = ReadRecentFlowQuery($"SELECT {columns} FROM (SELECT * FROM flows WHERE {where} ORDER BY last_seen DESC,flow_key LIMIT {limit}) f " +
             "LEFT JOIN geo_locations g ON g.ip=f.remote_address LEFT JOIN local_country_cache lc ON lc.ip=f.remote_address ORDER BY f.last_seen DESC,f.flow_key", out _, Values);
         var connections = counted ?? (rows.Count < limit ? rows.Count : Read($"SELECT COUNT(*) FROM flows WHERE {where}"));

@@ -26,6 +26,11 @@
   <system:String x:Key="ConnectionNamesWaits">上の設定で通信先名の読み取りがオフのため、待機しています。</system:String>
   <system:String x:Key="ConnectionNamesNotInWindows">このWindowsには、読み取りに必要な機能がありません。</system:String>
   <system:String x:Key="ConnectionNamesUnavailable">読み取れませんでした。しばらくしてからやり直します。</system:String>
+  <system:String x:Key="NameOriginConnection">名前の出どころ: この接続の最初のメッセージ。アプリ自身が求めた通信先の名前です。</system:String>
+  <system:String x:Key="NameOriginDns">名前の出どころ: 同じアプリが10分以内にWindowsで調べた名前。その答えに、このアドレスがありました。</system:String>
+  <system:String x:Key="NameOriginDnsSeveral">名前の出どころ: 同じアプリが10分以内にWindowsで調べた名前。別の名前も同じアドレスだったため、実際の通信先はそちらかもしれません。</system:String>
+  <system:String x:Key="NameOriginUnknown">名前の出どころ: 記録がありません。以前の版のAgentが保存した名前です。</system:String>
+  <system:String x:Key="NameOriginNone">このアドレスの名前は分かっていません。</system:String>
   <system:String x:Key="DestinationNamesBrowsers"> ChromeやEdge、同じ仕組みのアプリは、Windowsを通さず自分で名前を調べることが多くあります。設定の「データ補完」で接続からの名前の読み取りをオンにすると、その通信先にも名前が付きます。</system:String>
   <system:String x:Key="DestinationNamesShortRead">名前が分からない宛先はIPアドレスで表示します。</system:String>
   <system:String x:Key="NotificationCategories">カテゴリ</system:String><system:String x:Key="ThreatAlerts">新しい脅威の一致</system:String><system:String x:Key="MonitoringAlerts">監視状態</system:String><system:String x:Key="HubDeliveryAlerts">Hub送信の問題</system:String><system:String x:Key="ThreatIntelAlerts">脅威情報の変化</system:String><system:String x:Key="RecoveryAlerts">復旧</system:String><system:String x:Key="OutboundAnomalyAlerts">通常と異なる外向き通信</system:String><system:String x:Key="OutboundAnomalyLargeFormat">{0} に通常と異なる外向き通信がありました。送信 {1}。このPCの通常より大幅に多い量です。送ったアプリと宛先は、Agentの「通知履歴」で確認できます。</system:String><system:String x:Key="OutboundAnomalyDistributedFormat">{0} に通常と異なる外向き通信がありました。送信 {1}。複数のアプリと宛先に分散しています。送ったアプリと宛先は、Agentの「通知履歴」で確認できます。</system:String><system:String x:Key="Unlimited">無制限</system:String><system:String x:Key="NotificationPolicyHint">同じ事象には1時間の待機時間があります。監視状態と新しい版の通知は1日の上限に含みません。Hub側の通知との重複を防ぐため、Hub送信の通知は初期状態で無効です。ロック画面の通知に、アドレス・ホスト名・アプリ名は表示しません。</system:String><system:String x:Key="NotificationPermissionOn">Agent設定で許可 · Windowsでの表示結果は下の履歴に記録します</system:String><system:String x:Key="NotificationPermissionOff">Agent設定で無効</system:String>
