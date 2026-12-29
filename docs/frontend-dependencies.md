@@ -53,6 +53,9 @@ entry point; imports determine evaluation order and cache-busted asset URLs.
     - `ai-verdict.js` — whether an answer reads the traffic as ordinary, above
       the answer, and the connections behind it (P3-216); opens the log through
       `daily-changes.js`
+    - `ai-numbers.js` — which numbers in the answer the Hub's records bear out,
+      marked in the text and listed below it (P3-216); opens the log through
+      `daily-changes.js`
     - `ai-insights.js` — facts, chat, and the panel's lifecycle
 19. `agent-view.js` — the Agent tab: whether each enrolled Agent is delivering,
     and the "worth a look" list its user chose to share (P3-194)

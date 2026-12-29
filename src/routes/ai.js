@@ -7,6 +7,7 @@ const { buildAiFactsAsync } = require('../ai-facts');
 const { createHistoryReader, createSharedReader } = require('../history-reader');
 const { buildAiContextWithThreats } = require('../ai-context');
 const { judgeAnswer, takeVerdict } = require('../ai-verdict');
+const { checkNumbers } = require('../ai-number-check');
 const { memoThreatIntel } = require('../threat-verdicts');
 const { randomUUID } = require('node:crypto');
 const { monthlyRanges, pricingCoverage, pricingMetadata, pricingStatus } = require('../ai-usage');
@@ -196,7 +197,7 @@ module.exports = function aiRoutes({
   }
 
   /** The answer as shown, and the view that goes above it. */
-  function readAnswer(answer, { question, context, threats, from, to, sourceScope }) {
+  function readAnswer(answer, { question, earlier, context, threats, from, to, sourceScope }) {
     const said = takeVerdict(answer);
     const lists = threatIntel?.getStats?.();
     const verdict = judgeAnswer({
@@ -205,7 +206,15 @@ module.exports = function aiRoutes({
       threatsChecked: lists ? lists.ips + lists.domains + lists.cidrs > 0 : Boolean(threatIntel),
     });
     // A model that wrote only the first line has said its reason there.
-    return { text: said.text || said.reason || String(answer).trim(), verdict };
+    const text = said.text || said.reason || String(answer).trim();
+    let numbers = null;
+    try {
+      // The reason is checked too, when it is shown above a text of its own.
+      numbers = checkNumbers({ text, reason: said.text ? verdict.reason : '', question, earlier, context });
+    } catch (error) {
+      logger.warn('[ai] The numbers in the answer could not be compared:', error.message);
+    }
+    return { text, verdict: { ...verdict, numbers } };
   }
 
   function budgetPrincipal(req) {
@@ -591,6 +600,7 @@ module.exports = function aiRoutes({
       aiBudget.finish(reservation, { outcome: 'complete', totalTokens: response.usage?.totalTokens || 0 });
       const { text, verdict } = readAnswer(response.text, {
         question: parsed.data.message, context, threats, from, to, sourceScope,
+        earlier: [parsed.data.priorAnalysis, ...prior.map(message => message.body)].filter(Boolean),
       });
       const assistant = history.appendMessage({
         messageId: randomUUID(), conversationId, requestId, role: 'assistant', body: text, verdict,

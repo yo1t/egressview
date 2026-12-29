@@ -19,6 +19,7 @@ const MODULES = [
   'ai-question-range.js',
   'ai-inline-format.js',
   'ai-verdict.js',
+  'ai-numbers.js',
   'ai-insights.js',
 ];
 

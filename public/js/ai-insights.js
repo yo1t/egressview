@@ -24,6 +24,7 @@ import {
 import { refreshAiUsage } from './ai-usage.js?v=__ASSET_VERSION__';
 import { rangeFromQuestion } from './ai-question-range.js?v=__ASSET_VERSION__';
 import { aiVerdictNodes } from './ai-verdict.js?v=__ASSET_VERSION__';
+import { aiNumberCheck } from './ai-numbers.js?v=__ASSET_VERSION__';
 import { renderInlineFormatted } from './ai-inline-format.js?v=__ASSET_VERSION__';
 import {
   closeNotificationConfirmation,
@@ -234,12 +235,13 @@ function renderChatMessages(messages) {
     item.className = `ai-chat-message is-${message.role}${message.status === 'failed' ? ' is-failed' : ''}`;
     const body = document.createElement('div');
     body.className = 'ai-chat-message-body';
-    if (message.status === 'failed') body.textContent = t('ai.chat.failed');
-    else if (message.role === 'assistant') renderInlineFormatted(body, message.body || '');
-    else body.textContent = message.body || '';
     const scope = message.sourceKind && message.sourceId
       ? { sourceKind: message.sourceKind, sourceId: message.sourceId }
       : null;
+    const numbers = aiNumberCheck(message.verdict?.numbers, { scope });
+    if (message.status === 'failed') body.textContent = t('ai.chat.failed');
+    else if (message.role === 'assistant') renderInlineFormatted(body, message.body || '', numbers.marks('text'));
+    else body.textContent = message.body || '';
     const scopeMeta = chatMetaText(scope, message.rangeFrom, message.rangeTo);
     if (message.role !== 'assistant') {
       const meta = document.createElement('div');
@@ -269,7 +271,10 @@ function renderChatMessages(messages) {
       meta.textContent = `${identity} · ${usage} · ${scopeMeta}`;
     }
     // The view and its buttons stay with the period and source asked about.
-    item.replaceChildren(...aiVerdictNodes(message.verdict, { from: message.rangeFrom, scope }), body, meta);
+    item.replaceChildren(
+      ...aiVerdictNodes(message.verdict, { from: message.rangeFrom, scope }, numbers.marks('reason')),
+      body, ...numbers.nodes, meta
+    );
     return item;
   }));
   container.scrollTop = container.scrollHeight;
@@ -431,6 +436,7 @@ async function analyzeCurrentRange() {
   const { from, to } = selectedFactsRange(now);
   const result = document.getElementById('ai-analysis-result');
   const view = document.getElementById('ai-analysis-verdict');
+  const numbersView = document.getElementById('ai-analysis-numbers');
   const meta = document.getElementById('ai-analysis-meta');
   const scope = getDisplayScope();
   const error = document.getElementById('ai-error');
@@ -440,6 +446,7 @@ async function analyzeCurrentRange() {
   errorFromFacts = false;
   result.textContent = t('ai.analysis.running');
   view.replaceChildren();
+  numbersView.replaceChildren();
   meta.textContent = '';
   try {
     const configResponse = await apiFetch(`${_BASE}/api/config/ai`, { signal: analysisController.signal });
@@ -458,8 +465,10 @@ async function analyzeCurrentRange() {
     });
     const body = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(body.error || t('ai.analysis.failed'));
-    renderInlineFormatted(result, body.text);
-    view.replaceChildren(...aiVerdictNodes(body.verdict, { from, scope }));
+    const numbers = aiNumberCheck(body.verdict?.numbers, { scope });
+    renderInlineFormatted(result, body.text, numbers.marks('text'));
+    view.replaceChildren(...aiVerdictNodes(body.verdict, { from, scope }, numbers.marks('reason')));
+    numbersView.replaceChildren(...numbers.nodes);
     lastAnalysis = { text: body.text, from, to };
     meta.textContent = tVars('ai.analysis.meta', {
       provider: body.provider,

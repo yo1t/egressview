@@ -30,6 +30,27 @@ function fakeElement() {
   };
 }
 
+describe('AIの回答の中の数字を押せるようにする', () => {
+  const element = () => ({
+    ownerDocument: {
+      createTextNode: text => text,
+      createElement: tag => ({ tag, children: [], append(...nodes) { this.children.push(...nodes); }, addEventListener(_, fn) { this.click = fn; } }),
+    },
+    replaceChildren(...nodes) { this.children = nodes; },
+  });
+  const shape = node => (typeof node === 'string' ? node
+    : node.tag === 'button' ? { button: node.textContent } : { strong: node.children.map(shape) });
+
+  it('太字の中でも外でも、印の位置だけをボタンにし、ほかは文字のまま置く', () => {
+    const target = element();
+    const text = '<b>計</b> **48,210** 件と12件';
+    const mark = part => ({ start: text.indexOf(part), end: text.indexOf(part) + part.length, className: 'n', title: 't', onClick() {} });
+    renderInlineFormatted(target, text, [mark('48,210'), mark('12件')]);
+    assert.deepEqual(plain(target.children.map(shape)),
+      ['<b>計</b> ', { strong: [{ button: '48,210' }] }, ' 件と', { button: '12件' }]);
+  });
+});
+
 describe('AIの回答の **太字** を太字で表示する', () => {
   it('**で囲んだ部分だけを太字にする', () => {
     assert.deepEqual(plain(inlineSegments('今週は、**通信量は減った**一方、**warn 62**です。')), [
