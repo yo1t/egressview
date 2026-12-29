@@ -5606,6 +5606,158 @@
               ]
             }
           },
+          "shared": {
+            "type": "object",
+            "properties": {
+              "entries": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "org": {
+                      "type": "null"
+                    },
+                    "ownerUsers": {
+                      "type": "integer"
+                    },
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "address": {
+                            "type": "string"
+                          },
+                          "host": {
+                            "type": "null"
+                          }
+                        },
+                        "required": [
+                          "address",
+                          "host"
+                        ]
+                      }
+                    },
+                    "targetCount": {
+                      "type": "integer"
+                    },
+                    "ports": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer"
+                      }
+                    },
+                    "portCount": {
+                      "type": "integer"
+                    },
+                    "firstAt": {
+                      "type": "integer"
+                    },
+                    "lastAt": {
+                      "type": "integer"
+                    },
+                    "devices": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "mac": {
+                            "type": [
+                              "null",
+                              "string"
+                            ]
+                          },
+                          "ip": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "at": {
+                            "type": "integer"
+                          },
+                          "target": {
+                            "type": "string"
+                          },
+                          "source": {
+                            "type": "string"
+                          },
+                          "process": {
+                            "type": [
+                              "null",
+                              "string"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "at",
+                          "ip",
+                          "mac",
+                          "name",
+                          "process",
+                          "source",
+                          "target"
+                        ]
+                      }
+                    },
+                    "deviceCount": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "deviceCount",
+                    "devices",
+                    "firstAt",
+                    "kind",
+                    "lastAt",
+                    "org",
+                    "ownerUsers",
+                    "portCount",
+                    "ports",
+                    "targetCount",
+                    "targets"
+                  ]
+                }
+              },
+              "count": {
+                "type": "integer"
+              },
+              "joined": {
+                "type": "array"
+              },
+              "agentsBehind": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "agentId": {
+                      "type": "string"
+                    },
+                    "deliveredAt": {
+                      "type": "integer"
+                    },
+                    "hostName": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "agentId",
+                    "deliveredAt",
+                    "hostName"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "agentsBehind",
+              "count",
+              "entries",
+              "joined"
+            ]
+          },
           "agents": {
             "type": "array",
             "items": {
@@ -5725,6 +5877,7 @@
           "from",
           "notCompared",
           "readAt",
+          "shared",
           "to"
         ]
       },

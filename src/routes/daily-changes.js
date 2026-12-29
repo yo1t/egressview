@@ -24,6 +24,7 @@ const querySchema = z.object({ from: timestamp, to: timestamp }).strict()
 module.exports = function dailyChangesRoutes(ctx) {
   const { requireAdmin, devices, agentIdentities, dbReadWorker, clock = Date.now } = ctx;
   const router = Router();
+  const named = device => ({ ...device, name: device.name || (device.mac ? namesOf(devices, device).name : null) });
 
   router.get('/daily-changes', requireAdmin, async (req, res) => {
     const parsed = parseRequest(querySchema, req.query, res);
@@ -36,8 +37,16 @@ module.exports = function dailyChangesRoutes(ctx) {
       const result = await readDailyChanges((op, args) => dbReadWorker.run(op, args), { from, to });
       const enrolled = new Map((agentIdentities?.listAgents?.() || [])
         .filter(agent => !agent.revokedAt).map(agent => [agent.agentId, agent.hostName || null]));
+      const { shared } = result;
       return res.json({
         ...result,
+        shared: {
+          ...shared,
+          entries: shared.entries.map(entry => ({ ...entry, devices: entry.devices.map(named) })),
+          joined: shared.joined.map(pair => pair.map(named)),
+          agentsBehind: shared.agentsBehind.filter(agent => enrolled.has(agent.agentId))
+            .map(agent => ({ ...agent, hostName: enrolled.get(agent.agentId) })),
+        },
         devices: result.devices.map(device => ({ ...device, ...namesOf(devices, device) })),
         agents: result.agents.filter(agent => enrolled.has(agent.agentId))
           .map(agent => ({ ...agent, hostName: enrolled.get(agent.agentId) })),
