@@ -13574,6 +13574,9 @@
                               "additionalProperties": false
                             }
                           },
+                          "aimsPartial": {
+                            "type": "boolean"
+                          },
                           "vulnerabilities": {
                             "maxItems": 10,
                             "type": "array",
@@ -13722,6 +13725,7 @@
                           "signedInAt",
                           "otherRequests",
                           "paths",
+                          "aimsPartial",
                           "vulnerabilities",
                           "aims",
                           "network",

@@ -20,7 +20,7 @@ const Database = require('better-sqlite3');
 const logger = require('./logger');
 const { safeRequestPath } = require('./request-context');
 const { applyWalPragmas } = require('./sqlite-wal');
-const { aimOf, vulnerabilityOf } = require('./probe-aims');
+const { aimOf, vulnerabilityOf, AIMS } = require('./probe-aims');
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -36,6 +36,9 @@ const MAX_ROWS = 20_000;
 // Pruned after this many new rows too: a flood must not wait for the daily run.
 const PRUNE_EVERY_ROWS = 1_000;
 const MAX_PATHS = 30;
+// Kept beyond those: addresses known for a vulnerability. A scan asks for
+// hundreds, and the one that matters is rarely among the first 30.
+const MAX_NAMED_PATHS = 20;
 const MAX_CLIENTS = 3;
 const READ_ROWS = 2_000;
 const MAX_VISITORS = 100;
@@ -65,6 +68,11 @@ function parsed(json, fallback) {
   try { return JSON.parse(json) ?? fallback; } catch { return fallback; }
 }
 
+function splitKey(key) {
+  const [, method, path, status] = /^(\S+) (.*) (\d+)$/.exec(key) || [null, '', key, '0'];
+  return { method, path, status: Number(status) };
+}
+
 function createHubAccess({ now = Date.now, fingerprint = value => value } = {}) {
   let db = null;
   let lastDbPath = null;
@@ -91,7 +99,8 @@ function createHubAccess({ now = Date.now, fingerprint = value => value } = {}) 
         paths       TEXT    NOT NULL,
         clients     TEXT    NOT NULL,
         knownBefore INTEGER NOT NULL,
-        signedInAt  INTEGER
+        signedInAt  INTEGER,
+        aims        TEXT
       );
       CREATE INDEX IF NOT EXISTS idx_hub_access_visits_last ON hub_access_visits(lastAt);
       CREATE TABLE IF NOT EXISTS hub_access_known (
@@ -99,6 +108,11 @@ function createHubAccess({ now = Date.now, fingerprint = value => value } = {}) 
         lastAt      INTEGER NOT NULL
       ) WITHOUT ROWID;
     `);
+    // Added later. Visits recorded before it hold null: what they were looking
+    // for is known only from the addresses kept.
+    if (!db.pragma('table_info(hub_access_visits)').some(column => column.name === 'aims')) {
+      db.exec('ALTER TABLE hub_access_visits ADD COLUMN aims TEXT');
+    }
     prune();
     timer = setInterval(flush, FLUSH_MS);
     timer.unref();
@@ -163,7 +177,7 @@ function createHubAccess({ now = Date.now, fingerprint = value => value } = {}) 
         return;
       }
       visit = {
-        id: null, startedAt: at, counts: {}, paths: new Map(), clients: [],
+        id: null, startedAt: at, counts: {}, aims: {}, paths: new Map(), clients: [],
         knownBefore: knownSince(address, at), signedInAt: null,
       };
       open.set(address, visit);
@@ -171,8 +185,13 @@ function createHubAccess({ now = Date.now, fingerprint = value => value } = {}) 
     visit.lastAt = at;
     visit.dirty = true;
     visit.counts[kind] = (visit.counts[kind] || 0) + 1;
-    const key = `${method} ${path.slice(0, 200)} ${status}`;
-    if (visit.paths.has(key) || visit.paths.size < MAX_PATHS) visit.paths.set(key, (visit.paths.get(key) || 0) + 1);
+    const kept = path.slice(0, 200);
+    const key = `${method} ${kept} ${status}`;
+    const aim = aimOf(kept, status);
+    // Counted here, not from the addresses kept: those are only the first ones.
+    if (aim) visit.aims[aim] = (visit.aims[aim] || 0) + 1;
+    const room = vulnerabilityOf(kept, aim) ? MAX_PATHS + MAX_NAMED_PATHS : MAX_PATHS;
+    if (visit.paths.has(key) || visit.paths.size < room) visit.paths.set(key, (visit.paths.get(key) || 0) + 1);
     if (client && visit.clients.length < MAX_CLIENTS && !visit.clients.includes(client)) visit.clients.push(client);
   }
 
@@ -187,12 +206,13 @@ function createHubAccess({ now = Date.now, fingerprint = value => value } = {}) 
             id: visit.id, address, startedAt: visit.startedAt, lastAt: visit.lastAt,
             counts: JSON.stringify(visit.counts), paths: JSON.stringify([...visit.paths]),
             clients: JSON.stringify(visit.clients), knownBefore: visit.knownBefore ? 1 : 0, signedInAt: visit.signedInAt,
+            aims: JSON.stringify(visit.aims),
           };
           const { lastInsertRowid } = db.prepare(`
-            INSERT INTO hub_access_visits (id, address, startedAt, lastAt, counts, paths, clients, knownBefore, signedInAt)
-            VALUES (@id, @address, @startedAt, @lastAt, @counts, @paths, @clients, @knownBefore, @signedInAt)
+            INSERT INTO hub_access_visits (id, address, startedAt, lastAt, counts, paths, clients, knownBefore, signedInAt, aims)
+            VALUES (@id, @address, @startedAt, @lastAt, @counts, @paths, @clients, @knownBefore, @signedInAt, @aims)
             ON CONFLICT (id) DO UPDATE SET lastAt = excluded.lastAt, counts = excluded.counts,
-              paths = excluded.paths, clients = excluded.clients, signedInAt = excluded.signedInAt
+              paths = excluded.paths, clients = excluded.clients, signedInAt = excluded.signedInAt, aims = excluded.aims
           `).run(row);
           if (visit.id === null) {
             visit.id = Number(lastInsertRowid);
@@ -267,6 +287,7 @@ function createHubAccess({ now = Date.now, fingerprint = value => value } = {}) 
         visitor = {
           address: row.address, visits: 0, firstAt: row.startedAt, lastAt: row.lastAt, requests: 0,
           counts: {}, paths: new Map(), clients: [], knownBefore: false, signedInAt: null,
+          aims: new Map(), aimsPartial: false,
         };
         byAddress.set(row.address, visitor);
       }
@@ -278,7 +299,20 @@ function createHubAccess({ now = Date.now, fingerprint = value => value } = {}) 
         visitor.counts[kind] = (visitor.counts[kind] || 0) + counts[kind];
         visitor.requests += counts[kind];
       }
-      for (const [key, count] of parsed(row.paths, [])) visitor.paths.set(key, (visitor.paths.get(key) || 0) + count);
+      const paths = parsed(row.paths, []);
+      for (const [key, count] of paths) visitor.paths.set(key, (visitor.paths.get(key) || 0) + count);
+      let aims = parsed(row.aims, null);
+      if (!aims) {
+        aims = {};
+        for (const [key, count] of paths) {
+          const { path, status } = splitKey(key);
+          const aim = aimOf(path, status);
+          if (aim) aims[aim] = (aims[aim] || 0) + count;
+        }
+        const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
+        if (paths.reduce((sum, [, count]) => sum + count, 0) < total) visitor.aimsPartial = true;
+      }
+      for (const aim of AIMS) if (aims[aim]) visitor.aims.set(aim, (visitor.aims.get(aim) || 0) + aims[aim]);
       for (const client of parsed(row.clients, [])) {
         if (visitor.clients.length < MAX_CLIENTS && !visitor.clients.includes(client)) visitor.clients.push(client);
       }
@@ -297,16 +331,13 @@ function createHubAccess({ now = Date.now, fingerprint = value => value } = {}) 
       requests: strangers.reduce((sum, visitor) => sum + visitor.requests, 0),
       summary, cut: rows.length === READ_ROWS, notRecorded, behindUnknownProxy, retentionDays: RETENTION_DAYS,
       // Strangers first, so that a busy device of one's own cannot push them out.
-      visitors: [...strangers, ...all.filter(visitor => visitor.knownBefore)].slice(0, MAX_VISITORS).map(({ paths, ...visitor }) => {
+      visitors: [...strangers, ...all.filter(visitor => visitor.knownBefore)].slice(0, MAX_VISITORS).map(({ paths, aims, ...visitor }) => {
         const tried = [...paths].sort((a, b) => b[1] - a[1]).map(([key, count]) => {
-          const [, method, path, status] = /^(\S+) (.*) (\d+)$/.exec(key) || [null, '', key, '0'];
-          const aim = aimOf(path, Number(status));
+          const { method, path, status } = splitKey(key);
+          const aim = aimOf(path, status);
           const vulnerability = vulnerabilityOf(path, aim);
-          return { method, path, status: Number(status), count, aim, product: vulnerability?.product || null, vulnerability };
+          return { method, path, status, count, aim, product: vulnerability?.product || null, vulnerability };
         });
-        // From every address kept, not only the ones listed.
-        const aims = new Map();
-        for (const { aim, count } of tried) if (aim) aims.set(aim, (aims.get(aim) || 0) + count);
         const products = new Map();
         for (const { vulnerability, count } of tried) {
           if (!vulnerability) continue;
@@ -319,7 +350,8 @@ function createHubAccess({ now = Date.now, fingerprint = value => value } = {}) 
             else if (known.entrance === vulnerability.entrance) known.cves = [...new Set([...known.cves, ...vulnerability.cves])];
           }
         }
-        const listed = tried.slice(0, MAX_PATHS).map(({ vulnerability: _shown, ...path }) => path);
+        // Those known for a vulnerability first, or they would drop off the end.
+        const listed = tried.sort((a, b) => Boolean(b.vulnerability) - Boolean(a.vulnerability)).slice(0, MAX_PATHS).map(({ vulnerability: _shown, ...path }) => path);
         return { ...visitor, vulnerabilities: [...products.values()], aims: [...aims].map(([id, count]) => ({ id, count })).sort((a, b) => b.count - a.count), paths: listed, otherRequests: visitor.requests - listed.reduce((sum, path) => sum + path.count, 0) };
       }),
     };
@@ -328,4 +360,4 @@ function createHubAccess({ now = Date.now, fingerprint = value => value } = {}) 
   return { initDb, closeDb, reopen, middleware, list, flush, prune, signedIn, refused };
 }
 
-module.exports = { createHubAccess, kindOf, KINDS, VISIT_GAP_MS, RETENTION_DAYS, MAX_PATHS, MAX_OPEN_VISITS, MAX_ROWS };
+module.exports = { createHubAccess, kindOf, KINDS, VISIT_GAP_MS, RETENTION_DAYS, MAX_PATHS, MAX_NAMED_PATHS, MAX_OPEN_VISITS, MAX_ROWS };
