@@ -26,6 +26,7 @@
  */
 
 const { z } = require('zod');
+const { AIMS } = require('./probe-aims');
 const {
   BOUNDED_ARRAY_LIMIT,
   createResponseContractRegistry,
@@ -118,8 +119,9 @@ function createRegistry() {
       counts: z.record(z.string(), z.number()), clients: z.array(z.string()).max(3),
       knownBefore: z.boolean(), signedInAt: z.number().nullable(), otherRequests: z.number(),
       paths: z.array(z.object({
-        method: z.string(), path: z.string(), status: z.number(), count: z.number(),
+        method: z.string(), path: z.string(), status: z.number(), count: z.number(), aim: z.enum(AIMS).nullable(),
       }).strict()).max(30),
+      aims: z.array(z.object({ id: z.enum(AIMS), count: z.number() }).strict()).max(AIMS.length),
       network: z.string().nullable(), country: z.string().nullable(), city: z.string().nullable(),
       org: z.string().nullable(), host: z.string().nullable(),
       threat: z.object({ source: z.string(), tag: z.string().nullable() }).strict().nullable(),

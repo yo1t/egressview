@@ -20,6 +20,7 @@ const Database = require('better-sqlite3');
 const logger = require('./logger');
 const { safeRequestPath } = require('./request-context');
 const { applyWalPragmas } = require('./sqlite-wal');
+const { aimOf } = require('./probe-aims');
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -297,11 +298,15 @@ function createHubAccess({ now = Date.now, fingerprint = value => value } = {}) 
       summary, cut: rows.length === READ_ROWS, notRecorded, behindUnknownProxy, retentionDays: RETENTION_DAYS,
       // Strangers first, so that a busy device of one's own cannot push them out.
       visitors: [...strangers, ...all.filter(visitor => visitor.knownBefore)].slice(0, MAX_VISITORS).map(({ paths, ...visitor }) => {
-        const listed = [...paths].sort((a, b) => b[1] - a[1]).slice(0, MAX_PATHS).map(([key, count]) => {
+        const tried = [...paths].sort((a, b) => b[1] - a[1]).map(([key, count]) => {
           const [, method, path, status] = /^(\S+) (.*) (\d+)$/.exec(key) || [null, '', key, '0'];
-          return { method, path, status: Number(status), count };
+          return { method, path, status: Number(status), count, aim: aimOf(path, Number(status)) };
         });
-        return { ...visitor, paths: listed, otherRequests: visitor.requests - listed.reduce((sum, path) => sum + path.count, 0) };
+        // From every address kept, not only the ones listed.
+        const aims = new Map();
+        for (const { aim, count } of tried) if (aim) aims.set(aim, (aims.get(aim) || 0) + count);
+        const listed = tried.slice(0, MAX_PATHS);
+        return { ...visitor, aims: [...aims].map(([id, count]) => ({ id, count })).sort((a, b) => b.count - a.count), paths: listed, otherRequests: visitor.requests - listed.reduce((sum, path) => sum + path.count, 0) };
       }),
     };
   }
