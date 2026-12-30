@@ -4164,7 +4164,7 @@ test('hub access: who probed the Hub, what they tried and whether they got in, o
   const visitor = (address, kind, counts, more = {}) => ({
     address, visits: 1, firstAt: now - 3_600_000, lastAt: now - 3_590_000, requests: Object.values(counts).reduce((a, b) => a + b, 0),
     kind, counts, clients: ['Mozilla/5.0 (compatible; ExampleScanner/1.0; +https://scanner.example/about)'], knownBefore: false, signedInAt: null,
-    otherRequests: 0, paths: [{ method: 'GET', path: '/api/devices', status: 401, count: 1, aim: 'hub' }], aims: [{ id: 'hub', count: 1 }],
+    otherRequests: 0, paths: [{ method: 'GET', path: '/api/devices', status: 401, count: 1, aim: 'hub', product: null }], vulnerabilities: [], aims: [{ id: 'hub', count: 1 }],
     network: null, country: 'NL', city: 'Amsterdam', org: 'Example Hosting B.V.', host: 'scan-7.example.net', threat: null, ...more,
   });
   const asked = [];
@@ -4174,10 +4174,14 @@ test('hub access: who probed the Hub, what they tried and whether they got in, o
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({
       total: 4, known: 1, requests: 71, summary: {}, cut: false, notRecorded: 0, behindUnknownProxy: false, retentionDays: 90, lookingUp: false,
       visitors: [
-        visitor('203.0.113.24', 'signIn', { signIn: 6 }, { signedInAt: now - 3_000_000, paths: [{ method: 'POST', path: '/api/auth/login', status: 401, count: 6, aim: 'hub' }] }),
+        visitor('203.0.113.24', 'signIn', { signIn: 6 }, { signedInAt: now - 3_000_000, paths: [{ method: 'POST', path: '/api/auth/login', status: 401, count: 6, aim: 'hub', product: null }] }),
         visitor('2001:db8:85a3:1234:5678:8a2e:370:7334', 'missing', { missing: 41 }, {
           threat: { source: 'Spamhaus DROP', tag: null }, otherRequests: 39,
-          paths: [{ method: 'GET', path: '/<img src=x onerror=alert(1)>', status: 404, count: 1, aim: null }, { method: 'GET', path: '/wp-login.php', status: 404, count: 1, aim: 'wordpress' }],
+          paths: [{ method: 'GET', path: '/<img src=x onerror=alert(1)>', status: 404, count: 1, aim: null, product: null }, { method: 'GET', path: '/wp-login.php', status: 404, count: 1, aim: 'wordpress', product: null }, { method: 'POST', path: '/vendor/phpunit/phpunit/src/Util/PHP/eval-stdin.php', status: 404, count: 3, aim: 'program', product: 'PHPUnit' }],
+          vulnerabilities: [
+            { product: 'PHPUnit', entrance: false, count: 3, kev: true, cves: ['CVE-2017-9841'], cveCount: 1 },
+            { product: '<b>Example</b> Office Gateway', entrance: true, count: 1, kev: false, cves: ['CVE-2020-0001', 'CVE-2020-0002', 'CVE-2020-0003'], cveCount: 5 },
+          ],
           aims: [{ id: 'config', count: 18 }, { id: 'keys', count: 11 }, { id: 'router', count: 6 }, { id: 'wordpress', count: 3 }, { id: 'vpn', count: 2 }],
         }),
         visitor('198.51.100.9', 'read', { read: 18, other: 2 }, { country: 'US', city: null, org: 'Example Cloud, Inc.', host: null }),
@@ -4203,8 +4207,15 @@ test('hub access: who probed the Hub, what they tried and whether they got in, o
   await scanner.locator('summary').click();
   await expect(scanner).toContainText('/<img src=x onerror=alert(1)>');
   await expect(scanner.locator('img')).toHaveCount(0);
-  await expect(scanner.locator('.hub-access-aims li')).toHaveCount(4);
-  await expect(scanner.locator('.hub-access-aims li').first()).toContainText('設定ファイル・環境変数');
+  await expect(scanner.locator('.hub-access-aims li')).toHaveCount(6);
+  await expect(scanner.locator('.is-attack')).toHaveCount(1);
+  await expect(scanner.locator('.is-attack')).toContainText('可能性があります');
+  await expect(scanner.locator('.is-attack')).toContainText('悪用確認済み');
+  await expect(scanner.locator('.is-attack a')).toHaveAttribute('href', 'https://nvd.nist.gov/vuln/detail/CVE-2017-9841');
+  await expect(scanner).toContainText('<b>Example</b> Office Gateway');
+  await expect(scanner).toContainText('ほか2件');
+  await expect(panel.locator('.volume-changes-box').nth(3)).toContainText('1か所');
+  await expect(scanner.locator('.hub-access-aims li').nth(2)).toContainText('設定ファイル・環境変数');
   await expect(scanner).toContainText('ほかに：VPN機器');
   await expect(scanner.locator('details li').nth(1)).toContainText('WordPress');
   for (const [width, height] of [[1440, 900], [667, 375], [375, 812], [320, 640]]) {

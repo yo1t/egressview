@@ -119,8 +119,12 @@ function createRegistry() {
       counts: z.record(z.string(), z.number()), clients: z.array(z.string()).max(3),
       knownBefore: z.boolean(), signedInAt: z.number().nullable(), otherRequests: z.number(),
       paths: z.array(z.object({
-        method: z.string(), path: z.string(), status: z.number(), count: z.number(), aim: z.enum(AIMS).nullable(),
+        method: z.string(), path: z.string(), status: z.number(), count: z.number(), aim: z.enum(AIMS).nullable(), product: z.string().nullable(),
       }).strict()).max(30),
+      vulnerabilities: z.array(z.object({
+        product: z.string(), entrance: z.boolean(), count: z.number(), kev: z.boolean(),
+        cves: z.array(z.string()).max(3), cveCount: z.number(),
+      }).strict()).max(10),
       aims: z.array(z.object({ id: z.enum(AIMS), count: z.number() }).strict()).max(AIMS.length),
       network: z.string().nullable(), country: z.string().nullable(), city: z.string().nullable(),
       org: z.string().nullable(), host: z.string().nullable(),

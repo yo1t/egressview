@@ -20,7 +20,7 @@ const Database = require('better-sqlite3');
 const logger = require('./logger');
 const { safeRequestPath } = require('./request-context');
 const { applyWalPragmas } = require('./sqlite-wal');
-const { aimOf } = require('./probe-aims');
+const { aimOf, vulnerabilityOf } = require('./probe-aims');
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -300,13 +300,27 @@ function createHubAccess({ now = Date.now, fingerprint = value => value } = {}) 
       visitors: [...strangers, ...all.filter(visitor => visitor.knownBefore)].slice(0, MAX_VISITORS).map(({ paths, ...visitor }) => {
         const tried = [...paths].sort((a, b) => b[1] - a[1]).map(([key, count]) => {
           const [, method, path, status] = /^(\S+) (.*) (\d+)$/.exec(key) || [null, '', key, '0'];
-          return { method, path, status: Number(status), count, aim: aimOf(path, Number(status)) };
+          const aim = aimOf(path, Number(status));
+          const vulnerability = vulnerabilityOf(path, aim);
+          return { method, path, status: Number(status), count, aim, product: vulnerability?.product || null, vulnerability };
         });
         // From every address kept, not only the ones listed.
         const aims = new Map();
         for (const { aim, count } of tried) if (aim) aims.set(aim, (aims.get(aim) || 0) + count);
-        const listed = tried.slice(0, MAX_PATHS);
-        return { ...visitor, aims: [...aims].map(([id, count]) => ({ id, count })).sort((a, b) => b.count - a.count), paths: listed, otherRequests: visitor.requests - listed.reduce((sum, path) => sum + path.count, 0) };
+        const products = new Map();
+        for (const { vulnerability, count } of tried) {
+          if (!vulnerability) continue;
+          const known = products.get(vulnerability.product);
+          if (!known) products.set(vulnerability.product, { ...vulnerability, count });
+          else {
+            known.count += count;
+            // An attack says more than a look at the front page.
+            if (known.entrance && !vulnerability.entrance) Object.assign(known, { cves: vulnerability.cves, entrance: false });
+            else if (known.entrance === vulnerability.entrance) known.cves = [...new Set([...known.cves, ...vulnerability.cves])];
+          }
+        }
+        const listed = tried.slice(0, MAX_PATHS).map(({ vulnerability: _shown, ...path }) => path);
+        return { ...visitor, vulnerabilities: [...products.values()], aims: [...aims].map(([id, count]) => ({ id, count })).sort((a, b) => b.count - a.count), paths: listed, otherRequests: visitor.requests - listed.reduce((sum, path) => sum + path.count, 0) };
       }),
     };
   }

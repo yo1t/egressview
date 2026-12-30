@@ -4,7 +4,7 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { aimOf, AIMS } = require('../../src/probe-aims');
+const { aimOf, vulnerabilityOf, AIMS } = require('../../src/probe-aims');
 
 describe('probe-aims: 断られた要求が探していたもの', () => {
   const cases = {
@@ -48,6 +48,32 @@ describe('probe-aims: 断られた要求が探していたもの', () => {
     const texts = JSON.parse(fs.readFileSync(path.join(__dirname, '../../src/data/i18n.json'), 'utf8'));
     for (const lang of ['ja', 'en']) {
       for (const aim of AIMS) for (const key of [`access.aim.${aim}`, `access.aim.${aim}.note`]) assert.ok(texts[lang][key], `${lang} ${key}`);
+    }
+  });
+});
+
+describe('probe-aims: 狙った可能性のある脆弱性', () => {
+  const table = JSON.parse(fs.readFileSync(path.join(__dirname, '../../src/data/probe-cves.json'), 'utf8'));
+  it('大文字小文字と重なった/の違いは同じURLとみなす', () => {
+    assert.deepEqual(vulnerabilityOf('//vendor/phpunit/phpunit/src/Util/PHP/eval-stdin.php', 'program'), { product: 'PHPUnit', cves: ['CVE-2017-9841'], entrance: false });
+  });
+  it('多くの製品が使うURLや、置き忘れのファイル、このHubのAPIには出さない', () => {
+    for (const one of ['/', '/login', '/admin/', '/index.php', '/api/devices', '/api/user', '/js/log.js', '/oauth/authorize', '/api/auth/me', '/.env', '/constructor', '/__proto__']) assert.equal(vulnerabilityOf(one, aimOf(one, 404)), null, one);
+    const known = Object.keys(table.addresses)[0];
+    assert.equal(vulnerabilityOf(known, 'config'), null);
+  });
+  it('Hub自身が配るファイルを、ほかの製品と呼ばない', () => {
+    const files = fs.readdirSync(path.join(__dirname, '../../public'), { recursive: true }).map(name => `/${name}`);
+    assert.deepEqual(files.filter(name => vulnerabilityOf(name, null)), []);
+  });
+  it('表の中身がそろっている', () => {
+    assert.match(table.license, /MIT License/);
+    assert.ok(Object.keys(table.addresses).length > 2000);
+    for (const [address, [product, cves, entrance]] of Object.entries(table.addresses)) {
+      assert.match(address, /^\/[\x21-\x7e]{1,199}$/);
+      assert.match(product, /^[\x20-\x7e]{1,60}$/, address);
+      assert.ok(cves.length > 0 && cves.every(cve => /^CVE-\d{4}-\d{4,7}$/.test(cve)), address);
+      assert.ok(entrance === 0 || entrance === 1);
     }
   });
 });

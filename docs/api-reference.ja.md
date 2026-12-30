@@ -191,7 +191,7 @@ Restoreはfail-closedです。復元元の検査、安全backup成功の確認�
 | 認証 | `POST /api/auth/api-identities` | 認証必須 |
 | 認証 | `POST /api/auth/api-identities/:id/revoke` | 認証必須 |
 | 認証 | `GET /api/auth/audit-events` | 認証必須 |
-| 認証 | `GET /api/hub-access` | `audit.read`必須。`from`から`to`まで（ミリ秒）に、サインインせずに送ってHubに断られた接続元の、IPアドレス・国・回線の持ち主・逆引きの名前・`User-Agent`・試した場所・探していたもの（`aims`）と、そのあとサインインしたか。100か所まで、90日間保存 |
+| 認証 | `GET /api/hub-access` | `audit.read`必須。`from`から`to`まで（ミリ秒）に、サインインせずに送ってHubに断られた接続元の、IPアドレス・国・回線の持ち主・逆引きの名前・`User-Agent`・試した場所・探していたもの（`aims`）・狙った可能性のある製品とCVE番号（`vulnerabilities`）と、そのあとサインインしたか。100か所まで、90日間保存 |
 | Agent | `POST /api/agents/enrollment-tokens` | `auth.admin`必須。登録codeを一度だけ返す |
 | Agent | `POST /api/agent/enrollment-requests` | 公開。6文字codeで申請する。**tokenは返らない** |
 | Agent | `POST /api/agent/enrollment-requests/claim` | 公開。承認後にtokenを一度だけ受け取る |
