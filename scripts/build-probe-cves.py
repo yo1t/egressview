@@ -105,6 +105,9 @@ def main():
             continue
         if len(parts) < 2 and re.search(r'\.\w+$|^/[a-z]+/?$', path):
             continue
+        # An encoded payload: the next visitor sends another one.
+        if any(re.fullmatch(r'(?=.*\d)[a-z0-9]{32,}=*', part) for part in parts):
+            continue
         if all(part in PLAIN or re.fullmatch(r'v?\d+(?:\.\d+)?', part) for part in parts):
             continue
         if os.path.isfile(os.path.join(here, 'public', path.lstrip('/'))):
@@ -119,7 +122,7 @@ def main():
         entries[path] = [names.most_common(1)[0][0], newest, 1 if entrance else 0]
     with open(os.path.join(root, 'LICENSE.md'), encoding='utf-8') as handle:
         license_text = handle.read().strip()
-    head = {'source': 'https://github.com/projectdiscovery/nuclei-templates', 'commit': commit_of(root), 'builtOn': datetime.date.today().isoformat(), 'license': license_text}
+    head = {'source': 'https://github.com/projectdiscovery/nuclei-templates/tree/' + commit_of(root), 'builtOn': datetime.date.today().isoformat(), 'license': license_text}
     lines = ',\n'.join(f'    {json.dumps(path)}: {json.dumps(entry)}' for path, entry in entries.items())
     with open(os.path.join(here, 'src/data/probe-cves.json'), 'w', encoding='utf-8') as out:
         out.write(json.dumps(head, indent=2)[:-2] + ',\n  "addresses": {\n' + lines + '\n  }\n}\n')

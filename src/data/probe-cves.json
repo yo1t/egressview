@@ -1,6 +1,5 @@
 {
-  "source": "https://github.com/projectdiscovery/nuclei-templates",
-  "commit": "83c103e4d418bc85dbb91d9274e33b9ebd24cab1",
+  "source": "https://github.com/projectdiscovery/nuclei-templates/tree/83c103e4d418bc85dbb91d9274e33b9ebd24cab1",
   "builtOn": "2026-12-30",
   "license": "MIT License\n\nCopyright (c) 2025 ProjectDiscovery, Inc.\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.",
   "addresses": {
@@ -232,7 +231,6 @@
     "/ajax/pin_savedsearches.php": ["GLPI", ["CVE-2024-29889"], 0],
     "/ajax/render/widget_tabbedcontainer_tab_panel": ["vBulletin", ["CVE-2020-17496", "CVE-2019-16759"], 0],
     "/ajax/telemetry.php": ["GLPI", ["CVE-2021-39211"], 0],
-    "/ajax/ywrtaw4vcgx1z2lucy9lzgl0b3jfbwfya2l0dxavchjldmlldy1hamf4lnboca==": ["MaxSite CMS", ["CVE-2026-3395"], 0],
     "/ajaxpages/writebrowsefilepathajax.php": ["Kramer VIAware", ["CVE-2021-36356", "CVE-2021-35064"], 0],
     "/albatross/saml/idpselection": ["IBM Data Risk Manager", ["CVE-2020-4427"], 0],
     "/alerts/alertconfigfield.php": ["Cuppa CMS", ["CVE-2022-25486"], 0],
@@ -2088,9 +2086,7 @@
     "/sysaid/getgfiupgradefile": ["SysAid Help Desk", ["CVE-2015-2996"], 0],
     "/system/config_menu.htm": ["Ruijie RG-NBS2009G-P", ["CVE-2024-24116"], 1],
     "/system/deviceinfo": ["Hikvision", ["CVE-2017-7921"], 0],
-    "/system/images/w1sizyisicjjb252zxj0iiwgii1zaxplidf4msatzgvwdgggocbncmf5oi9ldgmvcgfzc3dkiiwgim91dcjdxq==": ["Ruby Dragonfly", ["CVE-2021-33564"], 0],
     "/system/modules/alkacon.mercury.template.jsondemo/elements/jsonapi.jsp": ["OpenCms 14 & 15", ["CVE-2023-6380"], 0],
-    "/system/refinery/images/w1sizyisicjjb252zxj0iiwgii1zaxplidf4msatzgvwdgggocbncmf5oi9ldgmvcgfzc3dkiiwgim91dcjdxq==": ["Ruby Dragonfly", ["CVE-2021-33564"], 0],
     "/system/sharedir.php": ["LG NAS Devices", ["CVE-2018-14839"], 0],
     "/system/temporary/config.tar.gz": ["Backdrop CMS", ["CVE-2026-104476"], 0],
     "/systemtab/uploader.aspx": ["Kaseya VSA", ["CVE-2021-30118"], 0],
@@ -2851,7 +2847,6 @@
     "/wp-json/mountdev-ai-mcp-connector/v1/oauth/authorize": ["MountDev AI MCP Connector", ["CVE-2026-15015"], 0],
     "/wp-json/mrm/v1/wp/admins": ["Mail Mint", ["CVE-2026-2025"], 0],
     "/wp-json/mwai-ui/v1/files/upload": ["Jordy Meow AI Engine", ["CVE-2023-51409"], 0],
-    "/wp-json/newfold-data/v1/verify/00000000000000000000000000000000": ["Newfold WordPress Plugins", ["CVE-2026-80099"], 0],
     "/wp-json/ngg/v1/admin/block/image/1": ["NextGEN Gallery", ["CVE-2024-3097"], 0],
     "/wp-json/notificationx/v1/analytics": ["NotificationX", ["CVE-2024-1698"], 0],
     "/wp-json/omapp/v1/support": ["OptinMonster Plugin", ["CVE-2021-39341"], 0],
