@@ -108,6 +108,8 @@
         </Grid>
         <local:ChangeTicker x:Name="InsightChanges" Margin="0,14,0,0"/>
         <Border x:Name="DailyChangesCard" Style="{StaticResource CardStyle}" Padding="16" Margin="0,14,0,0" Visibility="Collapsed"><StackPanel>
+          <Border x:Name="FindingsHead"/>
+          <WrapPanel x:Name="FindingsFilter" Margin="0,12,0,0"><Grid><TextBox x:Name="FindingsText" Width="240" MaxLength="260" ToolTip="{DynamicResource FindingsFilterText}" AutomationProperties.Name="{DynamicResource FindingsFilterText}" TextChanged="FindingsFilter_Changed"/><TextBlock Text="{DynamicResource FindingsFilterText}" Tag="{Binding ElementName=FindingsText}" Style="{StaticResource FilterPlaceholderStyle}"/></Grid><ComboBox x:Name="FindingsPeriod" MinWidth="120" SelectedIndex="0" SelectionChanged="FindingsFilter_Changed" Margin="8,0,0,0" AutomationProperties.Name="{DynamicResource FindingsFilterPeriod}"><ComboBoxItem Tag="All" Content="{DynamicResource FindingsPeriodAll}"/><ComboBoxItem Tag="Week" Content="{DynamicResource FindingsPeriodWeek}"/><ComboBoxItem Tag="Today" Content="{DynamicResource FindingsPeriodToday}"/></ComboBox><Button x:Name="FindingsClear" Content="{DynamicResource ClearAll}" Click="FindingsClear_Click" Margin="8,0,0,0" Visibility="Collapsed"/></WrapPanel>
           <Border x:Name="TodayChanges"/>
           <Border x:Name="OutboundCandidatesCard" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="0,1,0,0" Padding="0,14,0,0" Margin="0,18,0,0"/>
           <TextBlock Text="{DynamicResource DailyChangesDisclaimer}" Style="{StaticResource BodySecondaryStyle}" FontSize="12" TextWrapping="Wrap" Margin="0,14,0,0"/>

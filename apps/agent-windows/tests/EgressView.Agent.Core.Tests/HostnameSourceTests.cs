@@ -33,6 +33,7 @@ internal static class HostnameSourceTests
             Sent(1, 1, Address, "a.example.com", HostnameSources.Connection), Sent(2, 2, Address, "a.example.com", HostnameSources.Dns),
             Sent(3, 3, "203.0.113.10", "b.example.com", HostnameSources.DnsSeveral), Sent(4, 4, "203.0.113.10", null, null),
             Sent(5, 5, "203.0.113.11", "c.example.com", null),
+            Sent(4, 14, "203.0.113.14", null, HostnameSources.Hidden), Sent(5, 15, "203.0.113.14", null, null),
             // Named only after its first second, by the connection itself.
             Sent(6, 6, "203.0.113.12", null, null), Sent(7, 6, "203.0.113.12", "d.example.com", HostnameSources.Connection),
             // The name changed: what is known is about the later one.
@@ -48,6 +49,8 @@ internal static class HostnameSourceTests
         assert(Of("203.0.113.11", "c.example.com") == "unknown", "an old name has no source");
         assert(Of("203.0.113.12", "d.example.com") == "connection", "the first second is the same connection's");
         assert(Of("203.0.113.13", "e.example.com") == "unknown" && Of("203.0.113.13", "f.example.com") == "connection", "a source is not lent to another name");
+        var address = store.ReadOutboundCandidateEvidence(new OutboundCandidate(OutboundCandidateKind.NewPair, day, "App", "203.0.113.14", 0, null));
+        assert(address.Flows.Single() is { Hostname: null, HostnameSource: "hidden", Connections: 2 }, "an address some connections hid behind says so");
         assert(evidence.BytesOut == 900 && evidence.Flows.Sum(flow => flow.Connections) == 9, "and nothing is counted twice");
     }
 
@@ -77,8 +80,10 @@ internal static class HostnameSourceTests
             return (flow.RemoteHostname, flow.HostnameSource);
         }
         assert(After(0, null, HostnameSources.Dns) == (null, null), "without a name there is no source");
+        assert(After(0, null, HostnameSources.Hidden) == (null, "hidden") && After(0, null, null) == (null, "hidden"), "except that it was hidden, which stays");
         assert(After(1, "one.example", HostnameSources.Dns) == ("one.example", "dns"), "looked up");
         assert(After(2, null, null) == ("one.example", "dns"), "an observation without a name takes nothing away");
+        assert(After(2, null, HostnameSources.Hidden) == ("one.example", "dns"), "nor does one that hid its destination");
         assert(After(3, "two.example", HostnameSources.Connection) == ("two.example", "connection"), "the connection's own word");
         assert(After(4, "two.example", HostnameSources.DnsSeveral) == ("two.example", "connection"), "which stands while the name is the same");
         assert(After(5, "one.example", HostnameSources.Dns) == ("one.example", "dns"), "and goes with it when the name changes");
@@ -87,10 +92,12 @@ internal static class HostnameSourceTests
         assert(store.ReadHistoryForExport(null, 100, 0).Single().HostnameSource == "dns", "the export reads the same rows");
         assert(store.ReadRecentObservations(50).All(row => row.HostnameSource is null && row.RemoteHostname is null), "a single observation is shown without either");
         var events = store.ReadObservationsSince(0, 100);
-        assert(events.Rows.Count == 6 && events.Cursor > 0 && events.Rows.All(row => row.HostnameSource is null), "and the stream still knows where it is");
+        assert(events.Rows.Count == 9 && events.Cursor > 0 && events.Rows.All(row => row.HostnameSource is null), "and the stream still knows where it is");
 
         var known = store.ReadRecentFlows(50).Single();
         var unnamed = known with { RemoteHostname = null, HostnameSource = null };
+        var hidden = unnamed with { HostnameSource = HostnameSources.Hidden };
+        assert(ObservationFold.Apply([hidden], [unnamed], 50).Single().HostnameSource == "hidden" && ObservationFold.Apply([unnamed], [hidden], 50).Single().HostnameSource == "hidden", "a row on the screen stays marked as hidden");
         var named = known with { RemoteHostname = "three.example", HostnameSource = HostnameSources.Connection };
         assert(ObservationFold.Apply([unnamed], [named], 50).Single().HostnameSource == "connection"
             && ObservationFold.Apply([known], [named], 50).Single().HostnameSource == "dns", "added to a row on the screen, it is the source of the name shown");

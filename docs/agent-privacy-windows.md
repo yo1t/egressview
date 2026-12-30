@@ -248,7 +248,12 @@ While it is on:
 
 Some names stay unknown: those hidden with Encrypted Client Hello, those of
 connections that were open before reading began, and those on ports other than
-443. During a very fast download, Windows cannot hand over every packet: in one
+443. From 0.1.242, a connection that gave `cloudflare-ech.com` or
+`public.tls-ech.dev` in place of its real destination is marked "Hidden
+destination" beside its address. Those are the two names seen standing in for
+another site in a test. The stand-in name is not kept, only that the destination
+was hidden. Other stand-in names cannot be told apart and may be shown as if
+they were the destination. During a very fast download, Windows cannot hand over every packet: in one
 test at about 1.7 Gbps, Chrome's destinations were named for 5 of 12 sites, and
 for all 12 without the download. Turning the setting off stops the reading at once. Names already in the
 history stay there until you delete that history.

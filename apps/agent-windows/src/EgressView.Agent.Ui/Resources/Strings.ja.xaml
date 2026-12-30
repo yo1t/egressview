@@ -31,6 +31,8 @@
   <system:String x:Key="NameOriginDnsSeveral">名前の出どころ: 同じアプリが10分以内にWindowsで調べた名前。別の名前も同じアドレスだったため、実際の通信先はそちらかもしれません。</system:String>
   <system:String x:Key="NameOriginUnknown">名前の出どころ: 記録がありません。以前の版のAgentが保存した名前です。</system:String>
   <system:String x:Key="NameOriginNone">このアドレスの名前は分かっていません。</system:String>
+  <system:String x:Key="NameOriginHidden">本当の宛先は隠れています。このアプリは、名前を暗号化して接続しました（ECH）。分かるのはアドレスだけです。</system:String>
+  <system:String x:Key="NameOriginShortHidden">隠れた宛先</system:String>
   <system:String x:Key="NameOriginSameAddress">名前の出どころ: 推定。この接続の名前は分かりませんでした。同じアプリが同じ1時間に、同じアドレスへの別の接続で使った名前を当てています。</system:String>
   <system:String x:Key="NameOriginHeading">名前の出どころ</system:String>
   <system:String x:Key="NameOriginShortConnection">接続自身</system:String>
@@ -410,6 +412,13 @@
   <system:String x:Key="InternetNoticeBody">このネットワークでは、外からこのPCに接続を試せる状態です。Windowsのファイアウォールがオンか、使っていないリモートデスクトップやファイル共有がオフかを確認してください。詳しくは「インサイト」タブの「おとりポート」にあります。</system:String>
   <system:String x:Key="InternetNoticeOnce">ネットワークごとに1回だけのお知らせなので、止めるものはありません。</system:String>
   <system:String x:Key="DailyChanges">今日、普段と違ったこと</system:String>
+  <system:String x:Key="FindingsFilterText">アプリか通信先で絞り込む</system:String>
+  <system:String x:Key="FindingsFilterPeriod">期間</system:String>
+  <system:String x:Key="FindingsPeriodAll">14日以内</system:String>
+  <system:String x:Key="FindingsPeriodWeek">7日以内</system:String>
+  <system:String x:Key="FindingsPeriodToday">今日</system:String>
+  <system:String x:Key="FindingsNoMatchToday">今日の分に、絞り込みに合うものはありません。</system:String>
+  <system:String x:Key="FindingsNoMatchEarlier">未回答の過去の候補に、絞り込みに合うものはありません。</system:String>
   <system:String x:Key="DailyChangesMonitoredFormat">今日: 終わった時間のうち{0:P0}を監視できました。</system:String>
   <system:String x:Key="DailyChangesNoCompleteHour">今日: 比べられる時間がまだありません（最初の1時間が終わっていません）。</system:String>
   <system:String x:Key="DailyChangesHoursNotReadyFormat">珍しい時間帯は、その時間を{0}日監視できてから判断します。まだ準備中です。</system:String>

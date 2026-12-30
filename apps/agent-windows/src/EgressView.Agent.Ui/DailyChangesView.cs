@@ -28,10 +28,23 @@ internal static class DailyChangesView
     internal static StackPanel Build(DailyChangeReview? review, OutboundCandidateReport report, Actions actions, ISet<string> open)
     {
         var panel = new StackPanel();
+        panel.Children.Add(Head(review, report));
+        panel.Children.Add(Body(review, report, actions, open, FindingFilter.None));
+        return panel;
+    }
+
+    private static List<(DailyChangeTopic Topic, DailyChangeApplication Application)> Cards(IEnumerable<DailyChangeSection> sections) =>
+        [.. sections.Where(section => section.Topic != DailyChangeTopic.UnusualHour).SelectMany(section => section.Applications.Select(application => (section.Topic, application)))];
+
+    /// The title and what the list can judge. Apart from the rest, for the
+    /// filter between them: a box drawn again while it is typed in would lose
+    /// a word being converted to Japanese.
+    internal static StackPanel Head(DailyChangeReview? review, OutboundCandidateReport report)
+    {
+        var panel = new StackPanel();
         var judgments = report.Judgments.ToDictionary(judgment => judgment.CandidateId, StringComparer.Ordinal);
-        var sections = review is null ? [] : DailyChangeSection.From(review);
-        var asked = sections.Where(section => section.Topic != DailyChangeTopic.UnusualHour)
-            .SelectMany(section => section.Applications.Select(application => (section.Topic, Application: application))).ToList();
+        // All of them, also with a filter: what is hidden still has no answer.
+        var asked = Cards(review is null ? [] : DailyChangeSection.From(review));
 
         var title = new DockPanel();
         // Cards, as the person counts them: one can hold several destinations.
@@ -56,6 +69,17 @@ internal static class DailyChangesView
             panel.Children.Add(Note(Format("WorthALookLearningFormat", report.MonitoredHours, OutboundCandidateRules.LearningSeconds / 3600), 9));
         else if (report.State == OutboundCandidateState.LowByteCoverage)
             panel.Children.Add(Note(Format("WorthALookLowCoverageFormat", report.ByteCoverageShare), 9));
+        return panel;
+    }
+
+    /// Today's cards.
+    internal static StackPanel Body(DailyChangeReview? review, OutboundCandidateReport report, Actions actions, ISet<string> open, FindingFilter filter)
+    {
+        var panel = new StackPanel();
+        var judgments = report.Judgments.ToDictionary(judgment => judgment.CandidateId, StringComparer.Ordinal);
+        var found = review is null ? [] : DailyChangeSection.From(review);
+        var sections = filter.Of(found, LocalizationManager.Text("WorthALookThisPc"));
+        var asked = Cards(sections);
         if (review is null)
         {
             panel.Children.Add(Note(LocalizationManager.Text("DailyChangesUnreadable"), 9));
@@ -64,7 +88,7 @@ internal static class DailyChangesView
         if (!review.HoursReady)
             panel.Children.Add(Note(Format("DailyChangesHoursNotReadyFormat", DailyChangeRules.MinimumMonitoredDays), 9));
         if (sections.All(section => section.Applications.Count == 0))
-            panel.Children.Add(Note(LocalizationManager.Text(sections.Count == 0 ? "DailyChangesNothing" : "DailyChangesOnlySmaller"), 9));
+            panel.Children.Add(Note(LocalizationManager.Text(sections.Count == 0 && found.Count > 0 ? "FindingsNoMatchToday" : sections.Count == 0 ? "DailyChangesNothing" : "DailyChangesOnlySmaller"), 9));
 
         if (asked.Count > 0)
         {
