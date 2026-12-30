@@ -407,7 +407,7 @@ async function readDailyChanges(run, range, { maxSteps = 2000 } = {}) {
 async function prepareDailyChanges(run, { maxSteps = 5000, restMs = 100 } = {}) {
   for (let step = 0; step < maxSteps; step += 1) {
     if (!(await run('dailyChanges.prepare')).pending) return;
-    await new Promise(resolve => { setTimeout(resolve, restMs).unref?.(); });
+    await new Promise(resolve => { setTimeout(resolve, restMs); });
   }
   throw new Error('Preparing the daily changes did not finish');
 }
