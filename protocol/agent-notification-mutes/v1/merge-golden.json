@@ -1,0 +1,1194 @@
+{
+  "requests": [
+    {
+      "name": "the first",
+      "last": 0,
+      "requestNumber": 1699920000000,
+      "status": 200,
+      "lastAfter": 1699920000000
+    },
+    {
+      "name": "a later one",
+      "last": 1699920000000,
+      "requestNumber": 1699920000001,
+      "status": 200,
+      "lastAfter": 1699920000001
+    },
+    {
+      "name": "one given up on that arrives after the next",
+      "last": 1699920000001,
+      "requestNumber": 1699920000000,
+      "status": 409,
+      "lastAfter": 1699920000001
+    },
+    {
+      "name": "the same request twice",
+      "last": 1699920000000,
+      "requestNumber": 1699920000000,
+      "status": 409,
+      "lastAfter": 1699920000000
+    },
+    {
+      "name": "no number",
+      "last": 0,
+      "requestNumber": 0,
+      "status": 400,
+      "lastAfter": 0
+    },
+    {
+      "name": "a number no clock could give",
+      "last": 0,
+      "requestNumber": 4503599627370497,
+      "status": 400,
+      "lastAfter": 0
+    }
+  ],
+  "numbers": [
+    {
+      "name": "the clock is ahead of the last number",
+      "lastUsed": 1699920000000,
+      "now": 1699920005000,
+      "next": 1699920005000
+    },
+    {
+      "name": "the clock went back",
+      "lastUsed": 1699920000000,
+      "now": 1699833600000,
+      "next": 1699920000001
+    },
+    {
+      "name": "after a stale answer: from the number in it",
+      "lastUsed": 1700006400000,
+      "now": 1699920000000,
+      "next": 1700006400001
+    }
+  ],
+  "hub": [
+    {
+      "name": "a first mute",
+      "sentAt": "2023-11-14T05:00:00.000Z",
+      "receivedAt": "2023-11-14T05:00:00.000Z",
+      "othersMuted": 0,
+      "held": null,
+      "change": {
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "subject": {
+          "kind": "threat",
+          "application": "curl",
+          "destination": "blocked.example.net"
+        },
+        "state": "muted",
+        "changedAt": "2023-11-14T01:00:00.000Z",
+        "expiresAt": "2023-11-21T01:00:00.000Z",
+        "baseRevision": 0
+      },
+      "result": "taken",
+      "entry": {
+        "state": "muted",
+        "changedAt": "2023-11-14T01:00:00.000Z",
+        "expiresAt": "2023-11-21T01:00:00.000Z",
+        "origin": "agent"
+      }
+    },
+    {
+      "name": "an old mute that arrives late does not bring back what was removed",
+      "sentAt": "2023-11-14T05:00:00.000Z",
+      "receivedAt": "2023-11-14T05:00:00.000Z",
+      "othersMuted": 0,
+      "held": {
+        "state": "removed",
+        "changedAt": "2023-11-14T03:00:00.000Z",
+        "expiresAt": null,
+        "revision": 7,
+        "changeId": "00000000-0000-4000-8000-000000000009",
+        "origin": "hub"
+      },
+      "change": {
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "subject": {
+          "kind": "threat",
+          "application": "curl",
+          "destination": "blocked.example.net"
+        },
+        "state": "muted",
+        "changedAt": "2023-11-14T01:00:00.000Z",
+        "expiresAt": "2023-11-21T01:00:00.000Z",
+        "baseRevision": 0
+      },
+      "result": "superseded",
+      "entry": null
+    },
+    {
+      "name": "a mute made after the removal was seen",
+      "sentAt": "2023-11-14T05:00:00.000Z",
+      "receivedAt": "2023-11-14T05:00:00.000Z",
+      "othersMuted": 0,
+      "held": {
+        "state": "removed",
+        "changedAt": "2023-11-14T03:00:00.000Z",
+        "expiresAt": null,
+        "revision": 7,
+        "changeId": "00000000-0000-4000-8000-000000000009",
+        "origin": "hub"
+      },
+      "change": {
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "subject": {
+          "kind": "threat",
+          "application": "curl",
+          "destination": "blocked.example.net"
+        },
+        "state": "muted",
+        "changedAt": "2023-11-14T04:00:00.000Z",
+        "expiresAt": "2023-11-21T04:00:00.000Z",
+        "baseRevision": 7
+      },
+      "result": "taken",
+      "entry": {
+        "state": "muted",
+        "changedAt": "2023-11-14T04:00:00.000Z",
+        "expiresAt": "2023-11-21T04:00:00.000Z",
+        "origin": "agent"
+      }
+    },
+    {
+      "name": "both changed it unseen: the later one",
+      "sentAt": "2023-11-14T05:00:00.000Z",
+      "receivedAt": "2023-11-14T05:00:00.000Z",
+      "othersMuted": 0,
+      "held": {
+        "state": "muted",
+        "changedAt": "2023-11-14T02:00:00.000Z",
+        "expiresAt": "2023-11-15T02:00:00.000Z",
+        "revision": 7,
+        "changeId": "00000000-0000-4000-8000-000000000009",
+        "origin": "hub"
+      },
+      "change": {
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "subject": {
+          "kind": "threat",
+          "application": "curl",
+          "destination": "blocked.example.net"
+        },
+        "state": "muted",
+        "changedAt": "2023-11-14T03:00:00.000Z",
+        "expiresAt": "2023-12-14T03:00:00.000Z",
+        "baseRevision": 6
+      },
+      "result": "taken",
+      "entry": {
+        "state": "muted",
+        "changedAt": "2023-11-14T03:00:00.000Z",
+        "expiresAt": "2023-12-14T03:00:00.000Z",
+        "origin": "agent"
+      }
+    },
+    {
+      "name": "both changed it unseen: the Hub was later",
+      "sentAt": "2023-11-14T05:00:00.000Z",
+      "receivedAt": "2023-11-14T05:00:00.000Z",
+      "othersMuted": 0,
+      "held": {
+        "state": "muted",
+        "changedAt": "2023-11-14T04:00:00.000Z",
+        "expiresAt": "2023-11-15T04:00:00.000Z",
+        "revision": 7,
+        "changeId": "00000000-0000-4000-8000-000000000009",
+        "origin": "hub"
+      },
+      "change": {
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "subject": {
+          "kind": "threat",
+          "application": "curl",
+          "destination": "blocked.example.net"
+        },
+        "state": "removed",
+        "changedAt": "2023-11-14T03:00:00.000Z",
+        "expiresAt": null,
+        "baseRevision": 6
+      },
+      "result": "superseded",
+      "entry": null
+    },
+    {
+      "name": "at the same moment: the notice comes back",
+      "sentAt": "2023-11-14T05:00:00.000Z",
+      "receivedAt": "2023-11-14T05:00:00.000Z",
+      "othersMuted": 0,
+      "held": {
+        "state": "muted",
+        "changedAt": "2023-11-14T03:00:00.000Z",
+        "expiresAt": "2023-11-15T03:00:00.000Z",
+        "revision": 7,
+        "changeId": "00000000-0000-4000-8000-000000000009",
+        "origin": "hub"
+      },
+      "change": {
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "subject": {
+          "kind": "threat",
+          "application": "curl",
+          "destination": "blocked.example.net"
+        },
+        "state": "removed",
+        "changedAt": "2023-11-14T03:00:00.000Z",
+        "expiresAt": null,
+        "baseRevision": 6
+      },
+      "result": "taken",
+      "entry": {
+        "state": "removed",
+        "changedAt": "2023-11-14T03:00:00.000Z",
+        "expiresAt": null,
+        "origin": "agent"
+      }
+    },
+    {
+      "name": "at the same moment, the other way round",
+      "sentAt": "2023-11-14T05:00:00.000Z",
+      "receivedAt": "2023-11-14T05:00:00.000Z",
+      "othersMuted": 0,
+      "held": {
+        "state": "removed",
+        "changedAt": "2023-11-14T03:00:00.000Z",
+        "expiresAt": null,
+        "revision": 7,
+        "changeId": "00000000-0000-4000-8000-000000000009",
+        "origin": "hub"
+      },
+      "change": {
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "subject": {
+          "kind": "threat",
+          "application": "curl",
+          "destination": "blocked.example.net"
+        },
+        "state": "muted",
+        "changedAt": "2023-11-14T03:00:00.000Z",
+        "expiresAt": "2023-11-21T03:00:00.000Z",
+        "baseRevision": 6
+      },
+      "result": "superseded",
+      "entry": null
+    },
+    {
+      "name": "the clock is a day behind, but the person had seen the Hub's latest",
+      "sentAt": "2023-11-13T05:00:00.000Z",
+      "receivedAt": "2023-11-14T05:00:00.000Z",
+      "othersMuted": 0,
+      "held": {
+        "state": "muted",
+        "changedAt": "2023-11-14T02:00:00.000Z",
+        "expiresAt": "2023-11-21T02:00:00.000Z",
+        "revision": 7,
+        "changeId": "00000000-0000-4000-8000-000000000009",
+        "origin": "hub"
+      },
+      "change": {
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "subject": {
+          "kind": "threat",
+          "application": "curl",
+          "destination": "blocked.example.net"
+        },
+        "state": "removed",
+        "changedAt": "2023-11-13T04:00:00.000Z",
+        "expiresAt": null,
+        "baseRevision": 7
+      },
+      "result": "taken",
+      "entry": {
+        "state": "removed",
+        "changedAt": "2023-11-14T04:00:00.000Z",
+        "expiresAt": null,
+        "origin": "agent"
+      }
+    },
+    {
+      "name": "the clock is a day ahead: compared and ended in the Hub's time",
+      "sentAt": "2023-11-15T05:00:00.000Z",
+      "receivedAt": "2023-11-14T05:00:00.000Z",
+      "othersMuted": 0,
+      "held": {
+        "state": "removed",
+        "changedAt": "2023-11-14T04:00:00.000Z",
+        "expiresAt": null,
+        "revision": 7,
+        "changeId": "00000000-0000-4000-8000-000000000009",
+        "origin": "hub"
+      },
+      "change": {
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "subject": {
+          "kind": "threat",
+          "application": "curl",
+          "destination": "blocked.example.net"
+        },
+        "state": "muted",
+        "changedAt": "2023-11-15T03:00:00.000Z",
+        "expiresAt": "2023-11-22T03:00:00.000Z",
+        "baseRevision": 6
+      },
+      "result": "superseded",
+      "entry": null
+    },
+    {
+      "name": "the clock is a day ahead, the first mute",
+      "sentAt": "2023-11-15T05:00:00.000Z",
+      "receivedAt": "2023-11-14T05:00:00.000Z",
+      "othersMuted": 0,
+      "held": null,
+      "change": {
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "subject": {
+          "kind": "threat",
+          "application": "curl",
+          "destination": "blocked.example.net"
+        },
+        "state": "muted",
+        "changedAt": "2023-11-15T03:00:00.000Z",
+        "expiresAt": "2023-11-22T03:00:00.000Z",
+        "baseRevision": 0
+      },
+      "result": "taken",
+      "entry": {
+        "state": "muted",
+        "changedAt": "2023-11-14T03:00:00.000Z",
+        "expiresAt": "2023-11-21T03:00:00.000Z",
+        "origin": "agent"
+      }
+    },
+    {
+      "name": "a few seconds of difference change nothing",
+      "sentAt": "2023-11-14T05:00:20.000Z",
+      "receivedAt": "2023-11-14T05:00:00.000Z",
+      "othersMuted": 0,
+      "held": null,
+      "change": {
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "subject": {
+          "kind": "threat",
+          "application": "curl",
+          "destination": "blocked.example.net"
+        },
+        "state": "muted",
+        "changedAt": "2023-11-14T03:00:00.000Z",
+        "expiresAt": "2023-11-21T03:00:00.000Z",
+        "baseRevision": 0
+      },
+      "result": "taken",
+      "entry": {
+        "state": "muted",
+        "changedAt": "2023-11-14T03:00:00.000Z",
+        "expiresAt": "2023-11-21T03:00:00.000Z",
+        "origin": "agent"
+      }
+    },
+    {
+      "name": "30 days, the clock 59 seconds ahead",
+      "sentAt": "2023-11-14T05:00:59.000Z",
+      "receivedAt": "2023-11-14T05:00:00.000Z",
+      "othersMuted": 0,
+      "held": null,
+      "change": {
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "subject": {
+          "kind": "threat",
+          "application": "curl",
+          "destination": "blocked.example.net"
+        },
+        "state": "muted",
+        "changedAt": "2023-11-14T05:00:59.000Z",
+        "expiresAt": "2023-12-14T05:00:59.000Z",
+        "baseRevision": 0
+      },
+      "result": "taken",
+      "entry": {
+        "state": "muted",
+        "changedAt": "2023-11-14T05:00:00.000Z",
+        "expiresAt": "2023-12-14T05:00:00.000Z",
+        "origin": "agent"
+      }
+    },
+    {
+      "name": "30 days, the clock 61 seconds ahead",
+      "sentAt": "2023-11-14T05:01:01.000Z",
+      "receivedAt": "2023-11-14T05:00:00.000Z",
+      "othersMuted": 0,
+      "held": null,
+      "change": {
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "subject": {
+          "kind": "threat",
+          "application": "curl",
+          "destination": "blocked.example.net"
+        },
+        "state": "muted",
+        "changedAt": "2023-11-14T05:01:01.000Z",
+        "expiresAt": "2023-12-14T05:01:01.000Z",
+        "baseRevision": 0
+      },
+      "result": "taken",
+      "entry": {
+        "state": "muted",
+        "changedAt": "2023-11-14T05:00:00.000Z",
+        "expiresAt": "2023-12-14T05:00:00.000Z",
+        "origin": "agent"
+      }
+    },
+    {
+      "name": "the clock went back after it was made: never longer than was chosen",
+      "sentAt": "2023-11-14T05:00:50.000Z",
+      "receivedAt": "2023-11-14T05:00:00.000Z",
+      "othersMuted": 0,
+      "held": null,
+      "change": {
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "subject": {
+          "kind": "threat",
+          "application": "curl",
+          "destination": "blocked.example.net"
+        },
+        "state": "muted",
+        "changedAt": "2023-11-14T05:01:20.000Z",
+        "expiresAt": "2023-12-14T05:01:20.000Z",
+        "baseRevision": 0
+      },
+      "result": "taken",
+      "entry": {
+        "state": "muted",
+        "changedAt": "2023-11-14T05:00:00.000Z",
+        "expiresAt": "2023-12-14T05:00:00.000Z",
+        "origin": "agent"
+      }
+    },
+    {
+      "name": "one too many for this computer",
+      "sentAt": "2023-11-14T05:00:00.000Z",
+      "receivedAt": "2023-11-14T05:00:00.000Z",
+      "othersMuted": 50,
+      "held": null,
+      "change": {
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "subject": {
+          "kind": "threat",
+          "application": "curl",
+          "destination": "blocked.example.net"
+        },
+        "state": "muted",
+        "changedAt": "2023-11-14T01:00:00.000Z",
+        "expiresAt": "2023-11-21T01:00:00.000Z",
+        "baseRevision": 0
+      },
+      "result": "rejected",
+      "reason": "full",
+      "entry": null
+    },
+    {
+      "name": "set anew when there are as many as fit",
+      "sentAt": "2023-11-14T05:00:00.000Z",
+      "receivedAt": "2023-11-14T05:00:00.000Z",
+      "othersMuted": 49,
+      "held": {
+        "state": "muted",
+        "changedAt": "2023-11-14T01:00:00.000Z",
+        "expiresAt": "2023-11-15T01:00:00.000Z",
+        "revision": 7,
+        "changeId": "00000000-0000-4000-8000-000000000009",
+        "origin": "hub"
+      },
+      "change": {
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "subject": {
+          "kind": "threat",
+          "application": "curl",
+          "destination": "blocked.example.net"
+        },
+        "state": "muted",
+        "changedAt": "2023-11-14T02:00:00.000Z",
+        "expiresAt": "2023-11-21T02:00:00.000Z",
+        "baseRevision": 7
+      },
+      "result": "taken",
+      "entry": {
+        "state": "muted",
+        "changedAt": "2023-11-14T02:00:00.000Z",
+        "expiresAt": "2023-11-21T02:00:00.000Z",
+        "origin": "agent"
+      }
+    },
+    {
+      "name": "a repeat after a lost answer",
+      "sentAt": "2023-11-14T05:00:00.000Z",
+      "receivedAt": "2023-11-14T05:00:00.000Z",
+      "othersMuted": 0,
+      "held": {
+        "state": "muted",
+        "changedAt": "2023-11-14T01:00:00.000Z",
+        "expiresAt": "2023-11-21T01:00:00.000Z",
+        "revision": 7,
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "origin": "agent"
+      },
+      "change": {
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "subject": {
+          "kind": "threat",
+          "application": "curl",
+          "destination": "blocked.example.net"
+        },
+        "state": "muted",
+        "changedAt": "2023-11-14T01:00:00.000Z",
+        "expiresAt": "2023-11-21T01:00:00.000Z",
+        "baseRevision": 0
+      },
+      "result": "alreadyTaken",
+      "entry": null
+    },
+    {
+      "name": "made here after one whose answer was lost, and the clock went back between",
+      "sentAt": "2023-11-14T05:00:00.000Z",
+      "receivedAt": "2023-11-14T05:00:00.000Z",
+      "othersMuted": 0,
+      "held": {
+        "state": "muted",
+        "changedAt": "2023-11-14T03:00:00.000Z",
+        "expiresAt": "2023-11-21T03:00:00.000Z",
+        "revision": 7,
+        "changeId": "00000000-0000-4000-8000-000000000009",
+        "origin": "agent"
+      },
+      "change": {
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "subject": {
+          "kind": "threat",
+          "application": "curl",
+          "destination": "blocked.example.net"
+        },
+        "state": "removed",
+        "changedAt": "2023-11-14T02:59:30.000Z",
+        "expiresAt": null,
+        "baseRevision": 0
+      },
+      "result": "taken",
+      "entry": {
+        "state": "removed",
+        "changedAt": "2023-11-14T03:00:00.000Z",
+        "expiresAt": null,
+        "origin": "agent"
+      }
+    },
+    {
+      "name": "longer than 30 days",
+      "sentAt": "2023-11-14T05:00:00.000Z",
+      "receivedAt": "2023-11-14T05:00:00.000Z",
+      "othersMuted": 0,
+      "held": null,
+      "change": {
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "subject": {
+          "kind": "threat",
+          "application": "curl",
+          "destination": "blocked.example.net"
+        },
+        "state": "muted",
+        "changedAt": "2023-11-14T01:00:00.000Z",
+        "expiresAt": "2023-12-15T01:00:00.000Z",
+        "baseRevision": 0
+      },
+      "result": "rejected",
+      "reason": "tooLong",
+      "entry": null
+    },
+    {
+      "name": "over before it arrived",
+      "sentAt": "2023-11-14T05:00:00.000Z",
+      "receivedAt": "2023-11-14T05:00:00.000Z",
+      "othersMuted": 0,
+      "held": null,
+      "change": {
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "subject": {
+          "kind": "threat",
+          "application": "curl",
+          "destination": "blocked.example.net"
+        },
+        "state": "muted",
+        "changedAt": "2023-11-12T01:00:00.000Z",
+        "expiresAt": "2023-11-13T01:00:00.000Z",
+        "baseRevision": 0
+      },
+      "result": "rejected",
+      "reason": "expired",
+      "entry": null
+    },
+    {
+      "name": "an application that is not known",
+      "sentAt": "2023-11-14T05:00:00.000Z",
+      "receivedAt": "2023-11-14T05:00:00.000Z",
+      "othersMuted": 0,
+      "held": null,
+      "change": {
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "subject": {
+          "kind": "threat",
+          "application": "(unknown)",
+          "destination": "blocked.example.net"
+        },
+        "state": "muted",
+        "changedAt": "2023-11-14T01:00:00.000Z",
+        "expiresAt": "2023-11-21T01:00:00.000Z",
+        "baseRevision": 0
+      },
+      "result": "rejected",
+      "reason": "invalidSubject",
+      "entry": null
+    }
+  ],
+  "agent": [
+    {
+      "name": "muted on the Hub",
+      "hubTime": "2023-11-14T05:00:00.000Z",
+      "receivedAt": "2023-11-14T05:00:00.000Z",
+      "known": null,
+      "result": null,
+      "entry": {
+        "changeId": "00000000-0000-4000-8000-000000000009",
+        "subject": {
+          "kind": "threat",
+          "application": "curl",
+          "destination": "blocked.example.net"
+        },
+        "state": "muted",
+        "changedAt": "2023-11-14T03:00:00.000Z",
+        "expiresAt": "2023-11-21T03:00:00.000Z",
+        "origin": "hub",
+        "revision": 7
+      },
+      "then": {
+        "action": "mute",
+        "changedAt": "2023-11-14T03:00:00.000Z",
+        "expiresAt": "2023-11-21T03:00:00.000Z",
+        "pending": false,
+        "revision": 7
+      }
+    },
+    {
+      "name": "removed on the Hub",
+      "hubTime": "2023-11-14T05:00:00.000Z",
+      "receivedAt": "2023-11-14T05:00:00.000Z",
+      "known": {
+        "state": "muted",
+        "origin": "agent",
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "changedAt": "2023-11-14T02:00:00.000Z",
+        "expiresAt": "2023-11-21T02:00:00.000Z",
+        "revision": 4,
+        "pending": false
+      },
+      "result": null,
+      "entry": {
+        "changeId": "00000000-0000-4000-8000-000000000009",
+        "subject": {
+          "kind": "threat",
+          "application": "curl",
+          "destination": "blocked.example.net"
+        },
+        "state": "removed",
+        "changedAt": "2023-11-14T03:00:00.000Z",
+        "expiresAt": null,
+        "origin": "hub",
+        "revision": 7
+      },
+      "then": {
+        "action": "unmute",
+        "changedAt": "2023-11-14T03:00:00.000Z",
+        "expiresAt": null,
+        "pending": false,
+        "revision": 7
+      }
+    },
+    {
+      "name": "already known",
+      "hubTime": "2023-11-14T05:00:00.000Z",
+      "receivedAt": "2023-11-14T05:00:00.000Z",
+      "known": {
+        "state": "muted",
+        "origin": "hub",
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "changedAt": "2023-11-14T02:00:00.000Z",
+        "expiresAt": "2023-11-21T02:00:00.000Z",
+        "revision": 7,
+        "pending": false
+      },
+      "result": null,
+      "entry": {
+        "changeId": "00000000-0000-4000-8000-000000000009",
+        "subject": {
+          "kind": "threat",
+          "application": "curl",
+          "destination": "blocked.example.net"
+        },
+        "state": "muted",
+        "changedAt": "2023-11-14T03:00:00.000Z",
+        "expiresAt": "2023-11-21T03:00:00.000Z",
+        "origin": "hub",
+        "revision": 7
+      },
+      "then": {
+        "action": "keep",
+        "pending": false,
+        "revision": 7
+      }
+    },
+    {
+      "name": "changed here and not sent yet",
+      "hubTime": "2023-11-14T05:00:00.000Z",
+      "receivedAt": "2023-11-14T05:00:00.000Z",
+      "known": {
+        "state": "muted",
+        "origin": "agent",
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "changedAt": "2023-11-14T02:00:00.000Z",
+        "expiresAt": "2023-11-21T02:00:00.000Z",
+        "revision": 4,
+        "pending": true
+      },
+      "result": null,
+      "entry": {
+        "changeId": "00000000-0000-4000-8000-000000000009",
+        "subject": {
+          "kind": "threat",
+          "application": "curl",
+          "destination": "blocked.example.net"
+        },
+        "state": "removed",
+        "changedAt": "2023-11-14T03:00:00.000Z",
+        "expiresAt": null,
+        "origin": "hub",
+        "revision": 7
+      },
+      "then": {
+        "action": "keep",
+        "pending": true,
+        "revision": 4
+      }
+    },
+    {
+      "name": "sent and taken: what is here stays",
+      "hubTime": "2023-11-14T05:00:00.000Z",
+      "receivedAt": "2023-11-14T05:00:00.000Z",
+      "known": {
+        "state": "muted",
+        "origin": "agent",
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "changedAt": "2023-11-14T02:00:00.000Z",
+        "expiresAt": "2023-11-21T02:00:00.000Z",
+        "revision": 4,
+        "pending": true
+      },
+      "result": {
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "result": "taken"
+      },
+      "entry": {
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "subject": {
+          "kind": "threat",
+          "application": "curl",
+          "destination": "blocked.example.net"
+        },
+        "state": "muted",
+        "changedAt": "2023-11-14T03:00:00.000Z",
+        "expiresAt": "2023-11-21T03:00:00.000Z",
+        "origin": "agent",
+        "revision": 7
+      },
+      "then": {
+        "action": "keep",
+        "pending": false,
+        "revision": 7
+      }
+    },
+    {
+      "name": "sent and superseded: the Hub's entry is taken in",
+      "hubTime": "2023-11-14T05:00:00.000Z",
+      "receivedAt": "2023-11-14T05:00:00.000Z",
+      "known": {
+        "state": "muted",
+        "origin": "agent",
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "changedAt": "2023-11-14T02:00:00.000Z",
+        "expiresAt": "2023-11-21T02:00:00.000Z",
+        "revision": 4,
+        "pending": true
+      },
+      "result": {
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "result": "superseded"
+      },
+      "entry": {
+        "changeId": "00000000-0000-4000-8000-000000000009",
+        "subject": {
+          "kind": "threat",
+          "application": "curl",
+          "destination": "blocked.example.net"
+        },
+        "state": "removed",
+        "changedAt": "2023-11-14T03:00:00.000Z",
+        "expiresAt": null,
+        "origin": "hub",
+        "revision": 7
+      },
+      "then": {
+        "action": "unmute",
+        "changedAt": "2023-11-14T03:00:00.000Z",
+        "expiresAt": null,
+        "pending": false,
+        "revision": 7
+      }
+    },
+    {
+      "name": "sent and rejected: it stays on this computer, and is not sent again",
+      "hubTime": "2023-11-14T05:00:00.000Z",
+      "receivedAt": "2023-11-14T05:00:00.000Z",
+      "known": {
+        "state": "muted",
+        "origin": "agent",
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "changedAt": "2023-11-14T02:00:00.000Z",
+        "expiresAt": "2023-11-21T02:00:00.000Z",
+        "revision": 4,
+        "pending": true
+      },
+      "result": {
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "result": "rejected",
+        "reason": "full"
+      },
+      "entry": null,
+      "then": {
+        "action": "keep",
+        "pending": false,
+        "revision": 0
+      }
+    },
+    {
+      "name": "rejected, and the Hub has an older removal",
+      "hubTime": "2023-11-14T05:00:00.000Z",
+      "receivedAt": "2023-11-14T05:00:00.000Z",
+      "known": {
+        "state": "muted",
+        "origin": "agent",
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "changedAt": "2023-11-14T02:00:00.000Z",
+        "expiresAt": "2023-11-21T02:00:00.000Z",
+        "revision": 4,
+        "pending": true
+      },
+      "result": {
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "result": "rejected",
+        "reason": "tooLong"
+      },
+      "entry": {
+        "changeId": "00000000-0000-4000-8000-000000000009",
+        "subject": {
+          "kind": "threat",
+          "application": "curl",
+          "destination": "blocked.example.net"
+        },
+        "state": "removed",
+        "changedAt": "2023-11-14T03:00:00.000Z",
+        "expiresAt": null,
+        "origin": "hub",
+        "revision": 7
+      },
+      "then": {
+        "action": "keep",
+        "pending": false,
+        "revision": 7
+      }
+    },
+    {
+      "name": "removed while the mute was on its way, and that was taken: the removal now knows it",
+      "hubTime": "2023-11-14T05:00:00.000Z",
+      "receivedAt": "2023-11-14T05:00:00.000Z",
+      "known": {
+        "state": "removed",
+        "origin": "agent",
+        "changeId": "00000000-0000-4000-8000-000000000011",
+        "changedAt": "2023-11-14T03:00:00.000Z",
+        "expiresAt": null,
+        "revision": 4,
+        "pending": true
+      },
+      "result": {
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "result": "taken"
+      },
+      "entry": {
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "subject": {
+          "kind": "threat",
+          "application": "curl",
+          "destination": "blocked.example.net"
+        },
+        "state": "muted",
+        "changedAt": "2023-11-14T03:00:00.000Z",
+        "expiresAt": "2023-11-21T03:00:00.000Z",
+        "origin": "agent",
+        "revision": 7
+      },
+      "then": {
+        "action": "keep",
+        "pending": true,
+        "revision": 7
+      }
+    },
+    {
+      "name": "changed again while the first was on its way, and that was superseded",
+      "hubTime": "2023-11-14T05:00:00.000Z",
+      "receivedAt": "2023-11-14T05:00:00.000Z",
+      "known": {
+        "state": "muted",
+        "origin": "agent",
+        "changeId": "00000000-0000-4000-8000-000000000011",
+        "changedAt": "2023-11-14T02:00:00.000Z",
+        "expiresAt": "2023-11-21T02:00:00.000Z",
+        "revision": 4,
+        "pending": true
+      },
+      "result": {
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "result": "superseded"
+      },
+      "entry": {
+        "changeId": "00000000-0000-4000-8000-000000000009",
+        "subject": {
+          "kind": "threat",
+          "application": "curl",
+          "destination": "blocked.example.net"
+        },
+        "state": "removed",
+        "changedAt": "2023-11-14T03:00:00.000Z",
+        "expiresAt": null,
+        "origin": "hub",
+        "revision": 7
+      },
+      "then": {
+        "action": "keep",
+        "pending": true,
+        "revision": 4
+      }
+    },
+    {
+      "name": "made here, and the Hub no longer has it",
+      "hubTime": "2023-11-14T05:00:00.000Z",
+      "receivedAt": "2023-11-14T05:00:00.000Z",
+      "known": {
+        "state": "muted",
+        "origin": "agent",
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "changedAt": "2023-11-14T02:00:00.000Z",
+        "expiresAt": "2023-11-21T02:00:00.000Z",
+        "revision": 4,
+        "pending": false
+      },
+      "result": null,
+      "entry": null,
+      "then": {
+        "action": "resend",
+        "pending": true,
+        "revision": 0
+      }
+    },
+    {
+      "name": "made on the Hub, which no longer has it",
+      "hubTime": "2023-11-14T05:00:00.000Z",
+      "receivedAt": "2023-11-14T05:00:00.000Z",
+      "known": {
+        "state": "muted",
+        "origin": "hub",
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "changedAt": "2023-11-14T02:00:00.000Z",
+        "expiresAt": "2023-11-21T02:00:00.000Z",
+        "revision": 4,
+        "pending": false
+      },
+      "result": null,
+      "entry": null,
+      "then": {
+        "action": "unmute",
+        "pending": false,
+        "revision": 0
+      }
+    },
+    {
+      "name": "the Hub went back to an earlier state",
+      "hubTime": "2023-11-14T05:00:00.000Z",
+      "receivedAt": "2023-11-14T05:00:00.000Z",
+      "known": {
+        "state": "removed",
+        "origin": "agent",
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "changedAt": "2023-11-14T02:00:00.000Z",
+        "expiresAt": null,
+        "revision": 9,
+        "pending": false
+      },
+      "result": null,
+      "entry": {
+        "changeId": "00000000-0000-4000-8000-000000000009",
+        "subject": {
+          "kind": "threat",
+          "application": "curl",
+          "destination": "blocked.example.net"
+        },
+        "state": "muted",
+        "changedAt": "2023-11-14T03:00:00.000Z",
+        "expiresAt": "2023-11-21T03:00:00.000Z",
+        "origin": "hub",
+        "revision": 7
+      },
+      "then": {
+        "action": "resend",
+        "pending": true,
+        "revision": 0
+      }
+    },
+    {
+      "name": "ended here, and the Hub no longer has it",
+      "hubTime": "2023-11-14T05:00:00.000Z",
+      "receivedAt": "2023-11-14T05:00:00.000Z",
+      "known": {
+        "state": "muted",
+        "origin": "agent",
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "changedAt": "2023-11-14T02:00:00.000Z",
+        "expiresAt": "2023-11-14T04:00:00.000Z",
+        "revision": 4,
+        "pending": false
+      },
+      "result": null,
+      "entry": null,
+      "then": {
+        "action": "keep",
+        "pending": false,
+        "revision": 0
+      }
+    },
+    {
+      "name": "removed 30 days ago, and the Hub no longer has it",
+      "hubTime": "2023-11-14T05:00:00.000Z",
+      "receivedAt": "2023-11-14T05:00:00.000Z",
+      "known": {
+        "state": "removed",
+        "origin": "agent",
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "changedAt": "2023-10-15T05:00:00.000Z",
+        "expiresAt": null,
+        "revision": 4,
+        "pending": false
+      },
+      "result": null,
+      "entry": null,
+      "then": {
+        "action": "keep",
+        "pending": false,
+        "revision": 0
+      }
+    },
+    {
+      "name": "this computer's clock is a day ahead: it ends at the same moment",
+      "hubTime": "2023-11-14T05:00:00.000Z",
+      "receivedAt": "2023-11-15T05:00:00.000Z",
+      "known": null,
+      "result": null,
+      "entry": {
+        "changeId": "00000000-0000-4000-8000-000000000009",
+        "subject": {
+          "kind": "threat",
+          "application": "curl",
+          "destination": "blocked.example.net"
+        },
+        "state": "muted",
+        "changedAt": "2023-11-14T03:00:00.000Z",
+        "expiresAt": "2023-11-21T03:00:00.000Z",
+        "origin": "hub",
+        "revision": 7
+      },
+      "then": {
+        "action": "mute",
+        "changedAt": "2023-11-15T03:00:00.000Z",
+        "expiresAt": "2023-11-22T03:00:00.000Z",
+        "pending": false,
+        "revision": 7
+      }
+    },
+    {
+      "name": "30 days, this computer's clock 59 seconds behind",
+      "hubTime": "2023-11-14T05:00:00.000Z",
+      "receivedAt": "2023-11-14T04:59:01.000Z",
+      "known": null,
+      "result": null,
+      "entry": {
+        "changeId": "00000000-0000-4000-8000-000000000009",
+        "subject": {
+          "kind": "threat",
+          "application": "curl",
+          "destination": "blocked.example.net"
+        },
+        "state": "muted",
+        "changedAt": "2023-11-14T05:00:00.000Z",
+        "expiresAt": "2023-12-14T05:00:00.000Z",
+        "origin": "hub",
+        "revision": 7
+      },
+      "then": {
+        "action": "mute",
+        "changedAt": "2023-11-14T04:59:01.000Z",
+        "expiresAt": "2023-12-14T04:59:01.000Z",
+        "pending": false,
+        "revision": 7
+      }
+    },
+    {
+      "name": "already over",
+      "hubTime": "2023-11-14T05:00:00.000Z",
+      "receivedAt": "2023-11-14T05:00:00.000Z",
+      "known": {
+        "state": "muted",
+        "origin": "agent",
+        "changeId": "00000000-0000-4000-8000-000000000010",
+        "changedAt": "2023-11-14T02:00:00.000Z",
+        "expiresAt": "2023-11-21T02:00:00.000Z",
+        "revision": 4,
+        "pending": false
+      },
+      "result": null,
+      "entry": {
+        "changeId": "00000000-0000-4000-8000-000000000009",
+        "subject": {
+          "kind": "threat",
+          "application": "curl",
+          "destination": "blocked.example.net"
+        },
+        "state": "muted",
+        "changedAt": "2023-11-14T03:00:00.000Z",
+        "expiresAt": "2023-11-14T04:00:00.000Z",
+        "origin": "hub",
+        "revision": 7
+      },
+      "then": {
+        "action": "unmute",
+        "changedAt": "2023-11-14T03:00:00.000Z",
+        "expiresAt": "2023-11-14T04:00:00.000Z",
+        "pending": false,
+        "revision": 7
+      }
+    }
+  ]
+}

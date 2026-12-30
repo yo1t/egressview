@@ -111,9 +111,9 @@ describe('Agentの候補一覧の本文', () => {
   it('64 KBの共通の読み込みを通さず、認証の後に512 KiBまで読む', () => {
     // 150 entries with long names and notes need more than 64 KB, and a
     // body that size is read only once the Agent is known, as ingest is.
-    assert.match(source, /req\.path === '\/agent\/ingest' \|\| req\.path === '\/agent\/outbound-candidates'/);
+    assert.match(source, /req\.path === '\/agent\/ingest' \|\| req\.path === '\/agent\/outbound-candidates'\s*\|\| req\.path === '\/agent\/notification-mutes'/);
     const permissions = source.indexOf("app.use('/api', enforceApiPermissions);");
-    const boundary = source.indexOf("app.use('/api/agent/outbound-candidates'");
+    const boundary = source.indexOf("app.use(['/api/agent/outbound-candidates', '/api/agent/notification-mutes']");
     assert.ok(permissions > 0 && boundary > permissions, 'the body must be read after authentication');
   });
 });

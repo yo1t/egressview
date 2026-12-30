@@ -62,6 +62,8 @@ const HTTP_ROUTE_MATRIX = Object.freeze([
   httpRoute('GET', '/api/agent/threat-intel', ACCESS.AGENT, [A.INGEST]),
   httpRoute('PUT', '/api/agent/outbound-candidates', ACCESS.AGENT, [A.INGEST]),
   httpRoute('GET', '/api/agent/outbound-candidates/answers', ACCESS.AGENT, [A.INGEST]),
+  httpRoute('GET', '/api/agent/notification-mutes', ACCESS.AGENT, [A.INGEST]),
+  httpRoute('PUT', '/api/agent/notification-mutes', ACCESS.AGENT, [A.INGEST]),
 
   httpRoute('GET', '/api/status', ACCESS.PERMISSION, [R.NETWORK_READ]),
   httpRoute('GET', '/api/connections', ACCESS.PERMISSION, [R.NETWORK_READ]),

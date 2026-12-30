@@ -1713,17 +1713,21 @@ test('muted Slack notifications: mute one from its row, see it listed, and turn 
   const muted = (id, overrides, days = 6) => ({
     id, subject: { ...subject, ...overrides }, note: 'A note that is long enough to need more than one line on a phone', mutedAt: Date.now(),
     expiresAt: Date.now() + days * DAY, removedAt: null, held: 3, lastHeldAt: Date.now(), active: true, endedAt: null,
+    madeOn: 'hub', computer: null,
   });
+  const pc = 'a-computer-with-a-rather-long-name.local';
   let active = [
     muted('threat-1', { kind: 'threat', program: 'Example Browser', destination: 'a-rather-long-host-name.files.example.net' }),
-    muted('decoy-1', { kind: 'decoy_port', destination: null, destinationLabel: 'study-pc', agentId: 'a', ports: [23, 3389] }, 1),
+    // Made on the computer of an Agent that shares its mutes.
+    { ...muted('decoy-1', { kind: 'decoy_port', destination: null, destinationLabel: 'study-pc', agentId: 'a', ports: [23, 3389] }, 1), note: '', madeOn: 'agent', computer: { name: pc, stops: true } },
   ];
   const ended = [{ ...muted('ended-1', {}), active: false, endedAt: Date.now() - DAY }];
   let posted = null;
+  let computer = { name: pc, stops: false };
   await page.route(/\/api\/notification-mutes(?:\/.*|\?.*)?$/, route => {
     const request = route.request();
     const url = new URL(request.url());
-    if (url.pathname.endsWith('/candidate')) return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ subject, mutedUntil: null }) });
+    if (url.pathname.endsWith('/candidate')) return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ subject, mutedUntil: null, computer }) });
     if (request.method() === 'POST') { posted = request.postDataJSON(); active = [...active, muted('new-1', {}, posted.days)]; }
     if (request.method() === 'DELETE') active = active.filter(mute => !url.pathname.endsWith(mute.id));
     return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ active, ended, dayChoices: [1, 7, 30] }) });
@@ -1792,6 +1796,16 @@ test('muted Slack notifications: mute one from its row, see it listed, and turn 
   }
 
   await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(cards.filter({ hasText: pc }), 'one card says where it was made').toHaveCount(1);
+  for (const next of [computer, { name: pc, stops: true }, null]) {
+    computer = next;
+    await rowButtons.click();
+    await expect(page.locator('#notif-mute-save')).toBeEnabled();
+    await expect(page.locator('#notif-mute-computer')).toHaveText(next ? new RegExp(pc) : '');
+    // The line that Agents are muted on their own computers is not true then.
+    await expect(page.locator('#notif-mute-about')).toBeVisible({ visible: !next });
+    await page.keyboard.press('Escape');
+  }
   await rowButtons.click();
   await page.click('#notif-mute-days [data-days="30"]');
   await page.fill('#notif-mute-note', 'at every start');

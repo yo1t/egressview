@@ -142,6 +142,35 @@ function createRegistry() {
     sharing: z.boolean(),
   }).strict());
 
+  // /api/agent/notification-mutes -- this Agent's own, at most 400 entries and
+  // 100 results (agent-notification-mutes.js).
+  const agentMutes = {
+    sharing: z.boolean(),
+    version: z.number(),
+    hubTime: z.string(),
+    entries: z.array(z.strictObject({
+      changeId: z.string(),
+      subject: z.union([
+        z.strictObject({ kind: z.literal('threat'), application: z.string(), destination: z.string() }),
+        z.strictObject({ kind: z.literal('decoyPort'), device: z.string(), ports: z.array(z.number()).max(64) }),
+      ]),
+      state: z.enum(['muted', 'removed']),
+      changedAt: z.string(),
+      expiresAt: z.string().nullable(),
+      origin: z.enum(['agent', 'hub']),
+      revision: z.number(),
+    })).max(BOUNDED_ARRAY_LIMIT),
+  };
+  registry.declare('GET /api/agent/notification-mutes', 200, z.strictObject(agentMutes));
+  registry.declare('PUT /api/agent/notification-mutes', 200, z.strictObject({
+    ...agentMutes,
+    results: z.array(z.strictObject({
+      changeId: z.string(),
+      result: z.enum(['taken', 'alreadyTaken', 'superseded', 'rejected']),
+      reason: z.enum(['invalidSubject', 'expired', 'tooLong', 'full']).optional(),
+    })).max(BOUNDED_ARRAY_LIMIT),
+  }));
+
   // GET /api/agents/uptime -- per enrolled Agent, five-minute slots with a
   // delivery and the longest gaps (`GAP_LIST_MAX`).
   registry.declare('GET /api/agents/uptime', 200, z.object({
@@ -496,6 +525,8 @@ function createRegistry() {
     replayed: z.boolean(),
     // Bumped when an answer is given on the Hub (P3-194 stage 2).
     outboundAnswersVersion: z.number().optional(),
+    // Changed when a shared mute changes on the Hub (P3-216).
+    notificationMutesVersion: z.number().optional(),
     requestId: z.string().optional(),
   }).loose());
 
@@ -716,7 +747,8 @@ function createRegistry() {
     relayServices: z.array(z.string()),
   }).loose());
 
-  // GET /api/notification-mutes -- at most 50 active and 50 ended.
+  // GET /api/notification-mutes -- at most 50 active and 50 ended made here,
+  // and 50 from each Agent that shares its own.
   const muteSubject = z.strictObject({
     kind: z.enum(['threat', 'cloud_metadata', 'decoy_port', 'lan_scan']),
     mac: z.string().nullable(),
@@ -729,6 +761,9 @@ function createRegistry() {
     ports: z.array(z.number()),
     scan: z.string().nullable(),
   });
+  // Whether the notices of the Agent's computer stop too; null when that
+  // computer does not share its mutes.
+  const muteComputer = z.strictObject({ name: z.string().nullable(), stops: z.boolean() }).nullable();
   const mute = z.strictObject({
     id: z.string(),
     subject: muteSubject,
@@ -740,12 +775,14 @@ function createRegistry() {
     lastHeldAt: z.number().nullable(),
     active: z.boolean(),
     endedAt: z.number().nullable(),
+    madeOn: z.enum(['hub', 'agent']),
+    computer: muteComputer,
   });
   registry.declare('GET /api/notification-mutes', 200, z.strictObject({
     active: z.array(mute), ended: z.array(mute), dayChoices: z.array(z.number()),
   }));
   registry.declare('GET /api/notification-mutes/candidate', 200, z.strictObject({
-    subject: muteSubject, mutedUntil: z.number().nullable(),
+    subject: muteSubject, mutedUntil: z.number().nullable(), computer: muteComputer,
   }));
 
   // GET /api/vuln-watch -- KEV catalogue state, router firmware and the

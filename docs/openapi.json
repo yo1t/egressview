@@ -1018,6 +1018,9 @@
                     "outboundAnswersVersion": {
                       "type": "number"
                     },
+                    "notificationMutesVersion": {
+                      "type": "number"
+                    },
                     "requestId": {
                       "type": "string"
                     }
@@ -1142,6 +1145,495 @@
                   },
                   "required": [
                     "error"
+                  ],
+                  "x-observed": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent/notification-mutes": {
+      "get": {
+        "summary": "GET /api/agent/notification-mutes",
+        "description": "Requires an enrolled agent token. The request body is not described here.",
+        "security": [
+          {
+            "agentToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Declared by the server, and checked in CI.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sharing": {
+                      "type": "boolean"
+                    },
+                    "version": {
+                      "type": "number"
+                    },
+                    "hubTime": {
+                      "type": "string"
+                    },
+                    "entries": {
+                      "maxItems": 500,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "changeId": {
+                            "type": "string"
+                          },
+                          "subject": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "const": "threat"
+                                  },
+                                  "application": {
+                                    "type": "string"
+                                  },
+                                  "destination": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "application",
+                                  "destination"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "const": "decoyPort"
+                                  },
+                                  "device": {
+                                    "type": "string"
+                                  },
+                                  "ports": {
+                                    "maxItems": 64,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "number"
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "device",
+                                  "ports"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "muted",
+                              "removed"
+                            ]
+                          },
+                          "changedAt": {
+                            "type": "string"
+                          },
+                          "expiresAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "origin": {
+                            "type": "string",
+                            "enum": [
+                              "agent",
+                              "hub"
+                            ]
+                          },
+                          "revision": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "changeId",
+                          "subject",
+                          "state",
+                          "changedAt",
+                          "expiresAt",
+                          "origin",
+                          "revision"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "sharing",
+                    "version",
+                    "hubTime",
+                    "entries"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No usable credential."
+          },
+          "403": {
+            "description": "Authenticated, but not permitted."
+          }
+        }
+      },
+      "put": {
+        "summary": "PUT /api/agent/notification-mutes",
+        "description": "Requires an enrolled agent token.",
+        "security": [
+          {
+            "agentToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "schemaVersion": {
+                    "type": "number",
+                    "const": 1
+                  },
+                  "requestNumber": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 4503599627370496
+                  },
+                  "sharing": {
+                    "type": "boolean"
+                  },
+                  "sentAt": {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  "changes": {
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "changeId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "subject": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "maxLength": 40
+                            },
+                            "application": {
+                              "type": "string",
+                              "maxLength": 4096
+                            },
+                            "destination": {
+                              "type": "string",
+                              "maxLength": 4096
+                            },
+                            "device": {
+                              "type": "string",
+                              "maxLength": 4096
+                            },
+                            "ports": {
+                              "maxItems": 64,
+                              "type": "array",
+                              "items": {
+                                "type": "number"
+                              }
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "muted",
+                            "removed"
+                          ]
+                        },
+                        "changedAt": {
+                          "type": "string",
+                          "maxLength": 40
+                        },
+                        "expiresAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 40
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "baseRevision": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "changeId",
+                        "subject",
+                        "state",
+                        "changedAt",
+                        "expiresAt",
+                        "baseRevision"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "schemaVersion",
+                  "requestNumber",
+                  "sharing",
+                  "sentAt",
+                  "changes"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Declared by the server, and checked in CI.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sharing": {
+                      "type": "boolean"
+                    },
+                    "version": {
+                      "type": "number"
+                    },
+                    "hubTime": {
+                      "type": "string"
+                    },
+                    "entries": {
+                      "maxItems": 500,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "changeId": {
+                            "type": "string"
+                          },
+                          "subject": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "const": "threat"
+                                  },
+                                  "application": {
+                                    "type": "string"
+                                  },
+                                  "destination": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "application",
+                                  "destination"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "const": "decoyPort"
+                                  },
+                                  "device": {
+                                    "type": "string"
+                                  },
+                                  "ports": {
+                                    "maxItems": 64,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "number"
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "device",
+                                  "ports"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "muted",
+                              "removed"
+                            ]
+                          },
+                          "changedAt": {
+                            "type": "string"
+                          },
+                          "expiresAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "origin": {
+                            "type": "string",
+                            "enum": [
+                              "agent",
+                              "hub"
+                            ]
+                          },
+                          "revision": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "changeId",
+                          "subject",
+                          "state",
+                          "changedAt",
+                          "expiresAt",
+                          "origin",
+                          "revision"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "results": {
+                      "maxItems": 500,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "changeId": {
+                            "type": "string"
+                          },
+                          "result": {
+                            "type": "string",
+                            "enum": [
+                              "taken",
+                              "alreadyTaken",
+                              "superseded",
+                              "rejected"
+                            ]
+                          },
+                          "reason": {
+                            "type": "string",
+                            "enum": [
+                              "invalidSubject",
+                              "expired",
+                              "tooLong",
+                              "full"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "changeId",
+                          "result"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "sharing",
+                    "version",
+                    "hubTime",
+                    "entries",
+                    "results"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Observed under test. Shape observed under test, not a guarantee: responses are not validated on the way out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "x-observed": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No usable credential."
+          },
+          "403": {
+            "description": "Authenticated, but not permitted."
+          },
+          "409": {
+            "description": "Observed under test. Shape observed under test, not a guarantee: responses are not validated on the way out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "stale": {
+                      "type": "boolean"
+                    },
+                    "lastRequestNumber": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "lastRequestNumber",
+                    "stale"
                   ],
                   "x-observed": true
                 }
@@ -13919,6 +14411,39 @@
                               "number",
                               "null"
                             ]
+                          },
+                          "madeOn": {
+                            "type": "string",
+                            "enum": [
+                              "hub",
+                              "agent"
+                            ]
+                          },
+                          "computer": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "stops": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "stops"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -13931,7 +14456,9 @@
                           "held",
                           "lastHeldAt",
                           "active",
-                          "endedAt"
+                          "endedAt",
+                          "madeOn",
+                          "computer"
                         ],
                         "additionalProperties": false
                       }
@@ -14057,6 +14584,39 @@
                               "number",
                               "null"
                             ]
+                          },
+                          "madeOn": {
+                            "type": "string",
+                            "enum": [
+                              "hub",
+                              "agent"
+                            ]
+                          },
+                          "computer": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "stops": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "stops"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -14069,7 +14629,9 @@
                           "held",
                           "lastHeldAt",
                           "active",
-                          "endedAt"
+                          "endedAt",
+                          "madeOn",
+                          "computer"
                         ],
                         "additionalProperties": false
                       }
@@ -14246,15 +14808,26 @@
                           },
                           "endedAt": {
                             "type": "null"
+                          },
+                          "madeOn": {
+                            "type": "string"
+                          },
+                          "computer": {
+                            "type": [
+                              "null",
+                              "object"
+                            ]
                           }
                         },
                         "required": [
                           "active",
+                          "computer",
                           "endedAt",
                           "expiresAt",
                           "held",
                           "id",
                           "lastHeldAt",
+                          "madeOn",
                           "mutedAt",
                           "note",
                           "removedAt",
@@ -14450,15 +15023,23 @@
                           },
                           "endedAt": {
                             "type": "integer"
+                          },
+                          "madeOn": {
+                            "type": "string"
+                          },
+                          "computer": {
+                            "type": "null"
                           }
                         },
                         "required": [
                           "active",
+                          "computer",
                           "endedAt",
                           "expiresAt",
                           "held",
                           "id",
                           "lastHeldAt",
+                          "madeOn",
                           "mutedAt",
                           "note",
                           "removedAt",
@@ -14615,11 +15196,38 @@
                         "number",
                         "null"
                       ]
+                    },
+                    "computer": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "stops": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "stops"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
                     "subject",
-                    "mutedUntil"
+                    "mutedUntil",
+                    "computer"
                   ],
                   "additionalProperties": false
                 }
@@ -16793,6 +17401,7 @@
   "x-response-contract-coverage": {
     "declared": [
       "GET /api/agent/capabilities",
+      "GET /api/agent/notification-mutes",
       "GET /api/agent/outbound-candidates/answers",
       "GET /api/agent/threat-intel",
       "GET /api/agents",
@@ -16832,6 +17441,7 @@
       "GET /api/volume-changes",
       "GET /api/vuln-watch",
       "POST /api/agent/ingest",
+      "PUT /api/agent/notification-mutes",
       "PUT /api/agent/outbound-candidates",
       "PUT /api/agents/outbound-candidates/:agentId/:candidateId/answer"
     ],

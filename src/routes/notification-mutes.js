@@ -20,59 +20,105 @@ const createSchema = z.object({
 }).strict();
 
 /**
- * @param {{ requireAdmin, history, notificationMutes }} ctx
+ * @param {{ requireAdmin, history, notificationMutes, agentNotificationMutes }} ctx
  */
 module.exports = function notificationMuteRoutes(ctx) {
-  const { requireAdmin, history, notificationMutes } = ctx;
+  const { requireAdmin, history, notificationMutes, agentNotificationMutes = null } = ctx;
   const router = Router();
 
-  function subjectOfNotification(id, res) {
+  function targetOfNotification(id, res) {
     const row = history.getNotification(id);
     const subject = row && subjectOfRow(row, { program: row.program });
     if (!row) res.status(404).json({ error: 'notification not found' });
     else if (!subject) res.status(422).json({ error: 'this kind of notification cannot be muted' });
-    return subject || null;
+    return subject ? { row, subject, agent: agentNotificationMutes?.counterpart(subject, row) || null } : null;
+  }
+
+  /**
+   * What happens to the notices of the computer a mute is about, when that
+   * computer shares its mutes; null when it does not, or has no Agent.
+   */
+  function computerOf(subject, agent) {
+    if (!agentNotificationMutes) return null;
+    const agentId = agent && agentNotificationMutes.isSharing(agent.agentId)
+      ? agent.agentId : agentNotificationMutes.sharingAgentOf(subject);
+    if (!agentId) return null;
+    return { name: agentNotificationMutes.nameOf(agentId), stops: agent?.agentId === agentId };
+  }
+
+  /** A mute made on an Agent's computer, in the shape of those made here. */
+  function madeThere(entry) {
+    const name = agentNotificationMutes.nameOf(entry.agentId);
+    const shape = { mac: null, address: null, label: null, program: null, destination: null, destinationLabel: null, agentId: entry.agentId, ports: [], scan: null };
+    return {
+      id: entry.entryId,
+      subject: entry.subject.kind === 'threat'
+        ? { ...shape, kind: 'threat', label: name, program: entry.subject.application, destination: entry.subject.destination }
+        : { ...shape, kind: 'decoy_port', address: entry.subject.device, destinationLabel: name, ports: entry.subject.ports },
+      note: '', mutedAt: entry.changedAt, expiresAt: entry.expiresAt, removedAt: null,
+      held: entry.held, lastHeldAt: null, active: true, endedAt: null,
+      madeOn: 'agent', computer: { name, stops: true },
+    };
+  }
+
+  function listAll() {
+    const { active, ended } = notificationMutes.list();
+    const madeHere = ({ agent, changeId: _changeId, ...mute }) => ({ ...mute, madeOn: 'hub', computer: mute.active ? computerOf(mute.subject, agent) : null });
+    return {
+      active: [...active.map(madeHere), ...(agentNotificationMutes?.listMadeByAgents() || []).map(madeThere)]
+        .sort((a, b) => a.expiresAt - b.expiresAt),
+      ended: ended.map(madeHere),
+    };
   }
 
   router.get('/notification-mutes', requireAdmin, (req, res) => {
     if (!parseRequest(emptyQuerySchema, req.query, res).ok) return;
-    res.json({ ...notificationMutes.list(), dayChoices: DAY_CHOICES });
+    res.json({ ...listAll(), dayChoices: DAY_CHOICES });
   });
 
   // What muting a row would cover, shown before the person decides.
   router.get('/notification-mutes/candidate', requireAdmin, (req, res) => {
     const parsed = parseRequest(candidateQuerySchema, req.query, res);
     if (!parsed.ok) return;
-    const subject = subjectOfNotification(parsed.data.notificationId, res);
-    if (subject) res.json({ subject, mutedUntil: notificationMutes.mutedUntil(subject) });
+    const target = targetOfNotification(parsed.data.notificationId, res);
+    if (!target) return;
+    const { row, subject, agent } = target;
+    res.json({ subject, mutedUntil: notificationMutes.mutedUntil(subject, row), computer: computerOf(subject, agent) });
   });
 
   router.post('/notification-mutes', requireAdmin, (req, res) => {
     const parsed = parseRequest(createSchema, req.body, res);
     if (!parsed.ok) return;
-    const subject = subjectOfNotification(parsed.data.notificationId, res);
-    if (!subject) return;
+    const target = targetOfNotification(parsed.data.notificationId, res);
+    if (!target) return;
+    const { subject, agent } = target;
     try {
-      const result = notificationMutes.add(subject, { days: parsed.data.days, note: parsed.data.note });
+      const result = notificationMutes.add(subject, { days: parsed.data.days, note: parsed.data.note, agent });
       if (result.error) return res.status(409).json({ error: 'too many active mutes' });
+      if (result.mute.agent) agentNotificationMutes?.changedHere(result.mute.agent.agentId, result.mute.id);
       logger.info(`[notification-mutes] ${subject.kind} muted for ${parsed.data.days} day(s)`);
     } catch (error) {
       logger.error('[notification-mutes] Save failed:', error.message);
       return res.status(500).json({ error: 'The mute was not saved. Check server logs.' });
     }
-    res.json({ success: true, ...notificationMutes.list() });
+    res.json({ success: true, ...listAll() });
   });
 
   router.delete('/notification-mutes/:id', requireAdmin, (req, res) => {
     const parsed = parseRequest(muteIdSchema, req.params, res);
     if (!parsed.ok) return;
     try {
-      if (!notificationMutes.remove(parsed.data.id)) return res.status(404).json({ error: 'mute not found' });
+      const agentId = notificationMutes.linked().find(mute => mute.id === parsed.data.id)?.agent.agentId;
+      if (notificationMutes.remove(parsed.data.id)) {
+        if (agentId) agentNotificationMutes?.changedHere(agentId);
+      } else if (!agentNotificationMutes?.remove(parsed.data.id)) {
+        return res.status(404).json({ error: 'mute not found' });
+      }
     } catch (error) {
       logger.error('[notification-mutes] Save failed:', error.message);
       return res.status(500).json({ error: 'The change was not saved. Check server logs.' });
     }
-    res.json({ success: true, ...notificationMutes.list() });
+    res.json({ success: true, ...listAll() });
   });
 
   return router;

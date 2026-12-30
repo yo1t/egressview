@@ -262,8 +262,8 @@ async function notify(entry) {
   if (!entry.threat) return false;
 
   const subject = _mutes ? subjectOfEntry('threat', entry) : null;
-  const muted = !!subject && _mutes.isMuted(subject);
-  const besideMute = !!subject && _mutes.isNewsBesideMute(subject);
+  const muted = !!subject && _mutes.isMuted(subject, entry);
+  const besideMute = !!subject && _mutes.isNewsBesideMute(subject, entry);
 
   if (entry.threat.confidence === 'low') {
     const repeat = _lowConfidenceRepeat(entry, muted);
@@ -290,7 +290,7 @@ async function notify(entry) {
     if (!recent && muted) {
       _cooldown.set(key, Date.now());
       held = true;
-      _mutes.countHeld(subject);
+      _mutes.countHeld(subject, entry);
     } else if (!recent) {
       announced = true;
       _cooldown.set(key, Date.now());

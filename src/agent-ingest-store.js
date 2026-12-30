@@ -4,6 +4,7 @@ const {
   ensureInboundProbesTable, storeInboundProbes, listInboundProbes: listInboundProbesIn, pruneInboundProbes,
 } = require('./agent-inbound-probes');
 const outboundCandidates = require('./agent-outbound-candidates');
+const notificationMutes = require('./agent-notification-mutes');
 const appBytes = require('./agent-app-bytes');
 const aiAppTraffic = require('./ai-app-traffic');
 const { AGENT_INGEST_DEFAULT_RETENTION_MS } = require('./agent-ingest-schema');
@@ -50,6 +51,7 @@ function initDb(dbPath) {
   db.pragma('busy_timeout = 5000');
   ensureInboundProbesTable(db);
   outboundCandidates.ensureOutboundCandidatesTables(db);
+  notificationMutes.ensureNotificationMuteTables(db);
   appBytes.ensureAppBytesTables(db);
   deliveryVolume.ensureDeliveryVolumeTables(db);
   agentHardware.ensureAgentHardwareTable(db);
@@ -697,6 +699,8 @@ function pruneObservations({
   // Candidates an Agent shared (P3-194): replaced whole on every send, so
   // only an Agent that stopped sending leaves rows to age out.
   result.outboundCandidates = timed('receiptsMs', () => outboundCandidates.pruneOutboundCandidates(database));
+  // Mutes shared with an Agent (P3-216): those that ended, and old removals.
+  result.notificationMutes = timed('receiptsMs', () => notificationMutes.pruneNotificationMutes(database));
   // Sent bytes by app and hour (P3-194). Hourly sums, kept longer than the
   // observations they came from so that whole weeks can be compared (P3-216).
   const appBytesBefore = before - (appBytes.APP_BYTES_RETENTION_MS - AGENT_INGEST_DEFAULT_RETENTION_MS);
@@ -826,6 +830,7 @@ function _initForTest(dbPath = ':memory:') {
   `);
   ensureInboundProbesTable(db);
   outboundCandidates.ensureOutboundCandidatesTables(db);
+  notificationMutes.ensureNotificationMuteTables(db);
   appBytes.ensureAppBytesTables(db);
   deliveryVolume.ensureDeliveryVolumeTables(db);
   agentHardware.ensureAgentHardwareTable(db);
@@ -902,8 +907,8 @@ function _dbForTest() {
 
 module.exports = {
   OBSERVATIONS_PER_CHUNK,
-  // The maintenance thread's connection, for work that is not agent ingest
-  // but has to run on that thread (history-indexes.js).
+  // This thread's connection, for work that is not agent ingest: indexes on
+  // the maintenance thread (history-indexes.js), shared mutes on the main one.
   currentDb: () => db,
   closeDb,
   listGeoLocations,

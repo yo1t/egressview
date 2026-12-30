@@ -156,8 +156,10 @@ function configureHttpApp(app, {
     // and reading that much from a caller who turns out to have no credential
     // is the expensive half of a flood.
     // The outbound candidates list goes the same way: up to 150 entries
-    // (agent-outbound-candidates.js) need more than 64 KB.
-    if (req.path === '/agent/ingest' || req.path === '/agent/outbound-candidates') return next();
+    // (agent-outbound-candidates.js) need more than 64 KB. So do 100 changes
+    // to notification mutes with the longest names (agent-notification-mutes.js).
+    if (req.path === '/agent/ingest' || req.path === '/agent/outbound-candidates'
+      || req.path === '/agent/notification-mutes') return next();
     return req.body === undefined ? apiJson(req, res, next) : next();
   });
   // Watches responses against their contracts. Off unless
@@ -237,7 +239,7 @@ function configureHttpApp(app, {
   cacheSummary.unref();
   app.use('/api', enforceApiPermissions);
   app.use('/api/agent/ingest', agentJsonBoundary);
-  app.use('/api/agent/outbound-candidates', (req, res, next) => (
+  app.use(['/api/agent/outbound-candidates', '/api/agent/notification-mutes'], (req, res, next) => (
     req.path === '/' ? agentJsonBoundary(req, res, next) : next()));
   if (demoReadOnly) app.use('/api', createDemoReadOnly());
 
