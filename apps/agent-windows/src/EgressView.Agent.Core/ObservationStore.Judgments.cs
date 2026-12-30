@@ -269,7 +269,8 @@ public sealed partial class ObservationStore
                 // Every destination of an unusual hour: the one named is only the largest.
                 if (candidate.Kind != OutboundCandidateKind.UnusualHour && candidate.Application is { } wanted && candidate.Destination is { } destination
                     && (row.Application != wanted || OutboundBaselineKeys.Destination(hostname, row.Address) != destination)) continue;
-                var source = hostname is null ? null : string.IsNullOrWhiteSpace(row.Hostname) ? HostnameSources.SameAddress : row.Source ?? HostnameSources.Unknown;
+                var source = hostname is null ? row.Source == HostnameSources.Hidden ? row.Source : null
+                    : string.IsNullOrWhiteSpace(row.Hostname) ? HostnameSources.SameAddress : row.Source ?? HostnameSources.Unknown;
                 var first = new DateTimeOffset(row.First, TimeSpan.Zero);
                 var last = new DateTimeOffset(row.Last, TimeSpan.Zero);
                 var flowKey = (row.Application, hostname, row.Address);

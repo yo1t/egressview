@@ -7,7 +7,8 @@ public enum ObservationLayer
 }
 
 /// How a destination's name was learned (P3-227). Null for a name kept from
-/// before this was recorded, which nothing can tell afterwards.
+/// before this was recorded, which nothing can tell afterwards, and without a
+/// name unless it is known to be <see cref="Hidden"/>.
 public static class HostnameSources
 {
     /// The connection asked for it itself, in its first message.
@@ -22,8 +23,11 @@ public static class HostnameSources
     public const string SameAddress = "same-address";
     /// Only there too: a name whose source was not recorded.
     public const string Unknown = "unknown";
+    /// The one source of no name: the connection hid where it goes (Encrypted
+    /// Client Hello), and nothing else named it.
+    public const string Hidden = "hidden";
 
-    private static readonly string[] SurestFirst = [Connection, Dns, DnsSeveral, SameAddress, Unknown];
+    private static readonly string[] SurestFirst = [Connection, Dns, DnsSeveral, SameAddress, Unknown, Hidden];
 
     /// The sources of what is summed into one row, each once, surest first.
     public static string? Together(string? sources, string? more) =>

@@ -31,6 +31,8 @@
   <system:String x:Key="NameOriginDnsSeveral">Name from: a lookup by the same app in the ten minutes before. Another name led to this address too, so the connection may have been to that one.</system:String>
   <system:String x:Key="NameOriginUnknown">Name from: not recorded. The name was saved by an earlier version of the Agent.</system:String>
   <system:String x:Key="NameOriginNone">No name was found for this address.</system:String>
+  <system:String x:Key="NameOriginHidden">The real destination is hidden. The app encrypted its name when it connected (ECH), so only the address is known.</system:String>
+  <system:String x:Key="NameOriginShortHidden">Hidden destination</system:String>
   <system:String x:Key="NameOriginSameAddress">Name from: a guess. These connections had no name. It is the one the same app used for this address in another connection within the hour.</system:String>
   <system:String x:Key="NameOriginHeading">Name from</system:String>
   <system:String x:Key="NameOriginShortConnection">Connection</system:String>
@@ -410,6 +412,13 @@
   <system:String x:Key="InternetNoticeBody">This PC can be tried from outside on this network. Check that Windows Firewall is on, and that Remote Desktop and file sharing are off if you do not use them. "Honeypots" on the Insights tab has the details.</system:String>
   <system:String x:Key="InternetNoticeOnce">This is told once on each network, so there is nothing to mute.</system:String>
   <system:String x:Key="DailyChanges">What was different today</system:String>
+  <system:String x:Key="FindingsFilterText">Filter by app or destination</system:String>
+  <system:String x:Key="FindingsFilterPeriod">Period</system:String>
+  <system:String x:Key="FindingsPeriodAll">Last 14 days</system:String>
+  <system:String x:Key="FindingsPeriodWeek">Last 7 days</system:String>
+  <system:String x:Key="FindingsPeriodToday">Today</system:String>
+  <system:String x:Key="FindingsNoMatchToday">Nothing from today matches the filter.</system:String>
+  <system:String x:Key="FindingsNoMatchEarlier">No earlier candidate without an answer matches the filter.</system:String>
   <system:String x:Key="DailyChangesMonitoredFormat">Today: {0:P0} of the complete hours were monitored.</system:String>
   <system:String x:Key="DailyChangesNoCompleteHour">Today: no complete hour yet to compare.</system:String>
   <system:String x:Key="DailyChangesHoursNotReadyFormat">Unusual hours need {0} monitored days of an hour first, so they are not judged yet.</system:String>

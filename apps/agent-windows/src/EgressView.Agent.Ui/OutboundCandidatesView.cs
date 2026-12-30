@@ -44,29 +44,34 @@ internal static class OutboundCandidatesView
     /// <param name="open">Which folds are open, as in <see cref="DailyChangesView"/>.</param>
     internal static StackPanel Build(OutboundCandidateReport report, IReadOnlySet<string> today, bool showsAll, Action showAll, ISet<string> open,
         Answer? answer = null, Action? forgetAll = null,
-        Func<OutboundCandidate, Task<OutboundCandidateEvidence?>>? loadEvidence = null, Action<OutboundCandidate>? openDetail = null)
+        Func<OutboundCandidate, Task<OutboundCandidateEvidence?>>? loadEvidence = null, Action<OutboundCandidate>? openDetail = null, FindingFilter? filter = null)
     {
         var panel = new StackPanel();
         // Answered ones fold away below the list, as on the Mac, so what is
         // left to look at stays at the top.
         var judgments = report.Judgments.ToDictionary(judgment => judgment.CandidateId, StringComparer.Ordinal);
-        var waiting = report.Candidates.Where(candidate => !judgments.ContainsKey(candidate.Id) && !today.Contains(candidate.Id)).ToList();
-        var answered = report.Candidates.Where(candidate => judgments.ContainsKey(candidate.Id)).ToList();
-        if (waiting.Count == 0) panel.Children.Add(Note(LocalizationManager.Text("WorthALookNoneEarlier"), 0));
+        var now = DateTimeOffset.Now;
+        var filtered = filter?.IsActive == true;
+        var shown = !filtered ? report.Candidates : [.. report.Candidates.Where(candidate => filter!.Covers(candidate, now, TimeZoneInfo.Local)
+            && filter.Matches(candidate.Application ?? LocalizationManager.Text("WorthALookThisPc"), candidate.Destination))];
+        var waiting = shown.Where(candidate => !judgments.ContainsKey(candidate.Id) && !today.Contains(candidate.Id)).ToList();
+        var answered = shown.Where(candidate => judgments.ContainsKey(candidate.Id)).ToList();
+        if (waiting.Count == 0) panel.Children.Add(Note(LocalizationManager.Text(filtered ? "FindingsNoMatchEarlier" : "WorthALookNoneEarlier"), 0));
         else panel.Children.Add(DailyChangesView.Fold(DailyChangesView.EarlierFold, Format("WorthALookEarlierFormat", waiting.Count), 0, open, rows =>
         {
             var visible = showsAll ? waiting : waiting.Take(CollapsedCount).ToList();
             foreach (var candidate in visible) rows.Children.Add(Row(candidate, null, answer, loadEvidence, openDetail));
             if (visible.Count < waiting.Count)
                 rows.Children.Add(Link(Format("WorthALookShowAllFormat", waiting.Count), showAll, 9));
-            else if (report.Total > report.Candidates.Count)
+            else if (!filtered && report.Total > report.Candidates.Count)
                 rows.Children.Add(Note(Format("ShowingNewestFormat", report.Candidates.Count, report.Total), 9));
         }));
         if (answered.Count > 0)
             panel.Children.Add(DailyChangesView.Fold(DailyChangesView.CheckedFold, Format("WorthALookCheckedFormat", answered.Count), 12, open, rows =>
             {
                 foreach (var candidate in answered) rows.Children.Add(Row(candidate, judgments[candidate.Id], answer, loadEvidence, openDetail));
-                if (forgetAll is not null) rows.Children.Add(Link(LocalizationManager.Text("WorthALookForgetAll"), forgetAll, 12));
+                // It forgets every answer, so not beside only some of them.
+                if (forgetAll is not null && !filtered) rows.Children.Add(Link(LocalizationManager.Text("WorthALookForgetAll"), forgetAll, 12));
             }));
         if (answer is not null) panel.Children.Add(Note(LocalizationManager.Text("WorthALookAnswersStayHere"), 12));
         return panel;

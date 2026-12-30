@@ -16,7 +16,7 @@ internal static class HostnameSourceText
     });
 
     /// For a column. A row of several connections can have several.
-    public static string Short(string? hostname, string? sources) => hostname is null ? "—"
+    public static string Short(string? hostname, string? sources) => hostname is null ? sources == HostnameSources.Hidden ? LocalizationManager.Text("NameOriginShortHidden") : "—"
         : string.Join(" · ", HostnameSources.Split(sources ?? HostnameSources.Unknown).Select(source => LocalizationManager.Text(source switch
         {
             HostnameSources.Connection => "NameOriginShortConnection",
@@ -26,7 +26,7 @@ internal static class HostnameSourceText
             _ => "NameOriginShortUnknown",
         })));
 
-    public static string Sentences(string? hostname, string? sources) => hostname is null ? LocalizationManager.Text("NameOriginNone")
+    public static string Sentences(string? hostname, string? sources) => string.IsNullOrWhiteSpace(hostname) ? LocalizationManager.Text(sources == HostnameSources.Hidden ? "NameOriginHidden" : "NameOriginNone")
         : string.Join("\n", HostnameSources.Split(sources ?? HostnameSources.Unknown).Select(Sentence));
 
     /// Whether the name may be another destination's.

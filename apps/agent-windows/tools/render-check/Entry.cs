@@ -476,6 +476,13 @@ internal static class Entry
             VerifyChangeTicker();
             VerifyInvestigationGoesBack();
             VerifyInsightsRedrawKeepsWhatIsOpen();
+            foreach (var language in new[] { "ja", "en" })
+            {
+                var words = application.Resources.MergedDictionaries;
+                words.Remove(words.First(dictionary => dictionary.Source?.OriginalString.Contains("Strings.", StringComparison.Ordinal) == true));
+                words.Add(new ResourceDictionary { Source = new Uri($"pack://application:,,,/EgressView.Agent.Ui;component/Resources/Strings.{language}.xaml") });
+                VerifyFindingsFilter(Path.Combine(output, $"findings-filter-{language}.png"));
+            }
             VerifyAiAnswer(output);
             VerifyDecoyPulseCanBeSeen(output);
             VerifyGlobeTurnsWhileTheMouseMoves();
@@ -601,6 +608,11 @@ internal static class Entry
             ObservationLayer.Logical, null, "etw", index % 4 == 1 ? "egressviewagentdistribution-artifacts.s3.ap-northeast-1.amazonaws.com" : "edge-mqtt.facebook.com", "IE",
             EndedAt: new DateTimeOffset(2026, 12, 20, 23, 59, index % 60, TimeSpan.FromHours(9)),
             HostnameSource: (index % 4) switch { 0 => HostnameSources.Connection, 1 => HostnameSources.Dns, 2 => HostnameSources.DnsSeveral, _ => null }))).ToArray();
+        // One that hides its destination has an address and no name.
+        logRows[4] = new FlowRow(new RecentFlow(logRows[4].FirstSeen, logRows[4].LastSeen, "TCP", "192.0.2.1", 50_000, "203.0.113.9", 443, 4, "chrome", 256, 1_024,
+            ObservationLayer.Logical, null, "etw", HostnameSource: HostnameSources.Hidden));
+        if (!logRows[4].Destination.StartsWith("203.0.113.9 ", StringComparison.Ordinal) || logRows[4].NameOrigin != LocalizationManager.Text("NameOriginHidden"))
+            throw new InvalidOperationException("The log does not say that a destination is hidden.");
         VerifyLogFilters();
         void UseStrings(string language)
         {
@@ -626,7 +638,7 @@ internal static class Entry
             // A selected row says how its name was learned, in every way there is.
             var origin = (TextBlock)logWindow.FindName("LogNameOrigin")!;
             if (origin.Visibility != Visibility.Collapsed) throw new InvalidOperationException("The log speaks of a name before a row is selected.");
-            foreach (var (row, key) in new[] { (0, "NameOriginConnection"), (1, "NameOriginDns"), (2, "NameOriginDnsSeveral"), (3, "NameOriginUnknown") })
+            foreach (var (row, key) in new[] { (0, "NameOriginConnection"), (1, "NameOriginDns"), (2, "NameOriginDnsSeveral"), (3, "NameOriginUnknown"), (4, "NameOriginHidden") })
             {
                 log.SelectedIndex = row;
                 ((Grid)logPage.Parent).Children.Remove(logPage);
@@ -1012,7 +1024,7 @@ internal static class Entry
                         }
                     // The fold remembers being closed.
                     var kept = new HashSet<string> { DailyChangesView.SmallerFold };
-                    DailyChangesView.Build(Day(), asked, actions, kept).Children.OfType<Expander>().Single().IsExpanded = false;
+                    DailyChangesView.Body(Day(), asked, actions, kept, FindingFilter.None).Children.OfType<Expander>().Single().IsExpanded = false;
                     if (kept.Count != 0) throw new InvalidOperationException("Closing the fold must be remembered.");
                     // The card says what is still open in it.
                     var judged = answeredSome.Judgments.ToDictionary(judgment => judgment.CandidateId, StringComparer.Ordinal);
@@ -2554,6 +2566,52 @@ internal static class Entry
         var again = All<Expander>(AnomalyDetailView.Card([Anomaly(30), Anomaly(15), Anomaly(0)], 3, open)!).Select(row => row.IsExpanded);
         if (!again.SequenceEqual([true, false, true])) throw new InvalidOperationException("A new anomaly must not open or close the others.");
         Console.WriteLine("insights: a new reading keeps an open note and the anomalies as they were");
+    }
+
+    /// The filter above the findings: it stays while the list is drawn again,
+    /// says when nothing matches, and hides no count of what has no answer.
+    private static void VerifyFindingsFilter(string picture)
+    {
+        static IEnumerable<T> All<T>(DependencyObject root) where T : DependencyObject => LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>()
+            .SelectMany(child => (child is T match ? new[] { match } : []).Concat(All<T>(child)));
+        var utc = new DateTimeOffset(DateTime.UtcNow.Date, TimeSpan.Zero);
+        OutboundCandidate Found(string application, string destination, int daysAgo) => new(OutboundCandidateKind.NewPair, utc.AddDays(-daysAgo), application, destination, 2_000_000, null);
+        OutboundCandidate[] candidates = [Found("Slack", "files.example.com", 0), Found("backup-tool", "storage.example.net", 0), Found("Slack", "old.example.org", 3), Found("another-tool", "files.example.com", 10), Found("Slack", "answered.example", 9)];
+        var report = new OutboundCandidateReport(OutboundCandidateState.Ready, 400, 1, candidates, candidates.Length)
+            { Judgments = [new(candidates[4].Id, candidates[4].At, OutboundCandidateVerdict.Expected, "", utc)] };
+        var review = new DailyChangeReview(OutboundCandidateState.Ready, 400, true, 1, utc, utc,
+            [.. candidates.Take(2).Select(item => new DailyChange(DailyChangeKind.NewPair, item.Application, item.Destination, item.BytesOut, null, utc, utc.AddHours(1), null, item.Id))], []);
+        var window = new MainWindow();
+        if (window.FindingsFilter.Visibility == Visibility.Visible && window.DailyChangesCard.Visibility == Visibility.Visible) throw new InvalidOperationException("There is nothing to filter yet.");
+        window.ShowFindings(report, review);
+        var box = window.FindingsText;
+        string Said(DependencyObject root) => string.Join("\n", All<FrameworkElement>(root).Select(item => item switch
+            { System.Windows.Controls.TextBox written => written.Text, TextBlock text => new System.Windows.Documents.TextRange(text.ContentStart, text.ContentEnd).Text, _ => "" }));
+        void Expect(int cards, int rows, string when)
+        {
+            var shown = All<FindingCard>(window.TodayChanges).Count();
+            var listed = candidates.Skip(2).Count(item => Said(window.OutboundCandidatesCard).Contains(item.Destination!, StringComparison.Ordinal));
+            if (shown != cards || listed != rows) throw new InvalidOperationException($"The filter must keep {cards} cards and {rows} rows {when}, not {shown} and {listed}.");
+            if (!Said(window.FindingsHead).Contains(string.Format(LocalizationManager.Text("DailyChangesUnansweredFormat"), 2), StringComparison.Ordinal)) throw new InvalidOperationException($"What has no answer must be counted whole {when}.");
+            if (!ReferenceEquals(box, window.FindingsText) || !ReferenceEquals(((FrameworkElement)box.Parent).Parent, window.FindingsFilter)) throw new InvalidOperationException("The box must stay where it is.");
+            if ((window.FindingsClear.Visibility == Visibility.Visible) != (box.Text.Length > 0 || window.FindingsPeriod.SelectedIndex > 0)) throw new InvalidOperationException($"The button that clears must follow the filter {when}.");
+        }
+        Expect(2, 2, "with no filter");
+        window.openFindings.Add(DailyChangesView.CheckedFold);
+        box.Text = "slack"; Expect(1, 2, "for an application");
+        if (Said(window.OutboundCandidatesCard).Contains(LocalizationManager.Text("WorthALookForgetAll"), StringComparison.Ordinal)) throw new InvalidOperationException("Forgetting every answer must not be offered beside some of them.");
+        window.FindingsPeriod.SelectedIndex = 1; Expect(1, 1, "for an application this week");
+        window.ShowFindings(report with { MonitoredHours = 401 }, review); Expect(1, 1, "after a new reading");
+        var page = (FrameworkElement)window.DailyChangesCard;
+        ((System.Windows.Controls.Panel)page.Parent).Children.Remove(page);
+        page.Width = 860;
+        SaveDetail(page, picture);
+        box.Text = "files.example"; window.FindingsPeriod.SelectedIndex = 0; Expect(1, 1, "for a destination");
+        box.Text = "nowhere"; Expect(0, 0, "for what is not there");
+        if (!Said(window.TodayChanges).Contains(LocalizationManager.Text("FindingsNoMatchToday"), StringComparison.Ordinal) || !Said(window.OutboundCandidatesCard).Contains(LocalizationManager.Text("FindingsNoMatchEarlier"), StringComparison.Ordinal))
+            throw new InvalidOperationException("A filter that matches nothing must say so.");
+        window.FindingsClear.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Expect(2, 3, "once cleared");
+        Console.WriteLine("findings: the filter keeps what it is asked for and stays in place");
     }
 
     /// A card opens beside itself, a reading that arrives while it is open

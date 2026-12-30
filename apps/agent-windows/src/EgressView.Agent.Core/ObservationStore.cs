@@ -1662,8 +1662,11 @@ public sealed partial class ObservationStore : IDisposable
                       process_name=COALESCE(excluded.process_name,flows.process_name),
                       remote_hostname=COALESCE(excluded.remote_hostname,flows.remote_hostname),
                       -- Goes with the name. What the connection said itself
-                      -- stands while the name is the same one.
-                      hostname_source=CASE WHEN excluded.remote_hostname IS NULL
+                      -- stands while the name is the same one. Without a name
+                      -- there is only whether it was hidden.
+                      hostname_source=CASE WHEN excluded.remote_hostname IS NULL AND flows.remote_hostname IS NULL
+                        THEN COALESCE(flows.hostname_source,excluded.hostname_source)
+                        WHEN excluded.remote_hostname IS NULL
                           OR flows.hostname_source='connection' AND flows.remote_hostname=excluded.remote_hostname
                         THEN flows.hostname_source ELSE excluded.hostname_source END,
                       -- Data after the recorded end means the end did not
@@ -1693,7 +1696,7 @@ public sealed partial class ObservationStore : IDisposable
                         var hostname = NormalizeDomain(item.RemoteHostname);
                         BindNullable(flowStatement, 15, hostname);
                         Bind(flowStatement, 16, instanceId);
-                        BindNullable(flowStatement, 17, hostname is null ? null : item.HostnameSource);
+                        BindNullable(flowStatement, 17, hostname is not null || item.HostnameSource == HostnameSources.Hidden ? item.HostnameSource : null);
                         CheckQueryRow(WinSqlite.Step(flowStatement));
                         var flowId = WinSqlite.ColumnInt64(flowStatement, 0);
                         CheckDone(WinSqlite.Step(flowStatement));

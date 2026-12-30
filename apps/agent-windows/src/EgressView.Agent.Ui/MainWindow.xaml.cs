@@ -930,14 +930,39 @@ public partial class MainWindow : Window
             shownCandidates = shownDailyChanges = null;
             return;
         }
+        findings = (report, review);
+        FindingsFilter.Visibility = findingFilter.IsActive || report.Candidates.Count > 0 || review is { Changes.Count: > 0 } or { SmallerUnusualHours.Count: > 0 } ? Visibility.Visible : Visibility.Collapsed;
         ShowDailyChanges(report, review);
         OutboundCandidatesCard.Visibility = report.State == OutboundCandidateState.Learning ? Visibility.Collapsed : Visibility.Visible;
         ShowOutboundCandidates(report, (review?.Changes ?? []).Select(change => change.CandidateId).OfType<string>().ToHashSet(StringComparer.Ordinal));
     }
 
+    private (OutboundCandidateReport Report, DailyChangeReview? Review)? findings;
+    private FindingFilter findingFilter = FindingFilter.None;
+
+    /// Kept while the window is open and no longer: a list that opens with
+    /// something hidden from days ago would be read as all there is.
+    private void FindingsFilter_Changed(object sender, RoutedEventArgs e)
+    {
+        // The first selection arrives while the window is still being built.
+        if (FindingsClear is null) return;
+        var filter = new FindingFilter(FindingsText.Text, Enum.Parse<FindingPeriod>((string)((ComboBoxItem)FindingsPeriod.SelectedItem).Tag));
+        if (filter == findingFilter) return;
+        findingFilter = filter;
+        FindingsClear.Visibility = filter.IsActive ? Visibility.Visible : Visibility.Collapsed;
+        if (findings is { } shown) ShowFindings(shown.Report, shown.Review);
+    }
+
+    private void FindingsClear_Click(object sender, RoutedEventArgs e)
+    {
+        FindingsPeriod.SelectedIndex = 0;
+        FindingsText.Clear();
+        FindingsText.Focus();
+    }
+
     private void ShowOutboundCandidates(OutboundCandidateReport report, IReadOnlySet<string> today)
     {
-        var asked = $"{LocalizationManager.Text("WorthALook")}|{showAllCandidates}|";
+        var asked = $"{LocalizationManager.Text("WorthALook")}|{showAllCandidates}|{findingFilter}|";
         var shown = $"{asked}{string.Join(",", today.Order(StringComparer.Ordinal))}|{JsonSerializer.Serialize(report)}";
         if (shown == shownCandidates) return;
         // A note being written would go with the row it is in. The list waits
@@ -950,7 +975,7 @@ public partial class MainWindow : Window
             showAllCandidates = true;
             ShowOutboundCandidates(report, today);
         }, openFindings, (candidate, verdict, note) => _ = AnswerOutboundCandidateAsync(candidate, verdict, note),
-            () => _ = ForgetOutboundAnswersAsync(), LoadOutboundEvidenceAsync, candidate => OpenInvestigation(new(candidate)));
+            () => _ = ForgetOutboundAnswersAsync(), LoadOutboundEvidenceAsync, candidate => OpenInvestigation(new(candidate)), findingFilter);
     }
 
     private static bool HasOpenNote(DependencyObject root) => LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>().Any(child =>
@@ -960,18 +985,19 @@ public partial class MainWindow : Window
     private string? shownDailyChanges;
     /// Which folds of the card are open, since it is drawn again every few
     /// minutes. What still wants an answer starts open.
-    private readonly HashSet<string> openFindings = new(StringComparer.Ordinal) { DailyChangesView.EarlierFold };
+    internal readonly HashSet<string> openFindings = new(StringComparer.Ordinal) { DailyChangesView.EarlierFold };
 
     /// Drawn again only when something in it changed, for the same reason as
     /// the list below it, and not under a card that is open.
     private void ShowDailyChanges(OutboundCandidateReport report, DailyChangeReview? review)
     {
-        var shown = $"{LocalizationManager.Text("DailyChanges")}|{JsonSerializer.Serialize(review)}|{JsonSerializer.Serialize(report)}";
+        var shown = $"{LocalizationManager.Text("DailyChanges")}|{findingFilter}|{JsonSerializer.Serialize(review)}|{JsonSerializer.Serialize(report)}";
         if (shown == shownDailyChanges || Cards(TodayChanges).Any(card => card.IsOpen)) return;
         shownDailyChanges = shown;
         var used = Cards(TodayChanges).FirstOrDefault(card => card.IsKeyboardFocusWithin)?.Key;
-        TodayChanges.Child = DailyChangesView.Build(review, report, new(ShowApplicationInLog, candidate => OpenInvestigation(new(candidate)),
-            (candidate, verdict, note) => _ = AnswerOutboundCandidateAsync(candidate, verdict, note), investigationNotes), openFindings);
+        FindingsHead.Child = DailyChangesView.Head(review, report);
+        TodayChanges.Child = DailyChangesView.Body(review, report, new(ShowApplicationInLog, candidate => OpenInvestigation(new(candidate)),
+            (candidate, verdict, note) => _ = AnswerOutboundCandidateAsync(candidate, verdict, note), investigationNotes), openFindings, findingFilter);
         // The keyboard stays on the card that was just answered.
         if (used is not null && Cards(TodayChanges).FirstOrDefault(card => card.Key == used) is { } again)
             Dispatcher.BeginInvoke(() => again.Face.Focus(), System.Windows.Threading.DispatcherPriority.Loaded);
@@ -4108,13 +4134,15 @@ public sealed class FlowRow(RecentFlow value, bool spansTime = true, DateTimeOff
     {
         get
         {
-            return string.IsNullOrWhiteSpace(value.RemoteHostname) ? value.RemoteAddress : $"{value.RemoteHostname} ({value.RemoteAddress})";
+            return string.IsNullOrWhiteSpace(value.RemoteHostname)
+                ? value.HostnameSource == HostnameSources.Hidden ? $"{value.RemoteAddress} · {LocalizationManager.Text("NameOriginShortHidden")}" : value.RemoteAddress
+                : $"{value.RemoteHostname} ({value.RemoteAddress})";
         }
     }
     /// How the name was learned, and what that leaves open (P3-227). Empty for
     /// a single observation, which is shown without a name.
     public string NameOrigin => !spansTime ? string.Empty
-        : string.IsNullOrWhiteSpace(value.RemoteHostname) ? LocalizationManager.Text("NameOriginNone") : HostnameSourceText.Sentence(value.HostnameSource);
+        : HostnameSourceText.Sentences(value.RemoteHostname, value.HostnameSource);
     public string DestinationHint => NameOrigin.Length == 0 ? Destination : Destination + "\n" + NameOrigin;
     public int Port => value.RemotePort;
     public string Country => CountryKey(value) switch

@@ -5,7 +5,9 @@ using System.Text.Json.Serialization;
 namespace EgressView.Agent.Core;
 
 /// The name a connection asked for in its first message.
-public sealed record HandshakeName(string Protocol, string LocalAddress, int LocalPort, string RemoteAddress, DateTimeOffset StartedAt, string Hostname);
+/// <param name="Hostname">Null for a connection that hides where it goes: the
+/// name it gave stands in for many sites, and is not passed on.</param>
+public sealed record HandshakeName(string Protocol, string LocalAddress, int LocalPort, string RemoteAddress, DateTimeOffset StartedAt, string? Hostname);
 
 /// What became of the connections that were seen to open. Numbers only: no
 /// address, no name and no application goes with them.
@@ -97,7 +99,9 @@ public sealed class HandshakeReader
             Address(four ? packet.Slice(12, 4) : packet.Slice(8, 16)), BinaryPrimitives.ReadUInt16BigEndian(segment),
             Address(four ? packet.Slice(16, 4) : packet.Slice(24, 16)));
         var found = protocol == 6 ? AcceptSegment(key, segment, at) : AcceptDatagram(key, segment[8..], at);
-        return found is not { } result || HandshakeNameRules.Clean(result.Name) is not { } name ? null
+        if (found is not { } result) return null;
+        var name = HandshakeNameRules.Clean(result.Name);
+        return name is null && !HandshakeNameRules.IsShared(result.Name) ? null
             : new HandshakeName(key.Tcp ? "TCP" : "UDP", Text(key.Local, four), key.LocalPort, Text(key.Remote, four), result.StartedAt, name);
     }
 
@@ -224,7 +228,9 @@ internal static class HandshakeNameRules
 {
     /// Names given in the clear in place of the real one, for many sites, when
     /// a connection hides where it goes (Encrypted Client Hello). Kept as no
-    /// name: shown as a destination, they would name the wrong one.
+    /// name: shown as a destination, they would name the wrong one. The two
+    /// seen in place of another site in a controlled test; ECH cannot be told
+    /// from the connection, since Chrome sends the same extension without it.
     private static readonly HashSet<string> SharedNames = new(StringComparer.Ordinal) { "cloudflare-ech.com", "public.tls-ech.dev" };
 
     public static bool IsShared(string? value) => value is not null && SharedNames.Contains(value.TrimEnd('.').ToLowerInvariant());
@@ -254,7 +260,7 @@ public sealed class HandshakeNameTable
     /// Windows can report the first bytes just before the packet is seen.
     private static readonly TimeSpan Tolerance = TimeSpan.FromSeconds(1);
 
-    private sealed class Entry { public readonly List<(DateTimeOffset StartedAt, string Hostname)> Names = []; public DateTimeOffset UsedAt; public bool Waiting; }
+    private sealed class Entry { public readonly List<(DateTimeOffset StartedAt, string? Hostname)> Names = []; public DateTimeOffset UsedAt; public bool Waiting; }
     private readonly Dictionary<(string Protocol, string LocalAddress, int LocalPort, string RemoteAddress), Entry> entries = [];
     private readonly object gate = new();
 
@@ -284,7 +290,11 @@ public sealed class HandshakeNameTable
         }
     }
 
-    public string? Resolve(NetworkObservation observation)
+    public string? Resolve(NetworkObservation observation) => Find(observation)?.Hostname;
+
+    /// Null when nothing was read from the connection; no host name in it when
+    /// what was read hides the destination.
+    private (DateTimeOffset StartedAt, string? Hostname)? Find(NetworkObservation observation)
     {
         if (observation.RemotePort != HandshakeReader.Port) return null;
         lock (gate)
@@ -295,8 +305,8 @@ public sealed class HandshakeNameTable
             {
                 if (entry.Names[i].StartedAt - Tolerance > observation.ObservedAt) continue;
                 if (observation.ObservedAt > entry.UsedAt) entry.UsedAt = observation.ObservedAt;
-                if (i == entry.Names.Count - 1 && entry.Waiting) { entry.Waiting = false; given++; }
-                return entry.Names[i].Hostname;
+                if (i == entry.Names.Count - 1 && entry.Waiting) { entry.Waiting = false; if (entry.Names[i].Hostname is not null) given++; }
+                return entry.Names[i];
             }
             return null;
         }
@@ -335,10 +345,13 @@ public sealed class HandshakeNameTable
 
     /// The observation with the best name known for its connection: read from
     /// it now, then read from it before a restart, then the one it came with,
-    /// then any other it had before.
+    /// then any other it had before. One that hides its destination keeps a
+    /// name that was looked up, and without one is marked as hiding it.
     public NetworkObservation Name(NetworkObservation observation)
     {
-        if (Resolve(observation) is { } read) return observation with { RemoteHostname = read, HostnameSource = HostnameSources.Connection };
+        if (Find(observation) is { } read)
+            return read.Hostname is { } name ? observation with { RemoteHostname = name, HostnameSource = HostnameSources.Connection }
+                : observation.RemoteHostname is null ? observation with { HostnameSource = HostnameSources.Hidden } : observation;
         if (observation.Protocol != "TCP") return observation;
         lock (gate)
             return carried.TryGetValue((observation.LocalAddress, observation.LocalPort, observation.RemoteAddress, observation.RemotePort, observation.ProcessId), out var before)

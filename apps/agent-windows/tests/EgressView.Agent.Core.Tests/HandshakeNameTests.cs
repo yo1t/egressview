@@ -108,8 +108,8 @@ internal static class HandshakeNameTests
 
         Open(50000); Open(50001); Open(50002); Open(50003); Open(50004); Open(50005);
         Send(reader, Tcp(50000, 1000, 0x18, records), At);
-        Send(reader, Tcp(50001, 1000, 0x18, Records(Hello(null))), At);
-        Send(reader, Tcp(50002, 1000, 0x18, Records(Hello("cloudflare-ech.com"))), At);
+        assert(Send(reader, Tcp(50001, 1000, 0x18, Records(Hello(null))), At) is null, "a message with no name says nothing");
+        assert(Send(reader, Tcp(50002, 1000, 0x18, Records(Hello("Cloudflare-ECH.com"))), At) is { Hostname: null, LocalPort: 50002 }, "a hidden destination is passed on, without the name that stands in for it");
         Send(reader, Tcp(50003, 1000, 0x18, Encoding.ASCII.GetBytes("GET / HTTP/1.1")), At);
         Send(reader, Tcp(50004, 1000, 0x18, records.AsSpan(0, 400).ToArray()), At);
         var sofar = new HandshakeCounts(Named: 1, NoName: 1, HiddenName: 1, NotTls: 1);
@@ -170,6 +170,11 @@ internal static class HandshakeNameTests
         assert(table.Resolve(Observed(At.AddMilliseconds(-200))) == "one.example" && table.Resolve(Observed(At.AddMinutes(4))) == "one.example", "the connection's own name");
         assert(table.Resolve(Observed(At.AddMinutes(6))) == "two.example", "the port used again has the later connection's name");
         assert(table.Resolve(Observed(At.AddMinutes(-1))) is null, "nothing before it opened");
+        var hides = new HandshakeNameTable();
+        hides.Add(new("TCP", "10.0.0.5", 50000, "203.0.113.9", At, null));
+        assert(hides.Name(Observed(At.AddSeconds(1))) is { RemoteHostname: null, HostnameSource: HostnameSources.Hidden } && hides.Given == 0, "a connection that hides its destination is marked, and not counted as named");
+        assert(hides.Name(Observed(At.AddSeconds(1)) with { RemoteHostname = "looked.example", HostnameSource = HostnameSources.Dns }) is { RemoteHostname: "looked.example", HostnameSource: HostnameSources.Dns }, "a name that was looked up stays");
+        assert(hides.Name(Observed(At.AddSeconds(1)) with { LocalPort = 50001 }).HostnameSource is null, "another connection is not marked");
         assert(table.Given == 1, "a name is counted once, when its connection has it");
         table.Add(new("TCP", "10.0.0.5", 50000, "203.0.113.9", At.AddMinutes(8), "two.example"));
         assert(table.Resolve(Observed(At.AddMinutes(9))) == "two.example" && table.Given == 2, "and again for the next connection to the same place");
