@@ -18,7 +18,13 @@ const SCAN_LABELS = {
   'admin-fanout': 'notif-mute.scan.fanout',
 };
 
+// An Agent that shares its mutes ends and makes them too, while this is open.
+const REFRESH_MS = 30_000;
+
 let openedOnce = false;
+let shown = '';      // what the list was drawn from
+let generation = 0;  // an answer older than a change made here is not drawn
+let changing = 0;
 let sheet = null; // { row, days, choices, returnTo }
 
 function element(tag, text, className = '') {
@@ -88,6 +94,7 @@ function stillSent(subject) {
 
 async function removeMute(id, button) {
   button.disabled = true;
+  changing += 1;
   const failed = document.getElementById('notif-mutes-error');
   try {
     const response = await apiFetch(`${_BASE}/api/notification-mutes/${encodeURIComponent(id)}`, { method: 'DELETE' });
@@ -97,6 +104,9 @@ async function removeMute(id, button) {
   } catch {
     button.disabled = false;
     if (failed) failed.textContent = t('notif-mute.removeFailed');
+  } finally {
+    changing -= 1;
+    generation += 1;
   }
 }
 
@@ -111,6 +121,7 @@ function muteCard(mute) {
   const foot = element('div', '', 'notif-mute-foot');
   const again = element('button', t('notif-mute.again'), 'notif-mute-btn');
   again.type = 'button';
+  again.dataset.muteId = mute.id;
   again.setAttribute('aria-label', `${t('notif-mute.again')}: ${placeText(mute)}`);
   again.addEventListener('click', () => removeMute(mute.id, again));
   foot.append(element('span', mute.held ? tVars('notif-mute.held', { n: mute.held }) : t('notif-mute.heldNone'), 'notif-mute-note'), again);
@@ -132,17 +143,18 @@ function endedList(ended) {
   return details;
 }
 
-function renderMutes({ active, ended }) {
+function renderMutes({ active, ended }, { open = true } = {}) {
   const panel = document.getElementById('notif-mutes');
   const body = document.getElementById('notif-mutes-body');
   if (!panel || !body) return;
+  shown = JSON.stringify([active, ended]);
   panel.hidden = !active.length && !ended.length;
   document.getElementById('notif-mutes-count').textContent = tVars('notif-mute.title', { n: active.length });
   document.getElementById('notif-mutes-lead').textContent = active.length
     ? t(active.some(mute => mute.computer?.stops) ? 'notif-mute.leadShared' : 'notif-mute.lead') : '';
   // Open where there is room for both the cards and the log; after that, as
   // the person left it.
-  if (!openedOnce && active.length) {
+  if (open && !openedOnce && active.length) {
     openedOnce = true;
     panel.open = window.matchMedia('(min-width: 1001px) and (min-height: 600px)').matches;
   }
@@ -154,11 +166,45 @@ function renderMutes({ active, ended }) {
   body.replaceChildren(error, ...(active.length ? [cards] : []), ...(ended.length ? [endedList(ended)] : []));
 }
 
-async function loadNotifMutes() {
+/** Draws the list again without moving what the person is reading or using. */
+function redrawInPlace(answer) {
+  const panel = document.getElementById('notif-mutes');
+  const body = document.getElementById('notif-mutes-body');
+  const log = document.querySelector('#notif-log-container .log-table-wrap');
+  if (!panel || !body || !log) return;
+  const endedOpen = Boolean(body.querySelector('.notif-mutes-ended')?.open);
+  const focused = body.contains(document.activeElement) ? document.activeElement : null;
+  const { muteId } = focused?.dataset ?? {};
+  const { scrollTop } = body;
+  const top = log.getBoundingClientRect().top;
+  renderMutes(answer, { open: false });
+  const ended = body.querySelector('.notif-mutes-ended');
+  if (ended) ended.open = endedOpen;
+  body.scrollTop = scrollTop;
+  if (focused) {
+    const same = muteId ? body.querySelector(`[data-mute-id="${CSS.escape(muteId)}"]`) : ended?.querySelector('summary');
+    (same || panel.querySelector('summary')).focus({ preventScroll: true });
+  }
+  // The list above got taller or shorter: the rows stay where they were.
+  if (log.scrollTop > 0) log.scrollTop += log.getBoundingClientRect().top - top;
+}
+
+async function loadNotifMutes({ quiet = false } = {}) {
+  const asked = ++generation;
   try {
     const response = await apiFetch(`${_BASE}/api/notification-mutes`);
-    if (response.ok) renderMutes(await response.json());
+    if (!response.ok) return;
+    const answer = await response.json();
+    if (asked !== generation || changing) return;
+    if (!quiet) renderMutes(answer);
+    else if (JSON.stringify([answer.active, answer.ended]) !== shown) redrawInPlace(answer);
   } catch { /* the log below reports that the Hub cannot be reached */ }
+}
+
+function refreshWhileSeen() {
+  const { classList } = document.getElementById('notif-log-container');
+  if (document.hidden || changing || !classList.contains('view-active') || classList.contains('is-access')) return;
+  loadNotifMutes({ quiet: true });
 }
 
 // ─── The sheet ────────────────────────────────────────────────────────────────
@@ -225,6 +271,7 @@ async function saveMute() {
   if (!saving) return;
   const save = sheetElement('save');
   save.disabled = true;
+  changing += 1;
   sheetElement('error').textContent = '';
   try {
     const response = await apiFetch(`${_BASE}/api/notification-mutes`, {
@@ -242,6 +289,9 @@ async function saveMute() {
     if (sheet !== saving) return;
     sheetElement('error').textContent = error instanceof TypeError ? t('notif-mute.saveFailed') : error.message;
     save.disabled = false;
+  } finally {
+    changing -= 1;
+    generation += 1;
   }
 }
 
@@ -258,6 +308,9 @@ function muteButton(row, place) {
 }
 
 function initNotifMutes() {
+  setInterval(refreshWhileSeen, REFRESH_MS);
+  document.addEventListener('visibilitychange', refreshWhileSeen);
+  document.getElementById('notif-log-part-log')?.addEventListener('click', refreshWhileSeen);
   const overlay = sheetElement('overlay');
   if (!overlay) return;
   sheetElement('close').addEventListener('click', closeSheet);
