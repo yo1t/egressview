@@ -367,6 +367,12 @@ final class AgentAppDelegate: NSObject, NSApplicationDelegate {
             credentialStore: KeychainAgentCredentialStore(),
             agentVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
         )
+        // Off unless the person turned it on in Settings; then a mute here also
+        // holds the Hub's Slack, and one there this Mac's notice (P3-216 C2-S).
+        NotificationMuteSharingController.shared.start(
+            credentialStore: KeychainAgentCredentialStore(),
+            agentVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
+        )
         notificationCoordinator.start()
         // The window needs to know whether anyone was in a position to look, so
         // that "found nothing" is never shown for "never checked".

@@ -131,7 +131,7 @@ struct AgentThreatNotificationDetail: Codable, Equatable, Identifiable {
 }
 
 @MainActor
-final class AgentUserNotifier: ObservableObject {
+final class AgentUserNotifier: ObservableObject, NotificationMuteHolding {
     enum PermissionState { case unknown, allowed, denied }
     static let shared = AgentUserNotifier()
 
@@ -150,7 +150,8 @@ final class AgentUserNotifier: ObservableObject {
     @Published private(set) var sentToday = 0
     @Published private(set) var suppressedToday = 0
     /// What the person muted for a time (P3-216 C2-A).
-    @Published private(set) var mutes: NotificationMuteList
+    /// Saved each time it is set, together with what the Hub knows of it.
+    @Published var mutes: NotificationMuteList { didSet { saveMutes() } }
 
     private enum Keys {
         static let threat = "agentNotifications.threat"
@@ -272,12 +273,20 @@ final class AgentUserNotifier: ObservableObject {
     /// False when there are already as many as are kept.
     func mute(_ subject: NotificationMuteSubject, days: Int, note: String) -> Bool {
         guard mutes.add(subject, days: days, note: note, now: Date()) != nil else { return false }
-        saveMutes()
+        tellHub()
         return true
     }
 
     func unmute(_ mute: NotificationMute) {
-        if mutes.remove(id: mute.id, now: Date()) { saveMutes() }
+        if mutes.remove(id: mute.id, now: Date()) { tellHub() }
+    }
+
+    /// Noted at once, so what is done while an answer is on its way is later
+    /// than that answer.
+    private func tellHub() {
+        guard mutes.sharing.isEnabled else { return }
+        mutes.noteChangesForHub(now: Date())
+        NotificationMuteSharingController.shared.sync(asks: false)
     }
 
     /// Keeps a notice that a mute held back in the history, once a day for
@@ -291,7 +300,6 @@ final class AgentUserNotifier: ObservableObject {
         var isNews = false
         for item in holding where mutes.countHeld(item.mute, about: item.about, now: now) { isNews = true }
         guard isNews else { return }
-        saveMutes()
         appendHistory(kind, title, body, false, details, heldByMute: true)
     }
 

@@ -1419,3 +1419,31 @@
 "This is a name that many sites share. The site really contacted is encrypted (ECH), so neither EgressView nor the network in between can read it." = "これは、多くのサイトが共有する名前です。本当に接続したサイトは暗号化（ECH）されていて、EgressViewからも途中の回線からも読めません。";
 "%@: the real destination is hidden" = "%@: 本当の宛先は隠れています";
 "Hidden destination" = "隠れた宛先";
+
+/* Mutes kept the same as on the Hub (P3-216) */
+"Keep muted notices the same as on the Hub" = "止めた通知をHubとそろえる";
+"Muting here also holds back the Hub's Slack, and muting on the Hub also holds back this Mac's notice. \"Notify again\" works on both too. Detection and recording go on." = "このMacで止めるとHubのSlackも、Hubで止めるとこのMacの通知も止まります。「また知らせる」も両方に効きます。検出と記録は続きます。";
+"This is for threats and honeypots. Outbound anomalies, and anything whose application and destination cannot be told for certain, are muted on one side only." = "対象は脅威とおとりポートです。アプリと宛先を1つに決められないものと、外向き通信の異常は、片方だけで止まります。";
+"Sent: the application and destination you muted (for a honeypot, the device's address and the ports), when, and until when. Your notes are not sent." = "送るもの: 止めたアプリと宛先（おとりポートは機器のアドレスとポート）、日時、期限。メモは送りません。";
+"Last kept the same: %@" = "最後にそろえた日時: %@";
+"Waiting for the Hub." = "Hubの応答を待っています。";
+"Turning this on also sends the %lld muted now to the Hub." = "オンにすると、いま止めている%lld件もHubへ送ります。";
+"To use this, turn on \"Send observations to the enrolled Hub\" above." = "使うには、上の「登録済みHubへ観測結果を送信」をオンにしてください。";
+"Paused: sending to the Hub is off. Turn on \"Send observations to the enrolled Hub\" above." = "休んでいます: Hubへの送信がオフです。上の「登録済みHubへ観測結果を送信」をオンにしてください。";
+"Cannot be kept the same: the Hub is too old for this. Update the Hub." = "そろえられません: Hubが古く、対応していません。Hubを更新してください。";
+"The Hub could not be reached. It is tried again when sending resumes, and every hour." = "Hubにつながりません。送信が再開したときと、1時間ごとに、もう一度試します。";
+"The Hub has not been told yet that this is off. It is tried again until the Hub has taken it." = "オフにしたことが、Hubへまだ届いていません。届くまで送り直します。";
+"Stop keeping mutes the same as the Hub?" = "Hubとそろえるのをやめますか？";
+"The %lld made on this Mac will be over on the Hub, which will send those Slack messages again. They stay muted on this Mac." = "このMacで止めた%lld件がHubから消え、HubのSlackがまた届きます。このMacでは止まったままです。";
+"The %lld made on the Hub will be over on this Mac, which will show those notices again. They stay muted on the Hub." = "Hubで止めた%lld件がこのMacから消え、このMacの通知がまた届きます。Hubでは止まったままです。";
+"The %1$lld made on the Hub will be over on this Mac, and the %2$lld made on this Mac will be over on the Hub. Notices come again where they are over. Each stays muted where it was made." = "Hubで止めた%1$lld件はこのMacから、このMacで止めた%2$lld件はHubから消えます。消えた側では、また通知が届きます。止めた側では、止まったままです。";
+"This one is muted on this Mac only." = "この通知は、このMacだけで止まります。";
+"The Hub's Slack messages about this Mac's honeypots are held back too. Your note is not sent to the Hub." = "このMacのおとりポートについてのHubのSlackも止めます。メモはHubへ送りません。";
+"The Hub's Slack messages about this Mac are held back too. One still comes when the Hub cannot tell the application and destination for certain. Your note is not sent to the Hub." = "このMacについてのHubのSlackも止めます。Hubがアプリと宛先を1つに決められないときは、Slackに届きます。メモはHubへ送りません。";
+"Only the notices are held back. Detection and recording go on." = "通知だけを止めています。検出と記録は続いています。";
+"The Hub's Slack is held back too" = "HubのSlackも止めています";
+"Stop keeping them the same" = "やめる";
+"Muted on the Hub" = "Hubで止めたもの";
+"The Hub does not know yet" = "まだHubへ伝わっていません";
+"Muted on this Mac only" = "このMacだけで止めています";
+"Ended on the Hub: %@" = "Hubで終了: %@";

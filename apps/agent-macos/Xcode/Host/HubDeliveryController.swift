@@ -182,6 +182,9 @@ final class HubDeliveryController: ObservableObject {
             },
             answersVersionHandler: { version in
                 Task { @MainActor in OutboundCandidateSharingController.shared.hubAnswersVersion(version) }
+            },
+            mutesVersionHandler: { version in
+                Task { @MainActor in NotificationMuteSharingController.shared.hubMutesVersion(version) }
             }
         )
     }
@@ -766,6 +769,7 @@ private struct AgentSettingsView: View {
     @ObservedObject var ollama: AgentOllamaController
     @ObservedObject private var notifications = AgentUserNotifier.shared
     @ObservedObject private var candidateSharing = OutboundCandidateSharingController.shared
+    @ObservedObject private var muteSharing = NotificationMuteSharingController.shared
     @ObservedObject private var language = AgentLanguageSettings.shared
     @AppStorage(AgentGlobeFrameRate.defaultsKey)
     private var globeFrameRateRaw = AgentGlobeFrameRate.defaultValue.rawValue
@@ -777,6 +781,7 @@ private struct AgentSettingsView: View {
     /// so a country offered here is one it can place.
     private static let homeCountryChoices: [String] =
         homeCountryAtlas?.countryCodes ?? []
+    @State private var confirmStopSharingMutes = false
     @State private var confirmHistoryDeletion = false
     @State private var confirmDatedHistoryDeletion = false
     @State private var deleteHistoryBefore = Calendar.current.startOfDay(
@@ -1073,6 +1078,8 @@ private struct AgentSettingsView: View {
             }
             candidateSharingSettings
                 .disabled(uninstall.isRunning || uninstall.isReadyToRemoveApplication)
+            muteSharingSettings
+                .disabled(uninstall.isRunning || uninstall.isReadyToRemoveApplication)
         }
     }
 
@@ -1089,6 +1096,35 @@ private struct AgentSettingsView: View {
                 .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Text(candidateSharing.statusText).font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
+    /// Off by default. Turning it off ends mutes on both sides, so it says how
+    /// many before it does; with none, it just turns off.
+    private var muteSharingSettings: some View {
+        let sharing = notifications.mutes.sharing
+        let over = notifications.mutes.overWhenSharingStops(at: Date())
+        return settingsGroup(L("Mute for a time")) {
+            AgentMuteSharingSettings(
+                isEnabled: Binding(
+                    get: { sharing.isEnabled },
+                    set: { enabled in
+                        if !enabled, over.here + over.onHub > 0 {
+                            confirmStopSharingMutes = true
+                        } else {
+                            muteSharing.setEnabled(enabled)
+                        }
+                    }
+                ),
+                canTurnOn: hub.deliveryEnabled,
+                status: muteSharing.status(deliveryIsOn: hub.deliveryEnabled)
+            )
+            .confirmationDialog(L("Stop keeping mutes the same as the Hub?"), isPresented: $confirmStopSharingMutes) {
+                Button(L("Stop keeping them the same")) { muteSharing.setEnabled(false) }
+                Button(L("Cancel"), role: .cancel) {}
+            } message: {
+                Text(AgentMuteText.overWhenSharingStops(here: over.here, onHub: over.onHub))
+            }
         }
     }
 

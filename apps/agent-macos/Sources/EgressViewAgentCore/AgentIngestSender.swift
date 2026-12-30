@@ -10,6 +10,9 @@ public struct AgentIngestAcknowledgement: Decodable, Equatable, Sendable {
     /// Changes whenever the Hub's administrator answers one of this Mac's
     /// candidates (P3-194 stage 2). Absent from a Hub that cannot.
     public let outboundAnswersVersion: Int?
+    /// Changes whenever a mute shared with this Mac changes on the Hub
+    /// (P3-216 C2-S). Absent from a Hub that does not share them.
+    public let notificationMutesVersion: Int64?
 }
 
 public protocol AgentIngestTransport: Sendable {
@@ -152,6 +155,7 @@ public actor AgentIngestSender {
     /// Told what each accepted batch's reply said about the Hub's answers,
     /// nil when it said nothing.
     private let answersVersionHandler: @Sendable (Int?) -> Void
+    private let mutesVersionHandler: @Sendable (Int64?) -> Void
     private var enabled = false
     private var connected = false
     private var failureCount = 0
@@ -218,7 +222,8 @@ public actor AgentIngestSender {
         minimumSendSpacing: TimeInterval = 5,
         statusHandler: @escaping StatusHandler = { _, _ in },
         failureHandler: @escaping @Sendable (AgentDeliveryFailureRecord) -> Void = { _ in },
-        answersVersionHandler: @escaping @Sendable (Int?) -> Void = { _ in }
+        answersVersionHandler: @escaping @Sendable (Int?) -> Void = { _ in },
+        mutesVersionHandler: @escaping @Sendable (Int64?) -> Void = { _ in }
     ) {
         self.queue = queue
         self.outages = outages
@@ -232,6 +237,7 @@ public actor AgentIngestSender {
         self.statusHandler = statusHandler
         self.failureHandler = failureHandler
         self.answersVersionHandler = answersVersionHandler
+        self.mutesVersionHandler = mutesVersionHandler
     }
 
     public func setEnabled(_ value: Bool) {
@@ -488,6 +494,7 @@ public actor AgentIngestSender {
             try queue.acknowledge(batchID: envelope.batchId, at: now())
             outages?.ended(at: now())
             answersVersionHandler(acknowledgement.outboundAnswersVersion)
+            mutesVersionHandler(acknowledgement.notificationMutesVersion)
             failureCount = 0
             sendTask = nil
             publish(.idle)

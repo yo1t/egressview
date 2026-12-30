@@ -50,7 +50,7 @@ developer or an external service operated for the developer.
 
 | Host | When | What is sent | What comes back |
 |---|---|---|---|
-| **Your Hub** (the address you entered) | Only after you enrol, and only if delivery is on. The "worth a look" list has its own switch, off by default ([below](#the-worth-a-look-list-only-if-you-turn-it-on)) | This Mac's host name and observed connection metadata: local/remote addresses and ports, protocol, process name and ID, bundle ID when available, timestamps, byte counts, collector and confidence, and the destination host name when one was observed | Acknowledgement; threat feed data; map locations for addresses you have already observed; while the "worth a look" list is shared, the answers the Hub's administrator gave to it ([below](#the-worth-a-look-list-only-if-you-turn-it-on)) |
+| **Your Hub** (the address you entered) | Only after you enrol, and only if delivery is on. The "worth a look" list has its own switch, off by default ([below](#the-worth-a-look-list-only-if-you-turn-it-on)), and so do muted notices ([below](#muted-notices-only-if-you-turn-it-on)) | This Mac's host name and observed connection metadata: local/remote addresses and ports, protocol, process name and ID, bundle ID when available, timestamps, byte counts, collector and confidence, and the destination host name when one was observed | Acknowledgement; threat feed data; map locations for addresses you have already observed; while the "worth a look" list is shared, the answers the Hub's administrator gave to it ([below](#the-worth-a-look-list-only-if-you-turn-it-on)); while muted notices are kept the same, those muted on the Hub |
 | **`dl.egressview.com`** | Update check on a schedule, and when you press Check for Updates | An HTTPS GET with the agent and OS versions. No identifier, no account, no observation data | A release manifest, and the `.pkg` if you choose to install |
 | **`feodotracker.abuse.ch`, `threatfox-api.abuse.ch`, `urlhaus-api.abuse.ch`, `www.spamhaus.org`** | **Only if you turn on direct feed download**, which is off when a Hub supplies feeds. ThreatFox and URLhaus are requested only if you have saved an abuse.ch Auth-Key | An ordinary HTTPS GET for the whole public list. For ThreatFox and URLhaus, the abuse.ch Auth-Key you saved is part of the address. **Your observations are not sent** — matching happens on your Mac, against the downloaded list | The public indicator lists |
 | **`download.maxmind.com`** | Only if you configure a local GeoLite2 country table | Your MaxMind account ID and licence key; no observed destination address | The GeoLite2 database |
@@ -137,6 +137,32 @@ here is kept. Nothing comes back while sending is off.
 Individual connections, addresses and ports are not part of it. From macOS
 agent 0.5.172 and Windows agent 0.1.215 there is one more kind of candidate, "much sent at an unusual
 hour". It and its answer are **not** sent to the Hub.
+
+### Muted notices, only if you turn it on
+
+You can mute one notice for 1, 7 or 30 days on the Mac, and one Slack message
+on the Hub. From macOS agent 0.5.195, with a Hub that can, you no longer have
+to do it twice: turn on **Keep muted notices the same as on the Hub** in
+Settings > Hub. It is **off unless you turn it on**, and it needs sending to the
+Hub to be on. Skip it if you do not use a Hub or its Slack messages.
+
+- **Sent:** for each threat or honeypot notice you mute, the application and
+  the destination (for a honeypot, the address of the device and the ports),
+  when you muted it, and until when. Taking one back is sent too. Turning it on
+  also sends the ones muted at that moment.
+- **Not sent:** your notes, how many notices were held back, and muted outbound
+  anomalies, which stay on this Mac.
+- **Comes back:** what the Hub's administrator muted for this Mac, or took back.
+  It then holds back this Mac's notice as well. Detection and recording go on.
+- **Turning it off** ends what came from the Hub on this Mac, and has the Hub
+  delete what came from this Mac. Until the Hub has been reached, the setting
+  says it has not been told yet.
+
+One mute does not always reach both sides. When the Hub cannot tell the
+application and destination of a connection for certain, its Slack message still
+comes. The Hub's administrator can read what was sent.
+
+`schemaVersion`, `requestNumber`, `sharing`, `sentAt`, and `changes` (`changeId`, `subject` with `kind`, `application`, `destination`, `device`, `ports`, then `state`, `changedAt`, `expiresAt`, `baseRevision`)
 
 ### What an AI question carries
 
