@@ -14444,6 +14444,12 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "destinationSeenAs": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           }
                         },
                         "required": [
@@ -14458,7 +14464,8 @@
                           "active",
                           "endedAt",
                           "madeOn",
-                          "computer"
+                          "computer",
+                          "destinationSeenAs"
                         ],
                         "additionalProperties": false
                       }
@@ -14617,6 +14624,12 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "destinationSeenAs": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           }
                         },
                         "required": [
@@ -14631,7 +14644,8 @@
                           "active",
                           "endedAt",
                           "madeOn",
-                          "computer"
+                          "computer",
+                          "destinationSeenAs"
                         ],
                         "additionalProperties": false
                       }
@@ -15222,12 +15236,19 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "destinationSeenAs": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     }
                   },
                   "required": [
                     "subject",
                     "mutedUntil",
-                    "computer"
+                    "computer",
+                    "destinationSeenAs"
                   ],
                   "additionalProperties": false
                 }

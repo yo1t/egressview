@@ -4,11 +4,13 @@
 // sends about it: the row says which device, destination and program it was.
 'use strict';
 
+const { isIP } = require('node:net');
 const { Router } = require('express');
 const { z } = require('zod');
 const { parseRequest } = require('../http-validation');
 const logger = require('../logger');
 const { DAY_CHOICES, NOTE_MAX, subjectOfRow } = require('../notification-mutes');
+const { withoutEndDots } = require('../agent-notification-mutes');
 
 const emptyQuerySchema = z.object({}).strict();
 const candidateQuerySchema = z.object({ notificationId: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER) }).strict();
@@ -46,6 +48,17 @@ module.exports = function notificationMuteRoutes(ctx) {
     return { name: agentNotificationMutes.nameOf(agentId), stops: agent?.agentId === agentId };
   }
 
+  /**
+   * The name the computer's own records give the destination, when this Hub
+   * knows it by another one or only by its address. Shown beside it, so that
+   * the same mute can be recognized on both screens; it changes nothing about
+   * what is muted.
+   */
+  function nameSeenThere(subject, agent) {
+    const name = agent?.subject.kind === 'threat' ? withoutEndDots(agent.subject.destination.trim()) : '';
+    return name && !isIP(name) && name.toLowerCase() !== subject.destination?.toLowerCase() ? name : null;
+  }
+
   /** A mute made on an Agent's computer, in the shape of those made here. */
   function madeThere(entry) {
     const name = agentNotificationMutes.nameOf(entry.agentId);
@@ -57,13 +70,16 @@ module.exports = function notificationMuteRoutes(ctx) {
         : { ...shape, kind: 'decoy_port', address: entry.subject.device, destinationLabel: name, ports: entry.subject.ports },
       note: '', mutedAt: entry.changedAt, expiresAt: entry.expiresAt, removedAt: null,
       held: entry.held, lastHeldAt: null, active: true, endedAt: null,
-      madeOn: 'agent', computer: { name, stops: true },
+      madeOn: 'agent', computer: { name, stops: true }, destinationSeenAs: null,
     };
   }
 
   function listAll() {
     const { active, ended } = notificationMutes.list();
-    const madeHere = ({ agent, changeId: _changeId, ...mute }) => ({ ...mute, madeOn: 'hub', computer: mute.active ? computerOf(mute.subject, agent) : null });
+    const madeHere = ({ agent, changeId: _changeId, ...mute }) => ({
+      ...mute, madeOn: 'hub', computer: mute.active ? computerOf(mute.subject, agent) : null,
+      destinationSeenAs: nameSeenThere(mute.subject, agent),
+    });
     return {
       active: [...active.map(madeHere), ...(agentNotificationMutes?.listMadeByAgents() || []).map(madeThere)]
         .sort((a, b) => a.expiresAt - b.expiresAt),
@@ -83,7 +99,10 @@ module.exports = function notificationMuteRoutes(ctx) {
     const target = targetOfNotification(parsed.data.notificationId, res);
     if (!target) return;
     const { row, subject, agent } = target;
-    res.json({ subject, mutedUntil: notificationMutes.mutedUntil(subject, row), computer: computerOf(subject, agent) });
+    res.json({
+      subject, mutedUntil: notificationMutes.mutedUntil(subject, row),
+      computer: computerOf(subject, agent), destinationSeenAs: nameSeenThere(subject, agent),
+    });
   });
 
   router.post('/notification-mutes', requireAdmin, (req, res) => {

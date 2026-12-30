@@ -566,6 +566,6 @@ function createAgentNotificationMutes({ getDb, hubMutes, agents, logger, now = (
 }
 
 module.exports = {
-  MAX_CHANGES, CAPACITY, DAY_MS, notificationMutesSchema, subjectKey, admit, decide,
+  MAX_CHANGES, CAPACITY, DAY_MS, notificationMutesSchema, subjectKey, withoutEndDots, admit, decide,
   ensureNotificationMuteTables, pruneNotificationMutes, createAgentNotificationMutes,
 };

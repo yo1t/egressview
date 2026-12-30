@@ -764,6 +764,8 @@ function createRegistry() {
   // Whether the notices of the Agent's computer stop too; null when that
   // computer does not share its mutes.
   const muteComputer = z.strictObject({ name: z.string().nullable(), stops: z.boolean() }).nullable();
+  // The destination's name in that computer's records, when it is another one.
+  const muteSeenAs = z.string().nullable();
   const mute = z.strictObject({
     id: z.string(),
     subject: muteSubject,
@@ -777,12 +779,13 @@ function createRegistry() {
     endedAt: z.number().nullable(),
     madeOn: z.enum(['hub', 'agent']),
     computer: muteComputer,
+    destinationSeenAs: muteSeenAs,
   });
   registry.declare('GET /api/notification-mutes', 200, z.strictObject({
     active: z.array(mute), ended: z.array(mute), dayChoices: z.array(z.number()),
   }));
   registry.declare('GET /api/notification-mutes/candidate', 200, z.strictObject({
-    subject: muteSubject, mutedUntil: z.number().nullable(), computer: muteComputer,
+    subject: muteSubject, mutedUntil: z.number().nullable(), computer: muteComputer, destinationSeenAs: muteSeenAs,
   }));
 
   // GET /api/vuln-watch -- KEV catalogue state, router firmware and the
