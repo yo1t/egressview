@@ -122,3 +122,23 @@ Over the limit the Hub answers `429` with `Retry-After`, and the agent backs off
 ## Audit
 
 Settings shows recent login, logout, security change, CSRF rejection, and mutating API events. The append-only rows contain request IDs and keyed hashes rather than raw email addresses or client IPs. Default retention is 180 days.
+
+## Seeing who probed the Hub
+
+A Hub reachable from the internet also receives requests from people who cannot sign in. **Alert Log → Access to this Hub** shows where they came from, what they tried, and whether they got in. It needs the permission to read the audit log. If your Hub is only used inside your home, you hardly need this.
+
+What it shows:
+
+- **Who**: IP address, country or region, network owner, reverse DNS name, whether the address is on a threat list, and the software it claims to be (`User-Agent`)
+- **What**: tried passwords, used a wrong key, asked for pages this Hub does not have, or tried to read data that needs a sign-in, with the list of places
+- **Result**: whether the same source signed in successfully afterwards. A source that had the right password and was stopped by two-step sign-in is shown as the most serious
+
+Good to know:
+
+- Only requests the Hub refused are recorded. Someone who merely opened the sign-in page is not listed.
+- It shows the network a request came from, not the person. The software name can be faked.
+- Requests refused by a firewall or proxy in front of the Hub, and requests to the MCP server, which is a separate process, do not appear. Nor do refused realtime connections (Socket.IO); those are in the audit log.
+- Behind a reverse proxy, every source has the proxy's address unless `EGRESSVIEW_TRUST_PROXY` above is set.
+- Sources that were signed in during the last 30 days are listed separately, because an expired sign-in is refused too.
+- Unlike in the audit log, the source's IP address is kept as it is, for 90 days, in the Hub's database, and so also in its backups. Passwords, keys, anything after the `?` of a URL, and request bodies are not kept.
+- Opening the list looks up the public addresses on it with the same outside services as destinations (ip-api.com, RDAP and reverse DNS). Nothing is looked up in offline mode.

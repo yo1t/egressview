@@ -25,6 +25,7 @@ const volumeChangesRoutes = require('./routes/volume-changes');
 const notificationMuteRoutes = require('./routes/notification-mutes');
 const recentAppTrafficRoutes = require('./routes/recent-app-traffic');
 const appDestinationsRoutes = require('./routes/app-destinations');
+const hubAccessRoutes = require('./routes/hub-access');
 const beaconsRoutes = require('./routes/beacons');
 const routerRoutes = require('./routes/routers');
 const manualThreatRoutes = require('./routes/manual-threat');
@@ -137,6 +138,8 @@ function configureHttpApp(app, {
   app.set('trust proxy', createTrustProxy());
   app.use(createRequestContextMiddleware({ logger }));
   app.use(createSlowRequestLogger());
+  // Before the rate limit, so that the requests it refuses are counted too.
+  if (routeCtx.hubAccess) app.use(routeCtx.hubAccess.middleware);
   app.use(createGlobalRateLimit());
 
   app.use((req, res, next) => {
@@ -318,6 +321,7 @@ function configureHttpApp(app, {
   if (routeCtx.dbReadWorker) app.use('/api', volumeChangesRoutes(routeCtx));
   if (routeCtx.dbReadWorker) app.use('/api', recentAppTrafficRoutes(routeCtx));
   if (routeCtx.dbReadWorker) app.use('/api', appDestinationsRoutes(routeCtx));
+  if (routeCtx.hubAccess) app.use('/api', hubAccessRoutes(routeCtx));
   app.use('/api', beaconsRoutes({
     requireAdmin,
     beacons,

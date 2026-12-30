@@ -22,6 +22,7 @@ const ENDPOINT_MODULES = [
   'app-destinations.js',
   'notification-mutes.js',
   'devices.js',
+  'hub-access.js',
   'manual-threat.js',
   'notes.js',
   'notification-log.js',

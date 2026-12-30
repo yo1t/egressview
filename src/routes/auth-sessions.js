@@ -273,6 +273,7 @@ module.exports = function authSessionRoutes(ctx) {
         // is what a leaked password looks like. The failure count stays as it
         // is, or a password-only request would clear it between guesses.
         audit(req, 'login_password_accepted');
+        res.locals.passwordAccepted = true;
         return res.status(401).json({ error: t('auth.two-step.needed'), twoStepRequired: true });
       }
       const refusal = checkSecondStep(req, clientIp, code, 'login');

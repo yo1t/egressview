@@ -38,7 +38,7 @@ const backupPruneJobSchema = z.object({ jobId: z.string().uuid() }).strict();
 module.exports = function backupRoutes(ctx) {
   const {
     requireAdmin, backup, history, runtime, devices, enrichment, beacons,
-    sessions, authAudit, apiIdentities, agentIdentities, agentIngest, io, dbWorker, dbReadWorker,
+    sessions, authAudit, apiIdentities, agentIdentities, agentIngest, hubAccess, io, dbWorker, dbReadWorker,
   } = ctx;
   const router = Router();
   let uploadInProgress = false;
@@ -57,6 +57,7 @@ module.exports = function backupRoutes(ctx) {
     apiIdentities?.closeDb();
     agentIdentities?.closeDb();
     agentIngest?.closeDb();
+    hubAccess?.closeDb();
   }
 
   function afterRestore() {
@@ -71,6 +72,7 @@ module.exports = function backupRoutes(ctx) {
     apiIdentities?.reopen();
     agentIdentities?.reopen();
     agentIngest?.reopen();
+    hubAccess?.reopen();
     dbWorker?.resume();
     dbReadWorker?.resume();
     if (io) io.disconnectSockets(true);

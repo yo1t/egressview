@@ -95,6 +95,7 @@ const APP_SCRIPT_FILES = [
   'ai-numbers.js',
   'recent-app-traffic.js',
   'notif-mutes.js',
+  'hub-access.js',
   'main.js',
 ];
 
@@ -1205,7 +1206,7 @@ describe('Server runtime invariants', () => {
       'server startup should choose one runtime DB path before initializing stores');
     // All long-lived DB connections open through the bootstrap boundary on the
     // selected runtime path (P2-30: history/migrations first, everything after).
-    assert.match(serverJs, /runDbBootstrap\(\{\s*dbPath:\s*runtimeDbPath,[\s\S]*?history,\s*sessions,\s*devices,\s*enrichment,\s*beacons,\s*authAudit,\s*apiIdentities,\s*agentIdentities,\s*agentIngest,\s*threatIntel,\s*kevCatalog,\s*exposureWatch,\s*\}\)/,
+    assert.match(serverJs, /runDbBootstrap\(\{\s*dbPath:\s*runtimeDbPath,[\s\S]*?history,\s*sessions,\s*devices,\s*enrichment,\s*beacons,\s*authAudit,\s*apiIdentities,\s*agentIdentities,\s*agentIngest,\s*threatIntel,\s*kevCatalog,\s*exposureWatch,\s*hubAccess,\s*\}\)/,
       'server startup should open every SQLite-backed store via runDbBootstrap on the runtime DB path');
     const bootstrapJs = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'db-bootstrap.js'), 'utf8');
     for (const call of [

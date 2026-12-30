@@ -13,6 +13,7 @@ const { Readable, Writable } = require('node:stream');
 const express = require('express');
 
 const authSessionRoutes = require('../../src/routes/auth-sessions');
+const { createHubAccess } = require('../../src/hub-access');
 const { codeForStep, STEP_SECONDS } = require('../../src/two-step');
 
 function makeCtx(overrides = {}) {
@@ -398,6 +399,21 @@ describe('auth-sessions: 2段階認証', () => {
     assert.equal(body.twoStepRequired, true);
     assert.equal(created.length, 0);
     assert.ok(ctx._audits.find(e => e.eventType === 'login_password_accepted'));
+  });
+
+  it('コードで止まった相手と、パスワードを間違えた相手を、Hubへのアクセスの記録で分ける', async () => {
+    const { app } = await turnedOn();
+    const store = createHubAccess();
+    store.initDb(':memory:');
+    const outer = express();
+    outer.use(store.middleware);
+    outer.use(app);
+    await req(outer, 'POST', '/api/auth/login', { body: GOOD, ip: '203.0.113.5' });
+    await req(outer, 'POST', '/api/auth/login', { body: BAD, ip: '203.0.113.6' });
+    const { visitors } = store.list({ from: 0, to: Date.now() + 1000 });
+    store.closeDb();
+    assert.deepEqual(Object.fromEntries(visitors.map(v => [v.address, v.kind])),
+      { '203.0.113.5': 'passwordOk', '203.0.113.6': 'signIn' });
   });
 
   it('パスワードが違うときは、2段階認証がオンだと教えない', async () => {

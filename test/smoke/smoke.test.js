@@ -81,6 +81,7 @@ const PHASE2_JS_FILES = [
   'ai-numbers.js',
   'recent-app-traffic.js',
   'notif-mutes.js',
+  'hub-access.js',
   'settings-two-step.js', 'qr.js',
 ];
 for (const file of PHASE2_JS_FILES) {
@@ -4137,4 +4138,83 @@ for (const viewport of [{ width: 320, height: 640 }, { width: 375, height: 812 }
     await page.screenshot({ path: `${process.env.SMOKE_SHOTS}/expo-${viewport.width}.png` });
   }
   expect(fatalErrors(errors), `Router exposure errors:\n  ${fatalErrors(errors).join('\n  ')}`).toHaveLength(0);
+});
+
+test('hub access: who probed the Hub, what they tried and whether they got in, on every width', async ({ page }) => {
+  if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
+  const now = Date.now();
+  const visitor = (address, kind, counts, more = {}) => ({
+    address, visits: 1, firstAt: now - 3_600_000, lastAt: now - 3_590_000, requests: Object.values(counts).reduce((a, b) => a + b, 0),
+    kind, counts, clients: ['Mozilla/5.0 (compatible; ExampleScanner/1.0; +https://scanner.example/about)'], knownBefore: false, signedInAt: null,
+    otherRequests: 0, paths: [{ method: 'GET', path: '/api/devices', status: 401, count: 1 }],
+    network: null, country: 'NL', city: 'Amsterdam', org: 'Example Hosting B.V.', host: 'scan-7.example.net', threat: null, ...more,
+  });
+  const asked = [];
+  await page.route(/\/api\/hub-access\?/, route => {
+    const query = new URL(route.request().url()).searchParams;
+    asked.push(Math.round((Number(query.get('to')) - Number(query.get('from'))) / 86_400_000));
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({
+      total: 4, known: 1, requests: 71, summary: {}, cut: false, notRecorded: 0, behindUnknownProxy: false, retentionDays: 90, lookingUp: false,
+      visitors: [
+        visitor('203.0.113.24', 'signIn', { signIn: 6 }, { signedInAt: now - 3_000_000, paths: [{ method: 'POST', path: '/api/auth/login', status: 401, count: 6 }] }),
+        visitor('2001:db8:85a3:1234:5678:8a2e:370:7334', 'missing', { missing: 41 }, {
+          threat: { source: 'Spamhaus DROP', tag: null }, otherRequests: 39,
+          paths: [{ method: 'GET', path: '/<img src=x onerror=alert(1)>', status: 404, count: 1 }, { method: 'GET', path: '/wp-login.php', status: 404, count: 1 }],
+        }),
+        visitor('198.51.100.9', 'read', { read: 18, other: 2 }, { country: 'US', city: null, org: 'Example Cloud, Inc.', host: null }),
+        visitor('192.0.2.61', 'credential', { credential: 4 }, { clients: [], country: null, city: null, org: null, host: null }),
+        visitor('192.168.1.20', 'read', { read: 3 }, { knownBefore: true, network: 'LAN' }),
+      ],
+    }) });
+  });
+  await authPage(page);
+  await page.locator('#btn-notif-log').click();
+  await expect(page.locator('#hub-access-badge')).toHaveText('4');
+  await expect(page.locator('#notif-log-table')).toBeVisible();
+  await page.locator('#notif-log-part-access').click();
+  await expect(page.locator('#notif-log-table')).toBeHidden();
+  const panel = page.locator('#hub-access');
+  await expect(panel.locator('.hub-access-card:visible')).toHaveCount(4);
+  await expect(panel.locator('.hub-access-card').first()).toHaveClass(/is-alarming/);
+  await expect(panel.locator('.hub-access-card').first()).toContainText('同じ接続元からサインインに成功しています');
+  const scanner = panel.locator('.hub-access-card').nth(1);
+  await expect(scanner).toContainText('オランダ / Amsterdam');
+  await expect(scanner).toContainText('Example Hosting B.V.');
+  await expect(scanner).toContainText('脅威リストに載っています');
+  await scanner.locator('summary').click();
+  await expect(scanner).toContainText('/<img src=x onerror=alert(1)>');
+  await expect(scanner.locator('img')).toHaveCount(0);
+  for (const [width, height] of [[1440, 900], [667, 375], [375, 812], [320, 640]]) {
+    await page.setViewportSize({ width, height });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `page overflow at ${width}px`).toBeLessThanOrEqual(0);
+    expect(await panel.evaluate(el => el.scrollWidth - el.clientWidth), `panel overflow at ${width}px`).toBeLessThanOrEqual(0);
+    for (const target of await panel.locator('button:visible, summary:visible').all()) {
+      expect((await target.boundingBox()).height).toBeGreaterThanOrEqual(43.5);
+    }
+    if (process.env.AI_NUMBER_SHOTS) await page.screenshot({ path: `${process.env.AI_NUMBER_SHOTS}/access-${width}.png` });
+  }
+  await panel.locator('[data-days="30"]').focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => asked.at(-1)).toBe(30);
+  await expect(panel.locator('[data-days="30"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(panel.locator('[data-days="30"]')).toBeFocused();
+  await page.locator('#notif-log-part-log').click();
+  await expect(page.locator('#notif-log-table')).toBeVisible();
+  await expect(panel).toBeHidden();
+});
+
+test('hub access: a refused request is recorded, and someone without the permission is not offered the list', async ({ page, request }) => {
+  if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
+  const path = `/looking-for-${Date.now()}.php`;
+  expect((await request.get(`${BASE}${path}?token=not-kept`)).status()).toBe(404);
+  const answer = await request.get(`${BASE}/api/hub-access?from=${Date.now() - 60_000}&to=${Date.now() + 1000}`, { headers: { 'X-Admin-Token': TOKEN } });
+  const body = await answer.json();
+  expect(body.visitors.flatMap(entry => entry.paths.map(item => item.path))).toContain(path);
+  expect(JSON.stringify(body)).not.toContain('not-kept');
+
+  await page.route(/\/api\/hub-access\?/, route => route.fulfill({ status: 403, contentType: 'application/json', body: '{"error":"Permission denied"}' }));
+  await authPage(page);
+  await page.locator('#btn-notif-log').click();
+  await expect(page.locator('#notif-log-table')).toBeVisible();
+  await expect(page.locator('#notif-log-parts')).toBeHidden();
 });

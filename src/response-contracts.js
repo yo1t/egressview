@@ -107,6 +107,25 @@ function createRegistry() {
     events: z.array(auditEvent).max(BOUNDED_ARRAY_LIMIT),
   }).loose());
 
+  // GET /api/hub-access -- who tried this Hub without being signed in.
+  registry.declare('GET /api/hub-access', 200, z.object({
+    total: z.number(), known: z.number(), requests: z.number(),
+    summary: z.record(z.string(), z.number()), cut: z.boolean(), notRecorded: z.number(),
+    behindUnknownProxy: z.boolean(), retentionDays: z.number(), lookingUp: z.boolean(),
+    visitors: z.array(z.object({
+      address: z.string(), visits: z.number(), firstAt: z.number(), lastAt: z.number(), requests: z.number(),
+      kind: z.enum(['passwordOk', 'signIn', 'credential', 'missing', 'read', 'limited', 'other']),
+      counts: z.record(z.string(), z.number()), clients: z.array(z.string()).max(3),
+      knownBefore: z.boolean(), signedInAt: z.number().nullable(), otherRequests: z.number(),
+      paths: z.array(z.object({
+        method: z.string(), path: z.string(), status: z.number(), count: z.number(),
+      }).strict()).max(30),
+      network: z.string().nullable(), country: z.string().nullable(), city: z.string().nullable(),
+      org: z.string().nullable(), host: z.string().nullable(),
+      threat: z.object({ source: z.string(), tag: z.string().nullable() }).strict().nullable(),
+    }).strict()).max(100),
+  }).strict());
+
   // GET /api/auth/sessions -- browser sessions for one Hub. `listSessions`
   // returns what is held in memory; a Hub with more than 500 live sessions has
   // a different problem than this contract.
