@@ -166,7 +166,7 @@ describe('hub-access: 受け取りと一覧', () => {
     try {
       const from = { 'X-Forwarded-For': '203.0.113.5', 'User-Agent': 'probe/1.0' };
       await call('/.git/config?token=hidden-value', from);
-      await call('/api/auth/login', { ...from, 'Content-Type': 'application/json' }, { method: 'POST', body: '{"password":"tried-value"}' });
+      await call('/api/auth/login', { ...from, 'Content-Type': 'application/json' }, { method: 'POST', body: '{"password":"tried-value"}' }); // pragma: allowlist secret
       await call('/x', { 'X-Forwarded-For': '192.0.2.99' });
       const response = await call(`/api/hub-access?from=0&to=${Date.now() + 1000}`, { 'X-Forwarded-For': '198.51.100.7' });
       const body = await response.json();
