@@ -145,6 +145,7 @@ function makeHarness({ logs = [], apiFetch = null } = {}) {
     // The status above the log has its own module and test (smoke).
     loadVulnWatchStatus: () => {},
     loadNotifMutes: () => {},
+    loadHubAccess: () => {},
     muteButton: () => null,
     apiFetch: apiFetch || (async () => ({ ok: true, json: async () => ({ logs }) })),
   };

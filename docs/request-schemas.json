@@ -6378,6 +6378,229 @@
         ]
       }
     },
+    "GET /api/hub-access": {
+      "200": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer"
+          },
+          "known": {
+            "type": "integer"
+          },
+          "requests": {
+            "type": "integer"
+          },
+          "summary": {
+            "type": "object",
+            "properties": {
+              "passwordOk": {
+                "type": "integer"
+              },
+              "signIn": {
+                "type": "integer"
+              },
+              "credential": {
+                "type": "integer"
+              },
+              "missing": {
+                "type": "integer"
+              },
+              "read": {
+                "type": "integer"
+              },
+              "limited": {
+                "type": "integer"
+              },
+              "other": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "credential",
+              "limited",
+              "missing",
+              "other",
+              "passwordOk",
+              "read",
+              "signIn"
+            ]
+          },
+          "cut": {
+            "type": "boolean"
+          },
+          "notRecorded": {
+            "type": "integer"
+          },
+          "behindUnknownProxy": {
+            "type": "boolean"
+          },
+          "retentionDays": {
+            "type": "integer"
+          },
+          "visitors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "address": {
+                  "type": "string"
+                },
+                "visits": {
+                  "type": "integer"
+                },
+                "firstAt": {
+                  "type": "integer"
+                },
+                "lastAt": {
+                  "type": "integer"
+                },
+                "requests": {
+                  "type": "integer"
+                },
+                "counts": {
+                  "type": "object",
+                  "properties": {
+                    "missing": {
+                      "type": "integer"
+                    },
+                    "signIn": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "missing"
+                  ]
+                },
+                "clients": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "knownBefore": {
+                  "type": "boolean"
+                },
+                "signedInAt": {
+                  "type": "null"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "paths": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "method": {
+                        "type": "string"
+                      },
+                      "path": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "integer"
+                      },
+                      "count": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "count",
+                      "method",
+                      "path",
+                      "status"
+                    ]
+                  }
+                },
+                "otherRequests": {
+                  "type": "integer"
+                },
+                "network": {
+                  "type": "null"
+                },
+                "country": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "city": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "org": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "host": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "threat": {
+                  "type": [
+                    "null",
+                    "object"
+                  ]
+                }
+              },
+              "required": [
+                "address",
+                "city",
+                "clients",
+                "country",
+                "counts",
+                "firstAt",
+                "host",
+                "kind",
+                "knownBefore",
+                "lastAt",
+                "network",
+                "org",
+                "otherRequests",
+                "paths",
+                "requests",
+                "signedInAt",
+                "threat",
+                "visits"
+              ]
+            }
+          },
+          "lookingUp": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "behindUnknownProxy",
+          "cut",
+          "known",
+          "lookingUp",
+          "notRecorded",
+          "requests",
+          "retentionDays",
+          "summary",
+          "total",
+          "visitors"
+        ]
+      },
+      "400": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ]
+      }
+    },
     "GET /api/notes": {
       "200": {
         "type": "object",

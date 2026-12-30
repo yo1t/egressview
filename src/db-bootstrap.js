@@ -15,12 +15,12 @@
  *   dbPath: string,
  *   sourceRouterMap?: { yamaha: string, cisco: string },
  *   history, sessions, devices, enrichment, beacons, authAudit, apiIdentities,
- *   agentIdentities, agentIngest, threatIntel, kevCatalog, exposureWatch,
+ *   agentIdentities, agentIngest, threatIntel, kevCatalog, exposureWatch, hubAccess,
  * }} deps
  */
 function runDbBootstrap({
   dbPath, sourceRouterMap, onProgress, history, sessions, devices, enrichment, beacons, authAudit,
-  apiIdentities, agentIdentities, agentIngest, threatIntel, kevCatalog, exposureWatch,
+  apiIdentities, agentIdentities, agentIngest, threatIntel, kevCatalog, exposureWatch, hubAccess,
 }) {
   // 1. history first: runs the versioned migrations (with the P2-33
   //    fail-closed backup). Throws on failure — nothing below runs.
@@ -49,6 +49,8 @@ function runDbBootstrap({
   // What each router's settings left open when last read, so an entrance
   // opened while this Hub was stopped is noticed (P3-207).
   if (exposureWatch) exposureWatch.initDb(dbPath);
+  // Who tried this Hub without being signed in.
+  if (hubAccess) hubAccess.initDb(dbPath);
   return { staleEnrichmentIps: enrichResult?.staleIps || [] };
 }
 

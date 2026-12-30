@@ -12900,6 +12900,278 @@
         }
       }
     },
+    "/api/hub-access": {
+      "get": {
+        "summary": "GET /api/hub-access",
+        "description": "Requires `audit.read`. The request body is not described here.",
+        "security": [
+          {
+            "sessionCookie": [
+              "audit.read"
+            ]
+          },
+          {
+            "apiToken": [
+              "audit.read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Declared by the server, and checked in CI.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "total": {
+                      "type": "number"
+                    },
+                    "known": {
+                      "type": "number"
+                    },
+                    "requests": {
+                      "type": "number"
+                    },
+                    "summary": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "type": "number"
+                      }
+                    },
+                    "cut": {
+                      "type": "boolean"
+                    },
+                    "notRecorded": {
+                      "type": "number"
+                    },
+                    "behindUnknownProxy": {
+                      "type": "boolean"
+                    },
+                    "retentionDays": {
+                      "type": "number"
+                    },
+                    "lookingUp": {
+                      "type": "boolean"
+                    },
+                    "visitors": {
+                      "maxItems": 100,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "address": {
+                            "type": "string"
+                          },
+                          "visits": {
+                            "type": "number"
+                          },
+                          "firstAt": {
+                            "type": "number"
+                          },
+                          "lastAt": {
+                            "type": "number"
+                          },
+                          "requests": {
+                            "type": "number"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "passwordOk",
+                              "signIn",
+                              "credential",
+                              "missing",
+                              "read",
+                              "limited",
+                              "other"
+                            ]
+                          },
+                          "counts": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {
+                              "type": "number"
+                            }
+                          },
+                          "clients": {
+                            "maxItems": 3,
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "knownBefore": {
+                            "type": "boolean"
+                          },
+                          "signedInAt": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "otherRequests": {
+                            "type": "number"
+                          },
+                          "paths": {
+                            "maxItems": 30,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "method": {
+                                  "type": "string"
+                                },
+                                "path": {
+                                  "type": "string"
+                                },
+                                "status": {
+                                  "type": "number"
+                                },
+                                "count": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "method",
+                                "path",
+                                "status",
+                                "count"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "network": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "country": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "city": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "org": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "host": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "threat": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "source": {
+                                    "type": "string"
+                                  },
+                                  "tag": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "source",
+                                  "tag"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "address",
+                          "visits",
+                          "firstAt",
+                          "lastAt",
+                          "requests",
+                          "kind",
+                          "counts",
+                          "clients",
+                          "knownBefore",
+                          "signedInAt",
+                          "otherRequests",
+                          "paths",
+                          "network",
+                          "country",
+                          "city",
+                          "org",
+                          "host",
+                          "threat"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "total",
+                    "known",
+                    "requests",
+                    "summary",
+                    "cut",
+                    "notRecorded",
+                    "behindUnknownProxy",
+                    "retentionDays",
+                    "lookingUp",
+                    "visitors"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Observed under test. Shape observed under test, not a guarantee: responses are not validated on the way out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "x-observed": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No usable credential."
+          },
+          "403": {
+            "description": "Authenticated, but not permitted."
+          }
+        }
+      }
+    },
     "/api/login": {
       "post": {
         "summary": "POST /api/login",
@@ -16551,6 +16823,7 @@
       "GET /api/daily-changes",
       "GET /api/device-destinations",
       "GET /api/devices",
+      "GET /api/hub-access",
       "GET /api/notes",
       "GET /api/notification-mutes",
       "GET /api/notification-mutes/candidate",

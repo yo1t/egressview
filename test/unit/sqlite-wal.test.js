@@ -80,6 +80,7 @@ describe('書き戻しを専用スレッドに任せている間は、どの接�
     for (const [name, original] of originals) {
       Database.prototype[name] = function (...args) { opened.add(this); return original.apply(this, args); };
     }
+    const hubAccess = require('../../src/hub-access').createHubAccess();
     try {
       require('../../src/agent-identities').setPepper('t'.repeat(64));
       runDbBootstrap({
@@ -96,14 +97,16 @@ describe('書き戻しを専用スレッドに任せている間は、どの接�
         threatIntel: require('../../src/threat-intel'),
         kevCatalog: require('../../src/kev-catalog'),
         exposureWatch: createExposureWatch({}),
+        hubAccess,
       });
       setAutoCheckpoint(false);
       const live = [...opened].filter(db => db.open && db.name === dbPath && !db.readonly);
-      assert.ok(live.length >= 12, `開いた接続が少なすぎる: ${live.length}`);
+      assert.ok(live.length >= 13, `開いた接続が少なすぎる: ${live.length}`);
       assert.deepEqual(live.map(db => db.pragma('wal_autocheckpoint', { simple: true })), live.map(() => 0));
       assert.deepEqual(live.map(db => db.pragma('journal_size_limit', { simple: true })),
         live.map(() => WAL_SIZE_LIMIT_BYTES));
     } finally {
+      hubAccess.closeDb();
       for (const [name, original] of originals) Database.prototype[name] = original;
       setAutoCheckpoint(true);
       for (const db of opened) if (db.open) db.close();

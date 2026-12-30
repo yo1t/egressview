@@ -1475,6 +1475,12 @@
 
   <!-- ── Notification Log View ─────────────────────────────────────────── -->
   <div id="notif-log-container" class="activity-view">
+    <!-- Two lists in one tab: what the Hub detected, and who tried the Hub itself -->
+    <div id="notif-log-parts" class="notif-log-parts" role="group" aria-label="表示する一覧" hidden>
+      <button type="button" id="notif-log-part-log" aria-pressed="true" data-i18n="access.part.log">検出ログ</button>
+      <button type="button" id="notif-log-part-access" aria-pressed="false"><span data-i18n="access.part.access">Hubへのアクセス</span> <span id="hub-access-badge" class="notif-log-badge" hidden></span></button>
+    </div>
+    <section id="hub-access" class="hub-access" aria-labelledby="hub-access-title" hidden></section>
     <section class="vuln-watch-status" id="vuln-watch-status" aria-live="polite" hidden></section>
     <!-- Slack messages asked not to come for a while -->
     <details id="notif-mutes" class="notif-mutes" hidden>

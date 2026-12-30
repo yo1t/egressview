@@ -153,6 +153,7 @@ function prune(retentionDays = DEFAULT_RETENTION_DAYS) {
 
 module.exports = {
   append,
+  fingerprint: sha256,
   assertWritable,
   closeDb,
   health,

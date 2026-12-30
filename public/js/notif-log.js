@@ -6,6 +6,7 @@ import { apiFetch } from './auth-socket.js?v=__ASSET_VERSION__';
 import { appendDisplayScope } from './display-scope.js?v=__ASSET_VERSION__';
 import { nlMode } from './view-tabs.js?v=__ASSET_VERSION__';
 import { loadNotifMutes, muteButton } from './notif-mutes.js?v=__ASSET_VERSION__';
+import { loadHubAccess } from './hub-access.js?v=__ASSET_VERSION__';
 import { loadVulnWatchStatus, openingText } from './vuln-watch-status.js?v=__ASSET_VERSION__';
 
 var nlAllRows = [];
@@ -583,6 +584,7 @@ async function loadNotifLog() {
   if (!nlMode) return;
   loadVulnWatchStatus();
   loadNotifMutes();
+  loadHubAccess();
   nlSetLoading(true);
   try {
     const params = appendDisplayScope(new URLSearchParams());

@@ -191,6 +191,7 @@ All 131 implemented HTTP endpoints are listed below. **Public** means no browser
 | Authentication | `POST /api/auth/api-identities` | Protected |
 | Authentication | `POST /api/auth/api-identities/:id/revoke` | Protected |
 | Authentication | `GET /api/auth/audit-events` | Protected |
+| Authentication | `GET /api/hub-access` | Protected; `audit.read`. Sources whose requests this Hub refused without a sign-in between `from` and `to` (milliseconds): IP address, country, network owner, reverse DNS name, `User-Agent`, what was asked for, and whether the source signed in afterwards. Up to 100 sources, kept for 90 days |
 | Agent | `POST /api/agents/enrollment-tokens` | Protected; `auth.admin`, returns the code once |
 | Agent | `POST /api/agent/enrollment-requests` | Public; applies with a six-character code. **Returns no token** |
 | Agent | `POST /api/agent/enrollment-requests/claim` | Public; collects the token once, after approval |

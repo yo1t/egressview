@@ -73,6 +73,7 @@ const beaconDetector = require('./src/beacon-detector');
 const sessions       = require('./src/sessions');
 const authPassword   = require('./src/auth-password');
 const authAudit      = require('./src/auth-audit');
+const { createHubAccess } = require('./src/hub-access');
 const { createIngestAuditSummary } = require('./src/ingest-audit-summary');
 const apiIdentities  = require('./src/api-identities');
 const agentIdentities = require('./src/agent-identities');
@@ -157,6 +158,8 @@ let routerManager = null;
 const firmwareWatch = createFirmwareWatch();
 // Entrances the routers' settings leave open (P3-207).
 const exposureWatch = createExposureWatch();
+// Who tried this Hub without being signed in, for the detection log.
+const hubAccess = createHubAccess({ fingerprint: authAudit.fingerprint });
 const vulnWatch = createVulnWatch({
   kevCatalog, devices, notifier, history, logger, firmwareWatch, exposureWatch,
   dbReadWorker: { run: (op, args) => dbReadWorker.run(op, args) },
@@ -562,7 +565,7 @@ const routeCtx = {
   dnsmasqLog, inspectSyslog, dhcpdSyslog,
   runtime, notes, io, beacons, notificationMutes, sessions, authPassword,
   authAudit, authCookies, oidc, apiIdentities,
-  agentIdentities, agentIngest, requireAgent, dbWorker, dbReadWorker, historyReader,
+  agentIdentities, agentIngest, hubAccess, requireAgent, dbWorker, dbReadWorker, historyReader,
   onInboundProbes: reportInboundProbes,
   // Agent flows go through the same recording path as a router poll, so they
   // are enriched, threat-matched, and counted as device activity rather than
@@ -869,6 +872,7 @@ startStartupListener({ port: PORT, host: HOST, tlsOptions, subpath: SUBPATH }).t
     threatIntel,
     kevCatalog,
     exposureWatch,
+    hubAccess,
   });
   authAudit.setWriteStatusHandler((status) => {
     if (status.ok) healthState.clearDegraded('authentication_audit');
@@ -1002,7 +1006,7 @@ startStartupListener({ port: PORT, host: HOST, tlsOptions, subpath: SUBPATH }).t
   agentCorrelationRunner.init({ agentIngest, logger });
   agentCorrelationRunner.start();
   authAudit.prune();
-  setInterval(() => authAudit.prune(), 24 * 60 * 60 * 1000).unref();
+  setInterval(() => { authAudit.prune(); hubAccess.prune(); }, 24 * 60 * 60 * 1000).unref();
 
   // Fold the five-minute windows the timeline chart reads. Deliberately not in
   // the poll loop: that loop is where P3-112 and P3-139 both went wrong, and
@@ -1338,6 +1342,7 @@ function finishShutdown(exitCode) {
     // audit store closes, so an orderly stop loses none of it (P3-175).
     ['authAudit', () => { ingestAuditSummary.stop(); authAudit.closeDb(); }],
     ['apiIdentities', () => apiIdentities.closeDb()],
+    ['hubAccess', () => hubAccess.closeDb()],
   ]) {
     try { closeDb(); } catch (error) {
       logger.warn(`[shutdown] Could not close the ${name} database connection:`, error.message);

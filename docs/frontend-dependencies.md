@@ -71,6 +71,8 @@ entry point; imports determine evaluation order and cache-busted asset URLs.
     above the connection log (P3-216)
 22. `notif-mutes.js` — the muted Slack notifications above the detection log, and
     the sheet that mutes one; `notif-log.js` asks it for each row's button (P3-216)
+    - `hub-access.js` — who tried this Hub without being signed in, beside the
+      detection log in the same tab; `notif-log.js` loads it
 23. `main.js`
 
 `socket.io`, D3, and topojson are loaded before the app scripts.

@@ -193,6 +193,7 @@ const HTTP_ROUTE_MATRIX = Object.freeze([
   httpRoute('POST', '/api/auth/sessions/revoke-all', ACCESS.PERMISSION, [R.AUTH_ADMIN]),
 
   httpRoute('GET', '/api/auth/audit-events', ACCESS.PERMISSION, [R.AUDIT_READ]),
+  httpRoute('GET', '/api/hub-access', ACCESS.PERMISSION, [R.AUDIT_READ]),
   httpRoute('GET', '/api/ai/notification-events', ACCESS.PERMISSION, [R.AUDIT_READ]),
 ]);
 
