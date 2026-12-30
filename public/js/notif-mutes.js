@@ -56,10 +56,12 @@ function whatText(subject) {
   return scan ? `${program} · ${t(scan)}` : program;
 }
 
+const computerName = computer => (computer.name || t('notif-mute.computer')).replace(/\.local$/, '');
+
 /** What becomes of the notices on the Agent's computer, when it shares its mutes. */
 function computerText({ madeOn, computer }) {
   if (!computer) return '';
-  const name = computer.name || t('notif-mute.computer');
+  const name = computerName(computer);
   if (madeOn === 'agent') return tVars('notif-mute.madeThere', { name });
   return tVars(computer.stops ? 'notif-mute.alsoThere' : 'notif-mute.notThere', { name });
 }
@@ -206,7 +208,7 @@ async function openSheet(row, returnTo) {
     // The usual line says that Agents are muted on their own computers.
     sheetElement('about').hidden = !!computer;
     sheetElement('computer').textContent = computer
-      ? tVars(computer.stops ? 'notif-mute.sheet.alsoThere' : 'notif-mute.sheet.notThere', { name: computer.name || t('notif-mute.computer') }) : '';
+      ? tVars(computer.stops ? 'notif-mute.sheet.alsoThere' : 'notif-mute.sheet.notThere', { name: computerName(computer) }) : '';
     sheetElement('save').disabled = false;
   } catch {
     if (sheet !== opened) return;

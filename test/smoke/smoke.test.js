@@ -1715,7 +1715,7 @@ test('muted Slack notifications: mute one from its row, see it listed, and turn 
     expiresAt: Date.now() + days * DAY, removedAt: null, held: 3, lastHeldAt: Date.now(), active: true, endedAt: null,
     madeOn: 'hub', computer: null,
   });
-  const pc = 'a-computer-with-a-rather-long-name.local';
+  const pc = 'a-computer-with-a-rather-long-name';
   let active = [
     muted('threat-1', { kind: 'threat', program: 'Example Browser', destination: 'a-rather-long-host-name.files.example.net' }),
     // Made on the computer of an Agent that shares its mutes.
