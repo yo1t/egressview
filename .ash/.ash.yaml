@@ -231,6 +231,9 @@ global_settings:
     - path: 'apps/agent-windows/src/EgressView.Agent.Core/OutboundCandidateSharer.cs'
       rule_id: 'ash.semgrep.csharp.lang.security.filesystem.unsafe-path-combine.unsafe-path-combine'
       reason: 'Same shape as ServiceStarts.cs: combines a directory with a constant file name (outbound-candidate-sharing.json). DeliveryController passes the service''s own data directory under Program Files; tests pass a temporary directory. No user input reaches it.'
+    - path: 'apps/agent-windows/src/EgressView.Agent.Core/NotificationMuteSharer.cs'
+      rule_id: 'ash.semgrep.csharp.lang.security.filesystem.unsafe-path-combine.unsafe-path-combine'
+      reason: 'Same shape as ServiceStarts.cs: combines a directory with a constant file name (notification-mute-sharing.json). MuteSharingController passes the service''s own data directory under Program Files; tests pass a temporary directory. No user input reaches it.'
 
   # Inline pragmas also used for detect-secrets:
   # server.js: // pragma: allowlist secret
