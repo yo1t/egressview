@@ -13555,6 +13555,12 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "product": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
                                 }
                               },
                               "required": [
@@ -13562,7 +13568,48 @@
                                 "path",
                                 "status",
                                 "count",
-                                "aim"
+                                "aim",
+                                "product"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "vulnerabilities": {
+                            "maxItems": 10,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "product": {
+                                  "type": "string"
+                                },
+                                "entrance": {
+                                  "type": "boolean"
+                                },
+                                "count": {
+                                  "type": "number"
+                                },
+                                "kev": {
+                                  "type": "boolean"
+                                },
+                                "cves": {
+                                  "maxItems": 3,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "cveCount": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "product",
+                                "entrance",
+                                "count",
+                                "kev",
+                                "cves",
+                                "cveCount"
                               ],
                               "additionalProperties": false
                             }
@@ -13675,6 +13722,7 @@
                           "signedInAt",
                           "otherRequests",
                           "paths",
+                          "vulnerabilities",
                           "aims",
                           "network",
                           "country",

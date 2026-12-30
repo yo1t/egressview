@@ -3,10 +3,14 @@
 // What a refused request was looking for, as far as its address tells.
 //
 // Most probes are not aimed at a vulnerability with a number: they look for
-// files left behind and for doors that many products share. So this is a short
-// table of what is being looked for, not of attacks. An address that tells
+// files left behind and for doors that many products share. So the first table
+// is of what is being looked for. The second names a vulnerability, only for an
+// address that belongs to one product. An address that tells
 // nothing stays unnamed. Worked out when the list is read, so visits recorded
 // earlier are named too, and nothing more has to be kept.
+
+// Built by scripts/build-probe-cves.py.
+const { addresses: PROBE_CVES } = require('./data/probe-cves.json');
 
 // First match wins: files that hold secrets come before the product they
 // belong to. Paths are at most 200 characters (request-context.js).
@@ -28,6 +32,9 @@ const RULES = [
   ['program', /\/[\w.-]{1,64}\.(?:php\d?|phtml|aspx?|jsp)$/],
 ];
 
+// Named for what the file holds, whichever product it was left behind by.
+const FILES = new Set(['keys', 'source', 'backup', 'config', 'apiDocs', 'hub']);
+
 const AIMS = ['hub', ...RULES.map(([id]) => id)];
 
 /**
@@ -44,4 +51,23 @@ function aimOf(path, status) {
   return rule ? rule[0] : null;
 }
 
-module.exports = { aimOf, AIMS };
+/**
+ * The product and vulnerabilities an address is known for, or null. The same
+ * address is not proof of an attack: what tells may be in the query string or
+ * the body, which are not kept.
+ *
+ * `entrance` means the address only shows whether the product is there.
+ *
+ * @param {string} path without the query string
+ * @param {string|null} aim what aimOf() said
+ * @returns {{product: string, cves: string[], entrance: boolean}|null}
+ */
+function vulnerabilityOf(path, aim) {
+  if (FILES.has(aim)) return null;
+  const known = path.replace(/\/{2,}/g, '/').toLowerCase();
+  if (!Object.hasOwn(PROBE_CVES, known)) return null;
+  const [product, cves, entrance] = PROBE_CVES[known];
+  return { product, cves, entrance: entrance === 1 };
+}
+
+module.exports = { aimOf, vulnerabilityOf, AIMS };

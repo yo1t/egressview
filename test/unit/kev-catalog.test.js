@@ -32,6 +32,12 @@ describe('kev-catalog', () => {
     assert.throws(() => kev.parseCatalog(catalog(5)), /only 5/);
   });
 
+  it('渡したCVE番号のうち、一覧にあるものだけを返す', () => {
+    assert.equal(kev.knownAmong([]).size, 0);
+    kev.storeCatalog(kev.parseCatalog(catalog(120)), 1000);
+    assert.deepEqual([...kev.knownAmong(['CVE-2020-10003', 'CVE-1999-0001', 'CVE-2020-10003'])], ['CVE-2020-10003']);
+  });
+
   it('CVE番号の形でない行やメーカー名の無い行は捨てる', () => {
     const parsed = kev.parseCatalog(catalog(100, [
       { cveID: 'not-a-cve', vendorProject: 'X', product: 'Y' },

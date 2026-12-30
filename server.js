@@ -575,7 +575,7 @@ const routeCtx = {
   dnsmasqLog, inspectSyslog, dhcpdSyslog,
   runtime, notes, io, beacons, notificationMutes, agentNotificationMutes, sessions, authPassword,
   authAudit, authCookies, oidc, apiIdentities,
-  agentIdentities, agentIngest, hubAccess, requireAgent, dbWorker, dbReadWorker, historyReader,
+  agentIdentities, agentIngest, hubAccess, kevCatalog, requireAgent, dbWorker, dbReadWorker, historyReader,
   onInboundProbes: reportInboundProbes,
   // Agent flows go through the same recording path as a router poll, so they
   // are enriched, threat-matched, and counted as device activity rather than

@@ -207,6 +207,12 @@ function findEntries({ vendorTest = () => true, productTest = () => true, limit 
   return out;
 }
 
+/** Which of these CVE numbers are in the catalogue: known to be exploited. */
+function knownAmong(cves) {
+  if (!db || !cves.length) return new Set();
+  return new Set(db.prepare('SELECT cveID FROM kev_catalog WHERE cveID IN (SELECT value FROM json_each(?))').pluck().all(JSON.stringify([...new Set(cves)])));
+}
+
 function getStats() {
   return { ...state, url: KEV_URL };
 }
@@ -231,6 +237,7 @@ module.exports = {
   needsRefresh,
   refresh,
   findEntries,
+  knownAmong,
   getStats,
   _setHttp,
   _resetForTest,

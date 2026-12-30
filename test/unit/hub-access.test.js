@@ -54,7 +54,7 @@ describe('hub-access: 訪問の記録', () => {
     const { visitors, total, requests } = all();
     assert.deepEqual([total, requests, visitors.length, visitors[0].visits, visitors[0].requests], [1, 3, 1, 2, 3]);
     assert.deepEqual([visitors[0].firstAt, visitors[0].lastAt], [T0, clock.at]);
-    assert.deepEqual(visitors[0].paths[0], { method: 'GET', path: '/api/notes', status: 401, count: 2, aim: 'hub' });
+    assert.deepEqual(visitors[0].paths[0], { method: 'GET', path: '/api/notes', status: 401, count: 2, aim: 'hub', product: null });
   });
 
   it('書いたあとに続いた訪問を、二重に数えない', () => {
@@ -85,6 +85,17 @@ describe('hub-access: 訪問の記録', () => {
     const [visitor] = all().visitors;
     assert.equal(visitor.paths.length, MAX_PATHS);
     assert.deepEqual(visitor.aims, [{ id: 'config', count: 40 }, { id: 'source', count: 1 }]);
+  });
+
+  it('狙った可能性のある脆弱性を製品ごとにまとめ、入口を見ただけのものと分ける', () => {
+    const { hit, all } = make();
+    const missing = { kind: 'missing', status: 404 };
+    hit('203.0.113.5', '/vendor/phpunit/phpunit/src/Util/PHP/eval-stdin.php', missing);
+    hit('203.0.113.5', '/vendor/phpunit/phpunit/src/Util/PHP/eval-stdin.php', missing);
+    hit('203.0.113.5', '/remote/login', missing); hit('203.0.113.5', '/.env', missing);
+    const [visitor] = all().visitors;
+    assert.deepEqual(visitor.vulnerabilities.map(entry => [entry.product, entry.entrance, entry.count]).sort(), [['Fortinet FortiOS', true, 1], ['PHPUnit', false, 2]]);
+    assert.equal(visitor.paths.find(entry => entry.path === '/.env').product, null);
   });
 
   it('前からサインインしている接続元は分け、件数にも入れない', () => {
@@ -159,6 +170,7 @@ describe('hub-access: 受け取りと一覧', () => {
     const expires = Date.now() + DAY;
     app.use('/api', hubAccessRoutes({
       requireAdmin: (req, _res, next) => { req.actor = 'session:1'; next(); }, hubAccess: store,
+      kevCatalog: { knownAmong: cves => new Set(cves.filter(cve => cve === 'CVE-2017-9841')) },
       threatIntel: { matchThreatIntel: address => (address === '203.0.113.5' ? { source: 'Spamhaus DROP' } : null) },
       enrichment: {
         getGeoCache: cache({ '203.0.113.5': { countryCode: 'NL', city: 'Amsterdam', expires } }),
@@ -180,6 +192,8 @@ describe('hub-access: 受け取りと一覧', () => {
       const from = { 'X-Forwarded-For': '203.0.113.5', 'User-Agent': 'probe/1.0' };
       await call('/.git/config?token=hidden-value', from);
       await call('/api/auth/login', { ...from, 'Content-Type': 'application/json' }, { method: 'POST', body: '{"password":"tried-value"}' }); // pragma: allowlist secret
+      await call('/remote/login', from);
+      await call('/vendor/phpunit/phpunit/src/Util/PHP/eval-stdin.php', from);
       await call('/x', { 'X-Forwarded-For': '192.0.2.99' });
       const response = await call(`/api/hub-access?from=0&to=${Date.now() + 1000}`, { 'X-Forwarded-For': '198.51.100.7' });
       const body = await response.json();
@@ -188,8 +202,10 @@ describe('hub-access: 受け取りと一覧', () => {
       const visitor = body.visitors.find(entry => entry.address === '203.0.113.5');
       assert.deepEqual([visitor.kind, visitor.country, visitor.city, visitor.org, visitor.host, visitor.clients, visitor.threat],
         ['signIn', 'NL', 'Amsterdam', 'Example Hosting', 'scan.example', ['probe/1.0'], { source: 'Spamhaus DROP', tag: null }]);
-      assert.deepEqual(visitor.paths.map(entry => entry.path).sort(), ['/.git/config', '/api/auth/login']);
-      assert.deepEqual(visitor.aims.map(entry => entry.id).sort(), ['hub', 'source']);
+      assert.deepEqual(visitor.paths.map(entry => entry.path).sort(), ['/.git/config', '/api/auth/login', '/remote/login', '/vendor/phpunit/phpunit/src/Util/PHP/eval-stdin.php']);
+      assert.deepEqual(visitor.vulnerabilities.map(entry => [entry.product, entry.kev, entry.entrance, entry.cves]),
+        [['PHPUnit', true, false, ['CVE-2017-9841']], ['Fortinet FortiOS', false, true, ['CVE-2015-1880']]]);
+      assert.deepEqual(visitor.aims.map(entry => entry.id).sort(), ['hub', 'program', 'source', 'vpn']);
       assert.doesNotMatch(JSON.stringify(body), /hidden-value|tried-value/);
       assert.equal(asked.includes('203.0.113.5'), false, '分かっている接続元は調べ直さない');
     } finally { close(); }

@@ -67,8 +67,26 @@ function whoRows(visitor) {
 }
 
 function aimParts(visitor) {
-  if (!visitor.aims.length) return [];
+  if (!visitor.aims.length && !visitor.vulnerabilities.length) return [];
   const list = element('ul', '', 'hub-access-aims');
+  for (const { product, entrance, count, kev, cves, cveCount } of visitor.vulnerabilities.slice(0, AIMS_SHOWN)) {
+    const item = element('li', '', entrance ? '' : 'is-attack');
+    const head = element('div');
+    const name = element('strong', product);
+    if (kev && !entrance) name.append(element('span', t('access.vuln.kev'), 'daily-changes-chip is-serious'));
+    head.append(name, element('small', tVars('access.path.count', { n: number(count) })));
+    const numbers = element('small', '', 'hub-access-cves');
+    for (const cve of cves) {
+      const link = element('a', cve);
+      link.href = `https://nvd.nist.gov/vuln/detail/${encodeURIComponent(cve)}`;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      numbers.append(link);
+    }
+    if (cveCount > cves.length) numbers.append(tVars('access.vuln.more', { n: number(cveCount - cves.length) }));
+    item.append(head, element('small', t(entrance ? 'access.vuln.entrance' : 'access.vuln.attack')), numbers);
+    list.append(item);
+  }
   for (const { id, count } of visitor.aims.slice(0, AIMS_SHOWN)) {
     const item = element('li');
     const head = element('div');
@@ -76,7 +94,10 @@ function aimParts(visitor) {
     item.append(head, element('small', t(`access.aim.${id}.note`)));
     list.append(item);
   }
-  const rest = visitor.aims.slice(AIMS_SHOWN).map(({ id }) => t(`access.aim.${id}`));
+  const rest = [
+    ...visitor.vulnerabilities.slice(AIMS_SHOWN).map(({ product }) => product),
+    ...visitor.aims.slice(AIMS_SHOWN).map(({ id }) => t(`access.aim.${id}`)),
+  ];
   return [
     element('h4', t('access.aims'), 'hub-access-aims-title'), list,
     ...(rest.length ? [element('small', tVars('access.aims.rest', { names: rest.join(t('access.aims.join')) }), 'hub-access-aims-rest')] : []),
@@ -92,10 +113,10 @@ function pathList(visitor) {
   });
   details.append(element('summary', tVars('access.paths', { n: number(visitor.paths.length) })));
   const list = element('ul');
-  for (const { method, path, status, count, aim } of visitor.paths) {
+  for (const { method, path, status, count, aim, product } of visitor.paths) {
     const item = element('li');
     item.append(element('code', `${method} ${path}`), element('span', ` → ${status}  ${tVars('access.path.count', { n: number(count) })}`));
-    if (aim) item.append(element('span', t(`access.aim.${aim}`), 'hub-access-aim-tag'));
+    if (product || aim) item.append(element('span', product || t(`access.aim.${aim}`), 'hub-access-aim-tag'));
     list.append(item);
   }
   if (visitor.otherRequests) list.append(element('li', tVars('access.path.rest', { n: number(visitor.otherRequests) })));
@@ -146,6 +167,7 @@ function resultParts() {
   const known = result.visitors.filter(visitor => visitor.knownBefore);
   const entered = strangers.filter(visitor => visitor.signedInAt).length;
   const guessed = strangers.filter(visitor => SERIOUS.has(visitor.kind)).length;
+  const attacked = strangers.filter(visitor => visitor.vulnerabilities.some(entry => entry.kev && !entry.entrance)).length;
   const parts = [];
   if (result.behindUnknownProxy) parts.push(element('p', t('access.proxy'), 'hub-access-alarm'));
   const totals = element('div', '', 'volume-changes-totals');
@@ -155,6 +177,8 @@ function resultParts() {
       t(entered ? 'access.entered.some' : 'access.entered.noneNote'), entered > 0),
     box(t('access.guess'), guessed ? tVars('access.total.value', { n: number(guessed) }) : t('access.entered.none'),
       t(guessed ? 'access.guess.note' : 'access.guess.noteNone')),
+    box(t('access.exploited'), attacked ? tVars('access.total.value', { n: number(attacked) }) : t('access.entered.none'),
+      t(attacked ? 'access.exploited.note' : 'access.exploited.noteNone')),
   );
   parts.push(totals);
   parts.push(strangers.length ? grid(strangers) : element('p', t('access.empty'), 'daily-changes-note'));

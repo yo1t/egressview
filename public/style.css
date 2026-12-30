@@ -1184,6 +1184,11 @@
   .hub-access-aims-title { margin: 4px 0 0; font-size: 12.5px; }
   .hub-access-aims { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
   .hub-access-aims li { padding: 6px 10px; border-left: 3px solid #4b5563; border-radius: 0 6px 6px 0; background: rgba(255,255,255,0.03); line-height: 1.55; }
+  .hub-access-aims li.is-attack { border-left-color: #ef4444; }
+  .hub-access-aims strong .daily-changes-chip { margin-left: 8px; }
+  .hub-access-cves { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
+  .hub-access-cves a { display: inline-flex; align-items: center; min-height: 32px; color: #93c5fd; }
+  @media (max-width: 768px) { .hub-access-cves a { min-height: 44px; } }
   .hub-access-aims div { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 13px; }
   .hub-access-aims div small { flex: none; }
   .hub-access-aims small, .hub-access-aims-rest { color: #9ca3af; font-size: 11.5px; overflow-wrap: anywhere; }

@@ -132,6 +132,7 @@ What it shows:
 - **Who**: IP address, country or region, network owner, reverse DNS name, whether the address is on a threat list, and the software it claims to be (`User-Agent`)
 - **What**: tried passwords, used a wrong key, asked for pages this Hub does not have, or tried to read data that needs a sign-in, with the list of places
 - **What it was looking for**: settings files or keys left behind, WordPress, VPN appliances and so on, when the address tells. It means the visitor looked for them, not that this Hub has them
+- **Vulnerabilities it may have been aimed at**: the product, CVE numbers and whether exploitation is known (CISA KEV), when the address belongs to one product. This is an estimate: what tells an attack apart may be after the `?` or in the body, which the Hub does not keep. Few sources get a number, because most automated scans look for files left behind rather than for a vulnerability. The table ships with the Hub and is renewed by updating it
 - **Result**: whether the same source signed in successfully afterwards. A source that had the right password and was stopped by two-step sign-in is shown as the most serious
 
 Good to know:
