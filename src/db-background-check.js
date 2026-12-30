@@ -14,7 +14,8 @@ const SCRIPT = path.join(__dirname, 'db-check-child.js');
 function lowPriorityCommand(args, { platform = process.platform, exists = fs.existsSync } = {}) {
   if (platform === 'linux' && exists('/usr/bin/nice') && exists('/usr/bin/ionice')) {
     // nice 19: last for the CPU. ionice class 3 (idle): disk only when nothing
-    // else wants it.
+    // else wants it -- where the disk's I/O scheduler honours it. "none", usual
+    // on NVMe and on the production Hub, does not.
     return { command: '/usr/bin/nice', args: ['-n', '19', '/usr/bin/ionice', '-c', '3', process.execPath, ...args] };
   }
   return { command: process.execPath, args };
@@ -62,4 +63,34 @@ function msUntilNextHour(hour, now = new Date()) {
   return next - now;
 }
 
-module.exports = { runDatabaseCheck, lowPriorityCommand, msUntilNextHour };
+/**
+ * Runs checks in turn with the other work that reads the whole database
+ * (full-read-turns.js), hands each outcome to `record` and logs it.
+ *
+ * One of each mode at a time. A quick check still waiting or running does not
+ * drop the day's full check: that one queues behind it.
+ */
+function createBackgroundChecker({ dbPath, turns, record, logger, measure = (_name, fn) => fn(), run = runDatabaseCheck }) {
+  const pending = new Set();
+  return function check(mode, why) {
+    if (pending.has(mode)) return Promise.resolve(null);
+    pending.add(mode);
+    // Measured inside the turn, so the time spent waiting is not counted.
+    return turns.run(why, () => measure(`history.backgroundCheck.${mode}`, () => run(dbPath, mode)))
+      .then(outcome => {
+        record(outcome);
+        const name = mode === 'full' ? 'integrity_check' : 'quick_check';
+        const took = `${(outcome.ms / 1000).toFixed(1)} s`;
+        if (outcome.result === 'ok') {
+          logger.info(`[history] ${why}: ${name} ok in ${took}`);
+        } else {
+          logger.error(`[history] ${why}: ${name} ${outcome.result} in ${took}`
+            + `${outcome.error ? ` (${outcome.error})` : ''}; the next start will run the full integrity_check`);
+        }
+        return outcome;
+      })
+      .finally(() => { pending.delete(mode); });
+  };
+}
+
+module.exports = { runDatabaseCheck, createBackgroundChecker, lowPriorityCommand, msUntilNextHour };

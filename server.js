@@ -39,7 +39,8 @@ const { createMetadataWatch } = require('./src/cloud-metadata');
 const manualThreatModule = require('./src/manual-threat-lookup');
 const { manualThreatLookup } = manualThreatModule;
 const aiProviderModule = require('./src/ai-provider');
-const { runDatabaseCheck, msUntilNextHour } = require('./src/db-background-check');
+const { createBackgroundChecker, msUntilNextHour } = require('./src/db-background-check');
+const { fullReadTurns } = require('./src/full-read-turns');
 const {
   windowsToCheck, createLanScanCooldown, inboundProbeCooldownKey, cooldownSeedsFromLog, LAN_SCAN_COOLDOWN_MS,
 } = require('./src/lan-scan-detector');
@@ -1256,25 +1257,14 @@ startStartupListener({ port: PORT, host: HOST, tlsOptions, subpath: SUBPATH }).t
   // check runs a minute after the Hub is up; the full check runs every day at
   // 04:00, so a start never has to wait minutes for it. Anything but "ok" is
   // reported and makes the next start run the full integrity_check first.
-  let databaseCheckRunning = false;
-  const runBackgroundDatabaseCheck = (mode, why) => {
-    if (databaseCheckRunning) return Promise.resolve(null);
-    databaseCheckRunning = true;
-    return runtimeProfiler.measureAsync(`history.backgroundCheck.${mode}`, () => runDatabaseCheck(runtimeDbPath, mode))
-      .then(outcome => {
-        history.recordBackgroundCheck(outcome);
-        const name = mode === 'full' ? 'integrity_check' : 'quick_check';
-        const took = `${(outcome.ms / 1000).toFixed(1)} s`;
-        if (outcome.result === 'ok') {
-          logger.info(`[history] ${why}: ${name} ok in ${took}`);
-        } else {
-          logger.error(`[history] ${why}: ${name} ${outcome.result} in ${took}`
-            + `${outcome.error ? ` (${outcome.error})` : ''}; the next start will run the full integrity_check`);
-        }
-        return outcome;
-      })
-      .finally(() => { databaseCheckRunning = false; });
-  };
+  // They take turns with the scheduled backup, which reads as much.
+  const runBackgroundDatabaseCheck = createBackgroundChecker({
+    dbPath: runtimeDbPath,
+    turns: fullReadTurns,
+    record: outcome => history.recordBackgroundCheck(outcome),
+    logger,
+    measure: (name, fn) => runtimeProfiler.measureAsync(name, fn),
+  });
   const startupMode = history.getStartupCheck()?.mode;
   if (startupMode === 'deferred' || startupMode === 'deferred-full') {
     setTimeout(() => {

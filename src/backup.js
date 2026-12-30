@@ -9,6 +9,7 @@ const { Worker } = require('worker_threads');
 const backupInventory = require('./backup-inventory');
 const { BackupPruneRunner, DEFAULT_TIMEOUT_MS } = require('./backup-prune-runner');
 const { prepareRestoredCopy } = require('./restore-credentials');
+const { fullReadTurns } = require('./full-read-turns');
 
 const DEFAULT_DB_PATH    = path.join(__dirname, '..', '.egressview.db');
 const DEFAULT_BACKUP_DIR = path.join(__dirname, '..', '.egressview-backups');
@@ -61,7 +62,7 @@ const pruneRunner = new BackupPruneRunner({
       logger.info(`[backup] Cleanup ${job.id} completed: ${deleted.length} old generation(s), ` +
                   `${job.result?.deletedBytes || 0} bytes released`);
       if (job.source === 'automatic-capacity') {
-        createBackup({ capacityPruned: true }).catch(error => {
+        fullReadTurns.run('scheduled backup', () => createBackup({ capacityPruned: true, inTurn: true })).catch(error => {
           logger.warn('[backup] Backup retry after capacity cleanup failed:', error.message);
         });
       }
@@ -178,7 +179,10 @@ function createBackup(options = {}) {
     logger.info('[backup] A backup is already running; not starting another');
     return backupInFlight;
   }
-  backupInFlight = runBackup(options).finally(() => { backupInFlight = null; });
+  // A scheduled backup has waited its turn by now and holds it (inTurn). One a
+  // person asked for starts at once, and scheduled work waits for it.
+  const running = options.inTurn ? runBackup(options) : fullReadTurns.hold('backup', () => runBackup(options));
+  backupInFlight = running.finally(() => { backupInFlight = null; });
   return backupInFlight;
 }
 
@@ -329,7 +333,7 @@ async function restoreFromFile(sourcePath, options = {}) {
   if (restoreInFlight) throw new Error('A restore is already running');
   restoreInFlight = true;
   try {
-    return await restoreFromFileOnce(sourcePath, options);
+    return await fullReadTurns.hold('restore', () => restoreFromFileOnce(sourcePath, options));
   } finally {
     restoreInFlight = false;
   }
@@ -452,7 +456,13 @@ function scheduleNextBackup(intervalMs, generation, { lastRunMadeNoBackup = fals
   if (delay > 0) logger.info(`[backup] Next backup at ${new Date(nextBackupAt).toISOString()}`);
 }
 
-async function runScheduledBackup(intervalMs, generation) {
+function runScheduledBackup(intervalMs, generation) {
+  if (generation !== scheduleGeneration) return Promise.resolve();
+  return fullReadTurns.run('scheduled backup', () => runScheduledBackupInTurn(intervalMs, generation));
+}
+
+async function runScheduledBackupInTurn(intervalMs, generation) {
+  // Asked again: the schedule may have changed while this waited its turn.
   if (generation !== scheduleGeneration) return;
   const before = latestBackupAt();
   // Someone took a backup since this was scheduled -- from the settings
@@ -461,7 +471,7 @@ async function runScheduledBackup(intervalMs, generation) {
     scheduleNextBackup(intervalMs, generation);
     return;
   }
-  try { await createBackup(); } catch { /* logged by the backup itself */ }
+  try { await createBackup({ inTurn: true }); } catch { /* logged by the backup itself */ }
   const after = latestBackupAt();
   scheduleNextBackup(intervalMs, generation, {
     lastRunMadeNoBackup: after == null || (before != null && after <= before),

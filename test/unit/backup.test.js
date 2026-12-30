@@ -833,6 +833,53 @@ describe('次のバックアップの時刻', () => {
       }
     });
 
+    // The daily check and the backup each read the whole database (P3-229).
+    describe('DBの検査が動いている間', () => {
+      const { fullReadTurns } = require('../../src/full-read-turns');
+      const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+      let copies;
+      let endCheck;
+      let check;
+
+      beforeEach(async () => {
+        backupAgedHours(30);
+        copies = 0;
+        backup._setCopyForTest(async () => { copies += 1; return { ok: false, error: 'not needed' }; });
+        backup.configure({ intervalHours: 24 });
+        check = fullReadTurns.run('Daily database check', () => new Promise(resolve => { endCheck = resolve; }));
+        await pause(0);
+      });
+      afterEach(async () => {
+        backup.stopPeriodicBackup();
+        endCheck();
+        await check;
+        await pause(20);
+      });
+
+      it('予約のバックアップは待ち、検査が終わってから取る', async () => {
+        backup.startPeriodicBackup();
+        await pause(50);
+        assert.equal(copies, 0);
+        endCheck();
+        for (let i = 0; i < 100 && copies === 0; i += 1) await pause(10);
+        assert.equal(copies, 1);
+      });
+
+      it('待つ間に予約をやめたら、取らない', async () => {
+        backup.startPeriodicBackup();
+        await pause(50);
+        backup.stopPeriodicBackup();
+        endCheck();
+        await pause(50);
+        assert.equal(copies, 0);
+      });
+
+      it('画面から頼んだバックアップは待たせない', async () => {
+        await backup.createBackup();
+        assert.equal(copies, 1);
+      });
+    });
+
     it('間隔より古ければ起動してすぐ取り、失敗しても次は間隔ぶん後', async () => {
       backupAgedHours(30);
       let copies = 0;
