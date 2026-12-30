@@ -1419,3 +1419,31 @@
 "This is a name that many sites share. The site really contacted is encrypted (ECH), so neither EgressView nor the network in between can read it." = "This is a name that many sites share. The site really contacted is encrypted (ECH), so neither EgressView nor the network in between can read it.";
 "%@: the real destination is hidden" = "%@: the real destination is hidden";
 "Hidden destination" = "Hidden destination";
+
+/* Mutes kept the same as on the Hub (P3-216) */
+"Keep muted notices the same as on the Hub" = "Keep muted notices the same as on the Hub";
+"Muting here also holds back the Hub's Slack, and muting on the Hub also holds back this Mac's notice. \"Notify again\" works on both too. Detection and recording go on." = "Muting here also holds back the Hub's Slack, and muting on the Hub also holds back this Mac's notice. \"Notify again\" works on both too. Detection and recording go on.";
+"This is for threats and honeypots. Outbound anomalies, and anything whose application and destination cannot be told for certain, are muted on one side only." = "This is for threats and honeypots. Outbound anomalies, and anything whose application and destination cannot be told for certain, are muted on one side only.";
+"Sent: the application and destination you muted (for a honeypot, the device's address and the ports), when, and until when. Your notes are not sent." = "Sent: the application and destination you muted (for a honeypot, the device's address and the ports), when, and until when. Your notes are not sent.";
+"Last kept the same: %@" = "Last kept the same: %@";
+"Waiting for the Hub." = "Waiting for the Hub.";
+"Turning this on also sends the %lld muted now to the Hub." = "Turning this on also sends the %lld muted now to the Hub.";
+"To use this, turn on \"Send observations to the enrolled Hub\" above." = "To use this, turn on \"Send observations to the enrolled Hub\" above.";
+"Paused: sending to the Hub is off. Turn on \"Send observations to the enrolled Hub\" above." = "Paused: sending to the Hub is off. Turn on \"Send observations to the enrolled Hub\" above.";
+"Cannot be kept the same: the Hub is too old for this. Update the Hub." = "Cannot be kept the same: the Hub is too old for this. Update the Hub.";
+"The Hub could not be reached. It is tried again when sending resumes, and every hour." = "The Hub could not be reached. It is tried again when sending resumes, and every hour.";
+"The Hub has not been told yet that this is off. It is tried again until the Hub has taken it." = "The Hub has not been told yet that this is off. It is tried again until the Hub has taken it.";
+"Stop keeping mutes the same as the Hub?" = "Stop keeping mutes the same as the Hub?";
+"The %lld made on this Mac will be over on the Hub, which will send those Slack messages again. They stay muted on this Mac." = "The %lld made on this Mac will be over on the Hub, which will send those Slack messages again. They stay muted on this Mac.";
+"The %lld made on the Hub will be over on this Mac, which will show those notices again. They stay muted on the Hub." = "The %lld made on the Hub will be over on this Mac, which will show those notices again. They stay muted on the Hub.";
+"The %1$lld made on the Hub will be over on this Mac, and the %2$lld made on this Mac will be over on the Hub. Notices come again where they are over. Each stays muted where it was made." = "The %1$lld made on the Hub will be over on this Mac, and the %2$lld made on this Mac will be over on the Hub. Notices come again where they are over. Each stays muted where it was made.";
+"This one is muted on this Mac only." = "This one is muted on this Mac only.";
+"The Hub's Slack messages about this Mac's honeypots are held back too. Your note is not sent to the Hub." = "The Hub's Slack messages about this Mac's honeypots are held back too. Your note is not sent to the Hub.";
+"The Hub's Slack messages about this Mac are held back too. One still comes when the Hub cannot tell the application and destination for certain. Your note is not sent to the Hub." = "The Hub's Slack messages about this Mac are held back too. One still comes when the Hub cannot tell the application and destination for certain. Your note is not sent to the Hub.";
+"Only the notices are held back. Detection and recording go on." = "Only the notices are held back. Detection and recording go on.";
+"The Hub's Slack is held back too" = "The Hub's Slack is held back too";
+"Stop keeping them the same" = "Stop keeping them the same";
+"Muted on the Hub" = "Muted on the Hub";
+"The Hub does not know yet" = "The Hub does not know yet";
+"Muted on this Mac only" = "Muted on this Mac only";
+"Ended on the Hub: %@" = "Ended on the Hub: %@";

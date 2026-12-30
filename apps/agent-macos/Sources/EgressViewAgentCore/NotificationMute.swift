@@ -63,6 +63,20 @@ public struct NotificationMuteSubject: Codable, Equatable, Sendable {
         self.init(decoyDevice: attempt.sourceAddress, ports: attempt.ports)
     }
 
+    /// Nil when it would not stay the same thing here: muting something else
+    /// than the Hub meant is worse than not muting.
+    init?(_ shared: NotificationMuteSharing.Subject) {
+        switch shared.kind {
+        case "threat":
+            self.init(kind: .threat, application: shared.application ?? "", destination: shared.destination ?? "")
+        case "decoyPort":
+            self.init(decoyDevice: shared.device ?? "", ports: (shared.ports ?? []).compactMap(UInt16.init(exactly:)))
+        default:
+            return nil
+        }
+        guard let key = NotificationMuteSharing.Key(shared), key == NotificationMuteSharing.Key(self) else { return nil }
+    }
+
     /// Whether a mute for this subject also covers `other`. For a decoy port,
     /// a device that goes on to try another one is news again.
     public func covers(_ other: NotificationMuteSubject) -> Bool {
@@ -97,6 +111,13 @@ public struct NotificationMute: Codable, Equatable, Identifiable, Sendable {
     public internal(set) var removedAt: Date?
     public internal(set) var held: Int
     public internal(set) var lastHeldAt: Date?
+    /// Optional because older versions saved neither.
+    var fromHub: Bool?
+    var endedByHub: Bool?
+
+    /// Made on the Hub: over here once sharing is turned off.
+    public var isFromHub: Bool { fromHub == true }
+    public var isEndedOnHub: Bool { endedByHub == true }
 
     public func state(at now: Date) -> State {
         if removedAt != nil { return .removed }
@@ -111,7 +132,7 @@ public struct NotificationMute: Codable, Equatable, Identifiable, Sendable {
     public var endedAt: Date { min(removedAt ?? expiresAt, expiresAt) }
 }
 
-/// The mutes of this Mac.
+/// The mutes of this Mac, and those shared with the Hub.
 ///
 /// A mute holds back the macOS notice and nothing else: detection, the Threats
 /// tab and the history go on. It is only ever made by the person, for a time;
@@ -120,7 +141,9 @@ public struct NotificationMute: Codable, Equatable, Identifiable, Sendable {
 /// Whatever cannot be read is not a mute. Damage costs notices the person did
 /// not want, never one they did.
 public struct NotificationMuteList: Equatable, Sendable {
+    /// Active ones made here. As many again can come from the Hub.
     public static let capacity = 50
+    static let kept = 2 * capacity
     public static let dayChoices = [1, 7, 30]
     public static let longest: TimeInterval = 30 * 86_400
     /// How long one that ended is still listed, with what it held back.
@@ -130,6 +153,7 @@ public struct NotificationMuteList: Equatable, Sendable {
 
     public private(set) var mutes: [NotificationMute] = []
     private var counted: [String: Date] = [:]
+    public internal(set) var sharing = NotificationMuteSharing()
 
     public init() {}
 
@@ -152,7 +176,8 @@ public struct NotificationMuteList: Equatable, Sendable {
         guard Self.dayChoices.contains(days), subject.isValid else { return nil }
         let running = active(at: now)
         let known = running.first { $0.subject.covers(subject) && subject.covers($0.subject) }
-        guard known != nil || running.count < Self.capacity else { return nil }
+        guard known.map({ !$0.isFromHub }) == true || running.filter({ !$0.isFromHub }).count < Self.capacity
+        else { return nil }
         let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
         let added = NotificationMute(
             id: known?.id ?? UUID().uuidString, subject: subject,
@@ -160,10 +185,44 @@ public struct NotificationMuteList: Equatable, Sendable {
             mutedAt: now, expiresAt: now.addingTimeInterval(TimeInterval(days) * 86_400),
             removedAt: nil, held: known?.held ?? 0, lastHeldAt: known?.lastHeldAt
         )
-        // Active ones are never dropped to make room; the oldest ended are.
-        let others = running.filter { $0.id != added.id } + ended(at: now)
-        mutes = [added] + others.prefix(Self.capacity - 1)
+        keep(added, now: now)
         return added
+    }
+
+    /// Active ones are never dropped to make room; the oldest ended are.
+    private mutating func keep(_ added: NotificationMute, now: Date) {
+        let others = active(at: now).filter { $0.id != added.id } + ended(at: now)
+        mutes = [added] + others.prefix(Self.kept - 1)
+    }
+
+    /// Makes one here what the Hub says. The person's note and the count stay.
+    mutating func takeIn(
+        _ shared: NotificationMuteSharing.Subject, key: NotificationMuteSharing.Key,
+        from start: Int64, until end: Int64, isFromHub: Bool, now: Date
+    ) -> Bool {
+        guard let subject = NotificationMuteSubject(shared) else { return false }
+        let running = active(at: now)
+        let known = running.first { NotificationMuteSharing.Key($0.subject) == key }
+        guard known?.isFromHub == isFromHub || running.filter({ $0.isFromHub == isFromHub }).count < Self.capacity
+        else { return false }
+        keep(NotificationMute(
+            id: known?.id ?? UUID().uuidString, subject: subject, note: known?.note ?? "",
+            mutedAt: MuteTime.date(start), expiresAt: MuteTime.date(end), removedAt: nil,
+            held: known?.held ?? 0, lastHeldAt: known?.lastHeldAt, fromHub: isFromHub ? true : nil
+        ), now: now)
+        return true
+    }
+
+    /// The Hub took it back.
+    mutating func end(_ key: NotificationMuteSharing.Key, now: Date) -> Bool {
+        var found = false
+        for index in mutes.indices
+        where mutes[index].state(at: now) == .active && NotificationMuteSharing.Key(mutes[index].subject) == key {
+            mutes[index].removedAt = now
+            mutes[index].endedByHub = true
+            found = true
+        }
+        return found
     }
 
     /// The notice comes back from the next match on.
@@ -231,7 +290,7 @@ public struct NotificationMuteList: Equatable, Sendable {
 }
 
 extension NotificationMuteList: Codable {
-    private enum CodingKeys: String, CodingKey { case mutes, counted }
+    private enum CodingKeys: String, CodingKey { case mutes, counted, sharing }
 
     /// One that cannot be read is left out; the others are kept.
     private struct Readable: Decodable {
@@ -244,9 +303,11 @@ extension NotificationMuteList: Codable {
         var known: Set<String> = []
         mutes = Array(try values.decode([Readable].self, forKey: .mutes).compactMap(\.mute).filter { mute in
             let length = mute.expiresAt.timeIntervalSince(mute.mutedAt)
-            return mute.subject.isValid && length > 0 && length <= Self.longest && mute.held >= 0
+            // Times from the Hub are whole milliseconds, which a Double rounds.
+            return mute.subject.isValid && length > 0 && length <= Self.longest + 0.001 && mute.held >= 0
                 && known.insert(mute.id).inserted
-        }.prefix(Self.capacity))
+        }.prefix(Self.kept))
         counted = (try? values.decode([String: Date].self, forKey: .counted)) ?? [:]
+        sharing = (try? values.decode(NotificationMuteSharing.self, forKey: .sharing)) ?? NotificationMuteSharing()
     }
 }

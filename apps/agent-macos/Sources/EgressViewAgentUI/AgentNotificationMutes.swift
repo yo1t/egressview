@@ -127,6 +127,56 @@ public enum AgentMuteText {
         formatter.doesRelativeDateFormatting = true
         return formatter.string(from: date)
     }
+
+    /// What turning sharing off ends, and on which side.
+    public static func overWhenSharingStops(here: Int, onHub: Int) -> String {
+        guard here > 0 else {
+            return L("The %lld made on this Mac will be over on the Hub, which will send those Slack messages again. They stay muted on this Mac.", onHub)
+        }
+        guard onHub > 0 else {
+            return L("The %lld made on the Hub will be over on this Mac, which will show those notices again. They stay muted on the Hub.", here)
+        }
+        return L("The %1$lld made on the Hub will be over on this Mac, and the %2$lld made on this Mac will be over on the Hub. Notices come again where they are over. Each stays muted where it was made.", here, onHub)
+    }
+
+    /// Whether the Hub is held back too, for the sheet to say before muting.
+    static func reachesHub(_ subject: NotificationMuteSubject) -> String {
+        guard NotificationMuteSharing.Key(subject) != nil else { return L("This one is muted on this Mac only.") }
+        return subject.kind == .decoyPort
+            ? L("The Hub's Slack messages about this Mac's honeypots are held back too. Your note is not sent to the Hub.")
+            : L("The Hub's Slack messages about this Mac are held back too. One still comes when the Hub cannot tell the application and destination for certain. Your note is not sent to the Hub.")
+    }
+}
+
+/// The setting in Settings > Hub.
+public struct AgentMuteSharingSettings: View {
+    @Binding var isEnabled: Bool
+    let canTurnOn: Bool
+    let status: (text: String, isProblem: Bool)
+
+    public init(isEnabled: Binding<Bool>, canTurnOn: Bool, status: (text: String, isProblem: Bool)) {
+        _isEnabled = isEnabled
+        self.canTurnOn = canTurnOn
+        self.status = status
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Toggle(L("Keep muted notices the same as on the Hub"), isOn: $isEnabled)
+                .disabled(!canTurnOn && !isEnabled)
+            Text(L("Muting here also holds back the Hub's Slack, and muting on the Hub also holds back this Mac's notice. \"Notify again\" works on both too. Detection and recording go on."))
+                .fixedSize(horizontal: false, vertical: true)
+            Text(L("This is for threats and honeypots. Outbound anomalies, and anything whose application and destination cannot be told for certain, are muted on one side only."))
+                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(L("Sent: the application and destination you muted (for a honeypot, the device's address and the ports), when, and until when. Your notes are not sent."))
+                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if !status.text.isEmpty {
+                Text(status.text).foregroundStyle(status.isProblem ? Color.orange : Color.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .font(.callout)
+    }
 }
 
 /// The notices held back now, and how many each has held back. Nothing at all
@@ -154,7 +204,9 @@ public struct AgentMutedNoticesPanel: View {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     if !active.isEmpty {
                         Text(L("Muted notices")).font(.title3.bold())
-                        Text(L("Only the macOS notice is held back. Detection and recording go on."))
+                        Text(mutes.sharing.isEnabled
+                            ? L("Only the notices are held back. Detection and recording go on.")
+                            : L("Only the macOS notice is held back. Detection and recording go on."))
                             .font(.callout).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -196,6 +248,7 @@ public struct AgentMutedNoticesPanel: View {
                 Text(L("Note: %@", mute.note)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
+            if let reach = mutes.reach(of: mute) { reachLabel(reach) }
             HStack {
                 Text(L("Held back: %lld", mute.held)).font(.caption).foregroundStyle(.secondary)
                 Spacer()
@@ -210,6 +263,16 @@ public struct AgentMutedNoticesPanel: View {
         .help([mute.subject.who, mute.subject.place, mute.note].filter { !$0.isEmpty }.joined(separator: "\n"))
     }
 
+    private func reachLabel(_ reach: NotificationMuteReach) -> some View {
+        let (text, symbol): (String, String) = switch reach {
+        case .hubToo: (L("The Hub's Slack is held back too"), "checkmark.circle")
+        case .madeOnHub: (L("Muted on the Hub"), "arrow.down.circle")
+        case .waiting: (L("The Hub does not know yet"), "clock")
+        case .onlyHere: (L("Muted on this Mac only"), "laptopcomputer")
+        }
+        return Label(text, systemImage: symbol).font(.caption).fixedSize(horizontal: false, vertical: true)
+    }
+
     private func endedRow(_ mute: NotificationMute) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text("\(mute.subject.kindTitle) · \(mute.subject.who) → \(mute.subject.place)")
@@ -217,7 +280,9 @@ public struct AgentMutedNoticesPanel: View {
                 .help(mute.note)
             Spacer()
             Text(L("Held back: %lld", mute.held))
-            Text(mute.state(at: now) == .removed
+            Text(mute.isEndedOnHub
+                ? L("Ended on the Hub: %@", AgentMuteText.moment(mute.endedAt))
+                : mute.state(at: now) == .removed
                 ? L("You ended it: %@", AgentMuteText.moment(mute.endedAt))
                 : L("Ended: %@", AgentMuteText.moment(mute.endedAt)))
         }
@@ -228,6 +293,7 @@ public struct AgentMutedNoticesPanel: View {
 /// Chooses what to mute, for how long, and says what is told all the same.
 public struct AgentMuteSheet: View {
     let choices: [AgentMuteChoice]
+    let sharesWithHub: Bool
     let now: Date
     /// False when there are already as many as are kept.
     let mute: (NotificationMuteSubject, Int, String) -> Bool
@@ -238,10 +304,11 @@ public struct AgentMuteSheet: View {
     @State private var isFull = false
 
     public init(
-        choices: [AgentMuteChoice], now: Date = Date(),
+        choices: [AgentMuteChoice], sharesWithHub: Bool = false, now: Date = Date(),
         mute: @escaping (NotificationMuteSubject, Int, String) -> Bool, close: @escaping () -> Void
     ) {
         self.choices = choices
+        self.sharesWithHub = sharesWithHub
         self.now = now
         self.mute = mute
         self.close = close
@@ -297,6 +364,10 @@ public struct AgentMuteSheet: View {
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.accentColor.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
+            }
+            if sharesWithHub, let subject = selected?.subject {
+                Text(AgentMuteText.reachesHub(subject)).font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if isFull {
                 Text(L("%lld are muted already, the most there can be. Let one notify again first.", NotificationMuteList.capacity))

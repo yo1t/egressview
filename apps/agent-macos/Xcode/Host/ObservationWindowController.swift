@@ -349,6 +349,7 @@ struct AgentMainView: View {
             .sheet(item: $mutingEntry) { entry in
                 AgentMuteSheet(
                     choices: entry.muteChoices(notifications.mutes, now: Date()),
+                    sharesWithHub: notifications.mutes.sharing.isEnabled,
                     mute: { notifications.mute($0, days: $1, note: $2) },
                     close: { mutingEntry = nil }
                 )
