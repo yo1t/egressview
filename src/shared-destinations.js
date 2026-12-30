@@ -58,6 +58,15 @@ const earliest = (map, key, at) => {
   if (known === undefined || at < known) map.set(key, at);
 };
 
+// The name or owner an address was first seen with, whatever order the rows
+// come in: rows are added again when they change.
+function noteText(target, field, value, at) {
+  const known = target[field];
+  if (known !== null && (at > target[`${field}At`] || (at === target[`${field}At`] && value >= known))) return;
+  target[field] = value;
+  target[`${field}At`] = at;
+}
+
 /** Keys that stand for the same thing, found through a chain of parents. */
 function createGroups() {
   const parent = new Map();
@@ -75,17 +84,20 @@ function createGroups() {
 
 /**
  * @param {{ since: number }} range  days before `since` are never asked about
- * @returns {{ add, finish, find }}  `add` takes every row of `connections`
+ * @returns {{ add, finish, find }}  `add` takes every row of `connections`, and
+ *   a row again once it changed; `finish` settles what was added so far
  */
 function createSharedDestinations({ since }) {
   const devices = new Map();
   const local = new Map();
   // Per address: null once anything had used it before `since`, for then it
   // can never be new on a day that is asked about.
-  let targets = new Map();
+  const targets = new Map();
+  // Those that two devices reached: only they can be listed.
+  let listed = [];
   const owners = new Map();
   const families = new Map();
-  const groups = createGroups();
+  let groups = createGroups();
   let guessed = [];
 
   const isLocal = dst => {
@@ -133,15 +145,16 @@ function createSharedDestinations({ since }) {
     let target = targets.get(row.dst);
     if (target === null) return;
     if (!target) {
-      target = { address: row.dst, first: at, host: null, org: null, uses: new Map() };
+      target = { address: row.dst, first: at, host: null, hostAt: 0, org: null, orgAt: 0, uses: null };
       targets.set(row.dst, target);
     }
     // Also from a row whose device is unknown: someone had used it.
     target.first = Math.min(target.first, at);
-    if (row.dstHost && row.dstHost !== row.dst) target.host = target.host || row.dstHost;
-    target.org = target.org || row.org || null;
+    if (row.dstHost && row.dstHost !== row.dst) noteText(target, 'host', row.dstHost, at);
+    if (row.org) noteText(target, 'org', row.org, at);
     // The clock's servers come from a pool that hands out new ones all the time.
     if (!device || row.dport === NTP_PORT) return;
+    target.uses ??= new Map();
     let use = target.uses.get(key);
     if (!use) { use = { at: Infinity, ports: new Map() }; target.uses.set(key, use); }
     if (at < use.at) Object.assign(use, { at, ip: row.src, process: row.process || null, agentHost: row.agentHost || null });
@@ -162,7 +175,9 @@ function createSharedDestinations({ since }) {
   function joinTogether() {
     const totals = new Map();
     const together = new Map();
-    for (const { uses } of targets.values()) {
+    for (const target of targets.values()) {
+      if (!target?.uses) continue;
+      const { uses } = target;
       const list = [...uses];
       for (const [key] of list) totals.set(key, (totals.get(key) || 0) + 1);
       if (list.length > TOGETHER_MAX_DEVICES) continue;
@@ -183,13 +198,13 @@ function createSharedDestinations({ since }) {
     }
   }
 
-  /** Once every row is in: settles which keys are one device. */
+  /** Settles which keys are one device, from every row so far. */
   function finish() {
-    targets = new Map([...targets].filter(([, target]) => target && target.uses.size));
+    groups = createGroups();
+    guessed = [];
     joinSameAgent();
     joinTogether();
-    // Only a destination that two devices reached can be listed.
-    targets = new Map([...targets].filter(([, { uses }]) => uses.size > 1));
+    listed = [...targets.values()].filter(target => target?.uses?.size > 1);
     local.clear();
   }
 
@@ -222,7 +237,7 @@ function createSharedDestinations({ since }) {
       return true;
     };
     const found = new Map();
-    for (const target of targets.values()) {
+    for (const target of listed) {
       if (target.first < from || target.first >= to) continue;
       const users = new Map();
       for (const [key, use] of target.uses) {

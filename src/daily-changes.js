@@ -20,11 +20,15 @@
 //
 // "New" is when a value first appears for the device: the earliest firstSeen
 // over its rows. One pass over the table gives that for every value at once,
-// so any day can then be answered from memory. The pass took 5.5 s there at the
-// lowest priority (about 500,000 rows). It runs on the read thread, a few
+// so any day can then be answered from memory. It runs on the read thread, a few
 // thousand rows at a time in the order of the table's own key, so a page
-// waiting for that thread gets its turn between them; the result is kept, not
-// read again for every look.
+// waiting for that thread gets its turn between them.
+//
+// The pass took 9.5 s there at the lowest priority (2026-12-31, 1,050,000
+// rows), and the person who looked first waited 11 to 21 s for it. In an hour
+// 0.8% of the rows had changed, so what was found is kept and only those are
+// added. The whole table is read again now and then: rows that were deleted,
+// or whose device or names were filled in later, are only seen that way.
 
 const { isPrivateDestination, HOUR_MS } = require('./agent-app-bytes');
 const { isSpecialUseAddress } = require('./special-use-address');
@@ -55,6 +59,12 @@ const KNOWN_LISTED = 4;
 const MAX_VALUES = 5;
 const MAX_SMALL_APPS = 20;
 const CACHE_MS = HOUR_MS;
+// What was found is brought up to date for this long, then read afresh. In
+// between, prepareDailyChanges() has normally done so already.
+const RENEW_MS = 12 * HOUR_MS;
+const MAX_KEPT_MS = 24 * HOUR_MS;
+// A row can be written this long after the time it was last seen.
+const LATE_MS = 15 * 60 * 1000;
 const STEP_MS = 100;
 const PAGE_ROWS = 2000;
 
@@ -75,6 +85,9 @@ function usableMac(mac) {
   return /[1-9a-f]/.test(value) && value !== 'ff:ff:ff:ff:ff:ff' ? value : null;
 }
 
+// Known since before any day that can be asked about, so never "new".
+const LONG_KNOWN = Object.freeze({ at: -Infinity, target: null });
+
 /** Keeps, per value, when it was first seen and where that connection went. */
 function noteFirst(map, value, at, target) {
   const known = map.get(value);
@@ -85,8 +98,9 @@ function noteFirst(map, value, at, target) {
 /**
  * One pass over the router-only rows: per MAC, the first time of everything.
  * `shared` is given every row, the Agents' too.
- * Returns { step, firsts }; `step(ms)` reads for about that long and says
- * whether anything is left.
+ * Returns { step, catchUp, firsts }; `step(ms)` reads for about that long and
+ * says whether anything is left. `catchUp(from)` starts over with the rows
+ * that arrived since the last reading, however old, or were seen after `from`.
  */
 function createFirstsPass(db, { since }) {
   const devices = new Map();
@@ -103,12 +117,22 @@ function createFirstsPass(db, { since }) {
   };
   // An address an Agent reports from is that computer, listed from its Agent.
   const agentLast = new Map();
-  const nextPage = db.prepare(`
-    SELECT src, dst, dport, proto, country, org, dstHost, srcMac, agentHost, process, COALESCE(srcMdnsName, srcDnsName) AS name,
-      firstSeen, lastSeen, (agentHost IS NOT NULL OR process IS NOT NULL) AS fromAgent
-    FROM connections WHERE (src, dst, dport, proto) > (?, ?, ?, ?)
-    ORDER BY src, dst, dport, proto LIMIT ${PAGE_ROWS}
-  `);
+  const columns = `rowid AS id, src, dst, dport, proto, country, org, dstHost, srcMac, agentHost, process,
+    COALESCE(srcMdnsName, srcDnsName) AS name, firstSeen, lastSeen, (agentHost IS NOT NULL OR process IS NOT NULL) AS fromAgent`;
+  const everyRow = {
+    page: db.prepare(`SELECT ${columns} FROM connections WHERE (src, dst, dport, proto) > (?, ?, ?, ?)
+      ORDER BY src, dst, dport, proto LIMIT ${PAGE_ROWS}`),
+    next: row => [row.src, row.dst, row.dport, row.proto],
+  };
+  const arrived = {
+    page: db.prepare(`SELECT ${columns} FROM connections WHERE rowid > ? ORDER BY rowid LIMIT ${PAGE_ROWS}`),
+    next: row => [row.id],
+  };
+  const seenAfter = {
+    page: db.prepare(`SELECT ${columns} FROM connections WHERE (lastSeen, rowid) > (?, ?) ORDER BY lastSeen, rowid LIMIT ${PAGE_ROWS}`),
+    next: row => [row.lastSeen, row.id],
+  };
+  const newestRow = db.prepare('SELECT MAX(rowid) AS id FROM connections');
   const add = row => {
     shared.add(row);
     if (!PRIVATE_SRC.test(row.src)) return;
@@ -144,35 +168,40 @@ function createFirstsPass(db, { since }) {
     if (row.country) noteFirst(device.countries, row.country, row.firstSeen, target);
     if (row.dport < DYNAMIC_PORT_FLOOR) noteFirst(device.ports, row.dport, row.firstSeen, target);
     const site = host && siteOf(host);
-    if (site) noteFirst(device.sites, site, row.firstSeen, target);
+    if (site && row.firstSeen < since) device.sites.set(site, LONG_KNOWN);
+    else if (site) noteFirst(device.sites, site, row.firstSeen, target);
   };
-  let after = ['', '', -1, ''];
+  // Taken before the reading starts: what is written meanwhile is read next time.
+  let newest = newestRow.get().id ?? 0;
+  let sources = [{ ...everyRow, after: ['', '', -1, ''] }];
   let settled = false;
   const step = (ms = Infinity) => {
     const started = Date.now();
-    for (;;) {
-      const rows = nextPage.all(...after);
+    while (sources.length) {
+      const [source] = sources;
+      const rows = source.page.all(...source.after);
       for (const row of rows) add(row);
-      if (rows.length < PAGE_ROWS) break;
-      const last = rows[rows.length - 1];
-      after = [last.src, last.dst, last.dport, last.proto];
+      if (rows.length < PAGE_ROWS) sources.shift();
+      else source.after = source.next(rows[rows.length - 1]);
       if (Date.now() - started >= ms) return true;
     }
     // Settling the shared list takes a step of its own.
     if (!settled) { settled = true; shared.finish(); if (Date.now() - started >= ms) return true; }
-    // Sites known since before any day that can be asked about are never "new".
-    for (const device of devices.values()) {
-      for (const [site, seen] of device.sites) if (seen.at < since) device.sites.delete(site);
-    }
     return false;
   };
-  return { step, firsts: { devices, noMac, agentLast, shared } };
+  const catchUp = from => {
+    sources = [{ ...arrived, after: [newest] }, { ...seenAfter, after: [from, 0] }];
+    newest = newestRow.get().id ?? 0;
+    settled = false;
+  };
+  return { step, catchUp, firsts: { devices, noMac, agentLast, shared } };
 }
 
 function splitAt(map, from, to) {
   const fresh = [];
   const known = [];
-  for (const [value, seen] of map) {
+  // Earliest first, not in the order in which the rows were read.
+  for (const [value, seen] of [...map].sort(([, a], [, b]) => (a.at === b.at ? 0 : a.at - b.at))) {
     if (seen.at < from) known.push(value);
     else if (seen.at < to) fresh.push({ value, target: seen.target });
   }
@@ -293,30 +322,65 @@ function agentChanges(db, { from, to }) {
 }
 
 /**
- * Answers one day at a time from a kept pass. While a pass is under way it
- * returns { pending: true } after each step; the caller asks again. A day that
- * had ended when the pass was made does not change, so for it the pass is good
- * for much longer, unless an Agent's records of it were still to come.
+ * Answers one day at a time from what a pass found. While something is still
+ * to be read it returns { pending: true } after each step; the caller asks
+ * again. A day that had ended when the rows were read does not change, so for
+ * it they are good for much longer, unless an Agent's records of it were still
+ * to come.
+ *
+ * With no day it only makes the next look quick: it reads the table if nothing
+ * is kept or that is old, and brings what is kept up to date otherwise. A look
+ * meanwhile is answered from what is kept.
  */
 function createDailyChanges({ getDb, clock = Date.now, stepMs = STEP_MS } = {}) {
   let kept = null;
   let pass = null;
-  return function findDailyChanges({ from, to }) {
+
+  /** One step of reading the whole table; true when it is done. */
+  function readAll() {
+    if (!pass) {
+      const now = clock();
+      const since = now - LOOKBACK_MS;
+      pass = { at: now, readAllAt: now, since, deliveries: readDeliveries(getDb()), ...createFirstsPass(getDb(), { since }) };
+    }
+    try { if (pass.step(stepMs)) return false; } catch (error) { pass = null; throw error; }
+    kept = pass;
+    pass = null;
+    return true;
+  }
+
+  /** One step of adding what changed since the last reading; true when done. */
+  function bringUpToDate() {
+    const known = kept;
+    try {
+      if (!known.update) {
+        known.update = { at: clock(), deliveries: readDeliveries(getDb()) };
+        // An Agent that was away sends what it kept from then on.
+        const before = new Map(known.deliveries.map(({ agentId, deliveredAt }) => [agentId, deliveredAt]));
+        const returned = known.update.deliveries
+          .filter(({ agentId, deliveredAt }) => before.has(agentId) && deliveredAt > before.get(agentId))
+          .map(({ agentId }) => before.get(agentId));
+        known.catchUp(Math.min(known.at, ...returned) - LATE_MS);
+      }
+      if (known.step(stepMs)) return false;
+    } catch (error) { kept = null; throw error; }
+    Object.assign(known, known.update, { update: null });
+    return true;
+  }
+
+  return function findDailyChanges({ from, to } = {}) {
     const now = clock();
+    if (from === undefined) {
+      const whole = pass || !kept || now - kept.readAllAt >= RENEW_MS;
+      return { pending: !(whole ? readAll() : bringUpToDate()) };
+    }
     const age = kept ? now - kept.at : Infinity;
     const usable = kept && from >= kept.since
       && (age < CACHE_MS || (kept.at >= to + 10 * 60 * 1000 && age < 12 * HOUR_MS
         && !agentsBehind(kept.deliveries, { to, readAt: kept.at }).length));
     if (!usable) {
-      if (!pass) {
-        const since = now - LOOKBACK_MS;
-        pass = { at: now, since, deliveries: readDeliveries(getDb()), ...createFirstsPass(getDb(), { since }) };
-      }
-      let more;
-      try { more = pass.step(stepMs); } catch (error) { pass = null; throw error; }
-      if (more) return { pending: true };
-      kept = { at: pass.at, since: pass.since, deliveries: pass.deliveries, firsts: pass.firsts };
-      pass = null;
+      const renew = !kept || from < kept.since || now - kept.readAllAt >= MAX_KEPT_MS;
+      if (!(renew ? readAll() : bringUpToDate())) return { pending: true };
     }
     return {
       from, to, readAt: kept.at,
@@ -336,7 +400,19 @@ async function readDailyChanges(run, range, { maxSteps = 2000 } = {}) {
   throw new Error('Reading the daily changes did not finish');
 }
 
+/**
+ * Has the answer ready before anyone looks. It rests between the steps, so
+ * that a page waiting for the read thread, or a small computer, is not held up.
+ */
+async function prepareDailyChanges(run, { maxSteps = 5000, restMs = 100 } = {}) {
+  for (let step = 0; step < maxSteps; step += 1) {
+    if (!(await run('dailyChanges.prepare')).pending) return;
+    await new Promise(resolve => { setTimeout(resolve, restMs); });
+  }
+  throw new Error('Preparing the daily changes did not finish');
+}
+
 module.exports = {
   LOOKBACK_MS, MIN_HISTORY_MS, MAX_SMALL_APPS, MAX_VALUES,
-  siteOf, createDailyChanges, readDailyChanges,
+  siteOf, createDailyChanges, readDailyChanges, prepareDailyChanges,
 };
