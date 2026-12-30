@@ -1181,6 +1181,13 @@
   .hub-access-who dt { color: #9ca3af; }
   .hub-access-who dd { margin: 0; overflow-wrap: anywhere; }
   .hub-access-did { margin: 0; padding-left: 18px; font-size: 12.5px; line-height: 1.6; }
+  .hub-access-aims-title { margin: 4px 0 0; font-size: 12.5px; }
+  .hub-access-aims { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  .hub-access-aims li { padding: 6px 10px; border-left: 3px solid #4b5563; border-radius: 0 6px 6px 0; background: rgba(255,255,255,0.03); line-height: 1.55; }
+  .hub-access-aims div { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 13px; }
+  .hub-access-aims div small { flex: none; }
+  .hub-access-aims small, .hub-access-aims-rest { color: #9ca3af; font-size: 11.5px; overflow-wrap: anywhere; }
+  .hub-access-card details li > .hub-access-aim-tag { display: inline-block; margin-left: 8px; padding: 0 7px; border: 1px solid #4b5563; border-radius: 99px; color: #d1d5db; font-size: 11px; line-height: 1.6; }
   .hub-access-alarm { margin: 10px 0 0; padding: 8px 12px; border: 1px solid #b91c1c; border-radius: 8px; background: rgba(239,68,68,0.1); font-size: 12.5px; line-height: 1.6; }
   .hub-access-card .hub-access-alarm { margin: 0; }
   .hub-access-card details { margin-top: auto; border-top: 1px solid var(--border); font-size: 12px; }

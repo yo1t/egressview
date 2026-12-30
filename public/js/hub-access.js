@@ -12,6 +12,8 @@ const DAY = 24 * 60 * 60 * 1000;
 const PERIODS = [1, 7, 30, 90];
 const KINDS = ['passwordOk', 'signIn', 'credential', 'missing', 'read', 'limited', 'other'];
 const SERIOUS = new Set(['passwordOk', 'signIn', 'credential']);
+// The rest are named in one line, so that a busy scan does not fill the screen.
+const AIMS_SHOWN = 4;
 // The names and countries of new visitors arrive a few seconds later.
 const LOOKUP_WAITS = [3000, 6000, 12000];
 
@@ -64,6 +66,23 @@ function whoRows(visitor) {
   return list;
 }
 
+function aimParts(visitor) {
+  if (!visitor.aims.length) return [];
+  const list = element('ul', '', 'hub-access-aims');
+  for (const { id, count } of visitor.aims.slice(0, AIMS_SHOWN)) {
+    const item = element('li');
+    const head = element('div');
+    head.append(element('strong', t(`access.aim.${id}`)), element('small', tVars('access.path.count', { n: number(count) })));
+    item.append(head, element('small', t(`access.aim.${id}.note`)));
+    list.append(item);
+  }
+  const rest = visitor.aims.slice(AIMS_SHOWN).map(({ id }) => t(`access.aim.${id}`));
+  return [
+    element('h4', t('access.aims'), 'hub-access-aims-title'), list,
+    ...(rest.length ? [element('small', tVars('access.aims.rest', { names: rest.join(t('access.aims.join')) }), 'hub-access-aims-rest')] : []),
+  ];
+}
+
 function pathList(visitor) {
   const details = element('details');
   details.open = opened.has(visitor.address);
@@ -73,9 +92,10 @@ function pathList(visitor) {
   });
   details.append(element('summary', tVars('access.paths', { n: number(visitor.paths.length) })));
   const list = element('ul');
-  for (const { method, path, status, count } of visitor.paths) {
+  for (const { method, path, status, count, aim } of visitor.paths) {
     const item = element('li');
     item.append(element('code', `${method} ${path}`), element('span', ` → ${status}  ${tVars('access.path.count', { n: number(count) })}`));
+    if (aim) item.append(element('span', t(`access.aim.${aim}`), 'hub-access-aim-tag'));
     list.append(item);
   }
   if (visitor.otherRequests) list.append(element('li', tVars('access.path.rest', { n: number(visitor.otherRequests) })));
@@ -94,7 +114,7 @@ function visitorCard(visitor) {
   head.append(element('small', visitor.visits > 1 ? `${span} · ${tVars('access.visits', { n: number(visitor.visits) })}` : span));
   card.append(head, element('strong', visitor.address, 'hub-access-address'));
   if (visitor.threat) card.append(element('span', tVars('access.threat', { source: visitor.threat.source }), 'hub-access-threat'));
-  card.append(whoRows(visitor));
+  card.append(whoRows(visitor), ...aimParts(visitor));
   const did = element('ul', '', 'hub-access-did');
   for (const kind of KINDS) {
     if (visitor.counts[kind]) did.append(element('li', tVars(`access.did.${kind}`, { n: number(visitor.counts[kind]) })));

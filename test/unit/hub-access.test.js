@@ -54,7 +54,7 @@ describe('hub-access: 訪問の記録', () => {
     const { visitors, total, requests } = all();
     assert.deepEqual([total, requests, visitors.length, visitors[0].visits, visitors[0].requests], [1, 3, 1, 2, 3]);
     assert.deepEqual([visitors[0].firstAt, visitors[0].lastAt], [T0, clock.at]);
-    assert.deepEqual(visitors[0].paths[0], { method: 'GET', path: '/api/notes', status: 401, count: 2 });
+    assert.deepEqual(visitors[0].paths[0], { method: 'GET', path: '/api/notes', status: 401, count: 2, aim: 'hub' });
   });
 
   it('書いたあとに続いた訪問を、二重に数えない', () => {
@@ -72,6 +72,19 @@ describe('hub-access: 訪問の記録', () => {
     assert.deepEqual(all().visitors[0].counts, { signIn: 1, read: 1 });
     assert.equal(all().summary.signIn, 1);
     assert.equal(all().summary.read, 0);
+  });
+
+  it('探していたものを、多い順に、残した場所すべてから数える', () => {
+    const { store, clock, hit, all } = make();
+    const missing = { kind: 'missing', status: 404 };
+    for (let n = 0; n < 40; n += 1) {
+      if (n === 25) { store.flush(); clock.at += VISIT_GAP_MS; }
+      hit('203.0.113.5', `/old/.env.${n}`, missing);
+    }
+    hit('203.0.113.5', '/.git/config', missing); hit('203.0.113.5', '/aab8', missing);
+    const [visitor] = all().visitors;
+    assert.equal(visitor.paths.length, MAX_PATHS);
+    assert.deepEqual(visitor.aims, [{ id: 'config', count: 40 }, { id: 'source', count: 1 }]);
   });
 
   it('前からサインインしている接続元は分け、件数にも入れない', () => {
@@ -176,6 +189,7 @@ describe('hub-access: 受け取りと一覧', () => {
       assert.deepEqual([visitor.kind, visitor.country, visitor.city, visitor.org, visitor.host, visitor.clients, visitor.threat],
         ['signIn', 'NL', 'Amsterdam', 'Example Hosting', 'scan.example', ['probe/1.0'], { source: 'Spamhaus DROP', tag: null }]);
       assert.deepEqual(visitor.paths.map(entry => entry.path).sort(), ['/.git/config', '/api/auth/login']);
+      assert.deepEqual(visitor.aims.map(entry => entry.id).sort(), ['hub', 'source']);
       assert.doesNotMatch(JSON.stringify(body), /hidden-value|tried-value/);
       assert.equal(asked.includes('203.0.113.5'), false, '分かっている接続元は調べ直さない');
     } finally { close(); }

@@ -13527,12 +13527,79 @@
                                 },
                                 "count": {
                                   "type": "number"
+                                },
+                                "aim": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "hub",
+                                        "keys",
+                                        "source",
+                                        "backup",
+                                        "config",
+                                        "wordpress",
+                                        "vpn",
+                                        "mail",
+                                        "router",
+                                        "ai",
+                                        "dev",
+                                        "debug",
+                                        "apiDocs",
+                                        "api",
+                                        "login",
+                                        "program"
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "required": [
                                 "method",
                                 "path",
                                 "status",
+                                "count",
+                                "aim"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "aims": {
+                            "maxItems": 16,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "enum": [
+                                    "hub",
+                                    "keys",
+                                    "source",
+                                    "backup",
+                                    "config",
+                                    "wordpress",
+                                    "vpn",
+                                    "mail",
+                                    "router",
+                                    "ai",
+                                    "dev",
+                                    "debug",
+                                    "apiDocs",
+                                    "api",
+                                    "login",
+                                    "program"
+                                  ]
+                                },
+                                "count": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "id",
                                 "count"
                               ],
                               "additionalProperties": false
@@ -13608,6 +13675,7 @@
                           "signedInAt",
                           "otherRequests",
                           "paths",
+                          "aims",
                           "network",
                           "country",
                           "city",
