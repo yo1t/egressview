@@ -104,6 +104,12 @@ public partial class MainWindow : Window
         Height = Math.Min(AgentSettings.WindowHeight, SystemParameters.WorkArea.Height);
         ApplyAccessibilityLabels();
         DataContext = this;
+        Loaded += (_, _) =>
+        {
+            if (System.Windows.Application.Current is not App app) return;
+            app.MuteSharingChanged -= MuteSharingChanged;
+            app.MuteSharingChanged += MuteSharingChanged;
+        };
         Loaded += async (_, _) => { LoadSettings(); RefreshUpdateBanner(); await RefreshAllAsync(); refreshTimer.Start(); };
         IsVisibleChanged += (_, _) => { if (IsVisible) refreshTimer.Start(); else refreshTimer.Stop(); };
         refreshTimer.Tick += async (_, _) =>
@@ -3381,7 +3387,40 @@ public partial class MainWindow : Window
     private void ClearNotifications_Click(object sender, RoutedEventArgs e) { if (System.Windows.Application.Current is App app) app.Notifications.Clear(); RefreshNotifications(); }
     private void ShowMutes()
     {
-        if (System.Windows.Application.Current is App app) NotificationMuteList.Content = NotificationMuteView.List(app.Notifications.Mutes, ShowMutes);
+        if (System.Windows.Application.Current is not App app) return;
+        shownMutes = app.Notifications.Mutes.List(DateTimeOffset.Now);
+        NotificationMuteList.Content = NotificationMuteView.List(app.Notifications.Mutes, ShowMutes);
+        ShowMuteSharing(app.MuteSharing);
+    }
+
+    private IReadOnlyList<NotificationMute> shownMutes = [];
+
+    /// From the Hub, while the list may be on screen. Redrawn only for a
+    /// change, so that what is being read or pressed stays.
+    private void MuteSharingChanged()
+    {
+        if (!NotificationSettingsSection.IsVisible || System.Windows.Application.Current is not App app) return;
+        if (!shownMutes.SequenceEqual(app.Notifications.Mutes.List(DateTimeOffset.Now)) || MuteSharingEnabled.IsChecked != app.MuteSharing?.Enabled) ShowMutes();
+        else ShowMuteSharing(app.MuteSharing);
+    }
+
+    /// The switch for keeping mutes the same on the Hub (P3-216 C2-S).
+    private void ShowMuteSharing(App.MuteSharingStatus? sharing)
+    {
+        MuteSharingEnabled.IsChecked = sharing?.Enabled == true;
+        MuteSharingStatus.Text = NotificationMuteView.Sharing(sharing);
+    }
+
+    private async void MuteSharing_Click(object sender, RoutedEventArgs e)
+    {
+        if (System.Windows.Application.Current is not App app) return;
+        MuteSharingEnabled.IsEnabled = false;
+        string? failure = null;
+        try { await app.SetMuteSharingAsync(MuteSharingEnabled.IsChecked == true); }
+        catch (Exception exception) { failure = AgentFailure.Reason(exception); }
+        MuteSharingEnabled.IsEnabled = true;
+        ShowMutes();
+        if (failure is not null) MuteSharingStatus.Text = failure;
     }
 
     private void RefreshNotifications()
@@ -3548,7 +3587,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private static void EnsureAccepted(JsonElement root)
+    internal static void EnsureAccepted(JsonElement root)
     {
         if (root.TryGetProperty("status", out var status) && status.GetString() == "ok") return;
         var reason = root.TryGetProperty("reason", out var value) ? value.GetString() : "unknown";

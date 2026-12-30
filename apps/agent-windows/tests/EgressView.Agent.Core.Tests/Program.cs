@@ -4553,6 +4553,7 @@ try
 
                 UnusualHoursTests.Run(directory);
                 NotificationMuteTests.Run(directory);
+                await NotificationMuteSharingTests.RunAsync(directory, Path.GetFullPath(Path.Combine(windowsRoot, "..", "..", "protocol", "agent-notification-mutes", "v1")));
                 GlobeSphereTests.Run();
                 await AiEvidenceTests.RunAsync(directory);
 

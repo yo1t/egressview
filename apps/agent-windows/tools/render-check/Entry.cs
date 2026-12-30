@@ -2018,6 +2018,56 @@ internal static class Entry
         finally { merged.Add(strings); }
     }
 
+    /// The same list while mutes are kept the same on the Hub (C2-S), with one
+    /// of each kind of row. Works on a copy, with a Hub's answer made up here.
+    private static void VerifySharedMutes(NotificationMutes from, string directory, OutboundPair anomaly, DateTimeOffset now, string output, string suffix)
+    {
+        void Must(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
+        string Said(DependencyObject root) => string.Join("\n", Descendants<TextBlock>(root).Select(text => text.Text));
+        T Shown<T>(T element) where T : FrameworkElement { element.Measure(new Size(720, 4000)); element.Arrange(new Rect(element.DesiredSize)); element.UpdateLayout(); return element; }
+        var copy = Path.Combine(directory, "shared");
+        Directory.CreateDirectory(copy);
+        File.Copy(Path.Combine(directory, NotificationMutes.FileName), Path.Combine(copy, NotificationMutes.FileName));
+        var mutes = new NotificationMutes(copy);
+        var sync = new NotificationMuteSync(mutes, copy);
+        mutes.Sharing = sync;
+        var match = new NotificationMuteSubject(NotificationMuteSubject.Threat, "sync.exe", "files.example.com");
+        var other = new NotificationMuteSubject(NotificationMuteSubject.Threat, "chat.exe", "talk.example.com");
+        mutes.Add(match, 7, "", now);
+        sync.SetOn(true, now);
+        var sent = sync.Changes(now);
+        SharedMuteEntry Theirs(NotificationMuteSubject subject, string state, long revision) => new(Guid.NewGuid().ToString("D"), SharedMuteSubject.Of(subject)!, state,
+            now.AddMinutes(-5), state == "muted" ? now.AddDays(7) : null, "hub", revision);
+        var refused = sent.Single(change => change.Subject.Kind == SharedMuteSubject.DecoyPort);
+        SharedMuteEntry[] held = [Theirs(other, "muted", 1), Theirs(match with { Application = "old.exe" }, "muted", 2)];
+        sync.TakeIn(new(true, 2, now, held, [.. sent.Select(change => new SharedMuteResult(change.ChangeId, change == refused ? "rejected" : "taken", change == refused ? "full" : null))]), sent, now);
+        sync.TakeIn(new(true, 3, now, [held[0], Theirs(match with { Application = "old.exe" }, "removed", 3)]), [], now);
+        var window = new MainWindow();
+        ((ContentControl)window.FindName("NotificationMuteList")!).Content = NotificationMuteView.List(mutes, () => { });
+        ((System.Windows.Controls.CheckBox)window.FindName("MuteSharingEnabled")!).IsChecked = true;
+        ((TextBlock)window.FindName("MuteSharingStatus")!).Text = NotificationMuteView.Sharing(new(true, "synced", now, null, 3));
+        var section = (StackPanel)window.FindName("NotificationSettingsSection")!;
+        section.Visibility = Visibility.Visible;
+        ((System.Windows.Controls.Panel)section.Parent).Children.Remove(section);
+        section.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "TextPrimaryBrush");
+        foreach (var fold in Descendants<Expander>(section)) fold.IsExpanded = true;
+        var page = new Border { Padding = new Thickness(20), Child = section };
+        page.SetResourceReference(Border.BackgroundProperty, "AppBackgroundBrush");
+        Save(page, 800, 1500, Path.Combine(output, $"mute-shared-{suffix}.png"));
+        Must(Descendants<System.Windows.Controls.CheckBox>(page).All(box => Equals(box.Foreground, System.Windows.Application.Current.FindResource("TextPrimaryBrush"))), "The switches must be readable in both themes.");
+        var said = Said(page);
+        foreach (var key in new[] { "MuteFromHub", "MuteOnlyThisPc", "MuteNotOnHub", "MuteShareHint" })
+            Must(said.Contains(LocalizationManager.Text(key)), $"The shared list must show {key}.");
+        var control = (StackPanel)NotificationMuteView.Control(match with { Application = "new.exe" }, mutes);
+        Shown(control);
+        control.Children.OfType<TextBlock>().SelectMany(text => text.Inlines).OfType<System.Windows.Documents.Hyperlink>().Single()
+            .RaiseEvent(new RoutedEventArgs(System.Windows.Documents.Hyperlink.ClickEvent));
+        Must(Said(Shown(control)).Contains(LocalizationManager.Text("MuteKeepsShared")), "The question must say that the Hub mutes it too.");
+        foreach (var state in new[] { "off", "removed", "removing", "failed", "insecure-url" })
+            Must(NotificationMuteView.Sharing(new(false, state, null, null, null)).Length > 0, "Every state has words.");
+        Must(NotificationMuteView.Sharing(new(false, "failed", now, 503, null)) == LocalizationManager.Text("MuteShareRemoving"), "Turned off but not told must say so.");
+    }
+
     /// Muting from a notice and unmuting from Settings (P3-216 C2-A), on a
     /// file of its own: never the one the installed Agent keeps.
     private static void VerifyNotificationMutes(string output, string suffix)
@@ -2091,6 +2141,7 @@ internal static class Entry
             var page = new Border { Padding = new Thickness(20), Child = section };
             page.SetResourceReference(Border.BackgroundProperty, "AppBackgroundBrush");
             Save(page, 800, 1000, Path.Combine(output, $"mute-settings-{suffix}.png"));
+            VerifySharedMutes(mutes, directory, pairs[0], now, output, suffix);
             Press(Descendants<System.Windows.Controls.Button>(list).First());
             Must(changed == 1 && mutes.List(DateTimeOffset.Now).Count(mute => mute.RemovedAt is null) == 1, "The button must unmute that one and redraw the list.");
 

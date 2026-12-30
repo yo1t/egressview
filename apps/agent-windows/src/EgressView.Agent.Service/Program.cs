@@ -319,13 +319,15 @@ internal sealed class AgentWindowsService : ServiceBase
             Path.Combine(root, "geo-lookup-source.txt"));
         using var sharing = new OutboundSharingController(store, DataDirectory, credentialStore);
         deliveryController.AnswersVersion = sharing.HubAnswersVersion;
+        using var muteSharing = new MuteSharingController(DataDirectory, credentialStore);
+        deliveryController.MutesVersion = muteSharing.Sharer.NoteHubVersion;
         var connectionNames = new DestinationNameController(DataDirectory, monitoring.HandshakeNames, () => monitoring.Enabled && monitoring.ReadsHostnames);
         await using var ipc = new AgentIpcServer(store, monitoring.Snapshot, ReadAllowedUserSid(), credentialStore,
             () => monitoring.Enabled, value => { try { return monitoring.SetEnabled(value); } finally { connectionNames.Reconsider(); } },
             () => monitoring.ReadsHostnames, value => { try { return monitoring.SetReadsHostnames(value); } finally { connectionNames.Reconsider(); } },
             deliveryController, enrichmentController, sharing,
             () => monitoring.DecoyAttempts.Recent(DateTimeOffset.UtcNow),
-            () => monitoring.WatchesDecoyPorts, monitoring.SetWatchesDecoyPorts, monitoring.AppTraffic, monitoring.Internet, connectionNames);
+            () => monitoring.WatchesDecoyPorts, monitoring.SetWatchesDecoyPorts, monitoring.AppTraffic, monitoring.Internet, connectionNames, muteSharing);
         ipc.Start();
         // Written once per start, because a machine that answers nothing for
         // two minutes after a reboot looks like a machine that did not come
@@ -343,6 +345,7 @@ internal sealed class AgentWindowsService : ServiceBase
         catch { /* Timing the start must never be what stops it. */ }
         var delivery = deliveryController.RunAsync(cancellationToken);
         var outboundSharing = sharing.RunAsync(cancellationToken);
+        var mutesOff = muteSharing.RunAsync(cancellationToken);
         var geoCache = enrichmentController.RunGeoAsync(cancellationToken);
         var threatIntel = enrichmentController.RunThreatAsync(cancellationToken);
         var countryTable = enrichmentController.RunCountryTableAsync(cancellationToken);
@@ -384,6 +387,7 @@ internal sealed class AgentWindowsService : ServiceBase
         await runHeartbeat;
         await delivery;
         await outboundSharing;
+        await mutesOff;
         await geoCache;
         await threatIntel;
         await countryTable;

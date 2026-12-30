@@ -68,7 +68,9 @@ public static class IpcProtocol
         Func<AiEvidence, AiEvidenceConnections>? aiEvidence = null,
         Func<DateTimeOffset, DateTimeOffset, AskedPeriodData>? askedPeriod = null,
         Func<bool, bool>? setReadsConnectionNames = null,
-        Func<DateTimeOffset, IReadOnlyList<string>>? logCountries = null)
+        Func<DateTimeOffset, IReadOnlyList<string>>? logCountries = null,
+        Func<bool, NotificationMuteSharingState>? setMuteSharing = null,
+        Func<IReadOnlyList<SharedMuteChange>, NotificationMuteExchange>? exchangeMutes = null)
     {
         try
         {
@@ -125,6 +127,8 @@ public static class IpcProtocol
                 "outbound-sharing-status" => outboundSharing is null ? Reject("operation-unavailable")
                     : JsonSerializer.Serialize(new { status = "ok", data = SharingView(outboundSharing()) }),
                 "set-outbound-sharing" => SetOutboundSharing(root, setOutboundSharing),
+                "set-notification-mute-sharing" => SetMuteSharing(root, setMuteSharing),
+                "exchange-notification-mutes" => ExchangeMutes(root, exchangeMutes),
                 "prepare-uninstall" => PrepareUninstall(root, prepareUninstall),
                 _ => Reject("unknown-operation"),
             };
@@ -239,6 +243,30 @@ public static class IpcProtocol
             return Reject("invalid-outbound-sharing");
         try { return JsonSerializer.Serialize(new { status = "ok", data = SharingView(set(enabled.GetBoolean(), notes.GetBoolean())) }); }
         catch { return Reject("outbound-sharing-failed"); }
+    }
+
+    private static string SetMuteSharing(JsonElement root, Func<bool, NotificationMuteSharingState>? set)
+    {
+        if (set is null) return Reject("operation-unavailable");
+        if (!root.TryGetProperty("enabled", out var enabled) || enabled.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            return Reject("invalid-mute-sharing");
+        try { return JsonSerializer.Serialize(new { status = "ok", data = set(enabled.GetBoolean()).View }); }
+        catch { return Reject("mute-sharing-failed"); }
+    }
+
+    /// Mutes on their way to the Hub, and what it holds on the way back
+    /// (P3-216 C2-S). Checked here, because the service sends them on under
+    /// the Agent's name.
+    private static string ExchangeMutes(JsonElement root, Func<IReadOnlyList<SharedMuteChange>, NotificationMuteExchange>? exchange)
+    {
+        if (exchange is null) return Reject("operation-unavailable");
+        var changes = root.TryGetProperty("changes", out var value) ? value.Deserialize<SharedMuteChange[]>() : null;
+        if (changes is not { Length: <= NotificationMuteSharer.MaximumChanges } || changes.Any(change => change is not { BaseRevision: >= 0, Subject.Key: not null }
+                || !Guid.TryParseExact(change.ChangeId, "D", out _) || change.State is not (SharedMuteRules.Muted or SharedMuteRules.Removed)
+                || change.State == SharedMuteRules.Muted != change.ExpiresAt is not null))
+            return Reject("invalid-mute-changes");
+        try { return JsonSerializer.Serialize(new { status = "ok", data = exchange(changes) }); }
+        catch { return Reject("mute-sharing-failed"); }
     }
 
     /// What is known about one listed candidate (P3-194, P3-218). Names and

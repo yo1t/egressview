@@ -30,6 +30,7 @@ internal sealed class DeliveryController : IDisposable
     internal DeliveryHistory? History => history;
     internal DeliveryCapabilityStatus CapabilityStatus => sender.CapabilityStatus;
     internal Action<int?>? AnswersVersion { set => sender.AnswersVersion = value; }
+    internal Action<long?>? MutesVersion { set => sender.MutesVersion = value; }
 
     internal void RequestNow()
     {

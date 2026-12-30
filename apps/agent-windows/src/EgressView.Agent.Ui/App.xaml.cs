@@ -111,6 +111,11 @@ public partial class App : System.Windows.Application
         var window = new MainWindow();
         MainWindow = window;
         CreateTrayIcon();
+        Notifications.Mutes.Changed += () =>
+        {
+            Notifications.MuteSync.Noticed(DateTimeOffset.Now);
+            _ = ShareMutesAsync(true);
+        };
         trayRefresh.Tick += async (_, _) =>
         {
             await RefreshTrayStateAsync();
@@ -457,6 +462,7 @@ public partial class App : System.Windows.Application
 
     private async Task RefreshDeliveryNotificationAsync()
     {
+        var switches = muteSwitches;
         try
         {
             var response = await AgentIpcClient.RequestAsync("""{"v":1,"op":"delivery-status"}""");
@@ -478,8 +484,84 @@ public partial class App : System.Windows.Application
             hubAcceptsDecoyReports = data.TryGetProperty("capability", out var capability) && capability.ValueKind == JsonValueKind.Object
                 && capability.TryGetProperty("DecoyReportsAccepted", out var accepts) && accepts.ValueKind == JsonValueKind.True;
             Notifications.ObserveHubDelivery(sample, ShowNotification);
+            // Not when the switch was pressed meanwhile: this is from before.
+            if (switches == muteSwitches && data.TryGetProperty("muteSharing", out var sharing) && sharing.ValueKind == JsonValueKind.Object) TakeMuteSharing(sharing);
         }
         catch { /* Status availability is represented separately; it is not a Hub outage. */ }
+        // Not waited for: a slow Hub must not hold up what this PC announces.
+        _ = ShareMutesAsync();
+    }
+
+    /// How the sharing of mutes stands (P3-216 C2-S), as the service last said.
+    internal sealed record MuteSharingStatus(bool Enabled, string State, DateTimeOffset? At, int? StatusCode, long? Version);
+
+    internal MuteSharingStatus? MuteSharing { get; private set; }
+
+    /// The status or a mute changed other than by a button.
+    internal event Action? MuteSharingChanged;
+
+    /// Without news from a delivery, as when delivery is off, the Hub is still
+    /// asked now and then.
+    private static readonly TimeSpan MuteAskInterval = TimeSpan.FromMinutes(15);
+    private static readonly TimeSpan MuteRetryInterval = TimeSpan.FromMinutes(1);
+    private int muteSwitches;
+    private bool sharingMutes;
+    private long? mutesVersionSeen;
+    private DateTimeOffset? mutesAskedAt;
+    private DateTimeOffset? mutesFailedAt;
+
+    private void TakeMuteSharing(JsonElement data)
+    {
+        MuteSharing = data.Deserialize<MuteSharingStatus>(JsonSerializerOptions.Web);
+        // The switch is the service's: it holds for everyone using this PC.
+        if (MuteSharing is { } sharing) Notifications.MuteSync.SetOn(sharing.Enabled, DateTimeOffset.Now);
+        MuteSharingChanged?.Invoke();
+    }
+
+    internal async Task SetMuteSharingAsync(bool enabled)
+    {
+        muteSwitches++;
+        try
+        {
+            using var document = JsonDocument.Parse(await AgentIpcClient.RequestAsync(JsonSerializer.Serialize(new { v = 1, op = "set-notification-mute-sharing", enabled })));
+            EgressView.Agent.Ui.MainWindow.EnsureAccepted(document.RootElement);
+            TakeMuteSharing(document.RootElement.GetProperty("data"));
+        }
+        finally { muteSwitches++; }
+        await ShareMutesAsync(true);
+        // The service tells the Hub that it was turned off in a moment.
+        if (!enabled) await Task.Delay(TimeSpan.FromSeconds(2));
+        await RefreshDeliveryNotificationAsync();
+    }
+
+    /// Sends what was changed here and takes in what changed on the Hub.
+    private async Task ShareMutesAsync(bool now = false)
+    {
+        var sync = Notifications.MuteSync;
+        // What is pressed while one is on its way goes with the next tick.
+        if (sharingMutes || !sync.On) return;
+        var at = DateTimeOffset.Now;
+        static bool Within(DateTimeOffset? since, TimeSpan span, DateTimeOffset at) => since is { } then && at >= then && at - then < span;
+        if (!now && Within(mutesFailedAt, MuteRetryInterval, at)) return;
+        if (!now && !sync.HasChanges && MuteSharing?.Version == mutesVersionSeen && Within(mutesAskedAt, MuteAskInterval, at)) return;
+        sharingMutes = true;
+        try
+        {
+            var changes = sync.Changes(at);
+            using var document = JsonDocument.Parse(await AgentIpcClient.RequestAsync(
+                JsonSerializer.Serialize(new { v = 1, op = "exchange-notification-mutes", changes }), timeout: TimeSpan.FromSeconds(30)));
+            EgressView.Agent.Ui.MainWindow.EnsureAccepted(document.RootElement);
+            var reply = document.RootElement.GetProperty("data").Deserialize<NotificationMuteExchange>();
+            mutesFailedAt = reply?.Answer is null ? DateTimeOffset.Now : null;
+            if (reply is not { Answer: { } answer, ReceivedAt: { } receivedAt }) return;
+            sync.TakeIn(answer, changes, receivedAt);
+            mutesVersionSeen = answer.Version;
+            mutesAskedAt = DateTimeOffset.Now;
+            if (MuteSharing is { } sharing) MuteSharing = sharing with { State = reply.Status, At = receivedAt, StatusCode = null, Version = answer.Version };
+            MuteSharingChanged?.Invoke();
+        }
+        catch (Exception) { mutesFailedAt = DateTimeOffset.Now; }
+        finally { sharingMutes = false; }
     }
 
     /// Tells the person that a device tried a decoy port of this PC, unless the

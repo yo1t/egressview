@@ -138,6 +138,17 @@ Hub lists them in its capabilities; the Hub's device list shows them when the
 router cannot tell who made the device. The
 credential is sent as a Bearer token to that Hub.
 
+From 0.1.243 you can turn on **Keep muted notices the same on the Hub**
+(Settings > Notifications; off until you turn it on). While it is on, each
+notice you muted that the Hub can mute too is sent when you mute or unmute it:
+the application and destination of a threat match, or the address and ports of a
+device that tried a honeypot port, with when it was muted or unmuted, when it
+ends, and a random number for the change. The reason you wrote, and how many
+notices were held back, are not sent. The Hub sends back what it holds for this
+PC, so what is muted there is muted here. Turning it off deletes all of this
+from the Hub and removes from this PC what was muted on the Hub. If the Hub
+cannot be reached, the agent keeps trying to tell it.
+
 This is the same list the agent shows before enrolling. **Enrolment cannot
 start until you confirm you have read it.**
 
