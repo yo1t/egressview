@@ -1821,6 +1821,75 @@ test('muted Slack notifications: mute one from its row, see it listed, and turn 
   await expect(cards).toHaveCount(2);
 });
 
+test('muted Slack notifications: a mute ended on a computer leaves an open list, and nothing else moves', async ({ page }) => {
+  if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
+  const DAY = 86_400_000;
+  const at = Date.now();
+  const mute = (id, address, overrides = {}) => ({
+    id, note: '', mutedAt: at, expiresAt: at + 6 * DAY, removedAt: null, held: 0, lastHeldAt: null, active: true, endedAt: null,
+    madeOn: 'hub', computer: null, destinationSeenAs: null, ...overrides,
+    subject: { kind: 'threat', mac: null, address, label: null, program: 'Example', destination: '198.51.100.9', destinationLabel: null, agentId: null, ports: [], scan: null },
+  });
+  let active = [mute('m1', '192.0.2.1'), mute('m2', '192.0.2.2')];
+  let ended = [mute('e1', '192.0.2.9', { active: false, endedAt: at - DAY })];
+  let asked = 0;
+  await page.route(/\/api\/notification-mutes$/, route => {
+    asked += 1;
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ active, ended, dayChoices: [1, 7, 30] }) });
+  });
+  let logAsked = 0;
+  await page.route(/\/api\/notification-log(?:\?.*)?$/, route => {
+    logAsked += 1;
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ logs: Array.from({ length: 80 }, (_, n) => (
+      { id: n + 1, detectedAt: at - n * 1000, type: 'threat', src: '192.0.2.20', dst: '198.51.100.9', dport: 443, proto: 'tcp', threatTag: 'x', slackSent: 1 })) }) });
+  });
+  await page.clock.install();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await authPage(page);
+  await page.click('#btn-notif-log');
+  const panel = page.locator('#notif-mutes');
+  const cards = panel.locator('.notif-mute-card');
+  await expect(cards).toHaveCount(2);
+  await expect(page.locator('#notif-log-tbody tr')).toHaveCount(80);
+  await panel.locator('.notif-mutes-ended summary').click();
+  await cards.nth(1).locator('button').focus();
+  const row = page.locator('#notif-log-tbody tr').nth(40);
+  await page.locator('#notif-log-container .log-table-wrap').evaluate(el => { el.scrollTop = 1500; });
+  const before = (await row.boundingBox()).y;
+
+  // The same answer draws nothing again.
+  await cards.first().evaluate(el => { el.dataset.mark = 'kept'; });
+  let seen = asked;
+  await page.clock.fastForward(31_000);
+  await expect.poll(() => asked).toBeGreaterThan(seen);
+  await expect(cards.first()).toHaveAttribute('data-mark', 'kept');
+
+  ended = [{ ...active[0], active: false, endedAt: at }, ...ended];
+  active = active.slice(1);
+  await page.clock.fastForward(31_000);
+  await expect(cards).toHaveCount(1);
+  await expect(page.locator('#notif-mutes-count')).toContainText('1');
+  await expect(panel.locator('.notif-mutes-ended')).toHaveAttribute('open', '');
+  await expect(cards.first().locator('button')).toBeFocused();
+  expect(Math.abs((await row.boundingBox()).y - before), 'the rows being read stay in place').toBeLessThan(2);
+  expect(logAsked, 'the log itself is not loaded again').toBe(1);
+
+  // Not asked for while it cannot be seen; asked at once on return.
+  await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); });
+  await page.waitForTimeout(200);
+  seen = asked;
+  await page.clock.fastForward(95_000);
+  await page.waitForTimeout(200);
+  expect(asked).toBe(seen);
+  await page.evaluate(() => { delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); });
+  await expect.poll(() => asked).toBe(seen + 1);
+  await page.click('#btn-stats');
+  seen = asked;
+  await page.clock.fastForward(95_000);
+  await page.waitForTimeout(200);
+  expect(asked).toBe(seen);
+});
+
 test('header fits the window from a 320 px phone to a 1400 px desktop, with the Agent tab shown', async ({ page }) => {
   if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
 
