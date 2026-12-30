@@ -13,7 +13,7 @@ internal sealed class AgentIpcServer(ObservationStore store, Func<CollectorSnaps
     Func<IReadOnlyList<DecoyAttempt>>? decoyAttempts = null,
     Func<bool>? watchesDecoyPorts = null, Func<bool, bool>? setWatchesDecoyPorts = null,
     AppTrafficHistory? appTraffic = null, Func<InternetStatus?>? internet = null,
-    DestinationNameController? connectionNames = null) : IAsyncDisposable
+    DestinationNameController? connectionNames = null, MuteSharingController? muteSharing = null) : IAsyncDisposable
 {
     public const string PipeName = "egressview-agent-v1";
 
@@ -290,7 +290,9 @@ internal sealed class AgentIpcServer(ObservationStore store, Func<CollectorSnaps
         setWatchesDecoyPorts,
         appTraffic is null ? null : (measure, keep) => (monitoringEnabled(), appTraffic.Read(measure, DateTimeOffset.UtcNow, keep: keep)),
         evidence => inFlight.Run($"ai-evidence/{System.Text.Json.JsonSerializer.Serialize(evidence)}", () => store.ReadAiEvidence(evidence)),
-        AskedPeriod, connectionNames is null ? null : connectionNames.SetEnabled, store.ReadLogCountries);
+        AskedPeriod, connectionNames is null ? null : connectionNames.SetEnabled, store.ReadLogCountries,
+        muteSharing is null ? null : enabled => { muteSharing.SetEnabled(enabled); return muteSharing.Sharer.State; },
+        muteSharing is null ? null : changes => muteSharing.Sharer.ExchangeAsync(changes, stop.Token).GetAwaiter().GetResult());
 
     /// Either the text of a GeoIP.conf, or nothing at all to withdraw.
     private bool SetCountryTableAccount(string? configuration)
@@ -406,6 +408,7 @@ internal sealed class AgentIpcServer(ObservationStore store, Func<CollectorSnaps
             // Hub's status code and the Agent's own times.
             history = delivery.History is null ? Array.Empty<DeliveryEvent>() : DeliveryHistory.Read(delivery.History.DataDirectory).TakeLast(6).Reverse().ToArray(),
             capability = delivery.CapabilityStatus,
+            muteSharing = muteSharing?.Sharer.State.View,
         });
     }
 

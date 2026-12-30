@@ -81,7 +81,7 @@ internal static class NotificationMuteView
             NotificationMuteSubject.DecoyPort => "MuteHintDecoy",
             _ => "MuteHintThreat",
         }), 4));
-        form.Children.Add(Note(Text("MuteKeeps"), 4));
+        form.Children.Add(Note(Text(mutes.Sharing?.WouldShare(subject) == true ? "MuteKeepsShared" : "MuteKeeps"), 4));
 
         var days = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
         var group = Guid.NewGuid().ToString();
@@ -144,9 +144,15 @@ internal static class NotificationMuteView
             remove.Click += (_, _) => { mutes.Remove(mute.Id, DateTimeOffset.Now); changed(); };
             DockPanel.SetDock(remove, Dock.Right);
             row.Children.Add(remove);
-            row.Children.Add(Facts(mute, Until(mute, now)));
+            row.Children.Add(Facts(mute, Until(mute, now), mutes.Sharing?.Share(mute) switch
+            {
+                MuteShare.OnlyThisPc => Text("MuteOnlyThisPc"),
+                MuteShare.Refused => Text("MuteNotOnHub"),
+                _ => mute.FromHub ? Text("MuteFromHub") : null,
+            }));
             panel.Children.Add(row);
         }
+        if (mutes.Sharing?.NoRoomFor(now) is > 0 and var left) panel.Children.Add(Note(Format("MuteNoRoomFormat", left, NotificationMutes.Capacity), 12));
         var ended = all.Skip(active.Count).ToList();
         if (ended.Count > 0)
         {
@@ -154,7 +160,7 @@ internal static class NotificationMuteView
             foreach (var mute in ended)
             {
                 var facts = Facts(mute, mute.RemovedAt is { } removed
-                    ? Format("MuteRemovedFormat", Date(removed)) : Format("MuteExpiredFormat", Date(mute.ExpiresAt)));
+                    ? Format(mute.EndedOnHub ? "MuteRemovedOnHubFormat" : "MuteRemovedFormat", Date(removed)) : Format("MuteExpiredFormat", Date(mute.ExpiresAt)));
                 facts.Margin = new Thickness(0, 8, 0, 0);
                 rows.Children.Add(facts);
             }
@@ -167,12 +173,28 @@ internal static class NotificationMuteView
         return panel;
     }
 
-    private static StackPanel Facts(NotificationMute mute, string when)
+    /// How keeping them the same on the Hub stands.
+    internal static string Sharing(App.MuteSharingStatus? sharing) => sharing switch
+    {
+        null or { Enabled: false, State: "off" } => Text("MuteShareOff"),
+        { Enabled: false, State: "removed" } => Text("MuteShareRemoved"),
+        { Enabled: false } => Text("MuteShareRemoving"),
+        { State: "synced", At: { } at } => Format("MuteShareSyncedFormat", Date(at)),
+        { State: "not-enrolled" } => Text("MuteShareNotEnrolled"),
+        { State: "hub-too-old" } => Text("MuteShareHubTooOld"),
+        { State: "insecure-url" } => Text("MuteShareInsecure"),
+        { State: "failed", StatusCode: { } code } => Format("MuteShareHttpFormat", code),
+        { State: "failed" } => Text("MuteShareUnreachable"),
+        _ => Text("MuteShareWaiting"),
+    };
+
+    private static StackPanel Facts(NotificationMute mute, string when, string? share = null)
     {
         var facts = new StackPanel();
         facts.Children.Add(new TextBlock { Text = Name(mute.Subject), FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
         facts.Children.Add(Note($"{KindName(mute.Subject)} · {when}", 2));
         facts.Children.Add(Note(mute.LastHeldAt is { } last ? Format("MuteHeldFormat", mute.Held, Date(last)) : Text("MuteHeldNone"), 2));
+        if (share is not null) facts.Children.Add(Note(share, 2));
         if (mute.Reason.Length > 0) facts.Children.Add(Note(Format("MuteReasonFormat", mute.Reason), 2));
         return facts;
     }

@@ -82,6 +82,10 @@ public sealed class DeliverySender
     /// that does not answer candidates.
     public Action<int?>? AnswersVersion { get; set; }
 
+    /// The same for mutes shared with the Hub (P3-216 C2-S):
+    /// <c>notificationMutesVersion</c>, or null from a Hub without them.
+    public Action<long?>? MutesVersion { get; set; }
+
     public async Task<DeliveryAttempt> SendNextAsync(ObservationStore store, AgentCredential credential,
         DeliveryMetadata metadata, CancellationToken cancellationToken = default)
     {
@@ -152,6 +156,7 @@ public sealed class DeliverySender
                 return Refused(store, batch.BatchId, DeliveryAttemptKind.Rejected, status);
             store.AcknowledgeDelivery(batch.BatchId, timeProvider.GetUtcNow());
             try { AnswersVersion?.Invoke(acknowledgement.OutboundAnswersVersion); } catch { }
+            try { MutesVersion?.Invoke(acknowledgement.NotificationMutesVersion); } catch { }
             return new(DeliveryAttemptKind.Acknowledged);
         }
     }
@@ -276,5 +281,5 @@ public sealed class DeliverySender
         string? BytesIn, string? BytesOut, string Collector, string Confidence,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RemoteHostname);
     private sealed record AgentIngestAcknowledgement(Guid BatchId, int Accepted, int Duplicate, int Rejected, bool Replayed,
-        int? OutboundAnswersVersion = null);
+        int? OutboundAnswersVersion = null, long? NotificationMutesVersion = null);
 }

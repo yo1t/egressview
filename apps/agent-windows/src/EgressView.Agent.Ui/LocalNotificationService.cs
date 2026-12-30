@@ -45,6 +45,9 @@ internal sealed class LocalNotificationService
     /// What the person asked not to be told about for a time.
     internal NotificationMutes Mutes { get; }
 
+    /// Keeps them the same on the Hub, when the person has that turned on.
+    internal NotificationMuteSync MuteSync { get; }
+
     /// The mutes that decide about this kind, or null while its notices are
     /// switched off: then the setting holds them back, not the mute.
     internal NotificationMutes? MutesFor(string kind) =>
@@ -53,6 +56,8 @@ internal sealed class LocalNotificationService
     internal LocalNotificationService()
     {
         Mutes = new(Path.GetDirectoryName(path)!);
+        MuteSync = new(Mutes, Path.GetDirectoryName(path)!);
+        Mutes.Sharing = MuteSync;
         try { history = JsonSerializer.Deserialize<List<NotificationHistoryEntry>>(File.ReadAllText(path)) ?? []; }
         catch { history = []; }
         try

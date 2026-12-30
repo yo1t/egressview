@@ -64,8 +64,11 @@ public sealed record NotificationMuteSubject(string Kind, string? Application, s
 public enum NotificationMuteState { Active, Expired, Removed }
 
 /// One mute, and how many notices it has held back.
+/// <param name="FromHub">Made on the Hub, and shared with this PC (P3-216 C2-S).</param>
+/// <param name="EndedOnHub">Taken back on the Hub.</param>
 public sealed record NotificationMute(string Id, NotificationMuteSubject Subject, string Reason,
-    DateTimeOffset MutedAt, DateTimeOffset ExpiresAt, DateTimeOffset? RemovedAt = null, int Held = 0, DateTimeOffset? LastHeldAt = null)
+    DateTimeOffset MutedAt, DateTimeOffset ExpiresAt, DateTimeOffset? RemovedAt = null, int Held = 0, DateTimeOffset? LastHeldAt = null,
+    bool FromHub = false, bool EndedOnHub = false)
 {
     public NotificationMuteState State(DateTimeOffset now) =>
         RemovedAt is not null ? NotificationMuteState.Removed
@@ -99,6 +102,13 @@ public sealed class NotificationMutes(string directory)
     private readonly Dictionary<string, DateTimeOffset> counted = new(StringComparer.OrdinalIgnoreCase);
     private List<NotificationMute> mutes = Read(Path.Combine(directory, FileName));
 
+    /// Added or taken back by the person here, not by the Hub.
+    public event Action? Changed;
+
+    /// Set by the sharing with the Hub, so that the screens can say what a
+    /// mute here also does there.
+    public NotificationMuteSync? Sharing { get; set; }
+
     /// Active ones first, the soonest to end on top, then those that ended,
     /// the latest on top.
     public IReadOnlyList<NotificationMute> List(DateTimeOffset now)
@@ -118,18 +128,67 @@ public sealed class NotificationMutes(string directory)
     public NotificationMute? Add(NotificationMuteSubject subject, int days, string? reason, DateTimeOffset now)
     {
         if (!DayChoices.Contains(days) || !subject.IsValid) return null;
+        NotificationMute added;
         lock (gate)
         {
             var known = mutes.FirstOrDefault(mute => mute.State(now) == NotificationMuteState.Active && mute.Subject.Covers(subject) && subject.Covers(mute.Subject));
-            if (known is null && mutes.Count(mute => mute.State(now) == NotificationMuteState.Active) >= Capacity) return null;
-            var added = new NotificationMute(known?.Id ?? Guid.NewGuid().ToString("N"), subject, OutboundCandidateJudgment.Clip(reason),
+            // Those from the Hub have room of their own.
+            if (known is not { FromHub: false } && ActiveCount(false, now) >= Capacity) return null;
+            added = new NotificationMute(known?.Id ?? Guid.NewGuid().ToString("N"), subject, OutboundCandidateJudgment.Clip(reason),
                 now, now.AddDays(days), null, known?.Held ?? 0, known?.LastHeldAt);
-            // Active ones are never dropped to make room; the oldest ended are.
-            mutes = [added, .. mutes.Where(mute => mute.Id != added.Id && Listed(mute, now))
-                .OrderBy(mute => mute.State(now) != NotificationMuteState.Active).ThenByDescending(mute => mute.EndedAt).Take(Capacity - 1)];
-            Save();
-            return added;
+            Keep(added, now);
         }
+        Changed?.Invoke();
+        return added;
+    }
+
+    /// Active ones are never dropped to make room; the oldest ended are.
+    private void Keep(NotificationMute added, DateTimeOffset now)
+    {
+        var others = mutes.Where(mute => mute.Id != added.Id && Listed(mute, now))
+            .OrderBy(mute => mute.State(now) != NotificationMuteState.Active).ThenByDescending(mute => mute.EndedAt).ToArray();
+        mutes = [added, .. others.Where(mute => mute.FromHub == added.FromHub).Take(Capacity - 1), .. others.Where(mute => mute.FromHub != added.FromHub)];
+        Save();
+    }
+
+    private int ActiveCount(bool fromHub, DateTimeOffset now) =>
+        mutes.Count(mute => mute.FromHub == fromHub && mute.State(now) == NotificationMuteState.Active);
+
+    private static bool IsAbout(NotificationMute mute, string key) => SharedMuteSubject.Of(mute.Subject)?.Key == key;
+
+    /// One the Hub holds. False when there is no room for it, or when it is
+    /// not something this PC can mute.
+    internal bool TakeFromHub(string key, NotificationMuteSubject subject, bool fromHub, DateTimeOffset mutedAt, DateTimeOffset expiresAt, DateTimeOffset now)
+    {
+        lock (gate)
+        {
+            var known = mutes.FirstOrDefault(mute => mute.State(now) == NotificationMuteState.Active && IsAbout(mute, key));
+            if (!subject.IsValid || (known?.FromHub != fromHub && ActiveCount(fromHub, now) >= Capacity)) return false;
+            Keep(new NotificationMute(known?.Id ?? Guid.NewGuid().ToString("N"), subject, known?.Reason ?? "", mutedAt, expiresAt,
+                null, known?.Held ?? 0, known?.LastHeldAt, fromHub), now);
+            return true;
+        }
+    }
+
+    internal void EndFromHub(string key, DateTimeOffset at, DateTimeOffset now)
+    {
+        lock (gate)
+        {
+            var ended = false;
+            for (var index = 0; index < mutes.Count; index++)
+            {
+                if (mutes[index].State(now) != NotificationMuteState.Active || !IsAbout(mutes[index], key)) continue;
+                mutes[index] = mutes[index] with { RemovedAt = at < now ? at : now, EndedOnHub = true };
+                ended = true;
+            }
+            if (ended) Save();
+        }
+    }
+
+    /// Sharing was turned off: what the Hub muted is told again here.
+    internal void ForgetFromHub()
+    {
+        lock (gate) if (mutes.RemoveAll(mute => mute.FromHub) > 0) Save();
     }
 
     /// The notice comes back from the next match on.
@@ -141,8 +200,9 @@ public sealed class NotificationMutes(string directory)
             if (index < 0) return false;
             mutes[index] = mutes[index] with { RemovedAt = now };
             Save();
-            return true;
         }
+        Changed?.Invoke();
+        return true;
     }
 
     public NotificationMute? For(NotificationMuteSubject? subject, DateTimeOffset now)
@@ -227,7 +287,8 @@ public sealed class NotificationMutes(string directory)
             return [.. (JsonSerializer.Deserialize<List<NotificationMute?>>(File.ReadAllText(path)) ?? []).OfType<NotificationMute>()
                 .Where(mute => !string.IsNullOrEmpty(mute.Id) && mute.Subject is { IsValid: true } && mute.Reason is not null
                     && mute.ExpiresAt > mute.MutedAt && mute.ExpiresAt - mute.MutedAt <= Longest)
-                .Select(mute => mute with { Subject = mute.Subject.Current }).DistinctBy(mute => mute.Id).Take(Capacity)];
+                .Select(mute => mute with { Subject = mute.Subject.Current }).DistinctBy(mute => mute.Id)
+                .GroupBy(mute => mute.FromHub).SelectMany(group => group.Take(Capacity))];
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException) { return []; }
     }
