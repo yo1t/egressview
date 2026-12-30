@@ -4,7 +4,7 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const Database = require('better-sqlite3');
 const express = require('express');
-const { createDailyChanges, readDailyChanges, siteOf } = require('../../src/daily-changes');
+const { createDailyChanges, readDailyChanges, prepareDailyChanges, siteOf } = require('../../src/daily-changes');
 const { ensureAppBytesTables } = require('../../src/agent-app-bytes');
 const dailyChangesRoutes = require('../../src/routes/daily-changes');
 
@@ -128,6 +128,180 @@ describe('daily-changes: ルーターの記録だけの端末', () => {
     assert.equal(siteOf('a.b.example.com'), 'example.com');
     assert.equal(siteOf('1.2.3.4'), null);
     assert.equal(siteOf('2606:4700::1111'), null);
+  });
+});
+
+describe('daily-changes: 読んだ結果を持ち続ける', () => {
+  /** The same numbers every run. */
+  function randomFrom(seed) {
+    let state = seed;
+    return max => {
+      state = (Math.imul(state, 1103515245) + 12345) >>> 0;
+      return (state >>> 8) % max;
+    };
+  }
+  const without = ({ readAt: _, ...rest }) => rest;
+  const all = (step, range) => { let result; do { result = step(range); } while (result.pending); return result; };
+
+  it('変わった行だけを足した結果が、全部を読み直した結果と同じになる', () => {
+    let sharedSeen = 0;
+    let devicesSeen = 0;
+    for (let seed = 1; seed <= 12; seed += 1) {
+      const { db } = makeDb();
+      db.exec('CREATE TABLE agent_ingest_batches (agentId TEXT, receivedAt INTEGER)');
+      const deliver = (agentId, at) => db.prepare('INSERT INTO agent_ingest_batches VALUES (?, ?)').run(agentId, at);
+      const pick = randomFrom(seed);
+      const write = db.prepare(`INSERT INTO connections VALUES
+        (@src, @dst, @dport, 'tcp', @country, @org, @dstHost, @srcMac, NULL, @srcMdnsName, @agentHost, @process, @firstSeen, @lastSeen)
+        ON CONFLICT(src, dst, dport, proto) DO UPDATE SET dstHost = COALESCE(excluded.dstHost, dstHost),
+          firstSeen = MIN(firstSeen, excluded.firstSeen), lastSeen = MAX(lastSeen, excluded.lastSeen)`);
+      let tick = 0;
+      const exists = db.prepare('SELECT 1 FROM connections WHERE src = ? AND dst = ? AND dport = ?');
+      const someRow = (earliest, latest, { n = pick(9), onlyNew = false, seenAfter = 0 } = {}) => {
+        const d = pick(60);
+        // No two rows start in the same millisecond, as ties go by reading order.
+        const firstSeen = earliest + pick(Math.floor((latest - earliest) / 1000)) * 1000 + (tick += 1) % 1000;
+        const agent = n >= 7;
+        const flow = { src: `192.168.1.${40 + n}`, dst: `8.8.${d % 7}.${d}`, dport: [443, 80, 8443, 554, 123][pick(5)] };
+        if (onlyNew && exists.get(flow.src, flow.dst, flow.dport)) return;
+        write.run({
+          ...flow,
+          country: ['JP', 'US', 'DE', 'NL'][d % 4], org: `Owner ${d % 11}`, dstHost: d % 3 ? `h${d}.site${d % 20}.example` : null,
+          srcMac: n === 6 ? null : `aa:bb:cc:00:00:0${n}`, srcMdnsName: `device-${n}.local`,
+          agentHost: agent ? `pc-${n}` : null, process: agent ? 'helper' : null,
+          firstSeen, lastSeen: Math.max(seenAfter, Math.min(latest, firstSeen + pick(3 * DAY))),
+        });
+      };
+      for (let n = 0; n < 120; n += 1) someRow(FROM - 25 * DAY, FROM + 6 * H);
+      let now = FROM + 6 * H;
+      const leftAt = FROM - 2 * DAY;
+      deliver('pc-8', leftAt); deliver('pc-7', now);
+      const step = createDailyChanges({ getDb: () => db, clock: () => now });
+      all(step, { from: FROM, to: TO });
+      for (let round = 0; round < 4; round += 1) {
+        const before = now;
+        now += 90 * 60 * 1000;
+        for (let n = 0; n < 15; n += 1) someRow(before - 10 * 60 * 1000, now);
+        // New to the table, though from days ago.
+        for (let n = 0; n < 5; n += 1) someRow(FROM - 5 * DAY, FROM, { onlyNew: true });
+        // A computer that had been away sends what it kept, also of flows that
+        // were known already.
+        if (round === 2) {
+          for (let n = 0; n < 12; n += 1) someRow(FROM - 4 * DAY, FROM, { n: 8, seenAfter: leftAt });
+          deliver('pc-8', now);
+        }
+        const fresh = createDailyChanges({ getDb: () => db, clock: () => now });
+        for (const from of [FROM, FROM - DAY, FROM - 3 * DAY]) {
+          const kept = all(step, { from, to: from + DAY });
+          assert.deepEqual(without(kept), without(all(fresh, { from, to: from + DAY })), `seed ${seed}, round ${round}`);
+          sharedSeen += kept.shared.count;
+          devicesSeen += kept.devices.length;
+        }
+      }
+    }
+    assert.ok(sharedSeen > 20 && devicesSeen > 100, 'the comparison was not of empty answers');
+  });
+
+  it('前から使っていた通信先は、新しい宛先が増えても初めてにしない', () => {
+    const { db, add } = makeDb();
+    let now = FROM + 2 * H;
+    add({ dst: '8.8.4.5', dstHost: 'a.known.example', firstSeen: FROM - 30 * DAY, lastSeen: FROM - 20 * DAY });
+    const step = createDailyChanges({ getDb: () => db, clock: () => now });
+    all(step, { from: FROM, to: TO });
+    now = FROM + 4 * H;
+    add({ dst: '8.8.4.6', dstHost: 'b.known.example', firstSeen: FROM + 3 * H, lastSeen: FROM + 3 * H });
+    add({ dst: '8.8.4.7', dstHost: 'b.fresh.example', firstSeen: FROM + 3 * H, lastSeen: FROM + 3 * H });
+    assert.deepEqual(all(step, { from: FROM, to: TO }).devices[0].newSites, ['fresh.example']);
+  });
+
+  it('離れていたAgentが後から送った分は、前からある通信のものも足す', () => {
+    const { db, add } = makeDb();
+    db.exec('CREATE TABLE agent_ingest_batches (agentId TEXT, receivedAt INTEGER)');
+    const deliver = at => db.prepare("INSERT INTO agent_ingest_batches VALUES ('agent-1', ?)").run(at);
+    const laptop = { src: '192.168.1.42', srcMac: 'aa:bb:cc:00:00:03', agentHost: 'laptop', process: 'helper' };
+    add({}); add(laptop);
+    const target = { dst: '1.2.3.4', org: 'Small Host' };
+    add({ ...target, firstSeen: FROM + 3 * H });
+    add({ ...target, ...laptop, firstSeen: FROM + 2 * H, lastSeen: FROM + 2 * H });
+    deliver(FROM - 2 * DAY);
+    let now = NOW;
+    const step = createDailyChanges({ getDb: () => db, clock: () => now });
+    assert.equal(all(step, { from: FROM, to: TO }).shared.count, 1);
+    db.prepare('UPDATE connections SET firstSeen = ? WHERE dst = ? AND agentHost IS NOT NULL').run(FROM - DAY, '1.2.3.4');
+    deliver(NOW);
+    now += 90 * 60 * 1000;
+    assert.equal(all(step, { from: FROM, to: TO }).shared.count, 0, 'the laptop had used it the day before');
+  });
+
+  it('同じ1台とみなした組は、その後の通信で違うと分かれば分ける', () => {
+    const { db, add } = makeDb();
+    let now = FROM + 3 * H;
+    const one = { src: '192.168.1.42', srcMac: 'aa:bb:cc:00:00:03' };
+    const other = { src: '192.168.1.43', srcMac: 'aa:bb:cc:00:00:04' };
+    add(one); add(other);
+    for (let n = 1; n <= 25; n += 1) {
+      for (const device of [one, other]) add({ ...device, dst: `9.9.1.${n}`, org: 'Small Host', firstSeen: FROM + H, lastSeen: FROM + H });
+    }
+    const step = createDailyChanges({ getDb: () => db, clock: () => now });
+    const before = all(step, { from: FROM, to: TO }).shared;
+    assert.deepEqual([before.count, before.joined.length], [0, 1]);
+    now = FROM + 6 * H;
+    for (let n = 1; n <= 100; n += 1) {
+      add({ ...one, dst: `9.9.2.${n}`, firstSeen: FROM + 4 * H, lastSeen: FROM + 4 * H });
+      add({ ...other, dst: `9.9.3.${n}`, firstSeen: FROM + 4 * H, lastSeen: FROM + 4 * H });
+    }
+    const after = all(step, { from: FROM, to: TO }).shared;
+    assert.deepEqual([after.count, after.joined.length], [1, 0]);
+  });
+
+  it('用意しておけば最初から待たせず、全部の読み直し中も前の結果で答える', () => {
+    const { db, add } = makeDb();
+    let now = NOW;
+    add({});
+    const step = createDailyChanges({ getDb: () => db, clock: () => now, stepMs: 0 });
+    const prepare = () => { let steps = 1; while (step().pending) steps += 1; return steps; };
+    prepare();
+    const first = step({ from: FROM, to: TO });
+    assert.equal(first.pending, undefined);
+    assert.equal(first.readAt, NOW);
+
+    // Half an hour later the same reading is only brought up to date.
+    now += H / 2;
+    prepare();
+    assert.equal(step({ from: FROM, to: TO }).readAt, now);
+
+    // Old enough to read everything again: a row deleted since is gone then,
+    // and until that is done the answer is the one that is kept.
+    db.exec('DELETE FROM connections');
+    now += 12 * H;
+    assert.deepEqual(step(), { pending: true });
+    let looked;
+    do { looked = step({ from: now - DAY, to: now }); } while (looked.pending);
+    assert.equal(looked.compared + looked.notCompared.shortHistory, 0);
+    assert.equal(step({ from: FROM, to: TO }).compared, 1);
+    prepare();
+    assert.equal(step({ from: FROM, to: TO }).compared, 0);
+  });
+
+  it('読み取りに失敗したら、次は全部を読み直す', () => {
+    const { db, add } = makeDb();
+    let now = NOW;
+    let broken = false;
+    add({});
+    const step = createDailyChanges({ getDb: () => { if (broken) throw new Error('gone'); return db; }, clock: () => now });
+    all(step, { from: FROM, to: TO });
+    now += H / 2;
+    broken = true;
+    assert.throws(() => step(), /gone/);
+    broken = false;
+    assert.deepEqual(all(step, { from: FROM, to: TO }).compared, 1);
+  });
+
+  it('前もって用意する処理は、終わるまで少しずつ頼み、終わらなければ知らせる', async () => {
+    const asked = [];
+    await prepareDailyChanges(async op => { asked.push(op); return { pending: asked.length < 3 }; }, { restMs: 1 });
+    assert.deepEqual(asked, Array(3).fill('dailyChanges.prepare'));
+    await assert.rejects(prepareDailyChanges(async () => ({ pending: true }), { maxSteps: 2, restMs: 1 }), /did not finish/);
   });
 });
 

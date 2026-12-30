@@ -229,6 +229,11 @@ const operations = {
     if (!reader) throw new Error('The read thread has no database open');
     return reader.dailyChanges({ from, to });
   },
+  // The same reading, ahead of anyone asking for a day.
+  'dailyChanges.prepare': () => {
+    if (!reader) throw new Error('The read thread has no database open');
+    return reader.dailyChanges();
+  },
   // How much one day's traffic differs from another day's (P3-216).
   'volumeChanges.find': ({ from, to, against }) => {
     if (!reader) throw new Error('The read thread has no database open');

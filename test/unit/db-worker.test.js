@@ -10,6 +10,7 @@ const { randomUUID } = require('node:crypto');
 const Database = require('better-sqlite3');
 
 const { DbWorkerHost } = require('../../src/db-worker-host');
+const { prepareDailyChanges } = require('../../src/daily-changes');
 const store = require('../../src/agent-ingest-store');
 const { openHandlesTo } = require('../../src/db-startup-check');
 
@@ -367,6 +368,21 @@ describe('読み取り用スレッド', () => {
       assert.deepEqual(await reader.read('attachAgentAttributions', page, options), here);
       assert.deepEqual(new Set(here.flatMap(row => row.applications.map(app => app.processName))),
         new Set(['Safari', 'mDNSResponder']), 'the comparison covers both kinds of attribution');
+    } finally {
+      await host.close();
+    }
+  });
+
+  it('前もって読んでおいた記録で、「いつもと違うこと」に1回で答える', async () => {
+    history._initForTest(dbPath);
+    const now = Date.now();
+    const host = new DbWorkerHost({ logger: quietLogger });
+    host.open(dbPath, { role: 'read', sourceRouterMap: {} });
+    try {
+      await prepareDailyChanges((op, args) => host.run(op, args), { restMs: 1 });
+      const answer = await host.run('dailyChanges.find', { from: now - 3_600_000, to: now });
+      assert.equal(answer.pending, undefined);
+      assert.ok(answer.readAt >= now);
     } finally {
       await host.close();
     }

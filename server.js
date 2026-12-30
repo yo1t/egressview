@@ -83,6 +83,7 @@ const agentIngest    = require('./src/agent-ingest-store');
 const agentCorrelationRunner = require('./src/agent-correlation-runner');
 const { AGENT_INGEST_DEFAULT_RETENTION_MS } = require('./src/agent-ingest-schema');
 const { DbWorkerHost } = require('./src/db-worker-host');
+const { prepareDailyChanges } = require('./src/daily-changes');
 const { createHistoryReader } = require('./src/history-reader');
 const { createCheckpointOwner } = require('./src/checkpoint-owner');
 const { setAutoCheckpoint } = require('./src/sqlite-wal');
@@ -1287,6 +1288,15 @@ startStartupListener({ port: PORT, host: HOST, tlsOptions, subpath: SUBPATH }).t
     }, msUntilNextHour(DAILY_FULL_CHECK_HOUR)).unref();
   };
   scheduleDailyFullCheck();
+
+  // "Different from usual" reads the whole connections table before its first
+  // answer. Done here, and kept up to date, so that nobody opening the page
+  // waits for it.
+  const prepareChanges = () => runtimeProfiler.measureAsync('dailyChanges.prepare', () => (
+    prepareDailyChanges((op, args) => dbReadWorker.run(op, args))))
+    .catch(error => { if (!shuttingDown) logger.warn('[daily-changes] could not be prepared:', error.message); })
+    .finally(() => { setTimeout(prepareChanges, 30 * 60 * 1000).unref(); });
+  setTimeout(prepareChanges, 20 * 1000).unref();
 
   // Load the AI provider's SDK once the startup work is over, instead of inside
   // the first request or the morning notification that needs it (P3-190).
