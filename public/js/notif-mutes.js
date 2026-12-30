@@ -41,8 +41,11 @@ function remaining(expiresAt) {
 
 const deviceName = subject => (subject.label || subject.address || subject.mac || '?').replace(/\.local$/, '');
 
-function placeText(subject) {
-  const target = subject.destinationLabel || subject.destination;
+/** `destinationSeenAs`: the name on the screen of the computer it is about. */
+function placeText({ subject, destinationSeenAs }) {
+  const destination = subject.destinationLabel || subject.destination;
+  const target = destination && destinationSeenAs
+    ? tVars('notif-mute.destinationNamed', { destination, name: destinationSeenAs }) : destination;
   return target ? `${deviceName(subject)} → ${target}` : deviceName(subject);
 }
 
@@ -101,14 +104,14 @@ function muteCard(mute) {
   const card = element('div', '', 'notif-mute-card');
   const head = element('div', '', 'notif-mute-head');
   head.append(element('span', t(KIND_LABELS[mute.subject.kind]), 'notif-mute-kind'), element('span', remaining(mute.expiresAt)));
-  card.append(head, element('strong', placeText(mute.subject), 'notif-mute-place'), element('span', whatText(mute.subject), 'notif-mute-note'));
+  card.append(head, element('strong', placeText(mute), 'notif-mute-place'), element('span', whatText(mute.subject), 'notif-mute-note'));
   const computer = computerText(mute);
   if (computer) card.append(element('span', computer, 'notif-mute-computer'));
   if (mute.note) card.append(element('span', tVars('notif-mute.memo', { note: mute.note }), 'notif-mute-note'));
   const foot = element('div', '', 'notif-mute-foot');
   const again = element('button', t('notif-mute.again'), 'notif-mute-btn');
   again.type = 'button';
-  again.setAttribute('aria-label', `${t('notif-mute.again')}: ${placeText(mute.subject)}`);
+  again.setAttribute('aria-label', `${t('notif-mute.again')}: ${placeText(mute)}`);
   again.addEventListener('click', () => removeMute(mute.id, again));
   foot.append(element('span', mute.held ? tVars('notif-mute.held', { n: mute.held }) : t('notif-mute.heldNone'), 'notif-mute-note'), again);
   card.append(foot);
@@ -121,7 +124,7 @@ function endedList(ended) {
   const list = element('ul');
   for (const mute of ended) {
     list.append(element('li', tVars('notif-mute.endedItem', {
-      kind: t(KIND_LABELS[mute.subject.kind]), place: placeText(mute.subject), what: whatText(mute.subject),
+      kind: t(KIND_LABELS[mute.subject.kind]), place: placeText(mute), what: whatText(mute.subject),
       time: dateTime(mute.endedAt), n: mute.held,
     })));
   }
@@ -196,9 +199,9 @@ async function openSheet(row, returnTo) {
   try {
     const response = await apiFetch(`${_BASE}/api/notification-mutes/candidate?${new URLSearchParams({ notificationId: row.id })}`);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const { subject, mutedUntil, computer } = await response.json();
+    const { subject, mutedUntil, computer, destinationSeenAs } = await response.json();
     if (sheet !== opened) return;
-    sheetElement('place').textContent = placeText(subject);
+    sheetElement('place').textContent = placeText({ subject, destinationSeenAs });
     sheetElement('what').textContent = `${t(KIND_LABELS[subject.kind])} · ${whatText(subject)}`;
     sheetElement('still').replaceChildren(...stillSent(subject).map(line => element('li', line)));
     sheetElement('also').textContent = [

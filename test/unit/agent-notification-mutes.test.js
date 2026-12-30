@@ -348,6 +348,7 @@ describe('agent-notification-mutes: API', () => {
     assert.deepEqual((await call('GET', '/notification-mutes/candidate?notificationId=1')).body.computer, { name: 'study-pc', stops: true });
     const made = await call('POST', '/notification-mutes', { notificationId: 1, days: 7 });
     assert.deepEqual([made.body.active[0].madeOn, made.body.active[0].computer], ['hub', { name: 'study-pc', stops: true }]);
+    check('GET /api/notification-mutes', await call('GET', '/notification-mutes'));
     await call('DELETE', `/notification-mutes/${made.body.active[0].id}`);
     assert.equal(shared.read(PC).entries[0].state, 'removed');
 
@@ -358,6 +359,22 @@ describe('agent-notification-mutes: API', () => {
     assert.ok((await call('GET', '/notification-mutes/candidate?notificationId=1')).body.mutedUntil);
     assert.deepEqual((await call('DELETE', `/notification-mutes/${there.id}`)).body.active, []);
     assert.equal((await call('DELETE', `/notification-mutes/${there.id}`)).status, 404);
+  }));
+
+  it('宛先に、PCから見えた名前を添える。同じ名前や、アドレスしか分からないときは添えない', () => withServer(async call => {
+    const seenAs = async () => (await call('GET', '/notification-mutes/candidate?notificationId=1')).body.destinationSeenAs;
+    assert.equal(await seenAs(), null, 'no record of the computer');
+    observe({ remoteHostname: null });
+    assert.equal(await seenAs(), null, 'only the address');
+    store._dbForTest().prepare('UPDATE agent_observations SET remoteHostname = ?').run('EDGE-7.example.org.');
+    assert.equal(await seenAs(), null, 'the name the Hub shows already');
+    store._dbForTest().prepare('UPDATE agent_observations SET remoteHostname = ?').run('blocked.example.net.');
+    assert.equal(await seenAs(), 'blocked.example.net');
+
+    const made = (await call('POST', '/notification-mutes', { notificationId: 1, days: 7 })).body.active[0];
+    assert.deepEqual([made.subject.destination, made.destinationSeenAs], ['edge-7.example.org', 'blocked.example.net']);
+    const { body: { ended } } = await call('DELETE', `/notification-mutes/${made.id}`);
+    assert.equal(ended[0].destinationSeenAs, 'blocked.example.net', 'and once it has ended');
   }));
 
   it('PCの記録で1つに決まらないときは、PCの通知は止まらないと伝える', () => withServer(async call => {

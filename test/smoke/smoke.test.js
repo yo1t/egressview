@@ -1713,11 +1713,13 @@ test('muted Slack notifications: mute one from its row, see it listed, and turn 
   const muted = (id, overrides, days = 6) => ({
     id, subject: { ...subject, ...overrides }, note: 'A note that is long enough to need more than one line on a phone', mutedAt: Date.now(),
     expiresAt: Date.now() + days * DAY, removedAt: null, held: 3, lastHeldAt: Date.now(), active: true, endedAt: null,
-    madeOn: 'hub', computer: null,
+    madeOn: 'hub', computer: null, destinationSeenAs: null,
   });
   const pc = 'a-computer-with-a-rather-long-name';
+  const seenAs = 'a-rather-long-host-name.files.example.net';
   let active = [
-    muted('threat-1', { kind: 'threat', program: 'Example Browser', destination: 'a-rather-long-host-name.files.example.net' }),
+    // The Hub knows only the address; the computer it is about knows the name.
+    { ...muted('threat-1', { kind: 'threat', program: 'Example Browser', destination: '192.0.2.99' }), destinationSeenAs: seenAs },
     // Made on the computer of an Agent that shares its mutes.
     { ...muted('decoy-1', { kind: 'decoy_port', destination: null, destinationLabel: 'study-pc', agentId: 'a', ports: [23, 3389] }, 1), note: '', madeOn: 'agent', computer: { name: pc, stops: true } },
   ];
@@ -1727,7 +1729,7 @@ test('muted Slack notifications: mute one from its row, see it listed, and turn 
   await page.route(/\/api\/notification-mutes(?:\/.*|\?.*)?$/, route => {
     const request = route.request();
     const url = new URL(request.url());
-    if (url.pathname.endsWith('/candidate')) return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ subject, mutedUntil: null, computer }) });
+    if (url.pathname.endsWith('/candidate')) return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ subject, mutedUntil: null, computer, destinationSeenAs: seenAs }) });
     if (request.method() === 'POST') { posted = request.postDataJSON(); active = [...active, muted('new-1', {}, posted.days)]; }
     if (request.method() === 'DELETE') active = active.filter(mute => !url.pathname.endsWith(mute.id));
     return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ active, ended, dayChoices: [1, 7, 30] }) });
@@ -1752,6 +1754,7 @@ test('muted Slack notifications: mute one from its row, see it listed, and turn 
   const sheet = page.locator('.notif-mute-sheet');
   await expect(cards).toHaveCount(2);
   await expect(cards.first(), 'open where there is room').toBeVisible();
+  await expect(cards.filter({ hasText: '192.0.2.99' })).toContainText(seenAs);
   await expect(page.locator('#notif-log-tbody tr').nth(1).locator('.notif-log-slack-held')).toBeVisible();
   const rowButtons = page.locator('#notif-log-tbody .notif-mute-btn:visible');
 
@@ -1781,6 +1784,7 @@ test('muted Slack notifications: mute one from its row, see it listed, and turn 
 
     await rowButtons.click();
     await expect(page.locator('#notif-mute-save')).toBeEnabled();
+    await expect(page.locator('#notif-mute-place')).toContainText(seenAs);
     await expect(page.locator('#notif-log-detail-overlay'), 'the row itself does not open').toHaveClass(/hidden/);
     const box = await sheet.boundingBox();
     expect(box.x).toBeGreaterThanOrEqual(0);
