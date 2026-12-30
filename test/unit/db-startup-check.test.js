@@ -341,6 +341,60 @@ describe('database checks while the Hub keeps working', () => {
     assert.equal(elsewhere.command, process.execPath);
   });
 
+  describe('順番待ちに入れる', () => {
+    const { createBackgroundChecker } = require('../../src/db-background-check');
+    const { createFullReadTurns } = require('../../src/full-read-turns');
+    const quiet = { info() {}, warn() {}, error() {} };
+
+    function checker() {
+      const started = [];
+      const recorded = [];
+      const finish = [];
+      const turns = createFullReadTurns({ logger: quiet });
+      const check = createBackgroundChecker({
+        dbPath: 'x.db', turns, logger: quiet, record: outcome => recorded.push(outcome.mode),
+        run: (_path, mode) => {
+          started.push(mode);
+          return new Promise(resolve => finish.push(() => resolve({ result: 'ok', ms: 1, mode })));
+        },
+      });
+      return { check, turns, started, recorded, finish };
+    }
+    const settle = () => new Promise(resolve => setImmediate(resolve));
+
+    it('バックアップの間は始めず、終わったら始める', async () => {
+      const { check, turns, started, recorded, finish } = checker();
+      let backupDone;
+      const backupRun = turns.run('scheduled backup', () => new Promise(resolve => { backupDone = resolve; }));
+      await settle();
+      const checked = check('full', 'Daily database check');
+      await settle();
+      assert.deepEqual(started, []);
+      backupDone();
+      await backupRun;
+      await settle();
+      assert.deepEqual(started, ['full']);
+      finish[0]();
+      assert.equal((await checked).result, 'ok');
+      assert.deepEqual(recorded, ['full']);
+    });
+
+    it('軽い検査が残っていても、その日の完全な検査は抜けない。同じ検査は2つ並べない', async () => {
+      const { check, started, finish } = checker();
+      const quick = check('quick', 'Deferred startup check');
+      const full = check('full', 'Daily database check');
+      assert.equal(await check('full', 'Daily database check'), null);
+      await settle();
+      assert.deepEqual(started, ['quick']);
+      finish[0]();
+      await quick;
+      await settle();
+      assert.deepEqual(started, ['quick', 'full']);
+      finish[1]();
+      assert.equal((await full).mode, 'full');
+    });
+  });
+
   it('次の04:00までの時間を、今日が過ぎていれば明日で数える', () => {
     const before = new Date(2026, 9, 15, 3, 30, 0);
     assert.equal(msUntilNextHour(4, before), 30 * 60 * 1000);
