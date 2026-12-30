@@ -33,6 +33,7 @@ const { HARDWARE_FIELDS } = require('../agent-hardware');
 const {
   outboundCandidatesSchema, hubAnswerBodySchema, MAX_ENTRIES: OUTBOUND_CANDIDATES_MAX_ENTRIES,
 } = require('../agent-outbound-candidates');
+const { notificationMutesSchema, MAX_CHANGES: MUTE_MAX_CHANGES } = require('../agent-notification-mutes');
 const { PROBE_NOTIFY_MIN_PORTS } = require('../agent-inbound-probes');
 
 // The same window the Agent tab uses for worth-a-look candidates.
@@ -135,6 +136,8 @@ module.exports = function agentRoutes({
   // one on the LAN and what the router knows of it. Absent, the addresses are
   // listed without that.
   devices = null,
+  // Mutes of notifications shared with Agents (agent-notification-mutes.js).
+  agentNotificationMutes = null,
 }) {
   const router = Router();
   const failedEnrollments = new Map();
@@ -179,6 +182,16 @@ module.exports = function agentRoutes({
       return agentIngest.outboundCandidateAnswersVersion(req.agentIdentity.agentId);
     } catch (error) {
       logger.error('[agents] Reading the answers version failed:', error.message);
+      return undefined;
+    }
+  }
+
+  // The same for the mutes this Hub holds for the Agent (P3-216).
+  function mutesVersionFor(req) {
+    try {
+      return agentNotificationMutes?.version(req.agentIdentity.agentId);
+    } catch (error) {
+      logger.error('[agents] Reading the mutes version failed:', error.message);
       return undefined;
     }
   }
@@ -445,6 +458,7 @@ module.exports = function agentRoutes({
       agentRef: agentIdentities.auditRef(approved.agentId),
       replacedExisting: body.data.replaceExisting === true || undefined,
     });
+    if (body.data.replaceExisting === true) agentNotificationMutes?.forgetRemoved();
     // The token is not returned here. It goes to the agent, which proves it is
     // the same client that applied; putting it in this response would put a
     // live credential on the approver's screen for no reason.
@@ -678,6 +692,7 @@ module.exports = function agentRoutes({
       agentRef: agentIdentities.auditRef(parsed.data.agentId),
     });
     if (!revoked) return res.status(404).json({ error: 'Agent not found or already revoked' });
+    agentNotificationMutes?.forgetRemoved();
     return res.json({ success: true });
   });
 
@@ -714,6 +729,7 @@ module.exports = function agentRoutes({
       agentRef: agentIdentities.auditRef(agentId),
     });
     if (!revoked) return res.status(409).json({ error: 'Agent is already revoked' });
+    agentNotificationMutes?.forgetRemoved();
     return res.json({ success: true });
   });
 
@@ -769,6 +785,12 @@ module.exports = function agentRoutes({
       // How many outbound candidates one PUT may list. A Hub without this
       // takes 20, the most an Agent sent before it.
       maxOutboundCandidates: OUTBOUND_CANDIDATES_MAX_ENTRIES,
+      // Mutes of notifications kept the same on both sides, when the person
+      // at the Agent chose to (P3-216): PUT and GET
+      // /api/agent/notification-mutes, asked again when an ingest reply's
+      // `notificationMutesVersion` changes.
+      notificationMutes: !!agentNotificationMutes,
+      maxNotificationMuteChanges: MUTE_MAX_CHANGES,
       // The optional `agent` fields this Hub reads (P3-199). Like
       // `observationFields`, an Agent sends one only if it is named here.
       agentFields: [...HARDWARE_FIELDS],
@@ -820,6 +842,54 @@ module.exports = function agentRoutes({
     } catch (error) {
       logger.error('[agents] Listing Hub answers failed:', error.message);
       return res.status(500).json({ error: 'Listing answers failed' });
+    }
+  });
+
+  // What the person at an Agent muted or took back since it last told this
+  // Hub (P3-216). The rules are in protocol/agent-notification-mutes/v1.
+  router.put('/agent/notification-mutes', requireAgent, (req, res) => {
+    const agentId = req.agentIdentity.agentId;
+    const limited = acquireAgentWindow(agentId, Date.now());
+    if (limited) {
+      res.setHeader('Retry-After', Math.max(1, Math.ceil((limited.resetAt - Date.now()) / 1000)));
+      return res.status(429).json({ error: 'Agent rate limit exceeded' });
+    }
+    const parsed = parseRequest(notificationMutesSchema, req.body, res);
+    if (!parsed.ok) {
+      audit(req, 'agent_notification_mutes', 'failure', { reason: 'invalid_request' });
+      return;
+    }
+    if (!agentIngest || !agentNotificationMutes) return res.status(503).json({ error: 'Agent storage is unavailable' });
+    try {
+      const answer = agentNotificationMutes.take(agentId, parsed.data);
+      if (answer.stale) {
+        audit(req, 'agent_notification_mutes', 'failure', { reason: 'stale_request' });
+        return res.status(409).json({ error: 'A later request was already taken', ...answer });
+      }
+      const count = result => answer.results.filter(item => item.result === result).length;
+      audit(req, 'agent_notification_mutes', 'success', {
+        sharing: answer.sharing, taken: count('taken'), superseded: count('superseded'), rejected: count('rejected'),
+      });
+      return res.json(answer);
+    } catch (error) {
+      logger.error('[agents] Storing notification mutes failed:', error.message);
+      return res.status(500).json({ error: 'Storing notification mutes failed' });
+    }
+  });
+
+  router.get('/agent/notification-mutes', requireAgent, (req, res) => {
+    const agentId = req.agentIdentity.agentId;
+    const limited = acquireAgentWindow(agentId, Date.now());
+    if (limited) {
+      res.setHeader('Retry-After', Math.max(1, Math.ceil((limited.resetAt - Date.now()) / 1000)));
+      return res.status(429).json({ error: 'Agent rate limit exceeded' });
+    }
+    if (!agentIngest || !agentNotificationMutes) return res.status(503).json({ error: 'Agent storage is unavailable' });
+    try {
+      return res.json(agentNotificationMutes.read(agentId));
+    } catch (error) {
+      logger.error('[agents] Listing notification mutes failed:', error.message);
+      return res.status(500).json({ error: 'Listing notification mutes failed' });
     }
   });
 
@@ -1097,7 +1167,10 @@ module.exports = function agentRoutes({
           replayed: ack.replayed,
           durationMs: Date.now() - startedAt,
         });
-        return res.json({ ...ack, outboundAnswersVersion: answersVersionFor(req), requestId: req.id });
+        return res.json({
+          ...ack, outboundAnswersVersion: answersVersionFor(req),
+          notificationMutesVersion: mutesVersionFor(req), requestId: req.id,
+        });
       }
       audit(req, 'agent_ingest', ack.rejected > 0 ? 'failure' : 'success', {
         reason: ack.rejected > 0 ? 'observation_rejected' : (ack.expired ? 'observation_expired' : undefined),
@@ -1110,7 +1183,10 @@ module.exports = function agentRoutes({
         replayed: ack.replayed,
         durationMs: Date.now() - startedAt,
       });
-      return res.json({ ...ack, outboundAnswersVersion: answersVersionFor(req), requestId: req.id });
+      return res.json({
+        ...ack, outboundAnswersVersion: answersVersionFor(req),
+        notificationMutesVersion: mutesVersionFor(req), requestId: req.id,
+      });
     } catch (error) {
       ingestMetrics.failures += 1;
       logger.error('[agents] Ingest storage failed:', error.message);

@@ -222,6 +222,8 @@ Restoreはfail-closedです。復元元の検査、安全backup成功の確認�
 | Agent | `GET /api/agent/threat-intel` | Agent bearerの`agent.ingest`。脅威指標を全件返す。**Agentは宛先を送らない** — 「危ないか」を尋ねるために宛先を送ると、何を気にしているかを相手に伝えることになるため。フィード未設定のHubでは`available: false`を返し、Agentはこれを**「脅威が無い」と読んではならない**。`ETag`/`304`に対応 |
 | Agent | `PUT /api/agent/outbound-candidates` | Agent bearerの`agent.ingest`。Agentが自分のふだんの通信と比べて見つけた「見ておきたい送信」と、利用者の答え。**利用者がAgentの設定で送ると決めたときだけ**届く。メモは別のスイッチを入れたときだけ。送るたびにそのAgentの分を置き換え、`sharing: false`で消す。一覧は`GET /api/agent/capabilities`の`maxOutboundCandidates`件（150件）まで。この項目の無いHubは20件まで。本文は認証の後に512 KiBまで読む |
 | Agent | `GET /api/agent/outbound-candidates/answers` | Agent bearer。このAgentの一覧の候補にHubで付けた答えと、今の答えの版。メモはAgentがメモを共有しているときだけ。観測の送信への応答に`outboundAnswersVersion`が入り、それが変わったときにAgentがここへ問い合わせる |
+| Agent | `GET /api/agent/notification-mutes` | Agent bearer。利用者がAgentで共有を選んだとき、このAgentについてHubが持つ通知の停止（解除の記録も含む）。観測の送信への応答に`notificationMutesVersion`が入り、それが変わったときにAgentがここへ問い合わせる |
+| Agent | `PUT /api/agent/notification-mutes` | Agent bearer。Agentで止めた・解除した通知のうち、まだHubへ伝えていないもの。**利用者が共有を選んだときだけ**届く。`sharing: false`でHubが持つ分を消す。変更ごとの結果と、持っている全部を返す。最後に受け取ったものより古い要求では何も変えない（`409`、`stale: true`）。監査ログには件数だけを書き、名前は書かない。規則と見本は`protocol/agent-notification-mutes/v1`。本文は認証の後に512 KiBまで読む |
 | Router初期設定 | `POST /api/nonce` | 認証必須 |
 | Router初期設定 | `POST /api/yamaha/detect` | 認証必須 |
 | Router初期設定 | `POST /api/cisco/detect` | 認証必須 |
@@ -266,7 +268,7 @@ Restoreはfail-closedです。復元元の検査、安全backup成功の確認�
 | Slack | `POST /api/config/slack` | 認証必須 |
 | 通知 | `GET /api/config/detection-notifications` | 認証必須 |
 | 通知 | `POST /api/config/detection-notifications` | 認証必須 |
-| 通知 | `GET /api/notification-mutes` | 認証必須。しばらく止めているSlackの通知。いま止めているものと、この30日に終わったもの |
+| 通知 | `GET /api/notification-mutes` | 認証必須。しばらく止めているSlackの通知。いま止めているものと、この30日に終わったもの。共有しているAgentのコンピューターで止めたもの（`madeOn: agent`）も含む。`computer`は、そのコンピューターの通知も止まるかどうか |
 | 通知 | `GET /api/notification-mutes/candidate` | 認証必須。`notificationId`の検出を止めると何が対象になるかと、すでに止めていればその期限 |
 | 通知 | `POST /api/notification-mutes` | 認証必須。`notificationId`、`days`（1・7・30）、任意の`note`。止められるのは脅威・クラウドの認証情報・おとりポート・LANの走査だけ。検出ログへの記録は続く |
 | 通知 | `DELETE /api/notification-mutes/:id` | 認証必須。これから先の通知を、また送るようにする |

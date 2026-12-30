@@ -35,6 +35,7 @@ const { createVulnWatch } = require('./src/vuln-watch');
 const { createRelayServiceWatch } = require('./src/relay-service-watch');
 const { createDecoyWatch } = require('./src/decoy-ports');
 const { createNotificationMutes, subjectOfEntry } = require('./src/notification-mutes');
+const { createAgentNotificationMutes } = require('./src/agent-notification-mutes');
 const { createMetadataWatch } = require('./src/cloud-metadata');
 const manualThreatModule = require('./src/manual-threat-lookup');
 const { manualThreatLookup } = manualThreatModule;
@@ -237,6 +238,14 @@ const aiNotificationService = createAiNotificationService({
 // Slack messages asked not to come for a while. Kept in the config file.
 const notificationMutes = createNotificationMutes({ onChange: () => saveConfig() });
 notifier.setMutes(notificationMutes);
+// The same mutes on the computers of Agents that share theirs (P3-216).
+const agentNotificationMutes = createAgentNotificationMutes({
+  getDb: () => agentIngest.currentDb(),
+  hubMutes: notificationMutes,
+  agents: () => agentIdentities.listAgents().filter(agent => !agent.revokedAt),
+  logger,
+});
+notificationMutes.connect(agentNotificationMutes);
 
 function loadConfig() {
   routerConfigState = migrateRouterConfigFile(CONFIG_FILE);
@@ -564,7 +573,7 @@ const routeCtx = {
   getAdminToken:       () => appState.adminToken,
   asus, yamaha, cisco, enrichment, threatIntel, notifier, history, devices, deviceId, backup,
   dnsmasqLog, inspectSyslog, dhcpdSyslog,
-  runtime, notes, io, beacons, notificationMutes, sessions, authPassword,
+  runtime, notes, io, beacons, notificationMutes, agentNotificationMutes, sessions, authPassword,
   authAudit, authCookies, oidc, apiIdentities,
   agentIdentities, agentIngest, hubAccess, requireAgent, dbWorker, dbReadWorker, historyReader,
   onInboundProbes: reportInboundProbes,

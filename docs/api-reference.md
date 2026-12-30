@@ -222,6 +222,8 @@ All 131 implemented HTTP endpoints are listed below. **Public** means no browser
 | Agent | `GET /api/agent/threat-intel` | Agent bearer; every threat indicator, so an agent can match its own destinations locally without telling anyone which ones it is asking about. `available: false` when the Hub runs without feeds, which an agent must not read as "no threats found". `ETag`/`304` supported |
 | Agent | `PUT /api/agent/outbound-candidates` | Agent bearer; what the Agent found worth a look against its own usual traffic and the person's answers, sent only when the person turned sharing on in the Agent's settings. Notes come only with a second, separate switch. Each send replaces that Agent's list; `sharing: false` deletes it. Up to `maxOutboundCandidates` entries (150) from `GET /api/agent/capabilities`; a Hub without that field takes 20. The body is read after authentication, up to 512 KiB |
 | Agent | `GET /api/agent/outbound-candidates/answers` | Agent bearer; the answers given on the Hub to this Agent's listed candidates, with the current answer version. Notes only when the Agent shares notes. Each ingest reply carries `outboundAnswersVersion`; the Agent asks here when it changes |
+| Agent | `GET /api/agent/notification-mutes` | Agent bearer; the mutes of notifications the Hub holds for this Agent, removals included, when the person at the Agent chose to share them. Each ingest reply carries `notificationMutesVersion`; the Agent asks here when it changes |
+| Agent | `PUT /api/agent/notification-mutes` | Agent bearer; mutes made or taken back at the Agent since it last told the Hub, sent only when the person turned sharing on. `sharing: false` deletes what the Hub holds. Answers with a result for each change and everything held. A request older than the last one taken changes nothing (`409`, `stale: true`). Audited with counts, never names. Rules and samples: `protocol/agent-notification-mutes/v1`. The body is read after authentication, up to 512 KiB |
 | Router setup | `POST /api/nonce` | Protected |
 | Router setup | `POST /api/yamaha/detect` | Protected |
 | Router setup | `POST /api/cisco/detect` | Protected |
@@ -266,7 +268,7 @@ All 131 implemented HTTP endpoints are listed below. **Public** means no browser
 | Slack | `POST /api/config/slack` | Protected |
 | Notifications | `GET /api/config/detection-notifications` | Protected |
 | Notifications | `POST /api/config/detection-notifications` | Protected |
-| Notifications | `GET /api/notification-mutes` | Protected. Slack messages asked not to come for a while: those active, and those that ended in the last 30 days |
+| Notifications | `GET /api/notification-mutes` | Protected. Slack messages asked not to come for a while: those active, and those that ended in the last 30 days. Includes mutes made on the computers of Agents that share theirs (`madeOn: agent`); `computer` says whether notifications on that computer stop too |
 | Notifications | `GET /api/notification-mutes/candidate` | Protected. `notificationId`: what muting that detection-log row would cover, and until when it is already muted |
 | Notifications | `POST /api/notification-mutes` | Protected. `notificationId`, `days` (1, 7 or 30) and an optional `note`. Threats, cloud credentials, honeypot ports and LAN scans only; the detection log keeps recording |
 | Notifications | `DELETE /api/notification-mutes/:id` | Protected. Sends the messages again from now on |

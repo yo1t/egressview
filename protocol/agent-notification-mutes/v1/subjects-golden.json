@@ -1,0 +1,234 @@
+{
+  "compared": [
+    {
+      "name": "the same but for ASCII case and a trailing dot",
+      "left": {
+        "kind": "threat",
+        "application": "curl",
+        "destination": "blocked.example.net"
+      },
+      "right": {
+        "kind": "threat",
+        "application": "CURL",
+        "destination": "Blocked.Example.net."
+      },
+      "same": true
+    },
+    {
+      "name": "the same name composed and decomposed",
+      "left": {
+        "kind": "threat",
+        "application": "ガード",
+        "destination": "blocked.example.net"
+      },
+      "right": {
+        "kind": "threat",
+        "application": "ガード",
+        "destination": "blocked.example.net"
+      },
+      "same": true
+    },
+    {
+      "name": "spaces, tabs and line ends around it",
+      "left": {
+        "kind": "threat",
+        "application": "curl",
+        "destination": "blocked.example.net"
+      },
+      "right": {
+        "kind": "threat",
+        "application": " \tcurl\r\n",
+        "destination": "blocked.example.net"
+      },
+      "same": true
+    },
+    {
+      "name": "a character only some languages trim",
+      "left": {
+        "kind": "threat",
+        "application": "curl",
+        "destination": "blocked.example.net"
+      },
+      "right": {
+        "kind": "threat",
+        "application": "curl",
+        "destination": "blocked.example.net"
+      },
+      "same": false
+    },
+    {
+      "name": "another only some languages trim",
+      "left": {
+        "kind": "threat",
+        "application": "curl",
+        "destination": "blocked.example.net"
+      },
+      "right": {
+        "kind": "threat",
+        "application": "﻿curl",
+        "destination": "blocked.example.net"
+      },
+      "same": false
+    },
+    {
+      "name": "ports in another order, and twice",
+      "left": {
+        "kind": "decoyPort",
+        "device": "192.0.2.20",
+        "ports": [
+          23,
+          3389
+        ]
+      },
+      "right": {
+        "kind": "decoyPort",
+        "device": "192.0.2.20",
+        "ports": [
+          3389,
+          23,
+          23
+        ]
+      },
+      "same": true
+    },
+    {
+      "name": "another application",
+      "left": {
+        "kind": "threat",
+        "application": "curl",
+        "destination": "blocked.example.net"
+      },
+      "right": {
+        "kind": "threat",
+        "application": "wget",
+        "destination": "blocked.example.net"
+      },
+      "same": false
+    },
+    {
+      "name": "a name and its address",
+      "left": {
+        "kind": "threat",
+        "application": "curl",
+        "destination": "blocked.example.net"
+      },
+      "right": {
+        "kind": "threat",
+        "application": "curl",
+        "destination": "198.51.100.7"
+      },
+      "same": false
+    },
+    {
+      "name": "letters outside ASCII are not folded",
+      "left": {
+        "kind": "threat",
+        "application": "Éditeur",
+        "destination": "blocked.example.net"
+      },
+      "right": {
+        "kind": "threat",
+        "application": "éditeur",
+        "destination": "blocked.example.net"
+      },
+      "same": false
+    },
+    {
+      "name": "one more port",
+      "left": {
+        "kind": "decoyPort",
+        "device": "192.0.2.20",
+        "ports": [
+          23,
+          3389
+        ]
+      },
+      "right": {
+        "kind": "decoyPort",
+        "device": "192.0.2.20",
+        "ports": [
+          23,
+          2323,
+          3389
+        ]
+      },
+      "same": false
+    }
+  ],
+  "notShared": [
+    {
+      "name": "an application that is not known",
+      "subject": {
+        "kind": "threat",
+        "application": "(unknown)",
+        "destination": "blocked.example.net"
+      }
+    },
+    {
+      "name": "the same, as the Mac writes it",
+      "subject": {
+        "kind": "threat",
+        "application": "unknown",
+        "destination": "blocked.example.net"
+      }
+    },
+    {
+      "name": "a process known only by number",
+      "subject": {
+        "kind": "threat",
+        "application": "pid-4321",
+        "destination": "blocked.example.net"
+      }
+    },
+    {
+      "name": "no destination",
+      "subject": {
+        "kind": "threat",
+        "application": "curl",
+        "destination": "."
+      }
+    },
+    {
+      "name": "half a surrogate pair",
+      "subject": {
+        "kind": "threat",
+        "application": "curl\ud800",
+        "destination": "blocked.example.net"
+      }
+    },
+    {
+      "name": "a name longer than 255 UTF-16 code units",
+      "subject": {
+        "kind": "threat",
+        "application": "curl",
+        "destination": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.net"
+      }
+    },
+    {
+      "name": "a kind only one product can mute",
+      "subject": {
+        "kind": "outboundAnomaly",
+        "application": "curl",
+        "destination": "example.net"
+      }
+    },
+    {
+      "name": "no ports",
+      "subject": {
+        "kind": "decoyPort",
+        "device": "192.0.2.20",
+        "ports": []
+      }
+    },
+    {
+      "name": "a port that does not exist",
+      "subject": {
+        "kind": "decoyPort",
+        "device": "192.0.2.20",
+        "ports": [
+          70000
+        ]
+      }
+    }
+  ]
+}

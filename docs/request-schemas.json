@@ -1844,6 +1844,118 @@
       },
       "additionalProperties": false
     },
+    "PUT /api/agent/notification-mutes": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "type": "number",
+          "const": 1
+        },
+        "requestNumber": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4503599627370496
+        },
+        "sharing": {
+          "type": "boolean"
+        },
+        "sentAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "changes": {
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "changeId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "subject": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  "application": {
+                    "type": "string",
+                    "maxLength": 4096
+                  },
+                  "destination": {
+                    "type": "string",
+                    "maxLength": 4096
+                  },
+                  "device": {
+                    "type": "string",
+                    "maxLength": 4096
+                  },
+                  "ports": {
+                    "maxItems": 64,
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    }
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "additionalProperties": false
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "muted",
+                  "removed"
+                ]
+              },
+              "changedAt": {
+                "type": "string",
+                "maxLength": 40
+              },
+              "expiresAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "baseRevision": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "changeId",
+              "subject",
+              "state",
+              "changedAt",
+              "expiresAt",
+              "baseRevision"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "requestNumber",
+        "sharing",
+        "sentAt",
+        "changes"
+      ],
+      "additionalProperties": false
+    },
     "PUT /api/agent/outbound-candidates": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
@@ -2246,15 +2358,23 @@
                 },
                 "endedAt": {
                   "type": "integer"
+                },
+                "madeOn": {
+                  "type": "string"
+                },
+                "computer": {
+                  "type": "null"
                 }
               },
               "required": [
                 "active",
+                "computer",
                 "endedAt",
                 "expiresAt",
                 "held",
                 "id",
                 "lastHeldAt",
+                "madeOn",
                 "mutedAt",
                 "note",
                 "removedAt",
@@ -2469,6 +2589,12 @@
           "maxOutboundCandidates": {
             "type": "integer"
           },
+          "notificationMutes": {
+            "type": "boolean"
+          },
+          "maxNotificationMuteChanges": {
+            "type": "integer"
+          },
           "agentFields": {
             "type": "array",
             "items": {
@@ -2482,8 +2608,10 @@
           "decoyProbes",
           "inboundProbes",
           "maxBodyBytes",
+          "maxNotificationMuteChanges",
           "maxObservationsPerBatch",
           "maxOutboundCandidates",
+          "notificationMutes",
           "observationFields",
           "observationUpdates",
           "outboundCandidateAnswers",
@@ -2515,6 +2643,82 @@
         },
         "required": [
           "error"
+        ]
+      }
+    },
+    "GET /api/agent/notification-mutes": {
+      "200": {
+        "type": "object",
+        "properties": {
+          "sharing": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "hubTime": {
+            "type": "string"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "changeId": {
+                  "type": "string"
+                },
+                "subject": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "application": {
+                      "type": "string"
+                    },
+                    "destination": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "application",
+                    "destination",
+                    "kind"
+                  ]
+                },
+                "state": {
+                  "type": "string"
+                },
+                "changedAt": {
+                  "type": "string"
+                },
+                "expiresAt": {
+                  "type": "string"
+                },
+                "origin": {
+                  "type": "string"
+                },
+                "revision": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "changeId",
+                "changedAt",
+                "expiresAt",
+                "origin",
+                "revision",
+                "state",
+                "subject"
+              ]
+            }
+          }
+        },
+        "required": [
+          "entries",
+          "hubTime",
+          "sharing",
+          "version"
         ]
       }
     },
@@ -6696,6 +6900,123 @@
                 "id": {
                   "type": "string"
                 },
+                "subject": {
+                  "type": "object",
+                  "properties": {
+                    "mac": {
+                      "type": "null"
+                    },
+                    "address": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "label": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "program": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "destination": {
+                      "type": "string"
+                    },
+                    "destinationLabel": {
+                      "type": "null"
+                    },
+                    "agentId": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "ports": {
+                      "type": "array"
+                    },
+                    "scan": {
+                      "type": "null"
+                    },
+                    "kind": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "address",
+                    "agentId",
+                    "destination",
+                    "destinationLabel",
+                    "kind",
+                    "label",
+                    "mac",
+                    "ports",
+                    "program",
+                    "scan"
+                  ]
+                },
+                "note": {
+                  "type": "string"
+                },
+                "mutedAt": {
+                  "type": "integer"
+                },
+                "expiresAt": {
+                  "type": "integer"
+                },
+                "removedAt": {
+                  "type": "null"
+                },
+                "held": {
+                  "type": "integer"
+                },
+                "lastHeldAt": {
+                  "type": "null"
+                },
+                "active": {
+                  "type": "boolean"
+                },
+                "endedAt": {
+                  "type": "null"
+                },
+                "madeOn": {
+                  "type": "string"
+                },
+                "computer": {
+                  "type": [
+                    "null",
+                    "object"
+                  ]
+                }
+              },
+              "required": [
+                "active",
+                "computer",
+                "endedAt",
+                "expiresAt",
+                "held",
+                "id",
+                "lastHeldAt",
+                "madeOn",
+                "mutedAt",
+                "note",
+                "removedAt",
+                "subject"
+              ]
+            }
+          },
+          "ended": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
                 "held": {
                   "type": "integer"
                 },
@@ -6703,7 +7024,7 @@
                   "type": "null"
                 },
                 "removedAt": {
-                  "type": "null"
+                  "type": "integer"
                 },
                 "subject": {
                   "type": "object",
@@ -6765,25 +7086,30 @@
                   "type": "boolean"
                 },
                 "endedAt": {
+                  "type": "integer"
+                },
+                "madeOn": {
+                  "type": "string"
+                },
+                "computer": {
                   "type": "null"
                 }
               },
               "required": [
                 "active",
+                "computer",
                 "endedAt",
                 "expiresAt",
                 "held",
                 "id",
                 "lastHeldAt",
+                "madeOn",
                 "mutedAt",
                 "note",
                 "removedAt",
                 "subject"
               ]
             }
-          },
-          "ended": {
-            "type": "array"
           },
           "dayChoices": {
             "type": "array",
@@ -6855,9 +7181,16 @@
               "integer",
               "null"
             ]
+          },
+          "computer": {
+            "type": [
+              "null",
+              "object"
+            ]
           }
         },
         "required": [
+          "computer",
           "mutedUntil",
           "subject"
         ]
@@ -7725,6 +8058,7 @@
           "outboundAnswersVersion": {
             "type": "integer"
           },
+          "notificationMutesVersion": {},
           "requestId": {},
           "expired": {
             "type": "integer"
@@ -10436,15 +10770,26 @@
                 },
                 "endedAt": {
                   "type": "null"
+                },
+                "madeOn": {
+                  "type": "string"
+                },
+                "computer": {
+                  "type": [
+                    "null",
+                    "object"
+                  ]
                 }
               },
               "required": [
                 "active",
+                "computer",
                 "endedAt",
                 "expiresAt",
                 "held",
                 "id",
                 "lastHeldAt",
+                "madeOn",
                 "mutedAt",
                 "note",
                 "removedAt",
@@ -10800,6 +11145,134 @@
           "diag",
           "error",
           "success"
+        ]
+      }
+    },
+    "PUT /api/agent/notification-mutes": {
+      "200": {
+        "type": "object",
+        "properties": {
+          "sharing": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "hubTime": {
+            "type": "string"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "changeId": {
+                  "type": "string"
+                },
+                "result": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "changeId",
+                "result"
+              ]
+            }
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "changeId": {
+                  "type": "string"
+                },
+                "subject": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "application": {
+                      "type": "string"
+                    },
+                    "destination": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "application",
+                    "destination",
+                    "kind"
+                  ]
+                },
+                "state": {
+                  "type": "string"
+                },
+                "changedAt": {
+                  "type": "string"
+                },
+                "expiresAt": {
+                  "type": "string"
+                },
+                "origin": {
+                  "type": "string"
+                },
+                "revision": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "changeId",
+                "changedAt",
+                "expiresAt",
+                "origin",
+                "revision",
+                "state",
+                "subject"
+              ]
+            }
+          }
+        },
+        "required": [
+          "entries",
+          "hubTime",
+          "results",
+          "sharing",
+          "version"
+        ]
+      },
+      "400": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "409": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "lastRequestNumber": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "error",
+          "lastRequestNumber",
+          "stale"
         ]
       }
     },

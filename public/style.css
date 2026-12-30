@@ -1206,6 +1206,7 @@
   .notif-mute-kind { color: var(--yellow); font-weight: 700; }
   .notif-mute-place { display: block; font-size: 13.5px; overflow-wrap: anywhere; }
   .notif-mute-note { min-width: 0; color: #9ca3af; font-size: 11.5px; line-height: 1.6; overflow-wrap: anywhere; }
+  .notif-mute-computer { min-width: 0; color: var(--text); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
   .notif-mute-error { color: #f87171; font-size: 11.5px; overflow-wrap: anywhere; }
   .notif-mute-error:empty { display: none; }
   .notif-mutes-ended { margin-top: 8px; color: #9ca3af; }

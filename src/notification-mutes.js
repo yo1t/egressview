@@ -4,8 +4,10 @@
 //
 // A mute holds back the Slack message and nothing else: the detection still
 // runs and still goes in the detection log. It covers one kind of detection,
-// from one device, to one destination, for 1, 7 or 30 days, and it never
-// reaches an Agent, whose own notices are muted on that computer.
+// from one device, to one destination, for 1, 7 or 30 days. When the person at
+// an Agent's computer chose to share mutes, one about that computer is passed
+// on to it, and those made there hold back the message here as well
+// (agent-notification-mutes.js).
 //
 // The rules follow the Agents' (NotificationMute.swift), with one difference.
 // An Agent refuses to mute traffic whose program it cannot name. The Hub
@@ -23,6 +25,7 @@
 
 const { randomUUID } = require('node:crypto');
 const { programName } = require('./cloud-metadata');
+const { subjectKey } = require('./agent-notification-mutes');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DAY_CHOICES = [1, 7, 30];
@@ -174,8 +177,18 @@ function covers(muted, seen) {
   return !seen.program || same(muted.program, seen.program);
 }
 
+/** What the mute is on an Agent's computer, when that is known. */
+function normalizeAgent(input) {
+  const agentId = text(input?.agentId, 64);
+  return agentId && subjectKey(input.subject) ? { agentId, subject: input.subject } : null;
+}
+
 function createNotificationMutes({ now = () => Date.now(), onChange = () => {} } = {}) {
   let mutes = [];
+  // Those made on Agents' computers; null until connected, and in tests.
+  let shared = null;
+  const NONE = { mutes: [], beside: false };
+  const findShared = (subject, connection) => shared?.find(subject, connection) || NONE;
 
   const isActive = (mute, at) => !mute.removedAt && at < mute.expiresAt
     // A clock that was set back must not make a mute outlast the longest one.
@@ -198,7 +211,8 @@ function createNotificationMutes({ now = () => Date.now(), onChange = () => {} }
       const expiresAt = time(item?.expiresAt);
       if (!subject || !id || !mutedAt || !expiresAt || expiresAt - mutedAt > LONGEST_MS) return [];
       return [{
-        id, subject, note: text(item.note, NOTE_MAX) || '', mutedAt, expiresAt,
+        id, subject, agent: normalizeAgent(item.agent), changeId: text(item.changeId, 64) || id,
+        note: text(item.note, NOTE_MAX) || '', mutedAt, expiresAt,
         removedAt: time(item.removedAt), held: time(item.held) || 0, lastHeldAt: time(item.lastHeldAt),
       }];
     });
@@ -223,7 +237,7 @@ function createNotificationMutes({ now = () => Date.now(), onChange = () => {} }
   }
 
   /** Muting the same thing again sets its time anew and keeps its count. */
-  function add(input, { days, note = '' }) {
+  function add(input, { days, note = '', agent = null }) {
     const subject = normalizeSubject(input);
     if (!subject || !DAY_CHOICES.includes(days)) return { error: 'invalid' };
     const at = now();
@@ -236,7 +250,7 @@ function createNotificationMutes({ now = () => Date.now(), onChange = () => {} }
         mute = { id: randomUUID(), held: 0, lastHeldAt: null, removedAt: null };
         mutes.push(mute);
       }
-      Object.assign(mute, { subject, note: text(note, NOTE_MAX) || '', mutedAt: at, expiresAt: at + days * DAY_MS });
+      Object.assign(mute, { subject, agent: normalizeAgent(agent), changeId: randomUUID(), note: text(note, NOTE_MAX) || '', mutedAt: at, expiresAt: at + days * DAY_MS });
       return { mute: { ...mute } };
     });
   }
@@ -250,10 +264,21 @@ function createNotificationMutes({ now = () => Date.now(), onChange = () => {} }
     });
   }
 
+  /** Ends several at once: an Agent's own change took their place. */
+  function end(ids) {
+    const at = now();
+    const ending = new Set(ids);
+    if (!mutes.some(mute => ending.has(mute.id) && isActive(mute, at))) return;
+    change(() => {
+      for (const mute of mutes) if (ending.has(mute.id) && isActive(mute, at)) mute.removedAt = at;
+    });
+  }
+
   /** Counts a message this kept back. */
-  function countHeld(subject) {
+  function countHeld(subject, connection = null) {
     const at = now();
     const mute = subject && find(subject, at);
+    if (subject && !mute) for (const item of findShared(subject, connection).mutes) shared.countHeld(item);
     if (!mute) return;
     mute.held += 1;
     mute.lastHeldAt = at;
@@ -278,19 +303,34 @@ function createNotificationMutes({ now = () => Date.now(), onChange = () => {} }
     remove,
     countHeld,
     list,
+    end,
+    connect: agentMutes => { shared = agentMutes; },
+    /** Active mutes that are also about an Agent's computer. */
+    linked: () => { const at = now(); return mutes.filter(mute => mute.agent && isActive(mute, at)); },
+    // `connection` says which connection it was (src, dst, dport, proto, and
+    // sport when known): an Agent may know its destination by another name.
     /** Until when this is muted, or null. */
-    mutedUntil: subject => (subject && find(subject, now())?.expiresAt) || null,
-    isMuted: subject => !!subject && !!find(subject, now()),
+    mutedUntil(subject, connection = null) {
+      if (!subject) return null;
+      const here = find(subject, now())?.expiresAt;
+      if (here) return here;
+      const there = findShared(subject, connection).mutes.map(mute => mute.expiresAt);
+      return there.length ? Math.min(...there) : null;
+    },
+    isMuted: (subject, connection = null) => !!subject
+      && (!!find(subject, now()) || findShared(subject, connection).mutes.length > 0),
     /**
      * Whether something under the same limit is muted, and this is not. The
      * notifier's own limits speak once per place: without this, the message
      * that made the person mute one program would also keep the next program
      * from being announced until that limit ran out.
      */
-    isNewsBesideMute(subject) {
+    isNewsBesideMute(subject, connection = null) {
       const at = now();
-      return !!subject && !find(subject, at)
-        && mutes.some(mute => isActive(mute, at) && besides(mute.subject, subject));
+      if (!subject || find(subject, at)) return false;
+      const there = findShared(subject, connection);
+      return !there.mutes.length
+        && (there.beside || mutes.some(mute => isActive(mute, at) && besides(mute.subject, subject)));
     },
   };
 }

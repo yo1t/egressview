@@ -1,0 +1,122 @@
+{
+  "capabilities": {
+    "notificationMutes": true,
+    "maxNotificationMuteChanges": 100
+  },
+  "ingestReply": {
+    "notificationMutesVersion": 5
+  },
+  "request": {
+    "schemaVersion": 1,
+    "requestNumber": 1699927200000,
+    "sharing": true,
+    "sentAt": "2023-11-14T02:00:00.000Z",
+    "changes": [
+      {
+        "changeId": "00000000-0000-4000-8000-000000000001",
+        "subject": {
+          "kind": "threat",
+          "application": "curl",
+          "destination": "blocked.example.net"
+        },
+        "state": "muted",
+        "changedAt": "2023-11-14T01:00:00.000Z",
+        "expiresAt": "2023-11-21T01:00:00.000Z",
+        "baseRevision": 0
+      },
+      {
+        "changeId": "00000000-0000-4000-8000-000000000002",
+        "subject": {
+          "kind": "decoyPort",
+          "device": "192.0.2.20",
+          "ports": [
+            23,
+            3389
+          ]
+        },
+        "state": "removed",
+        "changedAt": "2023-11-14T01:30:00.000Z",
+        "expiresAt": null,
+        "baseRevision": 3
+      }
+    ]
+  },
+  "requestOff": {
+    "schemaVersion": 1,
+    "requestNumber": 1699930800000,
+    "sharing": false,
+    "sentAt": "2023-11-14T03:00:00.000Z",
+    "changes": []
+  },
+  "response": {
+    "sharing": true,
+    "version": 5,
+    "hubTime": "2023-11-14T02:00:00.400Z",
+    "results": [
+      {
+        "changeId": "00000000-0000-4000-8000-000000000001",
+        "result": "taken"
+      },
+      {
+        "changeId": "00000000-0000-4000-8000-000000000002",
+        "result": "taken"
+      }
+    ],
+    "entries": [
+      {
+        "changeId": "00000000-0000-4000-8000-000000000001",
+        "subject": {
+          "kind": "threat",
+          "application": "curl",
+          "destination": "blocked.example.net"
+        },
+        "state": "muted",
+        "changedAt": "2023-11-14T01:00:00.000Z",
+        "expiresAt": "2023-11-21T01:00:00.000Z",
+        "origin": "agent",
+        "revision": 4
+      },
+      {
+        "changeId": "00000000-0000-4000-8000-000000000002",
+        "subject": {
+          "kind": "decoyPort",
+          "device": "192.0.2.20",
+          "ports": [
+            23,
+            3389
+          ]
+        },
+        "state": "removed",
+        "changedAt": "2023-11-14T01:30:00.000Z",
+        "expiresAt": null,
+        "origin": "agent",
+        "revision": 5
+      },
+      {
+        "changeId": "00000000-0000-4000-8000-000000000003",
+        "subject": {
+          "kind": "threat",
+          "application": "Example Browser",
+          "destination": "198.51.100.7"
+        },
+        "state": "muted",
+        "changedAt": "2023-11-14T00:00:00.000Z",
+        "expiresAt": "2023-11-15T00:00:00.000Z",
+        "origin": "hub",
+        "revision": 2
+      }
+    ]
+  },
+  "responseOff": {
+    "sharing": false,
+    "version": 6,
+    "hubTime": "2023-11-14T03:00:00.400Z",
+    "results": [],
+    "entries": []
+  },
+  "responseStale": {
+    "error": "A later request was already taken",
+    "stale": true,
+    "lastRequestNumber": 1699930800000
+  }
+}

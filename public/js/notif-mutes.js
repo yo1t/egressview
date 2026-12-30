@@ -56,6 +56,16 @@ function whatText(subject) {
   return scan ? `${program} · ${t(scan)}` : program;
 }
 
+const computerName = computer => (computer.name || t('notif-mute.computer')).replace(/\.local$/, '');
+
+/** What becomes of the notices on the Agent's computer, when it shares its mutes. */
+function computerText({ madeOn, computer }) {
+  if (!computer) return '';
+  const name = computerName(computer);
+  if (madeOn === 'agent') return tVars('notif-mute.madeThere', { name });
+  return tVars(computer.stops ? 'notif-mute.alsoThere' : 'notif-mute.notThere', { name });
+}
+
 /** When a message still comes, in the order a reader would ask. */
 function stillSent(subject) {
   if (subject.kind === 'decoy_port') return [t('notif-mute.still.decoyDevice'), t('notif-mute.still.decoyPort')];
@@ -92,6 +102,8 @@ function muteCard(mute) {
   const head = element('div', '', 'notif-mute-head');
   head.append(element('span', t(KIND_LABELS[mute.subject.kind]), 'notif-mute-kind'), element('span', remaining(mute.expiresAt)));
   card.append(head, element('strong', placeText(mute.subject), 'notif-mute-place'), element('span', whatText(mute.subject), 'notif-mute-note'));
+  const computer = computerText(mute);
+  if (computer) card.append(element('span', computer, 'notif-mute-computer'));
   if (mute.note) card.append(element('span', tVars('notif-mute.memo', { note: mute.note }), 'notif-mute-note'));
   const foot = element('div', '', 'notif-mute-foot');
   const again = element('button', t('notif-mute.again'), 'notif-mute-btn');
@@ -123,7 +135,8 @@ function renderMutes({ active, ended }) {
   if (!panel || !body) return;
   panel.hidden = !active.length && !ended.length;
   document.getElementById('notif-mutes-count').textContent = tVars('notif-mute.title', { n: active.length });
-  document.getElementById('notif-mutes-lead').textContent = active.length ? t('notif-mute.lead') : '';
+  document.getElementById('notif-mutes-lead').textContent = active.length
+    ? t(active.some(mute => mute.computer?.stops) ? 'notif-mute.leadShared' : 'notif-mute.lead') : '';
   // Open where there is room for both the cards and the log; after that, as
   // the person left it.
   if (!openedOnce && active.length) {
@@ -173,6 +186,8 @@ async function openSheet(row, returnTo) {
   sheetElement('place').textContent = t('data.loading');
   sheetElement('what').textContent = '';
   sheetElement('also').textContent = '';
+  sheetElement('computer').textContent = '';
+  sheetElement('about').hidden = false;
   sheetElement('still').replaceChildren();
   sheetElement('save').disabled = true;
   chooseDays(row.type === 'decoy_port' ? 1 : 7);
@@ -181,7 +196,7 @@ async function openSheet(row, returnTo) {
   try {
     const response = await apiFetch(`${_BASE}/api/notification-mutes/candidate?${new URLSearchParams({ notificationId: row.id })}`);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const { subject, mutedUntil } = await response.json();
+    const { subject, mutedUntil, computer } = await response.json();
     if (sheet !== opened) return;
     sheetElement('place').textContent = placeText(subject);
     sheetElement('what').textContent = `${t(KIND_LABELS[subject.kind])} · ${whatText(subject)}`;
@@ -190,6 +205,10 @@ async function openSheet(row, returnTo) {
       mutedUntil ? tVars('notif-mute.already', { time: dateTime(mutedUntil) }) : '',
       subject.program && ['threat', 'cloud_metadata'].includes(subject.kind) ? t('notif-mute.alsoUnnamed') : '',
     ].filter(Boolean).join(' ');
+    // The usual line says that Agents are muted on their own computers.
+    sheetElement('about').hidden = !!computer;
+    sheetElement('computer').textContent = computer
+      ? tVars(computer.stops ? 'notif-mute.sheet.alsoThere' : 'notif-mute.sheet.notThere', { name: computerName(computer) }) : '';
     sheetElement('save').disabled = false;
   } catch {
     if (sheet !== opened) return;
