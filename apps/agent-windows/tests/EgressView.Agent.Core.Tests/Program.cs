@@ -336,6 +336,7 @@ try
     HostnameSourceTests.Run(Assert, directory);
     FirstTrafficNameTests.Run(Assert);
     NamesOverRestartTests.Run(Assert, directory);
+    KnownDestinationTests.Run(Assert, directory);
     LogFilterTests.Run(Assert, directory);
     {
         // P3-191: LAN senders turned away from this PC's closed ports.
