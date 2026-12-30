@@ -11,10 +11,10 @@ An address is kept only when every rule that asks for it is about one product.
 One that many products share would name the wrong one.
 """
 import collections
+import datetime
 import json
 import os
 import re
-import subprocess
 import sys
 
 import yaml
@@ -60,12 +60,24 @@ def product_name(title):
     return name if len(name) <= 60 else name[:60].rsplit(' ', 1)[0]
 
 
+def commit_of(root):
+    """The commit a fresh clone has checked out, read without running git."""
+    git = os.path.join(root, '.git')
+    with open(os.path.join(git, 'HEAD'), encoding='ascii') as handle:
+        head = handle.read().strip()
+    if head.startswith('ref: '):
+        with open(os.path.join(git, *head[5:].split('/')), encoding='ascii') as handle:
+            head = handle.read().strip()
+    if not re.fullmatch(r'[0-9a-f]{40}', head):
+        raise SystemExit('Could not read the commit of the checkout')
+    return head
+
+
 def main():
     root = sys.argv[1]
     here = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
     own = [re.compile('^' + re.sub(r'\{[^}]*\}', '[^/]+', path).lower() + '/?$')
            for path in json.load(open(os.path.join(here, 'docs/openapi.json')))['paths']]
-    loader = getattr(yaml, 'CSafeLoader', yaml.SafeLoader)
     asked = collections.defaultdict(list)
     for folder, _, files in os.walk(os.path.join(root, 'http')):
         for file in files:
@@ -73,7 +85,7 @@ def main():
                 continue
             with open(os.path.join(folder, file), encoding='utf-8') as handle:
                 try:
-                    rule = yaml.load(handle, loader)
+                    rule = yaml.safe_load(handle)
                 except yaml.YAMLError:
                     continue
             info = rule.get('info') or {}
@@ -105,10 +117,9 @@ def main():
         newest = sorted(found, key=lambda cve: [int(part) for part in cve.split('-')[1:]], reverse=True)
         entrance = bool(ENTRANCE.search(path)) or any(not cves for cves, _, _ in rules)
         entries[path] = [names.most_common(1)[0][0], newest, 1 if entrance else 0]
-    commit = subprocess.run(['git', '-C', root, 'log', '-1', '--format=%H %cs'], check=True, capture_output=True, text=True).stdout.split()
     with open(os.path.join(root, 'LICENSE.md'), encoding='utf-8') as handle:
         license_text = handle.read().strip()
-    head = {'source': 'https://github.com/projectdiscovery/nuclei-templates', 'commit': commit[0], 'date': commit[1], 'license': license_text}
+    head = {'source': 'https://github.com/projectdiscovery/nuclei-templates', 'commit': commit_of(root), 'builtOn': datetime.date.today().isoformat(), 'license': license_text}
     lines = ',\n'.join(f'    {json.dumps(path)}: {json.dumps(entry)}' for path, entry in entries.items())
     with open(os.path.join(here, 'src/data/probe-cves.json'), 'w', encoding='utf-8') as out:
         out.write(json.dumps(head, indent=2)[:-2] + ',\n  "addresses": {\n' + lines + '\n  }\n}\n')
