@@ -101,6 +101,7 @@ function aimParts(visitor) {
   return [
     element('h4', t('access.aims'), 'hub-access-aims-title'), list,
     ...(rest.length ? [element('small', tVars('access.aims.rest', { names: rest.join(t('access.aims.join')) }), 'hub-access-aims-rest')] : []),
+    ...(visitor.aimsPartial ? [element('small', t('access.aims.partial'), 'hub-access-aims-rest')] : []),
   ];
 }
 
@@ -178,7 +179,7 @@ function resultParts() {
     box(t('access.guess'), guessed ? tVars('access.total.value', { n: number(guessed) }) : t('access.entered.none'),
       t(guessed ? 'access.guess.note' : 'access.guess.noteNone')),
     box(t('access.exploited'), attacked ? tVars('access.total.value', { n: number(attacked) }) : t('access.entered.none'),
-      t(attacked ? 'access.exploited.note' : 'access.exploited.noteNone')),
+      t(attacked ? 'access.exploited.note' : strangers.some(visitor => visitor.aimsPartial) ? 'access.exploited.notePartial' : 'access.exploited.noteNone')),
   );
   parts.push(totals);
   parts.push(strangers.length ? grid(strangers) : element('p', t('access.empty'), 'daily-changes-note'));

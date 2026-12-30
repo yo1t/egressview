@@ -104,8 +104,9 @@ describe('shared i18n catalog', () => {
     // Grew by 1 on 2026-12-30: the name a computer knows a muted destination by (P3-216).
     // Grew by 35 on 2026-12-30: what a probe of this Hub was looking for (P3-228).
     // Grew by 7 on 2026-12-30: vulnerabilities a probe may have been aimed at (P3-228).
-    assert.equal(jaKeys.size, 1696);
-    assert.equal(enKeys.size, 1696);
+    // Grew by 2 on 2026-12-30: visits recorded before every request was counted (P3-228).
+    assert.equal(jaKeys.size, 1698);
+    assert.equal(enKeys.size, 1698);
     assert.deepEqual([...jaKeys].sort(), [...enKeys].sort());
   });
 

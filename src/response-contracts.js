@@ -121,6 +121,7 @@ function createRegistry() {
       paths: z.array(z.object({
         method: z.string(), path: z.string(), status: z.number(), count: z.number(), aim: z.enum(AIMS).nullable(), product: z.string().nullable(),
       }).strict()).max(30),
+      aimsPartial: z.boolean(),
       vulnerabilities: z.array(z.object({
         product: z.string(), entrance: z.boolean(), count: z.number(), kev: z.boolean(),
         cves: z.array(z.string()).max(3), cveCount: z.number(),

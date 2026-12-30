@@ -4164,7 +4164,7 @@ test('hub access: who probed the Hub, what they tried and whether they got in, o
   const visitor = (address, kind, counts, more = {}) => ({
     address, visits: 1, firstAt: now - 3_600_000, lastAt: now - 3_590_000, requests: Object.values(counts).reduce((a, b) => a + b, 0),
     kind, counts, clients: ['Mozilla/5.0 (compatible; ExampleScanner/1.0; +https://scanner.example/about)'], knownBefore: false, signedInAt: null,
-    otherRequests: 0, paths: [{ method: 'GET', path: '/api/devices', status: 401, count: 1, aim: 'hub', product: null }], vulnerabilities: [], aims: [{ id: 'hub', count: 1 }],
+    otherRequests: 0, paths: [{ method: 'GET', path: '/api/devices', status: 401, count: 1, aim: 'hub', product: null }], vulnerabilities: [], aims: [{ id: 'hub', count: 1 }], aimsPartial: false,
     network: null, country: 'NL', city: 'Amsterdam', org: 'Example Hosting B.V.', host: 'scan-7.example.net', threat: null, ...more,
   });
   const asked = [];
@@ -4182,7 +4182,7 @@ test('hub access: who probed the Hub, what they tried and whether they got in, o
             { product: 'PHPUnit', entrance: false, count: 3, kev: true, cves: ['CVE-2017-9841'], cveCount: 1 },
             { product: '<b>Example</b> Office Gateway', entrance: true, count: 1, kev: false, cves: ['CVE-2020-0001', 'CVE-2020-0002', 'CVE-2020-0003'], cveCount: 5 },
           ],
-          aims: [{ id: 'config', count: 18 }, { id: 'keys', count: 11 }, { id: 'router', count: 6 }, { id: 'wordpress', count: 3 }, { id: 'vpn', count: 2 }],
+          aims: [{ id: 'config', count: 18 }, { id: 'keys', count: 11 }, { id: 'router', count: 6 }, { id: 'wordpress', count: 3 }, { id: 'vpn', count: 2 }], aimsPartial: true,
         }),
         visitor('198.51.100.9', 'read', { read: 18, other: 2 }, { country: 'US', city: null, org: 'Example Cloud, Inc.', host: null }),
         visitor('192.0.2.61', 'credential', { credential: 4 }, { clients: [], country: null, city: null, org: null, host: null }),
@@ -4217,6 +4217,7 @@ test('hub access: who probed the Hub, what they tried and whether they got in, o
   await expect(panel.locator('.volume-changes-box').nth(3)).toContainText('1か所');
   await expect(scanner.locator('.hub-access-aims li').nth(2)).toContainText('設定ファイル・環境変数');
   await expect(scanner).toContainText('ほかに：VPN機器');
+  await expect(scanner).toContainText('残っている場所だけから数えています');
   await expect(scanner.locator('details li').nth(1)).toContainText('WordPress');
   for (const [width, height] of [[1440, 900], [667, 375], [375, 812], [320, 640]]) {
     await page.setViewportSize({ width, height });

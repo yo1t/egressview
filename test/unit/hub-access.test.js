@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const Database = require('better-sqlite3');
 const express = require('express');
-const { createHubAccess, kindOf, VISIT_GAP_MS, RETENTION_DAYS, MAX_PATHS, MAX_OPEN_VISITS, MAX_ROWS } = require('../../src/hub-access');
+const { createHubAccess, kindOf, VISIT_GAP_MS, RETENTION_DAYS, MAX_PATHS, MAX_NAMED_PATHS, MAX_OPEN_VISITS, MAX_ROWS } = require('../../src/hub-access');
 const hubAccessRoutes = require('../../src/routes/hub-access');
 const { createRegistry } = require('../../src/response-contracts');
 
@@ -74,22 +74,65 @@ describe('hub-access: 訪問の記録', () => {
     assert.equal(all().summary.read, 0);
   });
 
-  it('探していたものを、多い順に、残した場所すべてから数える', () => {
+  const missing = { kind: 'missing', status: 404 };
+  it('探していたものを、残さなかった場所も含めて、多い順に数える', () => {
     const { store, clock, hit, all } = make();
-    const missing = { kind: 'missing', status: 404 };
-    for (let n = 0; n < 40; n += 1) {
-      if (n === 25) { store.flush(); clock.at += VISIT_GAP_MS; }
+    for (let n = 0; n < 70; n += 1) {
+      if (n === 60) { store.flush(); clock.at += VISIT_GAP_MS; }
       hit('203.0.113.5', `/old/.env.${n}`, missing);
     }
     hit('203.0.113.5', '/.git/config', missing); hit('203.0.113.5', '/aab8', missing);
     const [visitor] = all().visitors;
     assert.equal(visitor.paths.length, MAX_PATHS);
-    assert.deepEqual(visitor.aims, [{ id: 'config', count: 40 }, { id: 'source', count: 1 }]);
+    assert.deepEqual(visitor.aims, [{ id: 'config', count: 70 }, { id: 'source', count: 1 }]);
+    assert.equal(visitor.aimsPartial, false);
+  });
+
+  it('何百か所目でも、脆弱性に当たる場所は残し、一覧の先頭に出す', () => {
+    const { hit, all } = make();
+    for (let n = 0; n < 300; n += 1) { hit('203.0.113.5', `/x${n}`, missing); hit('203.0.113.5', '/x0', missing); }
+    hit('203.0.113.5', '/vendor/phpunit/phpunit/src/Util/PHP/eval-stdin.php', missing);
+    const [visitor] = all().visitors;
+    assert.deepEqual(visitor.vulnerabilities.map(entry => [entry.product, entry.count]), [['PHPUnit', 1]]);
+    assert.equal(visitor.paths[0].product, 'PHPUnit');
+    assert.equal(visitor.paths.length, MAX_PATHS);
+    assert.equal(visitor.requests, visitor.otherRequests + visitor.paths.reduce((sum, entry) => sum + entry.count, 0));
+  });
+
+  it('脆弱性に当たる場所だけを送り続けられても、持つ量に上限がある', () => {
+    const addresses = Object.keys(require('../../src/data/probe-cves.json').addresses).slice(0, 200);
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'hub-access-')), 'x.db');
+    const kept = createHubAccess({ now: () => T0 });
+    kept.initDb(file);
+    for (const address of addresses) kept.refused('203.0.113.5', { ...missing, method: 'GET', path: address });
+    kept.closeDb();
+    const db = new Database(file, { readonly: true });
+    const held = JSON.parse(db.prepare('SELECT paths FROM hub_access_visits').get().paths).length;
+    db.close();
+    fs.rmSync(path.dirname(file), { recursive: true, force: true });
+    assert.equal(held, MAX_PATHS + MAX_NAMED_PATHS);
+  });
+
+  it('列を足す前の記録も読め、一部だけから数えたと分かる', () => {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'hub-access-')), 'x.db');
+    const old = new Database(file);
+    old.exec(`CREATE TABLE hub_access_visits (id INTEGER PRIMARY KEY, address TEXT NOT NULL, startedAt INTEGER NOT NULL, lastAt INTEGER NOT NULL,
+      counts TEXT NOT NULL, paths TEXT NOT NULL, clients TEXT NOT NULL, knownBefore INTEGER NOT NULL, signedInAt INTEGER)`);
+    const add = old.prepare("INSERT INTO hub_access_visits (address, startedAt, lastAt, counts, paths, clients, knownBefore) VALUES (?, ?, ?, ?, ?, '[]', 0)");
+    add.run('203.0.113.5', T0, T0, '{"missing":893}', '[["GET /.env 404",2]]');
+    add.run('203.0.113.6', T0, T0, '{"missing":2}', '[["GET /.env 404",2]]');
+    old.close();
+    const store = createHubAccess({ now: () => T0 });
+    store.initDb(file); store.reopen();
+    const found = store.list({ from: 0, to: T0 + 1 }).visitors;
+    store.closeDb();
+    fs.rmSync(path.dirname(file), { recursive: true, force: true });
+    assert.deepEqual(found.map(entry => [entry.address, entry.aims, entry.aimsPartial]).sort(),
+      [['203.0.113.5', [{ id: 'config', count: 2 }], true], ['203.0.113.6', [{ id: 'config', count: 2 }], false]]);
   });
 
   it('狙った可能性のある脆弱性を製品ごとにまとめ、入口を見ただけのものと分ける', () => {
     const { hit, all } = make();
-    const missing = { kind: 'missing', status: 404 };
     hit('203.0.113.5', '/vendor/phpunit/phpunit/src/Util/PHP/eval-stdin.php', missing);
     hit('203.0.113.5', '/vendor/phpunit/phpunit/src/Util/PHP/eval-stdin.php', missing);
     hit('203.0.113.5', '/remote/login', missing); hit('203.0.113.5', '/.env', missing);
