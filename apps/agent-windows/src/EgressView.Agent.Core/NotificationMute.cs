@@ -109,6 +109,11 @@ public sealed class NotificationMutes(string directory)
     /// mute here also does there.
     public NotificationMuteSync? Sharing { get; set; }
 
+    /// Whether the Hub, not this PC, tells the person of such a thing now. Set
+    /// by whoever announces them. Muting one here alone then changes nothing
+    /// the person sees, and the question has to say so.
+    public Func<NotificationMuteSubject, bool>? ToldByHub { get; set; }
+
     /// Active ones first, the soonest to end on top, then those that ended,
     /// the latest on top.
     public IReadOnlyList<NotificationMute> List(DateTimeOffset now)

@@ -111,6 +111,7 @@ public partial class App : System.Windows.Application
         var window = new MainWindow();
         MainWindow = window;
         CreateTrayIcon();
+        Notifications.Mutes.ToldByHub = subject => HubTells(subject.Kind);
         Notifications.Mutes.Changed += () =>
         {
             Notifications.MuteSync.Noticed(DateTimeOffset.Now);
@@ -564,13 +565,22 @@ public partial class App : System.Windows.Application
         finally { sharingMutes = false; }
     }
 
+    /// Whether the Hub announces this kind instead of this PC. Unusual sending
+    /// is always this PC's to tell.
+    private bool HubTells(string kind) => hubDeliveryHealthy && kind switch
+    {
+        NotificationMuteSubject.Threat => true,
+        NotificationMuteSubject.DecoyPort => hubAcceptsDecoyReports,
+        _ => false,
+    };
+
     /// Tells the person that a device tried a decoy port of this PC, unless the
     /// Hub takes those reports and delivery is working. Works with no Hub.
     private void AnnounceDecoyAttempts()
     {
         var now = DateTimeOffset.UtcNow;
         // The Hub tells about every device; a mute is about this PC's notice.
-        var hubTells = hubDeliveryHealthy && hubAcceptsDecoyReports;
+        var hubTells = HubTells(NotificationMuteSubject.DecoyPort);
         var mutes = hubTells ? null : Notifications.MutesFor("DecoyPort");
         if (mutes is not null)
         {

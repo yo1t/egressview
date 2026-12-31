@@ -235,6 +235,7 @@
   <system:String x:Key="MuteShareInsecure">Not shared: the Hub address is not HTTPS.</system:String>
   <system:String x:Key="MuteShareHttpFormat">Not matched: the Hub answered {0}. It is tried again shortly.</system:String>
   <system:String x:Key="MuteShareUnreachable">Not matched: the Hub could not be reached. It is tried again shortly.</system:String>
+  <system:String x:Key="MuteMissesHubFormat">Detection goes on. While this PC sends to the Hub, the Hub notifies you of this instead, and its Slack messages are not held back. To hold them back too, turn on “{0}” in Settings &gt; Notifications.</system:String>
   <system:String x:Key="MuteKeepsShared">Detection goes on. The same notices from the Hub about this PC are muted too.</system:String>
   <system:String x:Key="MuteFromHub">Muted on the Hub</system:String>
   <system:String x:Key="MuteOnlyThisPc">Muted on this PC only</system:String>
