@@ -286,6 +286,7 @@
   <system:String x:Key="OpenInsightsTab">Open the Insights tab</system:String>
   <system:String x:Key="WorthALookLearningFormat">Still learning this PC: {0:N1} of {1:N0} monitored hours. Until then nothing can be judged, which is not the same as nothing unusual. Only the hours this PC is on count, so one that is often off takes longer.</system:String>
   <system:String x:Key="WorthALookLowCoverageFormat">Only {0:P0} of recent connections have a byte count, so unusual amounts can be missed here.</system:String>
+  <system:String x:Key="WorthALookCandidate">Candidate</system:String>
   <system:String x:Key="WorthALookThisPc">This PC as a whole</system:String>
   <system:String x:Key="WorthALookNewPairFormat">{0}: first time together, {1} sent within a week</system:String>
   <system:String x:Key="WorthALookAboveUsualFormat">{0}: {1} sent in a day, usually up to {2}</system:String>
@@ -380,6 +381,7 @@
   <system:String x:Key="AppTrafficChooseHint">Click an app to see only its connections below.</system:String>
   <system:String x:Key="AppTrafficShowOnlyFormat">{0}: click to see only its connections in the log.</system:String>
   <system:String x:Key="AppTrafficShowAllFormat">{0}: click to show every app in the log again.</system:String>
+  <system:String x:Key="AppTrafficMeasure">Value shown in the chart</system:String>
   <system:String x:Key="AppTrafficTransfers">Sends and receives</system:String>
   <system:String x:Key="AppTrafficBytesPerStep">Lines: data volume every 5 seconds, each scaled to that app's own highest point.</system:String>
   <system:String x:Key="AppTrafficTransfersPerStep">Lines: sends and receives every 5 seconds, each scaled to that app's own highest point.</system:String>

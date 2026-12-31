@@ -325,6 +325,8 @@ public partial class MainWindow
         AwsSignInBadge.IsEnabled = !signingIn;
         AwsBadgeText.Text = awsBadgeFailure ?? LocalizationManager.Text("AwsSignInEndedShort");
         AwsBadgeAction.Text = LocalizationManager.Text(signingIn ? "BedrockOpeningBrowser" : "AwsClickToSignIn");
+        // Two texts in a panel give a button no name of its own.
+        System.Windows.Automation.AutomationProperties.SetName(AwsSignInBadge, $"{AwsBadgeText.Text} {AwsBadgeAction.Text}");
         AiBedrockSignInButton.Visibility = showingCode ? Visibility.Collapsed : Visibility.Visible;
         AiBedrockSignInButton.IsEnabled = !signingIn;
         AiBedrockCancelSignInButton.Visibility = signingIn ? Visibility.Visible : Visibility.Collapsed;

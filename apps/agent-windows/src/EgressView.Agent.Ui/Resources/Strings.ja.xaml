@@ -286,6 +286,7 @@
   <system:String x:Key="OpenInsightsTab">「インサイト」タブを開く</system:String>
   <system:String x:Key="WorthALookLearningFormat">このPCの普段を学習中です（監視した {1:N0} 時間のうち {0:N1} 時間）。それまでは判定できません。普段と違う通信が無いという意味ではありません。数えるのはPCが動いている時間だけなので、電源を切っていることが多いPCでは時間がかかります。</system:String>
   <system:String x:Key="WorthALookLowCoverageFormat">最近の接続のうち通信量が分かるのは {0:P0} だけなので、普段と違う量を見逃すことがあります。</system:String>
+  <system:String x:Key="WorthALookCandidate">候補</system:String>
   <system:String x:Key="WorthALookThisPc">このPC全体</system:String>
   <system:String x:Key="WorthALookNewPairFormat">{0}: 初めての組み合わせで、1週間以内に {1} 送信</system:String>
   <system:String x:Key="WorthALookAboveUsualFormat">{0}: 1日に {1} 送信（普段は多くて {2}）</system:String>
@@ -380,6 +381,7 @@
   <system:String x:Key="AppTrafficChooseHint">アプリをクリックすると、下の通信ログをそのアプリだけにできます。</system:String>
   <system:String x:Key="AppTrafficShowOnlyFormat">{0}：クリックすると、通信ログをこのアプリだけにします。</system:String>
   <system:String x:Key="AppTrafficShowAllFormat">{0}：クリックすると、通信ログをすべてのアプリに戻します。</system:String>
+  <system:String x:Key="AppTrafficMeasure">グラフに表示する値</system:String>
   <system:String x:Key="AppTrafficTransfers">送受信の回数</system:String>
   <system:String x:Key="AppTrafficBytesPerStep">線は5秒ごとのデータ転送量です。高さは、アプリごとの最大値に合わせています。</system:String>
   <system:String x:Key="AppTrafficTransfersPerStep">線は5秒ごとの送受信の回数です。高さは、アプリごとの最大値に合わせています。</system:String>

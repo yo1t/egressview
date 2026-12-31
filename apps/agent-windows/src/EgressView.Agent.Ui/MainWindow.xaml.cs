@@ -4234,6 +4234,8 @@ public sealed class FlowRow(RecentFlow value, bool spansTime = true, DateTimeOff
         _ => FormatBytes(DataVolumeSort),
     };
     public string Origin => value.Origin;
+    /// What a screen reader calls the row; without it, the name of this class.
+    public override string ToString() => $"{ProcessName} → {Destination}, {LastSeenText}";
     /// Whether a reader would see any difference between the two rows.
     internal bool LooksSameAs(FlowRow other) =>
         LastSeenText == other.LastSeenText && FirstSeenText == other.FirstSeenText && StateText == other.StateText &&
@@ -4299,6 +4301,8 @@ public sealed class ThreatRow(ThreatFinding value)
         $"{FlowRow.FormatBytes(value.Bytes)} + {value.ConnectionsWithoutBytes:N0} {LocalizationManager.Text("Unmeasured").ToLower(CultureInfo.CurrentCulture)}";
     public string FirstSeen => value.FirstSeen.LocalDateTime.ToString("g");
     public string LastSeen => value.LastSeen.LocalDateTime.ToString("g");
+    /// What a screen reader calls the row.
+    public override string ToString() => $"{Confidence}: {Application} → {Destination}";
 }
 
 internal sealed class NotificationRow(NotificationHistoryEntry value, Action<OutboundAnomalyRecord>? openDetail = null, NotificationMutes? mutes = null)
@@ -4324,6 +4328,10 @@ internal sealed class NotificationRow(NotificationHistoryEntry value, Action<Out
     public FrameworkElement? Explanation => AnomalyDetailView.Explanation(value, openDetail, mutes);
     public Visibility DetailVisibility => AnomalyDetailView.HasExplanation(value) ? Visibility.Visible : Visibility.Collapsed;
     public bool OpensExpanded { get; set; }
+    /// What a screen reader calls the row, and its button, which reads the
+    /// same on every row.
+    public override string ToString() => $"{Kind}, {Title}, {DateText}";
+    public string DetailSays => $"{LocalizationManager.Text("ShowNoticeDetail")}: {this}";
     public string Outcome => LocalizationManager.Text(value.Outcome switch
     {
         "shown" => "Delivered",
@@ -4346,6 +4354,8 @@ internal sealed class AiMessageRow(AiConversationMessage value, Action<AiQuote>?
     /// Opens the record behind a sentence.
     public Action<AiQuote>? Open => open;
     public string Header => $"{value.Role} · {value.Provider} / {value.Model} · {value.CreatedAt.LocalDateTime:g}";
+    /// What a screen reader calls the message.
+    public override string ToString() => Header;
     public string Body => value.Body;
     /// An answer from the model, whose **bold** runs are shown in bold; the
     /// person's own questions are shown as typed.

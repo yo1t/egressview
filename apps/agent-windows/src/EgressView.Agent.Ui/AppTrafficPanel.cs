@@ -76,6 +76,9 @@ public sealed class AppTrafficPanel : Border
         var title = new TextBlock { FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
         title.SetResourceReference(TextBlock.TextProperty, "AppTrafficTitle");
         fold.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { foldMark, title } };
+        // Whether it is open is said beside the name, by ShowFolding.
+        fold.SetResourceReference(AutomationProperties.NameProperty, "AppTrafficTitle");
+        measureChoice.SetResourceReference(AutomationProperties.NameProperty, "AppTrafficMeasure");
         fold.Click += (_, _) =>
         {
             // Opening it in a low window holds while the window stays low. It

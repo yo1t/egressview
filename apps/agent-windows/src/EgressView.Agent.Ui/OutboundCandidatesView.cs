@@ -130,7 +130,9 @@ internal static class OutboundCandidatesView
         Func<OutboundCandidate, Task<OutboundCandidateEvidence?>>? loadEvidence = null, Action<OutboundCandidate>? openDetail = null)
     {
         var row = new StackPanel();
-        row.Children.Add(Selectable(Title(candidate)));
+        var subject = Selectable(Title(candidate));
+        System.Windows.Automation.AutomationProperties.SetName(subject, LocalizationManager.Text("WorthALookCandidate"));
+        row.Children.Add(subject);
         row.Children.Add(Note(Detail(candidate), 1));
         if (judgment is { Note.Length: > 0 }) row.Children.Add(Note(Format("WorthALookNoteFormat", judgment.Note), 3));
         if (judgment is { AnsweredOnHub: true }) row.Children.Add(Note(LocalizationManager.Text("WorthALookAnsweredOnHub"), 3));
@@ -142,7 +144,7 @@ internal static class OutboundCandidatesView
             Text = judgment?.Note ?? "", MaxLength = OutboundCandidateJudgment.NoteLimit, TextWrapping = TextWrapping.Wrap,
             AcceptsReturn = true, MinHeight = 48, Margin = new Thickness(0, 6, 0, 0),
         };
-        System.Windows.Automation.AutomationProperties.SetName(note, LocalizationManager.Text("WorthALookNoteLabel"));
+        System.Windows.Automation.AutomationProperties.SetName(note, Says(LocalizationManager.Text("WorthALookNoteLabel"), candidate));
         var editor = new StackPanel { Visibility = Visibility.Collapsed };
         editor.Children.Add(Note(LocalizationManager.Text("WorthALookNoteLabel"), 6));
         editor.Children.Add(note);
@@ -202,8 +204,14 @@ internal static class OutboundCandidatesView
         else editor.Children.Add(Note(LocalizationManager.Text("WorthALookNoteHint"), 3));
         if (!row.Children.Contains(buttons)) row.Children.Add(buttons);
         row.Children.Add(editor);
+        // Every row has the same buttons, so each says which row it is for.
+        foreach (var button in buttons.Children.OfType<System.Windows.Controls.Button>().Concat(editor.Children.OfType<System.Windows.Controls.Button>()))
+            System.Windows.Automation.AutomationProperties.SetName(button, Says((string)button.Content, candidate));
         return row;
     }
+
+    /// The day as well: a pair can be a candidate on several days.
+    private static string Says(string text, OutboundCandidate candidate) => $"{text}: {Title(candidate)}, {Day(candidate)}";
 
     /// What the connections behind a candidate were: each name and address,
     /// how much went over how many connections and when, then how much of the
@@ -303,9 +311,12 @@ internal static class OutboundCandidatesView
     /// The day is the UTC day the baseline counts by, shown as that date: in
     /// local time a day west of Greenwich would read as the day before. An
     /// unusual hour is judged over local days.
+    private static string Day(OutboundCandidate candidate) =>
+        (candidate.Kind == OutboundCandidateKind.UnusualHour ? candidate.At.LocalDateTime : candidate.At.UtcDateTime).ToString("d", CultureInfo.CurrentCulture);
+
     internal static string Detail(OutboundCandidate candidate)
     {
-        var day = (candidate.Kind == OutboundCandidateKind.UnusualHour ? candidate.At.LocalDateTime : candidate.At.UtcDateTime).ToString("d", CultureInfo.CurrentCulture);
+        var day = Day(candidate);
         var sent = AnomalyDetailView.Bytes(candidate.BytesOut);
         var usual = AnomalyDetailView.Bytes(candidate.UsualBytesOut ?? 0);
         return candidate.Kind switch
