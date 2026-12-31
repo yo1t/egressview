@@ -31,6 +31,19 @@ describe('Windows Agent installer language and artwork', () => {
     assert.doesNotMatch(packageWxs, /Language="1033"/);
   });
 
+  // 0.1.244: the last page was left open, and the window stayed closed.
+  it('says on the last page of an update that Finish opens the window again', () => {
+    const note = packageWxs.match(/<SetProperty Id="WIXUI_EXITDIALOGOPTIONALTEXT"[\s\S]*?\/>/)[0];
+    assert.ok(note.includes('Value="!(loc.FinishReopens)"'));
+    assert.ok(note.includes('Condition="WIX_UPGRADE_DETECTED"'), 'not on a new installation');
+    assert.ok(note.includes('Sequence="ui"') && note.includes('After="FindRelatedProducts"'));
+    for (const culture of ['en-us', 'ja-jp']) {
+      assert.doesNotMatch(new Map(strings(culture)).get('FinishReopens'), /[[\]]/, 'brackets would be read as a property');
+    }
+    // What makes it true: the window asks Windows to start it again.
+    assert.match(read('src', 'EgressView.Agent.Ui', 'App.xaml.cs'), /WindowsApplicationRestart\.RegisterForInstallerUpdate\(\);/);
+  });
+
   // 0.1.138: the Japanese transform set the upgrade's language to 1041, and
   // on a Japanese PC the installed English-language 0.1.137 was left behind.
   it('upgrades a product installed in either language', () => {

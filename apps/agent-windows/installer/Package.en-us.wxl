@@ -10,4 +10,6 @@
   <String Id="ServiceDescription" Value="Observes outbound network connections for EgressView." />
   <String Id="NamesServiceDescription" Value="Reads the destination name in the first message of connections to port 443 for the EgressView Agent. Runs only while that setting is on." />
   <String Id="ShortcutDescription" Value="Open EgressView Agent" />
+  <!-- No square brackets: Windows Installer would read them as a property. -->
+  <String Id="FinishReopens" Value="If EgressView Agent was open before the update, it opens again when you click Finish." />
 </WixLocalization>

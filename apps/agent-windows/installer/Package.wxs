@@ -25,6 +25,14 @@
     <WixVariable Id="WixUIDialogBmp" Value="Assets\installer-dialog.bmp" />
     <WixVariable Id="WixUIBannerBmp" Value="Assets\installer-banner.bmp" />
     <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <!-- An update closes the window, and Windows opens it again when this
+         installer ends: when Finish is clicked, not when the files are in
+         place. On 2026-12-31 the last page of the update to 0.1.244 was left
+         open, and the window, which shows this PC's notifications, stayed
+         closed until it was started by hand. So the last page says so. Only
+         on an update: a new installation closed nothing. -->
+    <SetProperty Id="WIXUI_EXITDIALOGOPTIONALTEXT" Value="!(loc.FinishReopens)" Sequence="ui"
+                 After="FindRelatedProducts" Condition="WIX_UPGRADE_DETECTED" />
 
     <StandardDirectory Id="ProgramFiles6432Folder">
       <Directory Id="INSTALLFOLDER" Name="EgressView Agent">
