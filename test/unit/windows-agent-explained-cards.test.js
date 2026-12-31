@@ -59,7 +59,10 @@ describe('Windows Agent cards and notices explain themselves', () => {
 
   it('a decoy-port notice names services and a count, and keeps the devices in the history', () => {
     assert.match(app, /decoys: due\)\) return;/);
-    assert.match(app, /hubDeliveryHealthy && hubAcceptsDecoyReports/);
+    assert.match(app, /HubTells\(string kind\) => hubDeliveryHealthy && kind switch\s*\{\s*NotificationMuteSubject\.Threat => true,\s*NotificationMuteSubject\.DecoyPort => hubAcceptsDecoyReports,\s*_ => false,/);
+    assert.match(app, /var hubTells = HubTells\(NotificationMuteSubject\.DecoyPort\);/);
+    // The question that mutes one says who tells, by the same rule.
+    assert.match(app, /Mutes\.ToldByHub = subject => HubTells\(subject\.Kind\);/);
     assert.match(notifications, /IReadOnlyList<DecoyAttempt>\? Decoys = null, InternetArrivals\? Internet = null\);/);
     for (const name of ['HoneypotsName', 'DecoyPorts', 'DecoyWatching', 'DecoyWatchingDetail', 'DecoyMonitoringOff', 'DecoyMonitoringOffDetail',
       'DecoyNotRunning', 'DecoyNotRunningDetail', 'DecoyChecking', 'DecoyCheckingDetail', 'DecoysOnThisPc', 'DecoyNoPortOpened',

@@ -2130,6 +2130,27 @@ internal static class Entry
             card.UpdateLayout();
             ((Border)card.Parent).Child = null;
             SaveDetail(card, Path.Combine(output, $"offer-decoy-question-{suffix}.png"));
+
+            // While the Hub does the telling and mutes are not shared, muting
+            // here changes nothing the person sees: say so, and what does.
+            string Asked(NotificationMuteSubject subject, string? name = null)
+            {
+                var frame = new Border { Width = 432, Child = NotificationMuteView.Control(subject, mutes) };
+                Follow(Links(frame).Single());
+                if (name is null) frame.UpdateLayout(); else SaveDetail(frame, Path.Combine(output, $"offer-hub-{name}-{suffix}.png"));
+                return string.Join("\n", Descendants<TextBlock>(frame).Select(text => text.Text));
+            }
+            var misses = string.Format(System.Globalization.CultureInfo.CurrentCulture, LocalizationManager.Text("MuteMissesHubFormat"), LocalizationManager.Text("MuteShare"));
+            var threat = NotificationMuteSubject.Of(High().Finding)!;
+            var device = NotificationMuteSubject.Of(status.Attempts[0])!;
+            var anomaly = new NotificationMuteSubject(NotificationMuteSubject.OutboundAnomaly, "backup.exe", "store.example.com");
+            Must(!Asked(threat).Contains(misses), "With no Hub telling, the question must not speak of one that does.");
+            mutes.ToldByHub = subject => subject.Kind != NotificationMuteSubject.OutboundAnomaly;
+            Must(Asked(threat, "threat").Contains(misses) && Asked(device, "decoy").Contains(misses), "While the Hub tells, the question must say how to mute it there too.");
+            Must(Asked(anomaly).Contains(LocalizationManager.Text("MuteKeeps")), "What this PC tells itself must not be put down to the Hub.");
+            mutes.Sharing = new NotificationMuteSync(mutes, directory);
+            mutes.Sharing.SetOn(true, now);
+            Must(Asked(threat).Contains(LocalizationManager.Text("MuteKeepsShared")), "With sharing on, the question must not ask to turn it on.");
             Must(!Links(DecoyWatchView.Period(status, status.Attempts, false)).Any() && !Links(DecoyWatchView.Detail(status)).Any(), "A tooltip must not offer what cannot be pressed.");
         }
         finally { try { Directory.Delete(directory, true); } catch (IOException) { } }

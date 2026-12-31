@@ -101,7 +101,8 @@ internal static class NotificationMuteView
             NotificationMuteSubject.DecoyPort => "MuteHintDecoy",
             _ => "MuteHintThreat",
         }), 4));
-        form.Children.Add(Note(Text(mutes.Sharing?.WouldShare(subject) == true ? "MuteKeepsShared" : "MuteKeeps"), 4));
+        form.Children.Add(Note(mutes.Sharing?.WouldShare(subject) == true ? Text("MuteKeepsShared")
+            : mutes.ToldByHub?.Invoke(subject) == true ? Format("MuteMissesHubFormat", Text("MuteShare")) : Text("MuteKeeps"), 4));
 
         var days = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
         var group = Guid.NewGuid().ToString();
