@@ -296,8 +296,18 @@
       <p class="need" data-ja="Hubと対応ルーター。機器ごとに7日分の記録が必要です。" data-en="Hub with a supported router. Needs seven days of records for each device.">Hubと対応ルーター。機器ごとに7日分の記録が必要です。</p>
     </div>
     <div class="fact">
+      <b data-ja="昨日、家の中で普段と違う動きをした機器は？" data-en="Which device did something unusual yesterday?">昨日、家の中で普段と違う動きをした機器は？</b>
+      <p data-ja="機器ごとに、初めての国やポート、普段より多い新しい通信先を、直近14日の日ごとに並べます。同じ日に複数の機器が使い始めた通信先や、前日や前の週と比べた通信量の増減も分かります。AIは使いません。" data-en="For each of the last 14 days, the Hub lists the countries and ports new to a device and unusually many new destinations. It also shows destinations several devices started using on the same day, and how the amount changed from the day or the week before. No AI is involved.">機器ごとに、初めての国やポート、普段より多い新しい通信先を、直近14日の日ごとに並べます。同じ日に複数の機器が使い始めた通信先や、前日や前の週と比べた通信量の増減も分かります。AIは使いません。</p>
+      <p class="need" data-ja="Hubと対応ルーター、またはAgent。量をアプリごとに見るにはAgentが必要です。" data-en="Hub with a supported router, or with Agents. Amounts by application need an Agent.">Hubと対応ルーター、またはAgent。量をアプリごとに見るにはAgentが必要です。</p>
+    </div>
+    <div class="fact">
+      <b data-ja="Hubに、誰かが入ろうとしていない？" data-en="Is someone trying to get into my Hub?">Hubに、誰かが入ろうとしていない？</b>
+      <p data-ja="サインインせずにHubを探った接続元を、国、回線の持ち主、探していたものとともに並べます。いつもと違う場所からのサインインや、失敗が続いたあとのサインインは知らせます。Web画面のサインインを2段階にもできます（初期設定はオフ）。" data-en="Sources that probed the Hub without signing in are listed with their country, network owner and what they looked for. You are told about a sign-in from an unusual place or after repeated failures. Sign-in on the web page can also ask for a second code (off by default).">サインインせずにHubを探った接続元を、国、回線の持ち主、探していたものとともに並べます。いつもと違う場所からのサインインや、失敗が続いたあとのサインインは知らせます。Web画面のサインインを2段階にもできます（初期設定はオフ）。</p>
+      <p class="need" data-ja="Hub。インターネットから見える場所に置いていなければ、一覧はほとんど空のままです。" data-en="Hub. If yours cannot be reached from the internet, the list stays nearly empty.">Hub。インターネットから見える場所に置いていなければ、一覧はほとんど空のままです。</p>
+    </div>
+    <div class="fact">
       <b data-ja="記録を読み解くのを、手伝ってもらえる？" data-en="Can something help me read the record?">記録を読み解くのを、手伝ってもらえる？</b>
-      <p data-ja="「いちばん多く送信したアプリは？」のように、AIへ普段の言葉で質問できます。使うかどうかは任意で、クラウドのAIを選んだ場合は、送る内容を確認してから送信します。" data-en="Ask an AI in plain words, such as “which app sent the most?” It is optional, and with a cloud AI you see what will be sent before it goes.">「いちばん多く送信したアプリは？」のように、AIへ普段の言葉で質問できます。使うかどうかは任意で、クラウドのAIを選んだ場合は、送る内容を確認してから送信します。</p>
+      <p data-ja="「いちばん多く送信したアプリは？」のように、AIへ普段の言葉で質問できます。回答は、確認したほうがよいかどうかの見立てで始まり、もとになった記録を開けます。使うかどうかは任意です。クラウドのAIを有効にすると、質問した時点で送信します。送る内容は、質問の前に画面で見られます。" data-en="Ask an AI in plain words, such as “which app sent the most?” The answer opens with whether something needs a look, and links to the records behind it. It is optional. Once you turn on a cloud AI, a question is sent when you ask it; you can see what will be sent beforehand.">「いちばん多く送信したアプリは？」のように、AIへ普段の言葉で質問できます。回答は、確認したほうがよいかどうかの見立てで始まり、もとになった記録を開けます。使うかどうかは任意です。クラウドのAIを有効にすると、質問した時点で送信します。送る内容は、質問の前に画面で見られます。</p>
       <p class="need" data-ja="Mac・Windows Agent。AIサービスのアカウント、または手元で動かすOllamaが必要です。" data-en="Mac and Windows Agents. Needs an account with an AI service, or Ollama running on your own machine.">Mac・Windows Agent。AIサービスのアカウント、または手元で動かすOllamaが必要です。</p>
     </div>
   </div>
@@ -306,13 +316,13 @@
   <!-- One per language: the Mac Agent's English screen still shows Japanese times. -->
   <figure class="inline-shot wide en-only">
     <img src="assets/shot-agent-windows-insights-en.webp" width="1506" height="486" loading="lazy" decoding="async"
-         alt="Windows Agent Insights tab: applications seen with a destination for the first time, each with the amount sent and the period counted">
-    <figcaption data-ja="Windows Agentの「今日、普段と違ったこと」。" data-en="What was different today, in the Windows Agent: each line links to the connections behind it.">Windows Agentの「今日、普段と違ったこと」。</figcaption>
+         alt="Windows Agent Insights tab: what was different today, with a filter and two cards waiting for an answer">
+    <figcaption data-ja="Windows Agentの「今日、普段と違ったこと」。" data-en="What was different today, in the Windows Agent: open a card to see why it is there and answer it.">Windows Agentの「今日、普段と違ったこと」。</figcaption>
   </figure>
   <figure class="inline-shot wide ja-only">
-    <img src="assets/shot-agent-insights-ja.webp" width="1600" height="449" loading="lazy" decoding="async"
-         alt="Mac Agentのインサイトタブ。普段より多い送信と、普段ない時間帯の通信を、普段の値と並べて表示">
-    <figcaption data-ja="Mac Agentの「今日、普段と違ったこと」。普段の値と並ぶので、どれくらい違うのかが分かります。" data-en="What was different today, in the Mac Agent, beside the usual level.">Mac Agentの「今日、普段と違ったこと」。普段の値と並ぶので、どれくらい違うのかが分かります。</figcaption>
+    <img src="assets/shot-agent-insights-ja.webp" width="1600" height="1156" loading="lazy" decoding="async"
+         alt="Mac Agentのインサイトタブ。期間の数字、おとりポートへの接続の試み、変化したアプリ、普段と違った通信の候補を表示">
+    <figcaption data-ja="Mac Agentのインサイト。普段と違った通信が、普段の値と並びます。心当たりがあれば「想定内」、なければ「要調査」と答えられます。画像はLAN内のIPアドレスをぼかしています。" data-en="Insights in the Mac Agent: what differed from usual, beside the usual level. LAN addresses are blurred here.">Mac Agentのインサイト。普段と違った通信が、普段の値と並びます。心当たりがあれば「想定内」、なければ「要調査」と答えられます。画像はLAN内のIPアドレスをぼかしています。</figcaption>
   </figure>
   <figure class="inline-shot wide">
     <img src="assets/shot-agent-apps-ja.webp" data-en="assets/shot-agent-apps-en.webp" data-ja="assets/shot-agent-apps-ja.webp" width="1600" height="553" loading="lazy" decoding="async"
@@ -320,9 +330,14 @@
     <figcaption data-ja="Mac Agentの通信ログ。どのアプリが、いつ、どれだけ通信したかがひと目で分かります。" data-en="The Mac Agent's connection log: which app used the connection, when, and how much.">Mac Agentの通信ログ。どのアプリが、いつ、どれだけ通信したかがひと目で分かります。</figcaption>
   </figure>
   <figure class="inline-shot wide">
-    <img src="assets/shot-hub-alerts-ja.webp" data-en="assets/shot-hub-alerts-en.webp" data-ja="assets/shot-hub-alerts-ja.webp" width="1269" height="874" loading="lazy" decoding="async"
+    <img src="assets/shot-hub-alerts-ja.webp" data-en="assets/shot-hub-alerts-en.webp" data-ja="assets/shot-hub-alerts-ja.webp" width="1280" height="898" loading="lazy" decoding="async"
          alt="EgressView Hub alerts: router releases checked against known vulnerabilities, and a log of threats, new devices and unusual outbound traffic">
     <figcaption data-ja="Hubの検出ログ。上はルーターの版と脆弱性の照合、下は検出の記録。脅威情報との照合は、あなたの機器の中で行われます。画像はIPアドレスやルーターの詳細をぼかしています。" data-en="The Hub's Alerts tab: router releases checked against known vulnerabilities above, the detections below. Threat lists are matched on your own hardware. IP addresses and router details are blurred here.">Hubの検出ログ。上はルーターの版と脆弱性の照合、下は検出の記録。脅威情報との照合は、あなたの機器の中で行われます。画像はIPアドレスやルーターの詳細をぼかしています。</figcaption>
+  </figure>
+  <figure class="inline-shot wide">
+    <img src="assets/shot-hub-access-ja.webp" data-en="assets/shot-hub-access-en.webp" data-ja="assets/shot-hub-access-ja.webp" width="1280" height="904" loading="lazy" decoding="async"
+         alt="EgressView Hub, Access to this Hub: three sources that probed the Hub without signing in, each with its country, network owner and what it looked for">
+    <figcaption data-ja="Hubへのアクセス。サインインせずに探った相手が何を探していたかと、そのあとサインインに成功した記録があるかを確かめられます。画像は相手のIPアドレスと逆引きの名前をぼかしています。" data-en="Access to this Hub: what each source that probed without signing in was looking for, and whether any of them is recorded as signing in afterwards. Their IP addresses and reverse DNS names are blurred here.">Hubへのアクセス。サインインせずに探った相手が何を探していたかと、そのあとサインインに成功した記録があるかを確かめられます。画像は相手のIPアドレスと逆引きの名前をぼかしています。</figcaption>
   </figure>
 </section>
 
