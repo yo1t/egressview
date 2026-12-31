@@ -13,7 +13,8 @@ function stripEsModule(source) {
     .replace(/^export\s+\{[^}]*\};?\s*$/gm, '');
 }
 
-const connectionsPanelJs = stripEsModule(fs.readFileSync(
+const connectionsPanelJs = stripEsModule(fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'threat-tag.js'), 'utf8'))
+  + stripEsModule(fs.readFileSync(
   path.join(__dirname, '..', '..', 'public', 'js', 'connections-panel.js'),
   'utf8'
 ));

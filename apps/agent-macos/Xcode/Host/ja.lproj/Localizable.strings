@@ -1452,3 +1452,6 @@
 "The Hub does not know yet" = "まだHubへ伝わっていません";
 "Muted on this Mac only" = "このMacだけで止めています";
 "Ended on the Hub: %@" = "Hubで終了: %@";
+"legitimate service — check the URL path" = "正規サービス — 要パス確認";
+"compromised legitimate site" = "改ざんされた正規サイト";
+"file hosting service" = "ファイル共有サービス";

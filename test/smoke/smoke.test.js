@@ -71,7 +71,7 @@ const PHASE2_JS_FILES = [
   'graph-helpers.js', 'graph-panels.js', 'graph-render.js',
   'settings.js', 'map-common.js', 'stats.js', 'time-filter.js',
   'stats-helpers.js', 'stats-charts.js', 'stats-map.js', 'stats-globe-gl.js',
-  'view-tabs.js', 'log.js', 'ai-insights.js', 'beacon.js', 'threat-popup.js',
+  'view-tabs.js', 'log.js', 'ai-insights.js', 'beacon.js', 'threat-popup.js', 'threat-tag.js',
   'devices.js', 'notif-log.js', 'main.js',
   'settings-ai.js', 'settings-security.js', 'settings-agents.js', 'agent-view.js',
   'daily-changes.js',

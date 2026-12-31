@@ -14,7 +14,8 @@ function stripEsModule(src) {
     .replace(/^export\s+(default\s+)?(function|class|const|let|var)\s/gm, '$2 ')
     .replace(/^export\s+\{[^}]*\};?\s*$/gm, '');
 }
-const logJs = stripEsModule(fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'log.js'), 'utf8'));
+const logJs = stripEsModule(fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'threat-tag.js'), 'utf8'))
+  + stripEsModule(fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'log.js'), 'utf8'));
 
 class FakeElement {
   constructor(id = '', dataset = {}, tagName = 'div', register = null) {

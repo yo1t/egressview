@@ -1,5 +1,6 @@
 // ─── Threat Detail Popup ──────────────────────────────────────────────────────
 import { t, currentLang } from './i18n.js?v=__ASSET_VERSION__';
+import { threatTagText } from './threat-tag.js?v=__ASSET_VERSION__';
 import { _BASE } from './utils.js?v=__ASSET_VERSION__';
 import { apiFetch, lookupNote } from './auth-socket.js?v=__ASSET_VERSION__';
 
@@ -59,7 +60,7 @@ function showThreatDetail(tr) {
     { label: t('threat.label.feed'), value: d.threat.source },
     {
       label: t('threat.label.tag'),
-      value: isLowConfidence ? t('threat.tag.low').replace('{domain}', d.threat.matchValue) : d.threat.tag,
+      value: isLowConfidence ? t('threat.tag.low').replace('{domain}', d.threat.matchValue) : threatTagText(d.threat.tag),
     },
     {
       label: t('threat.label.confidence'),

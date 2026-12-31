@@ -1452,3 +1452,6 @@
 "The Hub does not know yet" = "The Hub does not know yet";
 "Muted on this Mac only" = "Muted on this Mac only";
 "Ended on the Hub: %@" = "Ended on the Hub: %@";
+"legitimate service — check the URL path" = "legitimate service — check the URL path";
+"compromised legitimate site" = "compromised legitimate site";
+"file hosting service" = "file hosting service";

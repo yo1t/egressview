@@ -1,5 +1,6 @@
 // ─── Notification Log View ────────────────────────────────────────────────────
 import { t, tVars, currentLang } from './i18n.js?v=__ASSET_VERSION__';
+import { threatTagText } from './threat-tag.js?v=__ASSET_VERSION__';
 import { _BASE } from './utils.js?v=__ASSET_VERSION__';
 import { selectedMac, selectedIp, updateSideHighlight, clearSelection } from './graph.js?v=__ASSET_VERSION__';
 import { apiFetch } from './auth-socket.js?v=__ASSET_VERSION__';
@@ -256,7 +257,7 @@ function nlCellValue(row, col) {
       return name.replace(/\.local$/, '');
     }
     case 'dst':       return row.dstHost && row.dstHost !== row.dst ? row.dstHost : (row.dst || '');
-    case 'threatTag': return row.threatTag || '';
+    case 'threatTag': return threatTagText(row.threatTag) || '';
     case 'org':       return row.org || '';
     case 'slackSent': return String(row.slackSent || 0);
     default: return '';
@@ -381,7 +382,7 @@ function nlRender() {
     const vuln = VULN_TYPES.has(row.type) ? nlVuln(row) : null;
     const threatText = lanScan ? lanScan.summary
       : agentSilent ? agentSilent.summary
-      : vuln ? vuln.summary : (row.threatTag || row.threatSource || '—');
+      : vuln ? vuln.summary : (threatTagText(row.threatTag) || row.threatSource || '—');
     nlAppendCell(tr, threatText, lanScan || agentSilent || vuln || row.threatTag ? 'notif-log-threat-text' : 'notif-log-subtle-text');
     nlAppendCell(tr, row.org || '—', 'notif-log-org-cell');
     const slackCell = nlAppendCell(tr, nlSlackLabel(row), row.slackSent === 2 ? 'notif-log-slack-held'
@@ -483,7 +484,7 @@ function nlShowDetail(row) {
   } else if (row.threatTag || row.threatSource) {
     appendDetailSection(table, t('notif-log.detail.sec.threat'));
     appendDetailRow(table, t('notif-log.detail.threatSource'), row.threatSource);
-    appendDetailRow(table, t('notif-log.detail.threatTag'), row.threatTag);
+    appendDetailRow(table, t('notif-log.detail.threatTag'), threatTagText(row.threatTag));
   }
   body.replaceChildren(table);
 

@@ -14,6 +14,15 @@ All notable changes to EgressView are documented here.
   are public takes about half as long. The device list is filled with one write
   per address instead of one per connection.
 
+### Fixed
+
+- **A Hub or Agent used in English no longer shows Japanese for why a threat
+  match is weak.** A match on a shared service such as GitHub carried the note
+  "正規サービス — 要パス確認" in the logs, in Slack, in the CSV export and in
+  the lists handed to the Agents. The note is now stored in English and shown in
+  the language of the screen or the Slack message, for alerts recorded before
+  this version too.
+
 ## [2.3.0] - 2026-12-31
 
 **EgressView 2.3.0 = Hub 1.13.0.** The agents are released on their own (Agent
