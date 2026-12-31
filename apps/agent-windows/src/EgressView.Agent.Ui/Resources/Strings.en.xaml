@@ -196,7 +196,7 @@
   <system:String x:Key="MuteHintThreat">You are still told when another application connects there.</system:String>
   <system:String x:Key="MuteHintAnomaly">You are still told when the rest, without this, is unusually much.</system:String>
   <system:String x:Key="MuteHintDecoy">You are still told when the device tries another service. A device is known by its address: if addresses change, notices about a different device may be held back.</system:String>
-  <system:String x:Key="MuteKeeps">Detection goes on, and each one is recorded in Notification history. Notices from the Hub are not affected.</system:String>
+  <system:String x:Key="MuteKeeps">Detection goes on. Notices from the Hub are not affected.</system:String>
   <system:String x:Key="MuteDays1">1 day</system:String>
   <system:String x:Key="MuteDays7">7 days</system:String>
   <system:String x:Key="MuteDays30">30 days</system:String>
@@ -211,9 +211,10 @@
   <system:String x:Key="MuteLeftHoursFormat">{0:N0} h left</system:String>
   <system:String x:Key="MuteFullFormat">At most {0} can be muted at once. Unmute one in Settings &gt; Notifications first.</system:String>
   <system:String x:Key="MuteUnknownApplication">Notices about this cannot be muted, because its application is not known.</system:String>
+  <system:String x:Key="MuteLowConfidence">This PC does not notify about matches of low confidence.</system:String>
   <system:String x:Key="MuteNotDistributed">Notices about sending to many destinations cannot be muted.</system:String>
   <system:String x:Key="MuteListTitle">Muted notices</system:String>
-  <system:String x:Key="MuteListHint">Mute one from its details in Notification history. Notices come back by themselves when the time is up.</system:String>
+  <system:String x:Key="MuteListHint">Mute one from a match on the Threats tab, the honeypot card, or its details in Notification history. Notices come back by themselves when the time is up.</system:String>
   <system:String x:Key="MuteNone">Nothing is muted.</system:String>
   <system:String x:Key="MuteHeldFormat">Held back: {0:N0} · last {1}</system:String>
   <system:String x:Key="MuteHeldNone">Nothing held back yet</system:String>
@@ -234,7 +235,7 @@
   <system:String x:Key="MuteShareInsecure">Not shared: the Hub address is not HTTPS.</system:String>
   <system:String x:Key="MuteShareHttpFormat">Not matched: the Hub answered {0}. It is tried again shortly.</system:String>
   <system:String x:Key="MuteShareUnreachable">Not matched: the Hub could not be reached. It is tried again shortly.</system:String>
-  <system:String x:Key="MuteKeepsShared">Detection goes on, and each one is recorded in Notification history. The same notices from the Hub about this PC are muted too.</system:String>
+  <system:String x:Key="MuteKeepsShared">Detection goes on. The same notices from the Hub about this PC are muted too.</system:String>
   <system:String x:Key="MuteFromHub">Muted on the Hub</system:String>
   <system:String x:Key="MuteOnlyThisPc">Muted on this PC only</system:String>
   <system:String x:Key="MuteNotOnHub">Not muted on the Hub: the Hub did not accept it</system:String>

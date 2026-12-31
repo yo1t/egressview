@@ -291,7 +291,7 @@ public partial class MainWindow : Window
         if (decoyCard is null)
         {
             IReadOnlyList<DecoyAttempt> reading = [];
-            decoyCard = new("honeypots", new Grid(), "", false, _ => DecoyWatchView.Insight(shownDecoyWatch ?? DecoyWatchStatus.Unknown), 460);
+            decoyCard = new("honeypots", new Grid(), "", false, _ => DecoyWatchView.Insight(shownDecoyWatch ?? DecoyWatchStatus.Unknown, Mutes), 460);
             decoyCard.Face.Padding = new Thickness(14);
             decoyCard.Face.SetResourceReference(ToolTipProperty, "DecoyInsightHint");
             // One that comes in while it is open stays unseen.
@@ -1349,7 +1349,8 @@ public partial class MainWindow : Window
             ThreatRows.Clear(); foreach (var finding in report.Findings) ThreatRows.Add(new(finding));
             if (selected is not null)
                 ThreatGrid.SelectedItem = ThreatRows.FirstOrDefault(row => row.Address == selected.Address &&
-                    row.IndicatorKind == selected.IndicatorKind && row.MatchedValue == selected.MatchedValue);
+                    row.IndicatorKind == selected.IndicatorKind && row.MatchedValue == selected.MatchedValue &&
+                    row.Application == selected.Application && row.RequestedName == selected.RequestedName);
             var high = report.Findings.Where(item => item.Confidence == "high").Select(item => item.Destination).Distinct().Count();
             var low = report.Findings.Select(item => item.Destination).Distinct().Count() - high;
             ThreatCount.Text = report.Availability == "available" ? (high + low).ToString("N0") : "—";
@@ -1387,6 +1388,7 @@ public partial class MainWindow : Window
             ThreatDetail.Visibility = Visibility.Visible;
             ThreatDetailFields.Visibility = Visibility.Collapsed;
             ThreatDetailFields.ItemsSource = null;
+            ThreatMute.Visibility = Visibility.Collapsed;
             return;
         }
         ThreatDetail.Visibility = Visibility.Collapsed;
@@ -1405,6 +1407,28 @@ public partial class MainWindow : Window
             new KeyValuePair<string, string>(LocalizationManager.Text("LastSeen"), row.LastSeen),
         };
         ThreatDetailFields.Visibility = Visibility.Visible;
+        ShowThreatMute(row.Finding);
+    }
+
+    /// The mutes of this PC. Set by the render check, which has no App.
+    internal NotificationMutes? Mutes { get => mutes ?? (System.Windows.Application.Current as App)?.Notifications.Mutes; set => mutes = value; }
+    private NotificationMutes? mutes;
+
+    private NotificationMuteSubject? offeredThreat;
+    private IReadOnlyList<NotificationMute> offeredWith = [];
+
+    /// The table is read again while someone may be answering, and that
+    /// selects the same match anew: what they chose and typed stays, unless
+    /// something was muted or unmuted meanwhile.
+    private void ShowThreatMute(ThreatFinding finding)
+    {
+        if (Mutes is not { } kept) return;
+        ThreatMute.Visibility = Visibility.Visible;
+        var subject = finding.Confidence == "high" ? NotificationMuteSubject.Of(finding) : null;
+        var now = kept.List(DateTimeOffset.Now);
+        if (subject is not null && ThreatMute.Content is not null && subject == offeredThreat && now.SequenceEqual(offeredWith)) return;
+        (offeredThreat, offeredWith) = (subject, now);
+        ThreatMute.Content = NotificationMuteView.ForThreat(finding, kept);
     }
 
     private async void LogFilter_Changed(object sender, RoutedEventArgs e)
@@ -4257,6 +4281,7 @@ internal sealed class CountryHistoryDisplayRow
 
 public sealed class ThreatRow(ThreatFinding value)
 {
+    internal ThreatFinding Finding => value;
     public string Confidence => LocalizationManager.Text(value.Confidence == "high" ? "HighAction" : "LowAction");
     public string Destination => value.Destination;
     public string Address => value.Address;

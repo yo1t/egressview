@@ -196,7 +196,7 @@
   <system:String x:Key="MuteHintThreat">ほかのアプリが同じ宛先につないだときは、知らせます。</system:String>
   <system:String x:Key="MuteHintAnomaly">この相手の分を除いても送信量が多いときは、知らせます。</system:String>
   <system:String x:Key="MuteHintDecoy">同じ機器が別のサービスを試したときは、知らせます。機器はアドレスで見分けるので、アドレスが変わると別の機器の通知を止めることがあります。</system:String>
-  <system:String x:Key="MuteKeeps">検出は続き、止めた分も通知履歴に残ります。Hubからの通知は止まりません。</system:String>
+  <system:String x:Key="MuteKeeps">検出は続きます。Hubからの通知は止まりません。</system:String>
   <system:String x:Key="MuteDays1">1日</system:String>
   <system:String x:Key="MuteDays7">7日</system:String>
   <system:String x:Key="MuteDays30">30日</system:String>
@@ -211,9 +211,10 @@
   <system:String x:Key="MuteLeftHoursFormat">あと{0:N0}時間</system:String>
   <system:String x:Key="MuteFullFormat">同時に止められるのは{0}件までです。設定の「通知」で、どれかを解除してください。</system:String>
   <system:String x:Key="MuteUnknownApplication">アプリ名が分からないため、この通知は止められません。</system:String>
+  <system:String x:Key="MuteLowConfidence">確度が低い一致は、このPCでは通知しません。</system:String>
   <system:String x:Key="MuteNotDistributed">多数の宛先へ送ったときの通知は、止められません。</system:String>
   <system:String x:Key="MuteListTitle">止めている通知</system:String>
-  <system:String x:Key="MuteListHint">通知履歴の「内訳を見る」から止められます。期限が来ると、通知は自動で戻ります。</system:String>
+  <system:String x:Key="MuteListHint">「脅威」の一致の詳細、「おとりポート」のカード、通知履歴の「内訳を見る」から止められます。期限が来ると、通知は自動で戻ります。</system:String>
   <system:String x:Key="MuteNone">止めている通知はありません。</system:String>
   <system:String x:Key="MuteHeldFormat">止めた通知 {0:N0}件・最後は {1}</system:String>
   <system:String x:Key="MuteHeldNone">止めた通知はまだありません</system:String>
@@ -234,7 +235,7 @@
   <system:String x:Key="MuteShareInsecure">そろえられません: HubのアドレスがHTTPSではありません。</system:String>
   <system:String x:Key="MuteShareHttpFormat">そろえられませんでした: Hubの応答は{0}でした。まもなくもう一度試します。</system:String>
   <system:String x:Key="MuteShareUnreachable">そろえられませんでした: Hubにつながりません。まもなくもう一度試します。</system:String>
-  <system:String x:Key="MuteKeepsShared">検出は続き、止めた分も通知履歴に残ります。このPCについてのHubからの同じ通知も止まります。</system:String>
+  <system:String x:Key="MuteKeepsShared">検出は続きます。このPCについてのHubからの同じ通知も止まります。</system:String>
   <system:String x:Key="MuteFromHub">Hubで止めたもの</system:String>
   <system:String x:Key="MuteOnlyThisPc">このPCだけで止めています</system:String>
   <system:String x:Key="MuteNotOnHub">Hubでは止まっていません: Hubが受け付けませんでした</system:String>
