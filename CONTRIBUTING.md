@@ -74,6 +74,26 @@ the pin file in a pull request of its own, and fix or suppress what they find
 there. A rule from the built file is reported as `ash.semgrep.<rule id>`, which
 is how suppressions in `.ash/.ash.yaml` name it.
 
+### When a dependency has an advisory
+
+The [daily dependency audit](.github/workflows/dependency-audit.yml) opens an
+issue the day an advisory reaches a production dependency. For npm packages it
+also opens a pull request that raises them to a fixed version, including the
+ones pinned exactly in `overrides`, which `npm audit fix` and Dependabot leave
+alone. Fixes for high and critical advisories are taken at once; the others
+wait until they have been published for a day.
+
+- Select **Approve workflows to run** on that pull request: GitHub holds the
+  tests of a pull request opened by a workflow until a person starts them.
+- Nothing is merged or deployed by itself.
+- NuGet packages of the Windows Agent get the issue only.
+- To make the same change by hand, run `node scripts/fix-advisories.js`
+  (npm 11.10 or newer).
+
+In a fork, turn on **Settings → Actions → General → Allow GitHub Actions to
+create and approve pull requests**. Without it, the issue links to the prepared
+branch instead.
+
 ### `npm audit` does not cover bundled C libraries
 
 `better-sqlite3` vendors the SQLite amalgamation into its own source, so SQLite
