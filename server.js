@@ -40,7 +40,7 @@ const { createMetadataWatch } = require('./src/cloud-metadata');
 const manualThreatModule = require('./src/manual-threat-lookup');
 const { manualThreatLookup } = manualThreatModule;
 const aiProviderModule = require('./src/ai-provider');
-const { createBackgroundChecker, msUntilNextHour } = require('./src/db-background-check');
+const { createBackgroundChecker, runDatabaseCheck, msUntilNextHour } = require('./src/db-background-check');
 const { fullReadTurns } = require('./src/full-read-turns');
 const {
   windowsToCheck, createLanScanCooldown, inboundProbeCooldownKey, cooldownSeedsFromLog, LAN_SCAN_COOLDOWN_MS,
@@ -1278,6 +1278,17 @@ startStartupListener({ port: PORT, host: HOST, tlsOptions, subpath: SUBPATH }).t
     logger,
     measure: (name, fn) => runtimeProfiler.measureAsync(name, fn),
   });
+  // Whether every stored connection still says who observed it. Only a
+  // diagnostic, so it says nothing to the next start.
+  setTimeout(() => {
+    fullReadTurns.run('Connection record check', () => runtimeProfiler.measureAsync(
+      'history.backgroundCheck.observations', () => runDatabaseCheck(runtimeDbPath, 'observations')))
+      .then(outcome => {
+        if (outcome.result === 'ok') history.reportObservationConsistency(outcome.consistency);
+        else logger.warn(`[history] observation consistency could not be checked: ${outcome.error}`);
+      })
+      .catch(error => logger.warn('[history] observation consistency could not be checked:', error.message));
+  }, 60 * 1000).unref();
   const startupMode = history.getStartupCheck()?.mode;
   if (startupMode === 'deferred' || startupMode === 'deferred-full') {
     setTimeout(() => {

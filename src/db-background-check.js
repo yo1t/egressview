@@ -22,8 +22,10 @@ function lowPriorityCommand(args, { platform = process.platform, exists = fs.exi
 }
 
 /**
- * @param {'quick'|'full'} mode
- * @returns {Promise<{ result: 'ok'|'corrupt'|'error', ms: number, error?: string, mode: string }>}
+ * @param {'quick'|'full'|'observations'} mode - 'observations' compares the
+ *   connection rows with who observed them; its counts come back as
+ *   `consistency`, and 'ok' only says that it ran.
+ * @returns {Promise<{ result: 'ok'|'corrupt'|'error', ms: number, error?: string, mode: string, consistency?: object }>}
  */
 function runDatabaseCheck(dbPath, mode, { spawnImpl = spawn, commandFor = lowPriorityCommand } = {}) {
   return new Promise(resolve => {

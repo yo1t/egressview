@@ -34,6 +34,54 @@ after(() => {
 
 // ─── RDAP cache persistence ─────────────────────────────────────────────────
 
+describe('enrichment: addresses that are not public', () => {
+  it('古い記録は起動時に直し、直し終えた記録は次の起動で書き直さない', () => {
+    const Database = require('better-sqlite3');
+    const dbPath = makeTmpDb();
+    let db;
+    try {
+      enrichment.initDb(dbPath);
+      db = new Database(dbPath);
+      const soon = Date.now() + 24 * 60 * 60 * 1000;
+      const rdap = db.prepare('INSERT INTO rdap_cache (ip, country, org, expires) VALUES (?, ?, ?, ?)');
+      const geo = db.prepare('INSERT INTO geo_cache (ip, lat, lon, city, countryCode, expires) VALUES (?, ?, ?, NULL, NULL, ?)');
+      rdap.run('10.0.0.5', 'US', 'IANA', soon);
+      rdap.run('10.0.0.6', null, null, soon);
+      rdap.run('1.2.3.4', 'US', 'Test Org', soon);
+      geo.run('10.0.0.5', null, null, soon);
+      geo.run('1.2.3.4', 1, 2, soon);
+      const rows = () => ({
+        rdap: db.prepare('SELECT * FROM rdap_cache ORDER BY ip').all(),
+        geo: db.prepare('SELECT * FROM geo_cache ORDER BY ip').all(),
+      });
+
+      enrichment.reopen();
+      const corrected = rows();
+      const farAway = Date.now() + 50 * 365 * 24 * 60 * 60 * 1000;
+      for (const row of corrected.rdap.filter(entry => entry.ip.startsWith('10.'))) {
+        assert.equal(row.org, null, row.ip);
+        assert.equal(row.country, null, row.ip);
+        assert.ok(row.expires > farAway, row.ip);
+        assert.equal(enrichment.getRdapCache().get(row.ip).org, null, row.ip);
+      }
+      assert.ok(corrected.geo.find(entry => entry.ip === '10.0.0.5').expires > farAway);
+      assert.equal(corrected.rdap.find(entry => entry.ip === '1.2.3.4').org, 'Test Org');
+
+      // Any write by another connection moves this number.
+      const version = () => db.pragma('data_version', { simple: true });
+      const before = version();
+      enrichment.reopen();
+      assert.deepEqual(rows(), corrected);
+      assert.equal(version(), before, '2回目の起動では何も書かない');
+      assert.equal(enrichment.getRdapCache().size, 3);
+    } finally {
+      db?.close();
+      enrichment._initForTest();
+      cleanupTmpDb();
+    }
+  });
+});
+
 describe('enrichment: RDAP cache persistence', () => {
   it('initDb 後に rdapCache は空', () => {
     assert.equal(enrichment.getRdapCache().size, 0);

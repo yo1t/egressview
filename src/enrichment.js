@@ -128,17 +128,20 @@ function initDb(dbPath) {
   logger.info(`[enrichment] Cache loaded: ${rdapRows.length} RDAP, ${geoRows.length} geo entries (${staleIps.length} stale, will background-refresh)`);
 
   // Upgrade existing private-IP entries (stored as failed/null) to a permanent TTL
+  // Rows an earlier start already corrected are left alone: every start used to
+  // write all of them again, about 6,200 on the production Hub.
   const privUpgradeNow = Date.now();
-  const nullGeoRows = db.prepare('SELECT ip FROM geo_cache WHERE lat IS NULL').all();
+  const alreadyPermanent = privUpgradeNow + GEO_PERMANENT_TTL / 2;
   let upgraded = 0;
-  for (const row of nullGeoRows) {
-    if (isNonPublicIp(row.ip)) {
+  db.transaction(() => {
+    for (const row of geoRows) {
+      if (row.lat !== null || row.expires > alreadyPermanent || !isNonPublicIp(row.ip)) continue;
       const entry = { lat: null, lon: null, city: null, countryCode: null, expires: privUpgradeNow + GEO_PERMANENT_TTL };
       geoCache.set(row.ip, entry);
-      stmtUpsertGeo.run({ ip: row.ip, lat: null, lon: null, city: null, countryCode: null, expires: entry.expires });
+      stmtUpsertGeo.run({ ip: row.ip, ...entry });
       upgraded++;
     }
-  }
+  })();
   if (upgraded > 0) logger.info(`[enrichment] ${upgraded} private IP geo entries upgraded to permanent TTL`);
 
   // Older router paths sent RFC1918 destinations to ARIN, which returned the
@@ -146,14 +149,16 @@ function initDb(dbPath) {
   // organization records during load so the fixed lookup path takes effect
   // immediately rather than waiting up to 30 days for expiry.
   let rdapUpgraded = 0;
-  for (const row of rdapRows) {
-    if (isNonPublicIp(row.ip)) {
+  db.transaction(() => {
+    for (const row of rdapRows) {
+      const corrected = row.country === null && row.org === null && row.expires > alreadyPermanent;
+      if (corrected || !isNonPublicIp(row.ip)) continue;
       const entry = { country: null, org: null, expires: privUpgradeNow + RDAP_PERMANENT_TTL };
       rdapCache.set(row.ip, entry);
-      stmtUpsertRdap.run({ ip: row.ip, country: null, org: null, expires: entry.expires });
+      stmtUpsertRdap.run({ ip: row.ip, ...entry });
       rdapUpgraded++;
     }
-  }
+  })();
   if (rdapUpgraded > 0) logger.info(`[enrichment] ${rdapUpgraded} non-public RDAP entries cleared`);
   return { staleIps: staleIps.filter(ip => !isNonPublicIp(ip)) };
 }

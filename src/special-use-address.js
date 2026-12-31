@@ -84,14 +84,6 @@ function ipv4ToInt(address) {
   return value;
 }
 
-function inIpv4Range(value, base, bits) {
-  // `>>>` would shift by 32 as a no-op for a /0; no range here uses one, and
-  // arithmetic keeps this readable at the cost of nothing measurable.
-  const size = 2 ** (32 - bits);
-  const start = ipv4ToInt(base);
-  return value >= start && value < start + size;
-}
-
 /** Expand any IPv6 form to 32 lowercase hex digits, or null if unparseable. */
 function ipv6ToHex(address) {
   const lower = address.toLowerCase();
@@ -110,16 +102,23 @@ function ipv6ToHex(address) {
   return hex;
 }
 
-function inIpv6Range(hex, base, bits) {
-  const baseHex = ipv6ToHex(base);
-  if (!baseHex) return false;
-  const fullNibbles = Math.floor(bits / 4);
-  if (hex.slice(0, fullNibbles) !== baseHex.slice(0, fullNibbles)) return false;
-  const remainder = bits % 4;
-  if (!remainder) return true;
-  const mask = (0xf << (4 - remainder)) & 0xf;
-  return (parseInt(hex[fullNibbles], 16) & mask) === (parseInt(baseHex[fullNibbles], 16) & mask);
-}
+// The ranges above as numbers, worked out once. Every start asks about each
+// cached address, 164,000 on the production Hub, and reading the bases again
+// for each comparison was most of the time that took.
+const IPV4_RANGES = SPECIAL_USE_IPV4.map(([base, bits, name]) => {
+  const start = ipv4ToInt(base);
+  return { start, end: start + 2 ** (32 - bits), name };
+});
+const IPV6_RANGES = SPECIAL_USE_IPV6.map(([base, bits, name]) => {
+  const hex = ipv6ToHex(base);
+  const whole = Math.floor(bits / 4);
+  const mask = (0xf << (4 - (bits % 4))) & 0xf;
+  return { prefix: hex.slice(0, whole), whole, mask, digit: parseInt(hex[whole] || '0', 16) & mask, name };
+});
+
+const ipv4Range = value => IPV4_RANGES.find(range => value >= range.start && value < range.end);
+const ipv6Range = hex => IPV6_RANGES.find(range => hex.startsWith(range.prefix)
+  && (!range.mask || (parseInt(hex[range.whole], 16) & range.mask) === range.digit));
 
 /**
  * Whether this address belongs to a range no organization owns.
@@ -132,15 +131,14 @@ function isSpecialUseAddress(address) {
   const family = net.isIP(value);
   if (family === 4) {
     const asInt = ipv4ToInt(value);
-    return asInt !== null && SPECIAL_USE_IPV4.some(([base, bits]) => inIpv4Range(asInt, base, bits));
+    return asInt !== null && ipv4Range(asInt) !== undefined;
   }
   if (family !== 6) return false;
   // Unwrap IPv4-mapped and IPv4-compatible forms so both spellings agree.
   const embedded = value.match(/:((?:\d{1,3}\.){3}\d{1,3})$/);
   if (embedded && net.isIP(embedded[1]) === 4) return isSpecialUseAddress(embedded[1]);
   const hex = ipv6ToHex(value);
-  if (!hex) return false;
-  return SPECIAL_USE_IPV6.some(([base, bits]) => inIpv6Range(hex, base, bits));
+  return !!hex && ipv6Range(hex) !== undefined;
 }
 
 /**
@@ -152,17 +150,13 @@ function networkName(address) {
   const family = net.isIP(value);
   if (family === 4) {
     const asInt = ipv4ToInt(value);
-    if (asInt === null) return null;
-    const range = SPECIAL_USE_IPV4.find(([base, bits]) => inIpv4Range(asInt, base, bits));
-    return range?.[2] || null;
+    return (asInt !== null && ipv4Range(asInt)?.name) || null;
   }
   if (family !== 6) return null;
   const embedded = value.match(/:((?:\d{1,3}\.){3}\d{1,3})$/);
   if (embedded && net.isIP(embedded[1]) === 4) return networkName(embedded[1]);
   const hex = ipv6ToHex(value);
-  if (!hex) return null;
-  const range = SPECIAL_USE_IPV6.find(([base, bits]) => inIpv6Range(hex, base, bits));
-  return range?.[2] || null;
+  return (hex && ipv6Range(hex)?.name) || null;
 }
 
 const HEX_DIGIT = '[0-9a-fA-F]';

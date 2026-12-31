@@ -7,6 +7,7 @@
 // must not slow the Hub that keeps collecting meanwhile.
 const Database = require('better-sqlite3');
 const { checkLiveDatabase } = require('./db-restore');
+const { checkObservationConsistency } = require('./observation-consistency');
 
 const [dbPath, mode] = process.argv.slice(2);
 const startedAt = Date.now();
@@ -15,7 +16,9 @@ try {
   const db = new Database(dbPath, { readonly: true, fileMustExist: true });
   try {
     db.pragma('busy_timeout = 5000');
-    outcome = { result: checkLiveDatabase(db, { mode: mode === 'full' ? 'full' : 'quick' }) };
+    outcome = mode === 'observations'
+      ? { result: 'ok', consistency: checkObservationConsistency(db, startedAt) }
+      : { result: checkLiveDatabase(db, { mode: mode === 'full' ? 'full' : 'quick' }) };
   } finally {
     db.close();
   }
