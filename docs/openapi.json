@@ -10513,6 +10513,24 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "hubSignIn": {
+                          "type": "object",
+                          "properties": {
+                            "slack": {
+                              "type": "boolean"
+                            },
+                            "history": {
+                              "type": "boolean"
+                            },
+                            "newPlace": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "newPlace"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -10526,7 +10544,8 @@
                         "relayService",
                         "routerExposure",
                         "decoyPort",
-                        "cloudMetadata"
+                        "cloudMetadata",
+                        "hubSignIn"
                       ],
                       "additionalProperties": false
                     },
@@ -10711,6 +10730,21 @@
                         "type": "boolean"
                       },
                       "history": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "hubSignIn": {
+                    "type": "object",
+                    "properties": {
+                      "slack": {
+                        "type": "boolean"
+                      },
+                      "history": {
+                        "type": "boolean"
+                      },
+                      "newPlace": {
                         "type": "boolean"
                       }
                     },
@@ -10943,12 +10977,32 @@
                             "history",
                             "slack"
                           ]
+                        },
+                        "hubSignIn": {
+                          "type": "object",
+                          "properties": {
+                            "slack": {
+                              "type": "boolean"
+                            },
+                            "history": {
+                              "type": "boolean"
+                            },
+                            "newPlace": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "history",
+                            "newPlace",
+                            "slack"
+                          ]
                         }
                       },
                       "required": [
                         "agentSilent",
                         "cloudMetadata",
                         "decoyPort",
+                        "hubSignIn",
                         "kevMatch",
                         "lanScan",
                         "newDevice",
@@ -14951,11 +15005,18 @@
                               "null",
                               "object"
                             ]
+                          },
+                          "destinationSeenAs": {
+                            "type": [
+                              "null",
+                              "string"
+                            ]
                           }
                         },
                         "required": [
                           "active",
                           "computer",
+                          "destinationSeenAs",
                           "endedAt",
                           "expiresAt",
                           "held",
@@ -15163,11 +15224,18 @@
                           },
                           "computer": {
                             "type": "null"
+                          },
+                          "destinationSeenAs": {
+                            "type": [
+                              "null",
+                              "string"
+                            ]
                           }
                         },
                         "required": [
                           "active",
                           "computer",
+                          "destinationSeenAs",
                           "endedAt",
                           "expiresAt",
                           "held",

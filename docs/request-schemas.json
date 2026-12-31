@@ -1336,6 +1336,21 @@
           },
           "additionalProperties": false
         },
+        "hubSignIn": {
+          "type": "object",
+          "properties": {
+            "slack": {
+              "type": "boolean"
+            },
+            "history": {
+              "type": "boolean"
+            },
+            "newPlace": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
         "relayService": {
           "type": "object",
           "properties": {
@@ -2364,11 +2379,18 @@
                 },
                 "computer": {
                   "type": "null"
+                },
+                "destinationSeenAs": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
                 }
               },
               "required": [
                 "active",
                 "computer",
+                "destinationSeenAs",
                 "endedAt",
                 "expiresAt",
                 "held",
@@ -5588,12 +5610,32 @@
                   "history",
                   "slack"
                 ]
+              },
+              "hubSignIn": {
+                "type": "object",
+                "properties": {
+                  "slack": {
+                    "type": "boolean"
+                  },
+                  "history": {
+                    "type": "boolean"
+                  },
+                  "newPlace": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "history",
+                  "newPlace",
+                  "slack"
+                ]
               }
             },
             "required": [
               "agentSilent",
               "cloudMetadata",
               "decoyPort",
+              "hubSignIn",
               "kevMatch",
               "lanScan",
               "newDevice",
@@ -6688,8 +6730,66 @@
                 "signedInAt": {
                   "type": "null"
                 },
+                "aimsPartial": {
+                  "type": "boolean"
+                },
                 "kind": {
                   "type": "string"
+                },
+                "vulnerabilities": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "product": {
+                        "type": "string"
+                      },
+                      "entrance": {
+                        "type": "boolean"
+                      },
+                      "count": {
+                        "type": "integer"
+                      },
+                      "kev": {
+                        "type": "boolean"
+                      },
+                      "cveCount": {
+                        "type": "integer"
+                      },
+                      "cves": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "count",
+                      "cveCount",
+                      "cves",
+                      "entrance",
+                      "kev",
+                      "product"
+                    ]
+                  }
+                },
+                "aims": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "count": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "count",
+                      "id"
+                    ]
+                  }
                 },
                 "paths": {
                   "type": "array",
@@ -6707,12 +6807,26 @@
                       },
                       "count": {
                         "type": "integer"
+                      },
+                      "aim": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
+                      },
+                      "product": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
                       }
                     },
                     "required": [
+                      "aim",
                       "count",
                       "method",
                       "path",
+                      "product",
                       "status"
                     ]
                   }
@@ -6756,6 +6870,8 @@
               },
               "required": [
                 "address",
+                "aims",
+                "aimsPartial",
                 "city",
                 "clients",
                 "country",
@@ -6772,7 +6888,8 @@
                 "requests",
                 "signedInAt",
                 "threat",
-                "visits"
+                "visits",
+                "vulnerabilities"
               ]
             }
           },
@@ -6900,9 +7017,21 @@
                 "id": {
                   "type": "string"
                 },
+                "held": {
+                  "type": "integer"
+                },
+                "lastHeldAt": {
+                  "type": "null"
+                },
+                "removedAt": {
+                  "type": "null"
+                },
                 "subject": {
                   "type": "object",
                   "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
                     "mac": {
                       "type": "null"
                     },
@@ -6941,9 +7070,6 @@
                     },
                     "scan": {
                       "type": "null"
-                    },
-                    "kind": {
-                      "type": "string"
                     }
                   },
                   "required": [
@@ -6968,15 +7094,6 @@
                 "expiresAt": {
                   "type": "integer"
                 },
-                "removedAt": {
-                  "type": "null"
-                },
-                "held": {
-                  "type": "integer"
-                },
-                "lastHeldAt": {
-                  "type": "null"
-                },
                 "active": {
                   "type": "boolean"
                 },
@@ -6991,11 +7108,18 @@
                     "null",
                     "object"
                   ]
+                },
+                "destinationSeenAs": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
                 }
               },
               "required": [
                 "active",
                 "computer",
+                "destinationSeenAs",
                 "endedAt",
                 "expiresAt",
                 "held",
@@ -7093,11 +7217,15 @@
                 },
                 "computer": {
                   "type": "null"
+                },
+                "destinationSeenAs": {
+                  "type": "string"
                 }
               },
               "required": [
                 "active",
                 "computer",
+                "destinationSeenAs",
                 "endedAt",
                 "expiresAt",
                 "held",
@@ -7187,10 +7315,17 @@
               "null",
               "object"
             ]
+          },
+          "destinationSeenAs": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         },
         "required": [
           "computer",
+          "destinationSeenAs",
           "mutedUntil",
           "subject"
         ]
@@ -10266,12 +10401,32 @@
                   "history",
                   "slack"
                 ]
+              },
+              "hubSignIn": {
+                "type": "object",
+                "properties": {
+                  "slack": {
+                    "type": "boolean"
+                  },
+                  "history": {
+                    "type": "boolean"
+                  },
+                  "newPlace": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "history",
+                  "newPlace",
+                  "slack"
+                ]
               }
             },
             "required": [
               "agentSilent",
               "cloudMetadata",
               "decoyPort",
+              "hubSignIn",
               "kevMatch",
               "lanScan",
               "newDevice",
@@ -10779,11 +10934,18 @@
                     "null",
                     "object"
                   ]
+                },
+                "destinationSeenAs": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
                 }
               },
               "required": [
                 "active",
                 "computer",
+                "destinationSeenAs",
                 "endedAt",
                 "expiresAt",
                 "held",

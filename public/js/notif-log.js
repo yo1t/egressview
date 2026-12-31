@@ -21,7 +21,19 @@ function nlSlackLabel(row) {
   return row.slackSent ? t('notif-log.slack.sent') : t('notif-log.slack.none');
 }
 
-function nlTypeLabel(type) {
+// Which of the three kinds of sign-in a row is about (notifier.js).
+function nlSignInReason(row) {
+  let reason;
+  try { reason = JSON.parse(row?.threatTag || '')?.reason; } catch { reason = null; }
+  return ['password', 'failures', 'newPlace'].includes(reason) ? reason : 'newPlace';
+}
+
+function nlRegionName(code) {
+  try { return new Intl.DisplayNames([currentLang === 'ja' ? 'ja' : 'en'], { type: 'region' }).of(code); } catch { return code; }
+}
+
+function nlTypeLabel(type, row) {
+  if (type === 'hub_sign_in') return t(`notif-log.type.hub_sign_in.${nlSignInReason(row)}`);
   if (type === 'threat') return t('notif-log.type.threat');
   if (type === 'lan_scan') return t('notif-log.type.lan_scan');
   if (type === 'agent_silent') return t('notif-log.type.agent_silent');
@@ -87,7 +99,7 @@ function nlAgentSilent(row) {
 // The vulnerability-surge rows (P3-201..P3-203) and relay services (P3-206), JSON in threatTag
 // (notifier.js). Each returns a one-line summary, the detail rows and what to
 // check; the wording never claims more than is known.
-const VULN_TYPES = new Set(['kev_match', 'router_firmware', 'outbound_change', 'relay_service', 'router_exposure', 'decoy_port', 'cloud_metadata']);
+const VULN_TYPES = new Set(['kev_match', 'router_firmware', 'outbound_change', 'relay_service', 'router_exposure', 'decoy_port', 'cloud_metadata', 'hub_sign_in']);
 
 // Until December 2026 a URLhaus listing made the Hub log these as malware
 // distribution. The rows stay as they are in the database; say what they were.
@@ -174,6 +186,16 @@ function nlVuln(row) {
       summary: tVars('notif-log.metadata.summary', { program }),
       rows: [[t('notif-log.detail.lanScan.program'), program]],
       advice: t('notif-log.metadata.advice'),
+    };
+  }
+  if (d.kind === 'hub-sign-in') {
+    const reason = nlSignInReason(row);
+    const place = d.network ? [d.network] : [row.country && nlRegionName(row.country), row.org];
+    return {
+      summary: tVars(`notif-log.signIn.${reason}`, { n: d.failures ?? '?' }),
+      rows: [[t('notif-log.signIn.from'), d.proxyUnknown ? t('access.proxy') : place.filter(Boolean).join(' / ')]],
+      advice: t(d.method === 'oidc' ? 'notif-log.signIn.oidcAdvice'
+        : reason === 'password' ? 'notif-log.signIn.passwordAdvice' : 'notif-log.signIn.advice'),
     };
   }
   if (d.kind === 'decoy-port') {
@@ -328,7 +350,7 @@ function nlRender() {
     const typeCell = document.createElement('td');
     typeCell.appendChild(nlTextElement(
       'span',
-      nlTypeLabel(row.type),
+      nlTypeLabel(row.type, row),
       { className: row.type === 'device' || row.type === 'new_device' ? 'notif-log-type-device' : 'notif-log-type-threat' }
     ));
     const narrowMute = muteButton(row, 'narrow');
@@ -422,7 +444,7 @@ function nlShowDetail(row) {
   }
 
   const table = document.createElement('table');
-  appendDetailRow(table, t('notif-log.detail.type'), nlTypeLabel(row.type));
+  appendDetailRow(table, t('notif-log.detail.type'), nlTypeLabel(row.type, row));
   appendDetailRow(table, t('notif-log.detail.time'), timeStr);
   appendDetailRow(table, t('notif-log.detail.slack'), nlSlackLabel(row));
   appendDetailSection(table, t('notif-log.detail.sec.src'));
@@ -443,7 +465,7 @@ function nlShowDetail(row) {
   const agentSilent = row.type === 'agent_silent' ? nlAgentSilent(row) : null;
   const vuln = VULN_TYPES.has(row.type) ? nlVuln(row) : null;
   if (vuln) {
-    appendDetailSection(table, nlTypeLabel(row.type));
+    appendDetailSection(table, nlTypeLabel(row.type, row));
     appendDetailRow(table, t('notif-log.detail.lanScan.what'), vuln.summary);
     for (const [label, value] of vuln.rows) appendDetailRow(table, label, value);
     appendDetailRow(table, t('notif-log.detail.lanScan.advice'), vuln.advice);

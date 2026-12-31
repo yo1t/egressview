@@ -22,7 +22,7 @@ let _language = 'ja';
 // network is worth recording even when the operator does not want a DM for it.
 // Defaults are true so that an upgrade never silently drops a notification the
 // operator was already receiving.
-const DETECTION_KINDS = ['threat', 'newDevice', 'lanScan', 'agentSilent', 'kevMatch', 'routerFirmware', 'outboundChange', 'relayService', 'routerExposure', 'decoyPort', 'cloudMetadata'];
+const DETECTION_KINDS = ['threat', 'newDevice', 'lanScan', 'agentSilent', 'kevMatch', 'routerFirmware', 'outboundChange', 'relayService', 'routerExposure', 'decoyPort', 'cloudMetadata', 'hubSignIn'];
 const _detection = {
   threat:    { slack: true, history: true },
   newDevice: { slack: true, history: true },
@@ -46,6 +46,9 @@ const _detection = {
   decoyPort: { slack: false, history: true },
   // A device asked a cloud metadata address for credentials (cloud-metadata.js).
   cloudMetadata: { slack: true, history: true },
+  // A sign-in to this Hub that may not be the operator's (sign-in-watch.js).
+  // `newPlace`: also when nothing else is odd but the place is new.
+  hubSignIn: { slack: true, history: true, newPlace: true },
 };
 
 function configureDetection(input = {}) {
@@ -55,6 +58,7 @@ function configureDetection(input = {}) {
     if (typeof next.slack === 'boolean') _detection[kind].slack = next.slack;
     if (typeof next.history === 'boolean') _detection[kind].history = next.history;
   }
+  if (typeof input?.hubSignIn?.newPlace === 'boolean') _detection.hubSignIn.newPlace = input.hubSignIn.newPlace;
   // Names this version does not know (a newer config file) are dropped.
   if (Array.isArray(input?.relayService?.ignored)) {
     _detection.relayService.ignored = SERVICE_NAMES.filter(name => input.relayService.ignored.includes(name));
@@ -74,6 +78,7 @@ function getDetectionConfig() {
     routerExposure: { ..._detection.routerExposure },
     decoyPort: { ..._detection.decoyPort },
     cloudMetadata: { ..._detection.cloudMetadata },
+    hubSignIn: { ..._detection.hubSignIn },
   };
 }
 
@@ -817,6 +822,26 @@ async function notifyCloudMetadata({ entry, program, detectedAt }) {
   return slackSent;
 }
 
+/** A sign-in to this Hub that may not be the operator's (sign-in-watch.js). */
+async function notifyHubSignIn(finding) {
+  const slackSent = await _sendDetectionText('hubSignIn', vulnMessages.hubSignIn(finding, _language), 'hub-sign-in');
+  if (_logCallback) {
+    const { reason, failures, method, known, network, proxyUnknown, at } = finding;
+    _logCallback({
+      src: finding.address,
+      country: finding.country,
+      org: finding.org,
+      threat: {
+        source: null,
+        tag: JSON.stringify({ kind: 'hub-sign-in', reason, failures, method, known, network, proxyUnknown, at }),
+        confidence: null,
+      },
+      lastSeen: at,
+    }, 'hub_sign_in', slackSent, { record: _detection.hubSignIn.history });
+  }
+  return slackSent;
+}
+
 async function test() {
   if (!_token || !_userId) return { ok: false, error: 'token_or_userid_missing' };
   try {
@@ -924,6 +949,7 @@ module.exports = {
   notifyRouterExposure,
   notifyDecoyPort,
   notifyCloudMetadata,
+  notifyHubSignIn,
   notifyLanScan,
   notifyAgentSilent,
   configure,

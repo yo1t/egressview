@@ -123,6 +123,27 @@ Over the limit the Hub answers `429` with `Retry-After`, and the agent backs off
 
 Settings shows recent login, logout, security change, CSRF rejection, and mutating API events. The append-only rows contain request IDs and keyed hashes rather than raw email addresses or client IPs. Default retention is 180 days.
 
+## Notices about sign-ins worth a look
+
+**What you get:** a Slack message and an entry in the Alert Log when someone who may not be you got into the Hub, or nearly did. It is on from the start. Slack messages are sent only once Slack notifications are set up.
+
+It tells you about three things:
+
+- **The password was right, and two-step sign-in stopped it.** Ten minutes after the right password, two-step sign-in has still not been passed. They did not get in, but the password may be known. This happens only while two-step sign-in is on, and is told at most once a day per source.
+- **A sign-in after repeated failures.** Three or more failures from one source within 24 hours, then a success.
+- **A sign-in from a new place.** The source had no sign-in in the last 30 days. While two-step sign-in is off, this is the only notice that catches a leaked password used right the first time. You also get it when you sign in yourself while out or on a new line.
+
+To turn it off, go to Settings → Notifications → Detection Notifications → **Sign-ins to this Hub worth a look**. The third can be turned off alone.
+
+Good to know:
+
+- Probes that were only refused, and passwords that were wrong, are not sent. See "Access to this Hub" below.
+- It tells you; it does not block a sign-in. Two-step sign-in does that.
+- Addresses inside one LAN, and inside one IPv6 line (/64), count as the same place. When a home line gets a new IPv4 address, you are told once.
+- Use of the API token is not covered. After you make a new API token and restart the Hub, your usual places count as new once.
+- Behind a reverse proxy, without `EGRESSVIEW_TRUST_PROXY`, sources cannot be told apart: new places are not noticed, and someone else's failures can be mixed with your sign-in.
+- When there is something to tell, the source's public address is looked up with the same outside services as destinations (ip-api.com and RDAP). Nothing is looked up in offline mode. The address is written as it is in the Slack message and the Alert Log.
+
 ## Seeing who probed the Hub
 
 A Hub reachable from the internet also receives requests from people who cannot sign in. **Alert Log → Access to this Hub** shows where they came from, what they tried, and whether they got in. It needs the permission to read the audit log. If your Hub is only used inside your home, you hardly need this.

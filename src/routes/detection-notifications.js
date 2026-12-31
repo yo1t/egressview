@@ -28,6 +28,7 @@ const detectionConfigSchema = z.object({
   routerExposure: channelsSchema.optional(),
   decoyPort: channelsSchema.optional(),
   cloudMetadata: channelsSchema.optional(),
+  hubSignIn: channelsSchema.extend({ newPlace: z.boolean().optional() }).optional(),
   relayService: channelsSchema.extend({
     ignored: z.array(z.enum(SERVICE_NAMES)).max(SERVICE_NAMES.length).optional(),
   }).optional(),

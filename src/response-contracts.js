@@ -750,6 +750,7 @@ function createRegistry() {
       routerExposure: detectionChannels,
       decoyPort: detectionChannels,
       cloudMetadata: detectionChannels,
+      hubSignIn: detectionChannels.extend({ newPlace: z.boolean() }),
     }),
     relayServices: z.array(z.string()),
   }).loose());

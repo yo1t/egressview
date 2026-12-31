@@ -29,6 +29,13 @@ If the compressed list is still missing, it takes the uncompressed one and, each
 time it is cut off, goes on from where it stopped. Matching keeps using the list
 it has in the meantime.
 
+**Hear about a sign-in that may not be yours.** The Hub now tells you, in Slack
+and in the Alert Log, when the password was right but two-step sign-in stopped
+it, when a sign-in succeeded after three or more failures, and when someone
+signed in from a place not used in the last 30 days. It is on from the start,
+and the last one can be turned off alone. See
+[Notices about sign-ins worth a look](docs/authentication.md#notices-about-sign-ins-worth-a-look).
+
 ## [2.2.2] - 2026-12-13
 
 **EgressView 2.2.2 = Hub 1.12.2.** Agents unchanged (Agent for Mac 0.5.152,
