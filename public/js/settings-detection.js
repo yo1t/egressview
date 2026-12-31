@@ -9,6 +9,9 @@ export function initDetectionSettings(showStatus) {
 const FIELDS = [
   ['threat', 'slack', 'detection-threat-slack'],
   ['threat', 'history', 'detection-threat-history'],
+  ['hubSignIn', 'slack', 'detection-hub-sign-in-slack'],
+  ['hubSignIn', 'history', 'detection-hub-sign-in-history'],
+  ['hubSignIn', 'newPlace', 'detection-hub-sign-in-new-place'],
   ['newDevice', 'slack', 'detection-new-device-slack'],
   ['newDevice', 'history', 'detection-new-device-history'],
   ['lanScan', 'slack', 'detection-lan-scan-slack'],

@@ -29,7 +29,7 @@ function publicBaseUrl(req, subpath) {
 module.exports = function authSecurityRoutes(ctx) {
   const {
     requireAdmin, appState, saveConfig, sessions, authAudit, oidc,
-    authCookies, subpath = '', demoVisitor = null,
+    authCookies, subpath = '', demoVisitor = null, signInWatch = null,
   } = ctx;
   // The demo authenticates everyone as an anonymous viewer, so there is no
   // password to enter. Reporting local login as available would put a form on
@@ -175,6 +175,8 @@ module.exports = function authSecurityRoutes(ctx) {
       });
       if (!session) throw new Error('Session creation failed');
       authCookies.setSessionCookies(req, res, session, cookieSubpath);
+      // Before the audit row, which would make this place look known already.
+      signInWatch?.signedIn(req.ip, 'oidc');
       authAudit.append({
         eventType: 'login',
         authMethod: 'oidc',

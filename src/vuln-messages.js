@@ -1,7 +1,7 @@
 'use strict';
 
 // Slack wording for the vulnerability-surge detections (P3-201, P3-202,
-// P3-203), relay services (P3-206) and router exposure (P3-207). Kept apart from
+// P3-203), relay services (P3-206), router exposure (P3-207) and sign-ins to this Hub (P3-228). Kept apart from
 // notifier.js so they can be read and reviewed together: each states what is known, what is not, and what to check.
 
 function fmtTime(ts, lang) {
@@ -265,4 +265,74 @@ function cloudMetadata({ name, src, dst, program, detectedAt }, lang = 'ja') {
   return [L.title(name || src), L.what(src, dst, program), L.advice, L.time(detectedAt)].join('\n');
 }
 
-module.exports = { kevDigest, firmwareAffected, firmwareKev, outboundChange, relayService, routerExposure, decoyPort, cloudMetadata };
+const SIGN_IN = {
+  ja: {
+    title: {
+      password: address => `🔑 *Hubのパスワードが知られているかもしれません* — ${address}`,
+      failures: address => `🚨 *失敗が続いたあとに、Hubへサインインされました* — ${address}`,
+      newPlace: address => `📍 *初めての場所から、Hubへサインインされました* — ${address}`,
+    },
+    what: {
+      password: () => '*内容:* 正しいパスワードが送られましたが、10分たっても2段階認証を通っていません。*Hubには入られていません。*',
+      failures: n => `*内容:* 24時間以内に${n}回失敗したあと、サインインできました。*いまHubに入れる状態です。*`,
+      newPlace: () => '*内容:* この30日に使われていない接続元から、サインインできました。*いまHubに入れる状態です。*',
+    },
+    from: (where, known) => `*どこから:* ${where}${known ? '' : '（この30日、サインインなし）'}`,
+    unknownPlace: '国と回線の持ち主は分かりません',
+    lan: 'LANの中',
+    proxy: '*補足:* 接続元を区別できていません。Hubの前にあるプロキシのアドレスが出ています。設定EGRESSVIEW_TRUST_PROXYにプロキシのアドレスを入れると、本当の接続元が分かります。',
+    advice: {
+      password: '*すること:* ご自身が途中でやめたのなら、何もしなくて大丈夫です。心当たりがなければ、パスワードを変えてください。',
+      failures: '*すること:* ご自身の打ち間違いなら、何もしなくて大丈夫です。心当たりがなければ、すぐにパスワードを変え、「ログイン中の端末」でほかの端末をログアウトしてください。',
+      newPlace: '*すること:* 外出先や新しい回線でご自身が開いたのなら、何もしなくて大丈夫です。心当たりがなければ、すぐにパスワードを変え、「ログイン中の端末」でほかの端末をログアウトしてください。',
+      oidc: '*すること:* ご自身か、使ってよいと決めた人のGoogleサインインなら、何もしなくて大丈夫です。心当たりがなければ、「ログイン中の端末」でその端末をログアウトし、Googleアカウントの安全を確かめてください。',
+    },
+    time: ts => `*時刻:* ${fmtTime(ts, 'ja')}`,
+  },
+  en: {
+    title: {
+      password: address => `🔑 *Someone may know the Hub's password* — ${address}`,
+      failures: address => `🚨 *Signed in to the Hub after repeated failures* — ${address}`,
+      newPlace: address => `📍 *Signed in to the Hub from a new place* — ${address}`,
+    },
+    what: {
+      password: () => '*What happened:* the right password was sent, but two-step sign-in has not been passed 10 minutes later. *They did not get in.*',
+      failures: n => `*What happened:* signing in failed ${n} times within 24 hours, then succeeded. *They can use the Hub now.*`,
+      newPlace: () => '*What happened:* a sign-in succeeded from a source not used in the last 30 days. *They can use the Hub now.*',
+    },
+    from: (where, known) => `*From:* ${where}${known ? '' : ' (no sign-in in the last 30 days)'}`,
+    unknownPlace: 'country and network owner not known',
+    lan: 'inside the LAN',
+    proxy: '*Note:* sources cannot be told apart. This is the address of the proxy in front of the Hub. Put the proxy\'s address in the EGRESSVIEW_TRUST_PROXY setting to see the real ones.',
+    advice: {
+      password: '*What to do:* nothing, if you stopped partway yourself. If you cannot explain it, change the password.',
+      failures: '*What to do:* nothing, if you mistyped it yourself. If you cannot explain it, change the password now and sign out the other devices under Logged-in Devices.',
+      newPlace: '*What to do:* nothing, if you opened it yourself while out or on a new line. If you cannot explain it, change the password now and sign out the other devices under Logged-in Devices.',
+      oidc: '*What to do:* nothing, if this was you or someone you allowed, signing in with Google. If you cannot explain it, sign that device out under Logged-in Devices and check that the Google account is safe.',
+    },
+    time: ts => `*Time:* ${fmtTime(ts, 'en')}`,
+  },
+};
+
+// The network owner's name comes from a public registry: it must not become a
+// link or a mention in Slack.
+const slackText = text => String(text).replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[ch]);
+
+function countryName(code, lang) {
+  try { return new Intl.DisplayNames([lang === 'en' ? 'en' : 'ja'], { type: 'region' }).of(code); } catch { return code; }
+}
+
+function hubSignIn({ reason, address, network, country, org, failures, known, method, proxyUnknown, at }, lang = 'ja') {
+  const L = SIGN_IN[lang] || SIGN_IN.ja;
+  const place = network ? (network === 'LAN' ? L.lan : network)
+    : [country && countryName(country, lang), org && slackText(org)].filter(Boolean).join(' / ') || L.unknownPlace;
+  return [
+    L.title[reason](address),
+    L.what[reason](failures),
+    proxyUnknown ? L.proxy : L.from(place, known),
+    method === 'oidc' ? L.advice.oidc : L.advice[reason],
+    L.time(at),
+  ].join('\n');
+}
+
+module.exports = { kevDigest, firmwareAffected, firmwareKev, outboundChange, relayService, routerExposure, decoyPort, cloudMetadata, hubSignIn };

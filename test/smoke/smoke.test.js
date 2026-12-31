@@ -4227,6 +4227,51 @@ for (const viewport of [{ width: 320, height: 640 }, { width: 375, height: 812 }
   expect(fatalErrors(errors), `Router exposure errors:\n  ${fatalErrors(errors).join('\n  ')}`).toHaveLength(0);
 });
 
+test('sign-ins to this Hub worth a look: the settings and the three rows, on every width', async ({ page }) => {
+  if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
+  const errors = collectErrors(page);
+  const now = Date.now();
+  const row = (id, reason, more = {}, tag = {}) => ({
+    id, type: 'hub_sign_in', detectedAt: now - id * 1000, src: '203.0.113.24', dst: null, country: 'NL', org: '<b>Example-Hosting-With-A-Very-Long-Name-Without-Spaces</b>',
+    slackSent: true, threatTag: JSON.stringify({ kind: 'hub-sign-in', reason, failures: 4, method: 'local', known: false, network: null, proxyUnknown: false, at: now, ...tag }), ...more,
+  });
+  await page.route(/\/api\/notification-log(?:\?|$)/, route => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({ logs: [row(1, 'password'), row(2, 'failures'), row(3, 'newPlace', { src: '192.0.2.9' }, { method: 'oidc' })] }),
+  }));
+  for (const [width, height] of [[1280, 800], [375, 812], [320, 640], [812, 375]]) {
+    await page.setViewportSize({ width, height });
+    await authPage(page);
+    await page.evaluate(() => document.getElementById('btn-notif-log').click());
+    const rows = page.locator('#notif-log-tbody tr');
+    const body = page.locator('#notif-log-detail-body');
+    await expect(rows).toHaveCount(3);
+    await expect(page.locator('#notif-log-tbody b')).toHaveCount(0);
+    for (const [index, title, advice] of [
+      [0, /パスワードが知られている可能性|Password may be known/, /途中でやめた|stopped partway/],
+      [1, /失敗のあとのサインイン|after failures/, /すぐにパスワードを変え|change the password now/],
+      [2, /初めての場所|new place/, /Googleアカウント|Google account/],
+    ]) {
+      await expect(rows.nth(index)).toContainText(title);
+      await rows.nth(index).click();
+      await expect(body).toContainText(title);
+      await expect(body).toContainText(advice);
+      await expect(body).toContainText(/オランダ|Netherlands/);
+      expect(await body.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+      if (process.env.SMOKE_SHOTS && index === 1) await page.screenshot({ path: `${process.env.SMOKE_SHOTS}/signin-log-${width}.png` });
+      await page.click('#notif-log-detail-close');
+    }
+    await page.evaluate(() => document.getElementById('settings-btn').click());
+    await page.evaluate(() => document.querySelector('.settings-tab[data-tab="notifications"]').click());
+    const box = page.locator('fieldset', { has: page.locator('#detection-hub-sign-in-new-place') });
+    await box.scrollIntoViewIfNeeded();
+    await expect(page.locator('#detection-hub-sign-in-new-place')).toBeChecked();
+    expect(await box.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+    if (process.env.SMOKE_SHOTS) await page.screenshot({ path: `${process.env.SMOKE_SHOTS}/signin-settings-${width}.png` });
+  }
+  expect(fatalErrors(errors), `Sign-in notice errors:\n  ${fatalErrors(errors).join('\n  ')}`).toHaveLength(0);
+});
+
 test('hub access: who probed the Hub, what they tried and whether they got in, on every width', async ({ page }) => {
   if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
   const now = Date.now();

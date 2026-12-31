@@ -416,6 +416,21 @@ describe('auth-sessions: 2段階認証', () => {
       { '203.0.113.5': 'passwordOk', '203.0.113.6': 'signIn' });
   });
 
+  it('気になるサインインの見張りに、パスワードが合ったことと、入れたことを伝える', async () => {
+    const seen = [];
+    const { ctx, secret } = await turnedOn();
+    ctx.signInWatch = {
+      passwordAccepted: ip => seen.push(['password', ip]),
+      // Told before the audit row: after it, the place would look known.
+      signedIn: (ip, method) => seen.push([method, ip, ctx._audits.some(e => e.eventType === 'login' && e.outcome !== 'failure')]),
+    };
+    const app = makeApp(ctx);
+    await req(app, 'POST', '/api/auth/login', { body: BAD });
+    await req(app, 'POST', '/api/auth/login', { body: GOOD });
+    await req(app, 'POST', '/api/auth/login', { body: { ...GOOD, code: codeForStep(secret, nowStep()) } });
+    assert.deepEqual(seen, [['password', '198.51.100.7'], ['local', '198.51.100.7', false]]);
+  });
+
   it('パスワードが違うときは、2段階認証がオンだと教えない', async () => {
     const { app, secret } = await turnedOn();
     const { status, body } = await req(app, 'POST', '/api/auth/login', { body: { ...BAD, code: codeForStep(secret, nowStep()) } });

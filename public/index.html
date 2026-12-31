@@ -441,6 +441,13 @@
               <label><input id="detection-threat-history" type="checkbox"> <span data-i18n="settings.detection.history">UI履歴に記録</span></label>
             </fieldset>
             <fieldset class="ai-notification-fieldset notification-rules">
+              <legend data-i18n="settings.detection.hubSignIn">Hubへの、気になるサインイン</legend>
+              <label><input id="detection-hub-sign-in-slack" type="checkbox"> <span data-i18n="settings.detection.slack">Slackへ通知</span></label>
+              <label><input id="detection-hub-sign-in-history" type="checkbox"> <span data-i18n="settings.detection.history">UI履歴に記録</span></label>
+              <label class="notification-rules-wide"><input id="detection-hub-sign-in-new-place" type="checkbox"> <span data-i18n="settings.detection.hubSignIn.newPlace">初めての場所からのサインインも知らせる</span></label>
+              <p class="settings-copy notification-rules-wide" data-i18n="settings.detection.hubSignIn.note">パスワードが合ったのに2段階認証で止まったときと、3回以上の失敗のあとに入れたときに知らせます。</p>
+            </fieldset>
+            <fieldset class="ai-notification-fieldset notification-rules">
               <legend data-i18n="settings.detection.newDevice">新規ノード検出</legend>
               <label><input id="detection-new-device-slack" type="checkbox"> <span data-i18n="settings.detection.slack">Slackへ通知</span></label>
               <label><input id="detection-new-device-history" type="checkbox"> <span data-i18n="settings.detection.history">UI履歴に記録</span></label>

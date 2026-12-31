@@ -76,6 +76,7 @@ const sessions       = require('./src/sessions');
 const authPassword   = require('./src/auth-password');
 const authAudit      = require('./src/auth-audit');
 const { createHubAccess } = require('./src/hub-access');
+const { createSignInWatch } = require('./src/sign-in-watch');
 const { createIngestAuditSummary } = require('./src/ingest-audit-summary');
 const apiIdentities  = require('./src/api-identities');
 const agentIdentities = require('./src/agent-identities');
@@ -163,6 +164,7 @@ const firmwareWatch = createFirmwareWatch();
 const exposureWatch = createExposureWatch();
 // Who tried this Hub without being signed in, for the detection log.
 const hubAccess = createHubAccess({ fingerprint: authAudit.fingerprint });
+const signInWatch = createSignInWatch({ hubAccess, authAudit, notifier, enrichment });
 const vulnWatch = createVulnWatch({
   kevCatalog, devices, notifier, history, logger, firmwareWatch, exposureWatch,
   dbReadWorker: { run: (op, args) => dbReadWorker.run(op, args) },
@@ -576,7 +578,7 @@ const routeCtx = {
   dnsmasqLog, inspectSyslog, dhcpdSyslog,
   runtime, notes, io, beacons, notificationMutes, agentNotificationMutes, sessions, authPassword,
   authAudit, authCookies, oidc, apiIdentities,
-  agentIdentities, agentIngest, hubAccess, kevCatalog, requireAgent, dbWorker, dbReadWorker, historyReader,
+  agentIdentities, agentIngest, hubAccess, signInWatch, kevCatalog, requireAgent, dbWorker, dbReadWorker, historyReader,
   onInboundProbes: reportInboundProbes,
   // Agent flows go through the same recording path as a router poll, so they
   // are enriched, threat-matched, and counted as device activity rather than
@@ -890,6 +892,7 @@ startStartupListener({ port: PORT, host: HOST, tlsOptions, subpath: SUBPATH }).t
     else healthState.markDegraded('authentication_audit', 'write_failed');
   });
   authAudit.assertWritable();
+  signInWatch.start();
   setInterval(() => sessions.pruneExpired(), 6 * 60 * 60 * 1000);
   apiIdentities.pruneExpired();
   setInterval(() => apiIdentities.pruneExpired(), 24 * 60 * 60 * 1000).unref();
@@ -1351,7 +1354,7 @@ function finishShutdown(exitCode) {
     // audit store closes, so an orderly stop loses none of it (P3-175).
     ['authAudit', () => { ingestAuditSummary.stop(); authAudit.closeDb(); }],
     ['apiIdentities', () => apiIdentities.closeDb()],
-    ['hubAccess', () => hubAccess.closeDb()],
+    ['hubAccess', () => { signInWatch.stop(); hubAccess.closeDb(); }],
   ]) {
     try { closeDb(); } catch (error) {
       logger.warn(`[shutdown] Could not close the ${name} database connection:`, error.message);

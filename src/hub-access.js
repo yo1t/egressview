@@ -16,11 +16,13 @@
 // on this Hub begins with a verified copy of the whole database, minutes
 // during which nothing is collected.
 
+const net = require('node:net');
 const Database = require('better-sqlite3');
 const logger = require('./logger');
 const { safeRequestPath } = require('./request-context');
 const { applyWalPragmas } = require('./sqlite-wal');
 const { aimOf, vulnerabilityOf, AIMS } = require('./probe-aims');
+const { networkName } = require('./special-use-address');
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -52,6 +54,24 @@ const SIGN_IN = /\/api\/(?:auth\/login|admin\/verify|auth\/oidc\/callback)$/;
 
 const plainAddress = value => String(value || '').replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/, '').slice(0, 64);
 const isPrivateHop = address => /^(?:127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|::1$|f[cd])/i.test(address);
+
+/**
+ * The line an address belongs to, for telling a new place from a new address:
+ * phones and PCs change their own IPv6 address every day within one /64, and a
+ * LAN hands out a different address after a while.
+ */
+function placeOf(address) {
+  if (net.isIPv4(address)) return networkName(address) === 'LAN' ? address.replace(/\d+$/, '0/24') : address;
+  const [value] = address.split('%');
+  if (!net.isIPv6(value)) return address;
+  const [left, right] = value.split('::');
+  const groups = left ? left.split(':') : [];
+  if (right !== undefined) {
+    const tail = right ? right.split(':') : [];
+    groups.push(...Array(Math.max(0, 8 - groups.length - tail.length)).fill('0'), ...tail);
+  }
+  return `${groups.slice(0, 4).map(group => parseInt(group, 16).toString(16)).join(':')}::/64`;
+}
 
 /** Why a request was refused, or null when it is not one to record. */
 function kindOf({ path, status, presented, passwordAccepted }) {
@@ -107,6 +127,11 @@ function createHubAccess({ now = Date.now, fingerprint = value => value } = {}) 
         addressHash TEXT PRIMARY KEY,
         lastAt      INTEGER NOT NULL
       ) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS hub_access_waiting (
+        address    TEXT PRIMARY KEY,
+        passwordAt INTEGER NOT NULL,
+        toldAt     INTEGER
+      ) WITHOUT ROWID;
     `);
     // Added later. Visits recorded before it hold null: what they were looking
     // for is known only from the addresses kept.
@@ -156,11 +181,44 @@ function createHubAccess({ now = Date.now, fingerprint = value => value } = {}) 
     }
     if (known.size >= MAX_KNOWN) known.clear();
     known.set(address, { lastAt: at, writtenAt: at });
-    db.prepare(`
+    const write = db.prepare(`
       INSERT INTO hub_access_known (addressHash, lastAt) VALUES (?, ?)
       ON CONFLICT (addressHash) DO UPDATE SET lastAt = excluded.lastAt
-    `).run(fingerprint(address), at);
+    `);
+    for (const place of new Set([address, placeOf(address)])) write.run(fingerprint(place), at);
   }
+
+  /** Whether anyone was signed in from this place in the last 30 days. */
+  function knownPlace(address) {
+    if (!db) return false;
+    return Boolean(db.prepare('SELECT 1 FROM hub_access_known WHERE addressHash IN (?, ?) AND lastAt > ?')
+      .get(fingerprint(address), fingerprint(placeOf(address)), now() - KNOWN_FOR_MS));
+  }
+
+  function anyKnownPlace() {
+    return Boolean(db?.prepare('SELECT 1 FROM hub_access_known LIMIT 1').get());
+  }
+
+  // Addresses that gave the right password and have not finished signing in
+  // (sign-in-watch.js). In the database, so a restart does not forget them.
+  // Only a right password adds a row, so a stranger cannot fill this table.
+  const waiting = {
+    add(address) {
+      if (!db) return;
+      db.prepare('DELETE FROM hub_access_waiting WHERE toldAt <= ?').run(now() - DAY);
+      db.prepare('INSERT INTO hub_access_waiting (address, passwordAt) VALUES (?, ?) ON CONFLICT (address) DO NOTHING').run(address, now());
+    },
+    clear(address) {
+      db?.prepare('DELETE FROM hub_access_waiting WHERE address = ?').run(address);
+    },
+    /** Takes the ones waiting since `before`; each is handed out once. */
+    takeDue(before) {
+      if (!db) return [];
+      return db.prepare(`
+        UPDATE hub_access_waiting SET toldAt = ? WHERE toldAt IS NULL AND passwordAt <= ? RETURNING address, passwordAt
+      `).all(now(), before);
+    },
+  };
 
   function refused(address, { kind, method, path, status, client }) {
     if (!db || !address) return;
@@ -357,7 +415,10 @@ function createHubAccess({ now = Date.now, fingerprint = value => value } = {}) 
     };
   }
 
-  return { initDb, closeDb, reopen, middleware, list, flush, prune, signedIn, refused };
+  return {
+    initDb, closeDb, reopen, middleware, list, flush, prune, signedIn, refused,
+    knownPlace, anyKnownPlace, waiting, isBehindUnknownProxy: () => behindUnknownProxy,
+  };
 }
 
-module.exports = { createHubAccess, kindOf, KINDS, VISIT_GAP_MS, RETENTION_DAYS, MAX_PATHS, MAX_NAMED_PATHS, MAX_OPEN_VISITS, MAX_ROWS };
+module.exports = { createHubAccess, kindOf, plainAddress, placeOf, KINDS, VISIT_GAP_MS, RETENTION_DAYS, MAX_PATHS, MAX_NAMED_PATHS, MAX_OPEN_VISITS, MAX_ROWS };

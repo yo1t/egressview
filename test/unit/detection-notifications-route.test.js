@@ -24,6 +24,7 @@ function makeNotifier() {
     routerExposure: { slack: true, history: true },
     decoyPort: { slack: false, history: true },
     cloudMetadata: { slack: true, history: true },
+    hubSignIn: { slack: true, history: true, newPlace: true },
   };
   return {
     getDetectionConfig: () => Object.fromEntries(Object.entries(state).map(([kind, v]) => [kind, { ...v }])),
@@ -32,6 +33,7 @@ function makeNotifier() {
         if (!input?.[kind]) continue;
         if (typeof input[kind].slack === 'boolean') state[kind].slack = input[kind].slack;
         if (typeof input[kind].history === 'boolean') state[kind].history = input[kind].history;
+        if (typeof input[kind].newPlace === 'boolean') state[kind].newPlace = input[kind].newPlace;
         if (input[kind].ignored) state[kind].ignored = input[kind].ignored;
       }
     },
@@ -111,6 +113,7 @@ describe('detection-notifications route: GET', () => {
       routerExposure: { slack: true, history: true },
       decoyPort: { slack: false, history: true },
       cloudMetadata: { slack: true, history: true },
+      hubSignIn: { slack: true, history: true, newPlace: true },
     });
   });
 
@@ -124,6 +127,13 @@ describe('detection-notifications route: GET', () => {
     assert.deepEqual(body.config.kevMatch, { slack: false, history: true });
     assert.deepEqual(body.config.routerFirmware, { slack: true, history: false });
     assert.deepEqual(body.config.outboundChange, { slack: false, history: false });
+  });
+
+  it('初めての場所からのサインインだけを切れる。ほかの検出には付けられない', async () => {
+    const app = makeApp();
+    const { body } = await req(app, 'POST', '/api/config/detection-notifications', { hubSignIn: { newPlace: false } });
+    assert.deepEqual(body.config.hubSignIn, { slack: true, history: true, newPlace: false });
+    assert.equal((await req(app, 'POST', '/api/config/detection-notifications', { threat: { newPlace: false } })).status, 400);
   });
 
   // P3-206.

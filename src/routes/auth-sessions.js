@@ -37,7 +37,7 @@ module.exports = function authSessionRoutes(ctx) {
   const {
     requireAdmin, getAdminToken, saveConfig,
     appState, io, sessions, authPassword, authAudit, authCookies,
-    configFile, fs, subpath = '',
+    configFile, fs, subpath = '', signInWatch = null,
   } = ctx;
   const router = Router();
   const twoStep = createTwoStep({ appState, saveConfig });
@@ -274,6 +274,7 @@ module.exports = function authSessionRoutes(ctx) {
         // is, or a password-only request would clear it between guesses.
         audit(req, 'login_password_accepted');
         res.locals.passwordAccepted = true;
+        signInWatch?.passwordAccepted(clientIp);
         return res.status(401).json({ error: t('auth.two-step.needed'), twoStepRequired: true });
       }
       const refusal = checkSecondStep(req, clientIp, code, 'login');
@@ -312,6 +313,8 @@ module.exports = function authSessionRoutes(ctx) {
       try { fs.unlinkSync(configFile + '.initial-login-password'); } catch {}
     }
     logger.info(`[auth] Login OK (session ${session.id}: ${deviceLabel || 'unknown device'})`);
+    // Before the audit row, which would make this place look known already.
+    signInWatch?.signedIn(clientIp, 'local');
     audit(req, 'login', 'success', { sessionId: Number(session.id) });
     // The bearer token lives only in the HttpOnly cookie. Returning the same
     // value in JSON would make it readable to browser JavaScript and defeat

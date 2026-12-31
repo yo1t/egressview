@@ -1033,6 +1033,7 @@
   .notification-settings-card { width: 100%; }
   .notification-settings-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px; }
   .notification-rules { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .notification-rules-wide { grid-column: 1 / -1; margin: 0; }
   .ai-notification-confirm-modal { z-index: 1210; }
   .ai-notification-confirm-card { width: min(520px, 100%); }
   .ai-notification-summary { display: grid; grid-template-columns: minmax(120px, 0.8fr) minmax(0, 1.5fr); margin: 20px 0 0; border-top: 1px solid var(--border); }

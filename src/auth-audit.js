@@ -144,6 +144,33 @@ function list({ limit = 100, before } = {}) {
   }));
 }
 
+/**
+ * What this log knows about sign-ins from one address (sign-in-watch.js):
+ * whether anything was accepted from it since `acceptedSince`, and how often
+ * signing in failed since `failuresSince` or its last success, whichever is
+ * later. Null while no database is open.
+ */
+function signInHistory({ clientIp, acceptedSince, failuresSince }) {
+  if (!db) return null;
+  const hash = sha256(clientIp);
+  // A right password alone is logged as a success too (login_password_accepted);
+  // it has no actor, and it is not a sign-in.
+  const accepted = db.prepare(`
+    SELECT 1 FROM audit_events WHERE createdAt >= ? AND clientIpHash = ? AND outcome = 'success'
+      AND (eventType = 'login' OR actorHash IS NOT NULL) LIMIT 1
+  `).get(acceptedSince, hash);
+  const last = db.prepare(`
+    SELECT MAX(createdAt) AS at FROM audit_events
+    WHERE eventType = 'login' AND createdAt >= ? AND clientIpHash = ? AND outcome = 'success'
+  `).get(failuresSince, hash);
+  const failed = db.prepare(`
+    SELECT COUNT(*) AS n FROM audit_events
+    WHERE eventType = 'login' AND createdAt >= ? AND clientIpHash = ? AND outcome = 'failure'
+  `).get(last.at === null ? failuresSince : last.at + 1, hash);
+  const anyLogin = db.prepare("SELECT 1 FROM audit_events WHERE eventType = 'login' AND outcome = 'success' LIMIT 1").get();
+  return { accepted: Boolean(accepted), failures: failed.n, anyLogin: Boolean(anyLogin) };
+}
+
 function prune(retentionDays = DEFAULT_RETENTION_DAYS) {
   if (!db) return 0;
   const days = Math.min(Math.max(Number(retentionDays) || DEFAULT_RETENTION_DAYS, 1), 3650);
@@ -163,6 +190,7 @@ module.exports = {
   reopen,
   setHashKey,
   setWriteStatusHandler,
+  signInHistory,
   DEFAULT_RETENTION_DAYS,
   _resetForTest(dbPath = ':memory:') {
     closeDb();
