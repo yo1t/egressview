@@ -9,6 +9,10 @@ name: Daily dependency audit
 # This runs the same audit every day. A failure opens one issue (or comments on
 # the open one), so it is noticed the same day; a pass closes it.
 #
+# When it is an npm package that has the advisory, a second job raises it to a
+# fixed version and opens a pull request (scripts/fix-advisories.js). A person
+# still starts its tests, merges it and deploys it.
+#
 # The Windows Agent's NuGet packages are checked here too, with OSV-Scanner
 # reading the committed packages.lock.json files. CI audits them only when a
 # pull request runs it (dotnet on Windows); this needs neither.
@@ -32,6 +36,8 @@ jobs:
     name: Production dependency audit
     timeout-minutes: 10
     runs-on: ubuntu-latest
+    outputs:
+      npm-status: ${{ steps.audit.outputs.status }}
     env:
       ISSUE_TITLE: 'Dependency audit: production dependencies have advisories'
       GH_TOKEN: ${{ github.token }}
@@ -111,4 +117,84 @@ jobs:
             --jq "map(select(.title == env.ISSUE_TITLE)) | .[0].number // empty")
           if [ -n "$number" ]; then
             gh issue close "$number" --comment "The daily audit passes again on \`main\` at ${GITHUB_SHA}."
+          fi
+
+  fix:
+    name: Pull request with the fixed versions
+    needs: audit
+    # The audit job fails on purpose when it finds something.
+    if: always() && needs.audit.outputs.npm-status != '' && needs.audit.outputs.npm-status != '0'
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      # The token stays out of .git/config, so that nothing before the last
+      # step can push with it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      # Node 24 for its npm: the npm of Node 22 ignores min-release-age.
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Raise the packages to fixed versions
+        id: fix
+        run: |
+          node scripts/fix-advisories.js --body "$RUNNER_TEMP/body.md" > "$RUNNER_TEMP/result.json"
+          cat "$RUNNER_TEMP/result.json"
+          {
+            echo "changed=$(jq -r .changed "$RUNNER_TEMP/result.json")"
+            echo "branch=deps/advisories-$(jq -r .id "$RUNNER_TEMP/result.json")"
+          } >> "$GITHUB_OUTPUT"
+
+      # .npmrc turns install scripts off, so no package runs any code here.
+      - name: Verify registry signatures and provenance
+        if: steps.fix.outputs.changed == 'true'
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm audit signatures
+
+      - name: Open the pull request
+        if: steps.fix.outputs.changed == 'true'
+        env:
+          BRANCH: ${{ steps.fix.outputs.branch }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ISSUE_TITLE: 'Dependency audit: production dependencies have advisories'
+        run: |
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GH_REPO}.git"
+          # The branch name stands for the exact set of changes: if it is there,
+          # an earlier run has already proposed them.
+          if [ -n "$(git ls-remote --heads "$remote" "refs/heads/$BRANCH")" ]; then
+            echo "$BRANCH is already there; nothing to add."
+            exit 0
+          fi
+          title=$(jq -r .title "$RUNNER_TEMP/result.json")
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch --quiet -c "$BRANCH"
+          git add package.json package-lock.json
+          git commit --quiet -m "$title"
+          git push --quiet "$remote" "HEAD:refs/heads/$BRANCH"
+
+          if url=$(gh pr create --base main --head "$BRANCH" --title "$title" --body-file "$RUNNER_TEMP/body.md"); then
+            note="A pull request with the fixed versions is open: $url"
+          else
+            # Repositories do not let workflows open pull requests by default.
+            # The branch is ready either way, so say where it is.
+            echo "::warning::GitHub refused to open the pull request. Turn on Settings > Actions > General > Allow GitHub Actions to create and approve pull requests."
+            note="The fixed versions are on the branch \`$BRANCH\`, but this repository does not let workflows open pull requests. Open it here: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/main...${BRANCH}?expand=1"
+          fi
+          echo "$note" >> "$GITHUB_STEP_SUMMARY"
+          number=$(gh issue list --state open --search "in:title \"$ISSUE_TITLE\"" --json number,title \
+            --jq "map(select(.title == env.ISSUE_TITLE)) | .[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$note"
           fi
