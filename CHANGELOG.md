@@ -4,46 +4,138 @@ All notable changes to EgressView are documented here.
 
 ## [Unreleased]
 
-**Two-step sign-in for the Hub's web page.** Until now the administrator
-password was all it took to open the Hub, including one reachable from the
-internet. Settings → General can now also ask for the six-digit code from an
-authenticator app, with eight single-use backup codes for a lost phone. It is
-off until you turn it on. The API token and Google sign-in are not covered. See
-[Two-step sign-in](docs/authentication.md#two-step-sign-in).
+## [2.3.0] - 2026-12-31
 
-**See how much more or less than another day.** The AI tab lists, under
-"Different from usual", how one day's traffic compares with the day before or
-with the same weekday a week earlier: all routers together, the organizations
-contacted much more or less, each device, and what each Agent's computer sent.
-When part of a day is missing from the records, the Hub says it cannot compare
-instead of showing a false rise. Records by device start with this release, so
-changes by device appear once both days are covered. For this, the Hub now
-keeps each Agent's hourly sent bytes by application for 35 days instead of 7.
-Single connections from Agents are still kept for 7 days.
+**EgressView 2.3.0 = Hub 1.13.0.** The agents are released on their own (Agent
+for Mac 0.5.195, Agent for Windows 0.1.243 at the time of this release) and are
+not part of this bundle.
 
-**The URLhaus list fails less often.** The Hub asks for the compressed list
-(about 9 MB), but abuse.ch often sends the uncompressed one (about 78 MB), and
-its connection is often closed after a minute, long before the end. The Hub now
-drops that answer at once and asks again up to three times, two minutes apart.
-If the compressed list is still missing, it takes the uncompressed one and, each
-time it is cut off, goes on from where it stopped. Matching keeps using the list
-it has in the meantime.
-
-**Hear about a sign-in that may not be yours.** The Hub now tells you, in Slack
-and in the Alert Log, when the password was right but two-step sign-in stopped
-it, when a sign-in succeeded after three or more failures, and when someone
-signed in from a place not used in the last 30 days. It is on from the start,
-and the last one can be turned off alone. See
-[Notices about sign-ins worth a look](docs/authentication.md#notices-about-sign-ins-worth-a-look).
+**If you run your own Hub, upgrade.** The version of `ws` in 1.12.2 has four
+high-severity denial-of-service advisories, and the part of the Hub that uses it
+answers before anyone signs in. The database schema is unchanged (v31), so the
+upgrade runs no migration.
 
 ### Security
 
 - **ws 8.23.4** (GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr, GHSA-8862-65x6-997w,
   GHSA-25qv-j4h4-x525, high): crafted WebSocket traffic could exhaust memory,
   stop the process or keep it busy. The Hub uses ws, through Socket.IO, for the
-  real-time connection to its web page.
+  real-time connection to its web page. Two of the four need message
+  compression, which the Hub does not turn on. (#1267)
 - **hono 4.13.26** (GHSA-fchq-xxfc-3c5m, low, through the MCP SDK): affects only
-  its AWS Lambda adapters.
+  its AWS Lambda adapters. (#1267)
+- When the daily dependency audit finds an advisory in an npm package, it now
+  also prepares a pull request with the fixed version. A person still merges it.
+  (#1269)
+
+### Know who is trying to get in
+
+- **Two-step sign-in for the Hub's web page.** Until now the administrator
+  password was all it took to open the Hub, including one reachable from the
+  internet. Settings → General can now also ask for the six-digit code from an
+  authenticator app, with eight single-use backup codes for a lost phone. It is
+  off until you turn it on. The API token and Google sign-in are not covered.
+  See [Two-step sign-in](docs/authentication.md#two-step-sign-in). (#1209)
+- **Hear about a sign-in that may not be yours.** The Hub tells you, in Slack
+  and in the alert log, when a right password was stopped at the two-step code
+  and nobody signed in from there within ten minutes, when a sign-in succeeded
+  after three or more failures, and when someone signed in from a place not used
+  in the last 30 days. It is on from the start, and the last one can be turned
+  off alone. See
+  [Notices about sign-ins worth a look](docs/authentication.md#notices-about-sign-ins-worth-a-look).
+  (#1268)
+- **See who probed the Hub without signing in.** Alert Log → Access to this Hub
+  lists each source with its country and network owner, what it was looking for,
+  the known vulnerabilities a request may have been aimed at, and whether the
+  same source signed in afterwards. The address alone does not prove an attack,
+  and the screen says so. (#1252, #1260-#1262)
+
+### See what was different from usual
+
+- **One card per device, for yesterday or any of the last 14 days**, without AI:
+  a new country, port or many new sites beside what that device used before. For
+  computers with an Agent, applications that sent far more than usual. (#1183)
+- **Destinations several devices started using on the same day.** Each device
+  may send too little to stand out; together they do. (#1232, #1235)
+- **More or less traffic than another day.** Compare a day with the one before,
+  or with the same weekday a week earlier: all routers, each organization, each
+  device, and what each Agent's computer sent. When part of a day is missing
+  from the records, the Hub says it cannot compare. Records by device start with
+  this release. For this, the Hub keeps each Agent's hourly sent bytes by
+  application for 35 days instead of 7. (#1224)
+- **Which app is using the line now, and where its traffic goes.** The ten apps
+  with most traffic in the last 30 minutes are above the connection log, and
+  pressing an app shows its destinations with amounts. Needs an Agent; routers
+  do not report sizes per connection. (#1184, #1240)
+
+### Notices about the devices on your network
+
+- **Vulnerabilities in what you own.** The Hub checks router releases against
+  published advisories, lists Cisco releases affected by vulnerabilities known to
+  be exploited, and tells you when CISA adds one for a maker whose device it saw.
+  A maker match does not mean that your model is affected. (#1040-#1042, #1044)
+- **Ways in left open on your routers.** Port forwards, VPN endpoints, UPnP and
+  the router's own services, read every hour from its settings, with a notice
+  when one is added. Whether they can be reached from outside is not tested, and
+  IPv6 is not covered. (#1048)
+- **EgressView Honeypots.** A device that tries a port nobody should need (such
+  as Telnet or Remote Desktop) on a computer with an Agent is recorded at the
+  first attempt. No port is opened. Slack notices are off until you turn them on.
+  (#1049, #1063)
+- **Relay services, and one program reaching several admin ports.** Both can
+  follow a break-in, and both also happen in ordinary development. The message
+  says so. (#1047)
+- **Lookups of cloud credentials** are named as such, once a day, instead of as
+  "malware distribution". (#1052)
+- **Mute one repeated notice for 1, 7 or 30 days.** Only the Slack message stops;
+  detection and the log go on, and what is muted stays visible. An Agent that
+  offers it can share its mutes with the Hub, so one mute holds on both sides.
+  (#1188, #1255, #1259, #1263)
+
+### AI Insights
+
+- **Each answer starts with a view**: something to check, nothing stands out, or
+  not enough to judge, with the records behind it one click away. (#1203)
+- **Numbers in an answer are held against the Hub's records.** A figure that does
+  not agree, or that the AI was never given, is marked. (#1237)
+- **"How much did this computer send, and which application?"** is answered from
+  the records for computers with an Agent. A cloud provider receives those names
+  and amounts only if you turn that on in Settings; it is off at first. (#1239)
+- Refreshing a week of one Agent's computer no longer groups all its records
+  again each time, and a period is compared only with one that is on record.
+  (#1249)
+
+### Threat matching
+
+- A failed feed is asked for again after 5 and 15 minutes, and a verdict no
+  longer changes back and forth when one feed fails. (#1168, #1170)
+- The Hub gets the whole URLhaus list when the server sends it uncompressed and
+  cuts it off part way. (#1215)
+- npm, jsDelivr, Hugging Face, Discord and Steam Community are rated low
+  confidence like GitHub already was: they carry other people's files, so a match
+  on one says little. (#1190)
+
+### Fixed
+
+- **Devices on a 172.16.0.0/12 LAN behind a Yamaha router were missing.** Only
+  192.168.* and 10.* were kept. (#1111)
+- A device no longer takes the name or maker of the one that had its address
+  before. (#1057)
+- Settings buttons stay inside the pane on phones. (#1046)
+
+### Faster, and fewer pauses
+
+- The Statistics maps used about 93% of a CPU core for as long as the tab was
+  open, and now use about 10% (one Mac, 200 destinations). (#1162)
+- The Hub could stop answering for 3 to 12 seconds a few minutes after a restart
+  on a large database. The log write-back that caused it now stays on the
+  database thread. (#1242)
+- The nightly backup and database check take turns instead of competing for the
+  disk. (#1254)
+- "Different from usual" is prepared before anyone opens it, and the connection
+  log of one computer no longer groups its records again for every page. (#1246,
+  #1264)
+- A device update is no longer lost when the database is busy. (#1045)
 
 ## [2.2.2] - 2026-12-13
 
