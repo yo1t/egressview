@@ -188,7 +188,7 @@ internal static class DecoyWatchView
     /// What that card opens to: the state, the ports and the attempts. Opening
     /// it marks what it lists as seen once it closes; the card alone does not,
     /// as it can be on the screen with nobody reading it.
-    internal static FrameworkElement Insight(DecoyWatchStatus status)
+    internal static FrameworkElement Insight(DecoyWatchStatus status, NotificationMutes? mutes = null)
     {
         var panel = new StackPanel();
         panel.Children.Add(Text(LocalizationManager.Text("HoneypotsName"), 15, true));
@@ -221,6 +221,7 @@ internal static class DecoyWatchView
         panel.Children.Add(Attempts([.. status.Attempts.Take(listed)]));
         if (status.Attempts.Count > listed)
             panel.Children.Add(Note(string.Format(CultureInfo.CurrentCulture, LocalizationManager.Text("DecoyOlderNotListed"), status.Attempts.Count - listed), 6));
+        if (mutes is not null && NotificationMuteView.ForDecoys([.. status.Attempts.Take(listed)], mutes) is { } mute) panel.Children.Add(mute);
         if (status.Attempts.Count > 0) panel.Children.Add(Note(LocalizationManager.Text("DecoyNotBreakIn"), 6));
         return panel;
     }

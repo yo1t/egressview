@@ -482,6 +482,7 @@ internal static class Entry
                 words.Remove(words.First(dictionary => dictionary.Source?.OriginalString.Contains("Strings.", StringComparison.Ordinal) == true));
                 words.Add(new ResourceDictionary { Source = new Uri($"pack://application:,,,/EgressView.Agent.Ui;component/Resources/Strings.{language}.xaml") });
                 VerifyFindingsFilter(Path.Combine(output, $"findings-filter-{language}.png"));
+                if (language == "en") VerifyMutesOffered(output, language);
             }
             VerifyAiAnswer(output);
             VerifyDecoyPulseCanBeSeen(output);
@@ -925,6 +926,7 @@ internal static class Entry
                 }
                 VerifyAbout(output, suffix);
                 VerifyNotificationMutes(output, suffix);
+                VerifyMutesOffered(output, suffix);
                 foreach (var state in new[] { DecoyWatch.Watching, DecoyWatch.SwitchedOff, DecoyWatch.MonitoringOff, DecoyWatch.NotRunning, "checking" })
                     SaveDetail(DecoyWatchView.Detail(new(state, [new(at, "192.0.2.93", [3389]), new(at.AddDays(-1), "192.0.2.50", [23, 5985])],
                             state == DecoyWatch.Watching ? [new(at, "192.0.2.93", [3389])] : [])),
@@ -2070,6 +2072,69 @@ internal static class Entry
 
     /// Muting from a notice and unmuting from Settings (P3-216 C2-A), on a
     /// file of its own: never the one the installed Agent keeps.
+    /// The same question from the Threats tab and the honeypot card, where it
+    /// can be asked while the Hub does the telling.
+    private static void VerifyMutesOffered(string output, string suffix)
+    {
+        void Must(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
+        System.Windows.Documents.Hyperlink[] Links(DependencyObject root) => [.. Descendants<TextBlock>(root).SelectMany(text => text.Inlines).OfType<System.Windows.Documents.Hyperlink>()];
+        void Follow(System.Windows.Documents.Hyperlink link) => link.RaiseEvent(new RoutedEventArgs(System.Windows.Documents.Hyperlink.ClickEvent));
+        var directory = Path.Combine(Path.GetTempPath(), "egressview-render-offers-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var mutes = new NotificationMutes(directory);
+            var now = DateTimeOffset.Now;
+            ThreatFinding Match(string app, string name, string address, string confidence) => new($"{name} ({address})", address, name, app, 3, 20_480, 0,
+                now.AddHours(-2), now, "domain", name, confidence == "high" ? "ThreatFox" : "URLhaus", confidence == "high" ? "botnet C2" : "malware hosted on a shared service", confidence);
+            var window = new MainWindow { Mutes = mutes };
+            var tab = (TabItem)window.MainTabs.Items[3];
+            var page = (ScrollViewer)tab.Content;
+            foreach (var (name, shown) in new[] { ("ThreatEmptyNote", false), ("ThreatTableCard", true), ("ThreatDetailCard", true) })
+                ((Border)window.FindName(name)!).Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+            foreach (var (name, text) in new[] { ("ThreatChecked", "1,204"), ("ThreatHigh", "1"), ("ThreatLow", "1") }) ((TextBlock)window.FindName(name)!).Text = text;
+            var grid = (DataGrid)window.FindName("ThreatGrid")!;
+            ThreatRow High() => new(Match("sync.exe", "files.example.com", "192.0.2.10", "high"));
+            ThreatRow Low() => new(Match("chat.exe", "share.example.net", "192.0.2.20", "low"));
+            grid.ItemsSource = new[] { High(), Low() };
+            var offer = (ContentControl)window.FindName("ThreatMute")!;
+            tab.Content = null;
+            page.SetResourceReference(Control.ForegroundProperty, "TextPrimaryBrush");
+            page.SetResourceReference(Control.BackgroundProperty, "AppBackgroundBrush");
+            void Snap(string name) { page.UpdateLayout(); (page.Parent as System.Windows.Controls.Panel)?.Children.Remove(page); Save(page, 1100, 760, Path.Combine(output, $"offer-threat-{name}-{suffix}.png")); }
+            grid.SelectedIndex = 1;
+            Snap("low");
+            Must(Links(offer).Length == 0, "A match this PC never tells about must not offer a mute.");
+            grid.SelectedIndex = 0;
+            Snap("link");
+            Follow(Links(offer).Single());
+            Snap("question");
+            Descendants<System.Windows.Controls.TextBox>(offer).Single().Text = "typed";
+            grid.ItemsSource = new[] { High(), Low() };
+            grid.SelectedIndex = 0;
+            Must(Descendants<System.Windows.Controls.TextBox>(offer).SingleOrDefault()?.Text == "typed", "Reading the table again must keep what was typed.");
+            Descendants<System.Windows.Controls.Button>(offer).First().RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Must(mutes.List(DateTimeOffset.Now).Single().Subject is { Kind: "Threat", Application: "sync.exe", Destination: "files.example.com" }, "The mute must be of the selected match.");
+            Snap("muted");
+            mutes.Remove(mutes.List(DateTimeOffset.Now).Single().Id, DateTimeOffset.Now);
+            grid.ItemsSource = new[] { High(), Low() };
+            grid.SelectedIndex = 0;
+            page.UpdateLayout();
+            Must(mutes.For(NotificationMuteSubject.Of(High().Finding)!, DateTimeOffset.Now) is null && Links(offer).Length == 1
+                && ((System.Windows.Documents.Run)Links(offer)[0].Inlines.First()).Text.Contains("files.example.com"), "One unmuted elsewhere must be offered again.");
+
+            var status = new DecoyWatchStatus(DecoyWatch.Watching, [new(now.AddMinutes(-4), "192.0.2.93", [3389]), new(now.AddDays(-1), "192.0.2.50", [23, 5985]), new(now.AddDays(-2), "192.0.2.93", [3389])], []);
+            var card = new Border { Width = 432, Child = DecoyWatchView.Insight(status, mutes) };
+            SaveDetail(card, Path.Combine(output, $"offer-decoy-link-{suffix}.png"));
+            Must(Links(card).Length == 2, "Each device must be offered once.");
+            Follow(Links(card)[0]);
+            card.UpdateLayout();
+            ((Border)card.Parent).Child = null;
+            SaveDetail(card, Path.Combine(output, $"offer-decoy-question-{suffix}.png"));
+            Must(!Links(DecoyWatchView.Period(status, status.Attempts, false)).Any() && !Links(DecoyWatchView.Detail(status)).Any(), "A tooltip must not offer what cannot be pressed.");
+        }
+        finally { try { Directory.Delete(directory, true); } catch (IOException) { } }
+    }
+
     private static void VerifyNotificationMutes(string output, string suffix)
     {
         void Must(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }

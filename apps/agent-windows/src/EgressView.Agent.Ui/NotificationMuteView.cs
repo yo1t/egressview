@@ -6,11 +6,13 @@ using EgressView.Agent.Core;
 namespace EgressView.Agent.Ui;
 
 /// Holding back one kind of notice for a time (P3-216 C2-A): the control
-/// under a notice in the history, and the list in Settings.
+/// under a notice in the history, a match on the Threats tab and the attempts
+/// on the honeypot card, and the list in Settings.
 ///
-/// Offered from a notice and nowhere else, so what is muted is always
-/// something that was told, and its application and destination are filled in
-/// rather than typed.
+/// Offered only from something that happened, so its application and
+/// destination are filled in rather than typed. The two lists are there
+/// because this PC leaves these notices to a Hub that works: with one, the
+/// history has none to mute them from.
 internal static class NotificationMuteView
 {
     private const int ShownDecoys = 10;
@@ -35,14 +37,27 @@ internal static class NotificationMuteView
                     if (pairs.Sum(pair => (double)pair.BytesOut) >= record.BytesOut * OutboundAnomalyRecord.LargeShare) panel.Children.Add(Control(pairs.Key, mutes));
                 break;
             case NotificationMuteSubject.DecoyPort:
-                var offered = new List<NotificationMuteSubject>();
-                foreach (var subject in (entry.Decoys ?? []).Select(NotificationMuteSubject.Of).OfType<NotificationMuteSubject>())
-                    if (offered.Count < ShownDecoys && !offered.Any(known => known.Covers(subject))) offered.Add(subject);
-                foreach (var subject in offered) panel.Children.Add(Control(subject, mutes));
-                break;
+                return ForDecoys(entry.Decoys ?? [], mutes);
         }
         return panel.Children.Count == 0 ? null : panel;
     }
+
+    /// One for each device that tried a decoy port and what it tried.
+    internal static FrameworkElement? ForDecoys(IReadOnlyList<DecoyAttempt> attempts, NotificationMutes mutes)
+    {
+        var offered = new List<NotificationMuteSubject>();
+        foreach (var subject in attempts.Select(NotificationMuteSubject.Of).OfType<NotificationMuteSubject>())
+            if (offered.Count < ShownDecoys && !offered.Any(known => known.Covers(subject))) offered.Add(subject);
+        if (offered.Count == 0) return null;
+        var panel = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
+        foreach (var subject in offered) panel.Children.Add(Control(subject, mutes));
+        return panel;
+    }
+
+    /// A match on the Threats tab. One of low confidence is never told by this
+    /// PC, so there is nothing to mute.
+    internal static FrameworkElement ForThreat(ThreatFinding finding, NotificationMutes mutes) =>
+        finding.Confidence == "high" ? Control(NotificationMuteSubject.Of(finding), mutes) : Note(Text("MuteLowConfidence"), 6);
 
     /// One subject: a link that opens the question, or how long it is muted.
     /// Redraws only itself, so a row being read stays as it is.
@@ -63,7 +78,12 @@ internal static class NotificationMuteView
                 host.Children.Add(DailyChangesView.Link(Text("MuteRemove"), () => { mutes.Remove(mute.Id, DateTimeOffset.Now); Show(false); }, 2,
                     Format("MuteRemoveSaysFormat", Name(subject))));
             }
-            else if (asking) host.Children.Add(Question(subject, mutes, () => Show(false)));
+            else if (asking)
+            {
+                host.Children.Add(Question(subject, mutes, () => Show(false)));
+                // It opens below what was being read, often past the edge of the window.
+                host.Dispatcher.BeginInvoke((Action)host.BringIntoView, System.Windows.Threading.DispatcherPriority.Loaded);
+            }
             else host.Children.Add(DailyChangesView.Link(Format("MuteOpenFormat", Name(subject)), () => Show(true), 0));
         }
     }
