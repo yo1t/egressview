@@ -504,15 +504,20 @@ function loadConnectionHistory(dbPath, opts = {}) {
   migrateFromJsonl();
   loadIntoMemory();
 
-  // Startup junction diagnostic: counts only, no traffic data.
-  const consistency = checkObservationConsistency();
-  if (consistency) {
-    const { missingObservations, orphanObservations, underMerged, kindMismatches } = consistency;
-    if (missingObservations || orphanObservations || underMerged || kindMismatches) {
-      logger.error(`[history] observation consistency MISMATCH: missing=${missingObservations} orphans=${orphanObservations} underMerged=${underMerged} kindMismatches=${kindMismatches}`);
-    } else {
-      logger.info('[history] observation consistency OK');
-    }
+  // A starting Hub runs this once it is up instead (server.js): nothing waits
+  // for the answer, and reading for it kept the production Hub from starting
+  // for four to five seconds.
+  if (opts.checkObservations !== false) reportObservationConsistency(checkObservationConsistency());
+}
+
+/** Junction diagnostic: counts only, no traffic data. */
+function reportObservationConsistency(consistency) {
+  if (!consistency) return;
+  const { missingObservations, orphanObservations, underMerged, kindMismatches } = consistency;
+  if (missingObservations || orphanObservations || underMerged || kindMismatches) {
+    logger.error(`[history] observation consistency MISMATCH: missing=${missingObservations} orphans=${orphanObservations} underMerged=${underMerged} kindMismatches=${kindMismatches}`);
+  } else {
+    logger.info('[history] observation consistency OK');
   }
 }
 
@@ -987,6 +992,7 @@ module.exports = {
   getStartupCheck,
   recordBackgroundCheck,
   checkObservationConsistency,
+  reportObservationConsistency,
   // An agent has no router identity, so it contributes no router observation.
   // Without this it fell through to the legacy placeholder and a machine
   // appeared in the router list as "legacy-agent".

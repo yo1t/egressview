@@ -48,7 +48,7 @@ describe('db-bootstrap', () => {
     const spies = makeSpies();
     const map = { yamaha: 'yamaha1', cisco: 'legacy-cisco' };
     runDbBootstrap({ dbPath: ':memory:', sourceRouterMap: map, ...spies });
-    assert.deepEqual(spies.calls[0].opts, { sourceRouterMap: map });
+    assert.deepEqual(spies.calls[0].opts, { sourceRouterMap: map, checkObservations: false });
   });
 
   it('reports initialization after history has completed', () => {

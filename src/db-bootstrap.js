@@ -27,6 +27,7 @@ function runDbBootstrap({
   history.loadConnectionHistory(dbPath, {
     ...(sourceRouterMap ? { sourceRouterMap } : {}),
     ...(onProgress ? { onProgress } : {}),
+    checkObservations: false,
   });
   onProgress?.('initializing');
 

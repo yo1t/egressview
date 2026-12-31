@@ -4,6 +4,16 @@ All notable changes to EgressView are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **The Hub is ready sooner after a restart or an upgrade.** On a Hub with a
+  million stored connections it kept people and agents waiting for 10 to 16
+  seconds. Three jobs take less of that time. Comparing the stored connections
+  with who observed them now runs a minute after the start, in a process of its
+  own, and still writes its result to the log. Checking which cached addresses
+  are public takes about half as long. The device list is filled with one write
+  per address instead of one per connection.
+
 ## [2.3.0] - 2026-12-31
 
 **EgressView 2.3.0 = Hub 1.13.0.** The agents are released on their own (Agent

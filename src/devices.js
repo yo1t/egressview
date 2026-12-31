@@ -1225,7 +1225,12 @@ function seedFromConnectionHistory(connectionHistory) {
   // A stored connection says who held the address then, which may be a device
   // that has left it since. So it identifies a row only until the row has a
   // MAC; after that it can only widen the time the address was seen.
-  const identified = new Set();
+  //
+  // The history holds one entry per flow, 100,000 of them from about 550
+  // addresses on the production Hub, and most only widen that time. Those are
+  // gathered and written once per address: writing each cost two to three
+  // seconds of every start.
+  const byAddress = new Map();
   const seed = db.transaction(() => {
     for (const entry of connectionHistory.values()) {
       // The same rule as observeDevice. Without it every restart put back
@@ -1235,20 +1240,40 @@ function seedFromConnectionHistory(connectionHistory) {
       if (entry.agentHost && isAgentSideAddress(entry.src)) continue;
       const agentOnly = entry.agentHost && !(entry.observedBy || []).length;
       if (agentOnly && isReversedAgentFlow(entry.src, entry.dst)) continue;
-      if (!identified.has(entry.src) && stmtSelectIp.get(entry.src)?.mac) identified.add(entry.src);
-      const identify = !identified.has(entry.src);
-      upsert({
-        ip:        entry.src,
-        mac:       (identify && entry.srcMac)      || null,
-        vendor:    (identify && entry.srcVendor)   || null,
-        dnsName:   (identify && entry.srcDnsName)  || null,
-        mdnsName:  (identify && entry.srcMdnsName) || null,
-        firstSeen: entry.firstSeen,
-        lastSeen:  entry.lastSeen,
-        // A flow no router observed came from an Agent; calling it 'nat'
-        // made the row look as if a router had seen it.
-        source:    agentOnly ? 'agent' : 'nat',
-      });
+      let state = byAddress.get(entry.src);
+      if (!state) {
+        state = {
+          identified: !!stmtSelectIp.get(entry.src)?.mac, told: null, sources: new Set(),
+          source: '', firstSeen: Infinity, lastSeen: -Infinity,
+        };
+        byAddress.set(entry.src, state);
+      }
+      const { identified } = state;
+      const identity = {
+        mac:       (!identified && entry.srcMac)      || null,
+        vendor:    (!identified && entry.srcVendor)   || null,
+        dnsName:   (!identified && entry.srcDnsName)  || null,
+        mdnsName:  (!identified && entry.srcMdnsName) || null,
+      };
+      // A flow no router observed came from an Agent; calling it 'nat'
+      // made the row look as if a router had seen it.
+      const source = agentOnly ? 'agent' : 'nat';
+      const firstSeen = entry.firstSeen ?? Date.now();
+      const lastSeen = entry.lastSeen ?? Date.now();
+      const told = JSON.stringify(identity);
+      if (told === state.told && state.sources.has(source)) {
+        state.firstSeen = Math.min(state.firstSeen, firstSeen);
+        state.lastSeen = Math.max(state.lastSeen, lastSeen);
+        continue;
+      }
+      upsert({ ip: entry.src, ...identity, firstSeen, lastSeen, source });
+      state.told = told;
+      state.source = source;
+      state.sources.add(source);
+      if (identity.mac) state.identified = true;
+    }
+    for (const [ip, { source, firstSeen, lastSeen }] of byAddress) {
+      if (firstSeen !== Infinity) upsert({ ip, firstSeen, lastSeen, source });
     }
   });
   seed();

@@ -327,6 +327,23 @@ describe('database checks while the Hub keeps working', () => {
     }
   });
 
+  it('接続と観測の突き合わせを別プロセスで行い、件数を返す', async () => {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'obs-')), 'o.db');
+    const created = new Database(file);
+    created.exec(`
+      CREATE TABLE connections (src TEXT, dst TEXT, dport INTEGER, proto TEXT);
+      CREATE TABLE routers (id TEXT PRIMARY KEY, kind TEXT);
+      CREATE TABLE connection_observations (src TEXT, dst TEXT, dport INTEGER, proto TEXT, routerId TEXT);
+      INSERT INTO connections VALUES ('10.0.0.1', '198.51.100.1', 443, 'TCP');
+    `);
+    created.close();
+    const outcome = await runDatabaseCheck(file, 'observations');
+    assert.equal(outcome.result, 'ok');
+    assert.equal(outcome.consistency.missingObservations, 1);
+    // A database it cannot read is an error, never a clean bill of health.
+    assert.equal((await runDatabaseCheck(soundDb(), 'observations')).result, 'error');
+  });
+
   it('DBが無ければerrorを返し、投げない', async () => {
     const outcome = await runDatabaseCheck(path.join(os.tmpdir(), `missing-${process.pid}-${Date.now()}.db`), 'full');
     assert.equal(outcome.result, 'error');
