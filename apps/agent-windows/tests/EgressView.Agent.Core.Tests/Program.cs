@@ -5944,6 +5944,20 @@ try
                 parsedFeodo[0].Kind == "ip" && parsedFeodo[0].Tag == "Emotet C2",
                 "a CRLF feed is read line by line and names the malware from its own header");
 
+            // The Hub wrote why a match is weak in Japanese, whatever the
+            // reader's language, until 2026-12-31.
+            const string hosted = "URLhaus: malware hosted on files.example.net";
+            foreach (var note in new[] { "正規サービス — 要パス確認", "正規サービス上 — 要パス確認", "legitimate service — check the URL path" })
+                Assert(ThreatTagNote.With($"{hosted} ({note})", kind => kind.ToString()) == $"{hosted} (Shared)"
+                    && ThreatTagNote.Canonical($"{hosted} ({note})") == $"{hosted} (legitimate service — check the URL path)", "each spelling of a note is read as the same one");
+            Assert(ThreatTagNote.Canonical("X (改ざんされた正規サイト)") == "X (compromised legitimate site)"
+                && ThreatTagNote.Canonical("Remcos (file hosting service)") == "Remcos (file hosting service)", "the other notes are read too");
+            Assert(ThreatTagNote.Canonical("Feodo C2 (Emotet/Dridex/TrickBot)") == "Feodo C2 (Emotet/Dridex/TrickBot)" && ThreatTagNote.Canonical(null) is null,
+                "a tag without a note is left alone");
+            Assert(AiInsightThreats.From(new("available", 1, null, 1,
+                [new("files.example.net", "192.0.2.1", "files.example.net", "sync.exe", 1, 1, 0, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, "domain", "files.example.net", "urlhaus", $"{hosted} (正規サービス — 要パス確認)", "low")]))
+                .Entries[0].ListedAs == $"{hosted} (legitimate service — check the URL path)", "the AI is given the note in one spelling");
+
             var threatFox = "first_seen_utc,ioc_id,ioc_value,ioc_type,threat_type,malware\r\n" +
                 "2026-01-01,1,198.51.100.7:8080,ip:port,botnet_cc,Qakbot\r\n";
             var parsedFox = ThreatFeedDownloader.Parse(threatFox, "threatfox", "threatfox");

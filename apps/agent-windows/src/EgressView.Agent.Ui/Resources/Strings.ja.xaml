@@ -189,6 +189,9 @@
   <system:String x:Key="AnomalyNotWorthALook">インサイトの「今日、普段と違ったこと」は別の判定です。アプリと宛先の組ごと、またはPC全体の24時間分を普段と比べます。ここに出る短時間の送信が、そちらには出ないことがあります。</system:String>
   <system:String x:Key="AnomalyNotMalware">これは通信量の変化としての異常で、マルウェアという判定ではありません。</system:String>
   <system:String x:Key="NoticeDetailsNotRecorded">この通知の詳細は記録されていません。詳細の記録を始めたEgressView Agent 0.1.140より前に送られた通知です。</system:String>
+  <system:String x:Key="ThreatNoteShared">正規サービス — 要パス確認</system:String>
+  <system:String x:Key="ThreatNoteCompromised">改ざんされた正規サイト</system:String>
+  <system:String x:Key="ThreatNoteFileHosting">ファイル共有サービス</system:String>
   <system:String x:Key="MuteOpenFormat">{0} の通知を止める…</system:String>
   <system:String x:Key="MuteTitle">この通知を期限付きで止める</system:String>
   <system:String x:Key="MuteScopeFormat">{0} についての「{1}」の通知だけを止めます。</system:String>

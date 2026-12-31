@@ -127,7 +127,7 @@ public sealed record AiInsightThreats(bool Checked, int HighConfidenceDestinatio
         return new(report.Availability == "available", high, report.Findings.Select(finding => finding.Destination).Distinct().Count() - high,
             [.. report.Findings.OrderByDescending(High).Take(EntryLimit).Select((finding, index) => new Entry(
                 AiInsightContextBuilder.Clip(finding.Application)!, AiInsightContextBuilder.Clip(finding.RequestedName ?? finding.Address)!,
-                AiInsightContextBuilder.Clip(finding.Tag), finding.Confidence, finding.Connections, finding.Bytes, $"m{index + 1}")
+                AiInsightContextBuilder.Clip(ThreatTagNote.Canonical(finding.Tag)), finding.Confidence, finding.Connections, finding.Bytes, $"m{index + 1}")
                 { ConnectionsWithoutBytes = finding.ConnectionsWithoutBytes, Address = finding.Address })])
             { HighConfidence = [.. report.Findings.Where(High)] };
     }

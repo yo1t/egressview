@@ -2085,7 +2085,7 @@ internal static class Entry
             var mutes = new NotificationMutes(directory);
             var now = DateTimeOffset.Now;
             ThreatFinding Match(string app, string name, string address, string confidence) => new($"{name} ({address})", address, name, app, 3, 20_480, 0,
-                now.AddHours(-2), now, "domain", name, confidence == "high" ? "ThreatFox" : "URLhaus", confidence == "high" ? "botnet C2" : "malware hosted on a shared service", confidence);
+                now.AddHours(-2), now, "domain", name, confidence == "high" ? "ThreatFox" : "URLhaus", confidence == "high" ? "botnet C2" : "URLhaus: malware hosted on share.example.net (正規サービス — 要パス確認)", confidence);
             var window = new MainWindow { Mutes = mutes };
             var tab = (TabItem)window.MainTabs.Items[3];
             var page = (ScrollViewer)tab.Content;
@@ -2096,6 +2096,16 @@ internal static class Entry
             ThreatRow High() => new(Match("sync.exe", "files.example.com", "192.0.2.10", "high"));
             ThreatRow Low() => new(Match("chat.exe", "share.example.net", "192.0.2.20", "low"));
             grid.ItemsSource = new[] { High(), Low() };
+            // Why it is listed, in the language of the screen whichever Hub sent it.
+            foreach (var (key, spellings) in new[] { ("ThreatNoteShared", new[] { "正規サービス — 要パス確認", "正規サービス上 — 要パス確認", "legitimate service — check the URL path" }),
+                ("ThreatNoteCompromised", ["改ざんされた正規サイト", "compromised legitimate site"]), ("ThreatNoteFileHosting", ["file hosting service"]) })
+                foreach (var spelling in spellings)
+                {
+                    var finding = Match("chat.exe", "share.example.net", "192.0.2.20", "low") with { Tag = $"URLhaus: malware ({spelling})" };
+                    var expected = $"URLhaus: malware ({LocalizationManager.Text(key)})";
+                    Must(new ThreatRow(finding).Reason == expected && Descendants<TextBlock>(AnomalyDetailView.Explanation(
+                        new(now, "Threat", "EgressView Agent", "-", true, Threats: [finding]))!).Any(text => text.Text == expected), $"The note must be shown as {expected}.");
+                }
             var offer = (ContentControl)window.FindName("ThreatMute")!;
             tab.Content = null;
             page.SetResourceReference(Control.ForegroundProperty, "TextPrimaryBrush");

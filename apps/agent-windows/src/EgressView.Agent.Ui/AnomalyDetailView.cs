@@ -274,7 +274,7 @@ internal static class AnomalyDetailView
         AddFact(facts, LocalizationManager.Text("Process"), finding.Application);
         AddFact(facts, LocalizationManager.Text("MatchedValue"), $"{finding.IndicatorKind.ToUpperInvariant()} · {finding.MatchedValue}");
         AddFact(facts, LocalizationManager.Text("Feed"), finding.Source ?? "—");
-        AddFact(facts, LocalizationManager.Text("Reason"), finding.Tag ?? "—");
+        AddFact(facts, LocalizationManager.Text("Reason"), ThreatRow.ReasonText(finding.Tag) ?? "—");
         AddFact(facts, LocalizationManager.Text("Confidence"), LocalizationManager.Text(finding.Confidence == "high" ? "HighAction" : "LowAction"));
         AddFact(facts, LocalizationManager.Text("Connections"), finding.Connections.ToString("N0", CultureInfo.CurrentCulture));
         AddFact(facts, LocalizationManager.Text("DataVolume"), finding.ConnectionsWithoutBytes == 0 ? FlowRow.FormatBytes(finding.Bytes) :
