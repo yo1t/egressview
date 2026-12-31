@@ -139,6 +139,13 @@ public enum AgentMuteText {
         return L("The %1$lld made on the Hub will be over on this Mac, and the %2$lld made on this Mac will be over on the Hub. Notices come again where they are over. Each stays muted where it was made.", here, onHub)
     }
 
+    /// Said when this Mac sends to a Hub and the two do not share: the Hub does
+    /// the telling then, so muting here alone changes nothing the person sees.
+    static func missesHub(_ subject: NotificationMuteSubject) -> String? {
+        guard subject.kind != .outboundAnomaly else { return nil }
+        return L("While this Mac sends to the Hub, the Hub notifies you of this instead, and its Slack messages are not held back. To hold them back too, turn on \"Keep muted notices the same as on the Hub\" in Settings > Hub.")
+    }
+
     /// Whether the Hub is held back too, for the sheet to say before muting.
     static func reachesHub(_ subject: NotificationMuteSubject) -> String {
         guard NotificationMuteSharing.Key(subject) != nil else { return L("This one is muted on this Mac only.") }
@@ -294,6 +301,7 @@ public struct AgentMutedNoticesPanel: View {
 public struct AgentMuteSheet: View {
     let choices: [AgentMuteChoice]
     let sharesWithHub: Bool
+    let sendsToHub: Bool
     let now: Date
     /// False when there are already as many as are kept.
     let mute: (NotificationMuteSubject, Int, String) -> Bool
@@ -304,11 +312,12 @@ public struct AgentMuteSheet: View {
     @State private var isFull = false
 
     public init(
-        choices: [AgentMuteChoice], sharesWithHub: Bool = false, now: Date = Date(),
+        choices: [AgentMuteChoice], sharesWithHub: Bool = false, sendsToHub: Bool = false, now: Date = Date(),
         mute: @escaping (NotificationMuteSubject, Int, String) -> Bool, close: @escaping () -> Void
     ) {
         self.choices = choices
         self.sharesWithHub = sharesWithHub
+        self.sendsToHub = sendsToHub
         self.now = now
         self.mute = mute
         self.close = close
@@ -365,9 +374,10 @@ public struct AgentMuteSheet: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.accentColor.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
             }
-            if sharesWithHub, let subject = selected?.subject {
-                Text(AgentMuteText.reachesHub(subject)).font(.callout).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+            if let hub = selected?.subject.flatMap({ subject in
+                sharesWithHub ? AgentMuteText.reachesHub(subject) : sendsToHub ? AgentMuteText.missesHub(subject) : nil
+            }) {
+                Text(hub).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             if isFull {
                 Text(L("%lld are muted already, the most there can be. Let one notify again first.", NotificationMuteList.capacity))

@@ -281,6 +281,15 @@ final class AgentUserNotifier: ObservableObject, NotificationMuteHolding {
         if mutes.remove(id: mute.id, now: Date()) { tellHub() }
     }
 
+    /// What the lists of threats and honeypot attempts mute with.
+    var muting: AgentMuting {
+        AgentMuting(
+            mutes: mutes, sendsToHub: AgentDeliveryPreferences().isEnabled,
+            mute: { [weak self] in self?.mute($0, days: $1, note: $2) ?? false },
+            unmute: { [weak self] in self?.unmute($0) }
+        )
+    }
+
     /// Noted at once, so what is done while an answer is on its way is later
     /// than that answer.
     private func tellHub() {

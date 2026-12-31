@@ -26,6 +26,7 @@ struct AgentInsightPanel: View {
     @Binding var scrollTarget: String?
     static let honeypotsID = "honeypots"
     @ObservedObject private var decoyWatch = AgentDecoyWatchModel.shared
+    @ObservedObject private var notifications = AgentUserNotifier.shared
 
     @State private var showsHoneypots = false
     /// The candidate being looked into, over the list.
@@ -626,7 +627,7 @@ struct AgentInsightPanel: View {
         AgentInsightMetrics(
             context: context,
             decoys: decoyWatch.glance(from: context?.periodStart, to: context?.periodEnd),
-            showsDecoys: $showsHoneypots, decoysSeen: { decoyWatch.markSeen($0) }
+            showsDecoys: $showsHoneypots, muting: notifications.muting, decoysSeen: { decoyWatch.markSeen($0) }
         )
         .id(Self.honeypotsID)
     }
