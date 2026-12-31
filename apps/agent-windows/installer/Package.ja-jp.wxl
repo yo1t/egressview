@@ -8,4 +8,5 @@
   <String Id="ServiceDescription" Value="EgressView のために、このPCの外向きの通信を観測します。" />
   <String Id="NamesServiceDescription" Value="EgressView Agent のために、443番ポートへの接続の最初のメッセージから宛先の名前を読み取ります。その設定がオンの間だけ動きます。" />
   <String Id="ShortcutDescription" Value="EgressView Agent を開く" />
+  <String Id="FinishReopens" Value="更新前に EgressView Agent を開いていた場合は、「完了」を押すと開き直します。" />
 </WixLocalization>
