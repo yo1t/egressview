@@ -4289,7 +4289,10 @@ public sealed class ThreatRow(ThreatFinding value)
     public string Application => value.Application;
     public string Connections => value.Connections.ToString("N0");
     public string Feed => value.Source ?? "—";
-    public string Reason => value.Tag ?? $"{value.IndicatorKind}: {value.MatchedValue}";
+    public string Reason => ReasonText(value.Tag) ?? $"{value.IndicatorKind}: {value.MatchedValue}";
+    /// Why it is on the list, with the note in the language of the screen.
+    internal static string? ReasonText(string? tag) =>
+        tag is null ? null : ThreatTagNote.With(tag, note => LocalizationManager.Text($"ThreatNote{note}"));
     public string IndicatorKind => value.IndicatorKind.ToUpperInvariant();
     public string MatchedValue => value.MatchedValue;
     public string DataVolume => value.ConnectionsWithoutBytes == 0 ? FlowRow.FormatBytes(value.Bytes) :

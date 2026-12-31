@@ -189,6 +189,9 @@
   <system:String x:Key="AnomalyNotWorthALook">"What was different today" in Insights is a separate check: it compares each application and destination, and the whole PC over 24 hours, with the usual. A short burst listed here may not appear there.</system:String>
   <system:String x:Key="AnomalyNotMalware">This is a behavioural anomaly, not a malware verdict.</system:String>
   <system:String x:Key="NoticeDetailsNotRecorded">The details were not recorded for this notice. It was sent before EgressView Agent 0.1.140, which began keeping them.</system:String>
+  <system:String x:Key="ThreatNoteShared">legitimate service — check the URL path</system:String>
+  <system:String x:Key="ThreatNoteCompromised">compromised legitimate site</system:String>
+  <system:String x:Key="ThreatNoteFileHosting">file hosting service</system:String>
   <system:String x:Key="MuteOpenFormat">Mute notices about {0}…</system:String>
   <system:String x:Key="MuteTitle">Mute this notice for a time</system:String>
   <system:String x:Key="MuteScopeFormat">Only "{1}" notices about {0} are held back.</system:String>
