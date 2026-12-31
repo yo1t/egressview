@@ -510,6 +510,7 @@
 "%1$lld places, %2$lld%% of traffic placed. The busiest is %3$@. %4$lld countries are retained in local history." = "%1$lld places, %2$lld%% of traffic placed. The busiest is %3$@. %4$lld countries are retained in local history.";
 "Globe" = "Globe";
 "Destination countries" = "Destination countries";
+"Countries" = "Countries";
 "Country view" = "Country view";
 "Show destination countries" = "Show destination countries";
 "This list is local and independent of the selected period." = "This list is local and independent of the selected period.";

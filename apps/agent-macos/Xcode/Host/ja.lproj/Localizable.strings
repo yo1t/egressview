@@ -510,6 +510,7 @@
 "%1$lld places, %2$lld%% of traffic placed. The busiest is %3$@. %4$lld countries are retained in local history." = "%1$lld地点、通信の%2$lld%%を地図に配置しました。最多は%3$@です。ローカル履歴には%4$lldか国が記録されています。";
 "Globe" = "地球儀";
 "Destination countries" = "アクセス先の国";
+"Countries" = "アクセス先の国";
 "Country view" = "国の表示";
 "Show destination countries" = "アクセス先の国を表示";
 "This list is local and independent of the selected period." = "この一覧はローカルに保存され、選択中の期間には左右されません。";

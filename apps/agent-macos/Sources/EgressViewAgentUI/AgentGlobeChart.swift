@@ -31,20 +31,6 @@ public struct AgentGlobeChart: View {
         self.onExpandCountries = onExpandCountries
     }
 
-    private enum CountryView: String, CaseIterable, Identifiable {
-        case globe
-        case destinations
-
-        var id: String { rawValue }
-
-        public var title: String {
-            switch self {
-            case .globe: return L("Globe")
-            case .destinations: return L("Destination countries")
-            }
-        }
-    }
-
     /// How fast the globe turns, if it turns at all.
     ///
     /// A still globe hides half the destinations behind it with no sign that
@@ -74,7 +60,7 @@ public struct AgentGlobeChart: View {
 
     @State private var speed: SpinSpeed = .normal
     @State private var isRunning = true
-    @State private var countryView: CountryView = .globe
+    @State private var countryView: AgentCountryView = .globe
     @AppStorage(AgentGlobeFrameRate.defaultsKey)
     private var frameRateRaw = AgentGlobeFrameRate.defaultValue.rawValue
     @AppStorage(HomeLocation.defaultsKey)
@@ -186,23 +172,7 @@ public struct AgentGlobeChart: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .center, spacing: 12) {
-                    Text(L("Where the traffic went"))
-                        .font(.title3.weight(.semibold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                        .allowsTightening(true)
-                        .layoutPriority(1)
-                    Spacer(minLength: 8)
-                    Picker(L("Country view"), selection: $countryView) {
-                        ForEach(CountryView.allCases) { view in
-                            Text(view.title).tag(view)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(width: 165)
-                }
+                AgentGlobeHeader(countryView: $countryView)
                 legend
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -317,6 +287,64 @@ public struct AgentGlobeChart: View {
         return whole + " " + L("%lld places were reached in the last hour.", model.recentCount)
     }
 
+}
+
+enum AgentCountryView: String, CaseIterable, Identifiable {
+    case globe
+    case destinations
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .globe: return L("Globe")
+        case .destinations: return L("Countries")
+        }
+    }
+}
+
+/// The card's title, and the switch between the globe and the list.
+///
+/// "Destination countries" was wider than the switch and ran out over the
+/// card's edge. The title already says what the countries are, so one word is
+/// enough beside it. Where the title would have to be cut to keep both on one
+/// line, the switch goes under it.
+struct AgentGlobeHeader: View {
+    @Binding var countryView: AgentCountryView
+
+    private var title: some View {
+        Text(L("Where the traffic went"))
+            .font(.title3.weight(.semibold))
+            .lineLimit(1)
+            .allowsTightening(true)
+    }
+
+    private var viewPicker: some View {
+        Picker(L("Country view"), selection: $countryView) {
+            ForEach(AgentCountryView.allCases) { view in
+                Text(view.title).tag(view)
+            }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        // What the Japanese words need, the longer of the two languages.
+        .frame(width: 170)
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 12) {
+                title
+                Spacer(minLength: 8)
+                viewPicker
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                title.minimumScaleFactor(0.75)
+                viewPicker
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
 }
 
 private struct AgentGlobeNativeView: NSViewRepresentable {

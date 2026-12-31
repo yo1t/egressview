@@ -52,7 +52,7 @@ describe('macOS Agent all-time country history', () => {
 
   it('switches from the globe to a local all-time destination-country list', () => {
     assert.match(globe, /case destinations/);
-    assert.match(globe, /L\("Destination countries"\)/);
+    assert.match(globe, /L\("Countries"\)/);
     assert.match(globe, /countryView = \.destinations/);
     assert.match(globe, /AgentCountryHistoryList\(rows: model\.countryHistory\)/);
     // The card itself moved into its own file when the expanded atlas started
