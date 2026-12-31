@@ -12,6 +12,7 @@
 
 const { McpServer } = require('@modelcontextprotocol/server');
 const { z } = require('zod');
+const { canonicalThreatTag } = require('./threat-tag');
 const { permissionForMcpTool } = require('./permission-matrix');
 
 // ─── Period helpers ───────────────────────────────────────────────────────────
@@ -83,7 +84,7 @@ function alertFromLogRow(r) {
     proto:      r.proto || null,
     feed:       r.threatSource || null,
     confidence: r.threatConfidence || null,
-    detail:     r.threatTag || null,
+    detail:     canonicalThreatTag(r.threatTag) || null,
     slackSent:  r.slackSent === 1,
   };
 }

@@ -127,7 +127,7 @@ struct AgentThreatPanel: View {
                 }
                 .width(min: 130, ideal: 180)
                 TableColumn(L("Why")) { finding in
-                    Text(finding.match.indicator.tag ?? L("Listed"))
+                    Text(AgentThreatText.reason(finding.match.indicator.tag))
                         .help(Self.tooltip(for: finding))
                 }
                 .width(min: 130, ideal: 190)
@@ -225,7 +225,7 @@ struct AgentThreatPanel: View {
                 field(L("What was on the list"), finding.match.matchedValue)
                 field(L("Kind of indicator"), Self.kindName(finding.match.indicator.kind))
                 field(L("Feed"), finding.match.indicator.source ?? L("Unknown"))
-                field(L("Why"), finding.match.indicator.tag ?? L("Listed"))
+                field(L("Why"), AgentThreatText.reason(finding.match.indicator.tag))
                 field(L("Connections"), finding.candidate.sessionCount.formatted())
                 field(L("Data volume"), Self.volume(finding.candidate))
                 field(L("First seen"), Self.stamp(finding.candidate.firstObservedAt))
@@ -256,7 +256,7 @@ struct AgentThreatPanel: View {
             lines.append(L("The real destination is hidden"))
         }
         lines.append(L("On the list: %@", finding.match.matchedValue))
-        lines.append(finding.match.indicator.tag ?? L("Listed"))
+        lines.append(AgentThreatText.reason(finding.match.indicator.tag))
         lines.append(L("%1$@ · %2$lld connections · %3$@",
                        finding.candidate.processName,
                        finding.candidate.sessionCount,
@@ -351,7 +351,7 @@ struct AgentNotificationDetailView: View {
                         row(L("What was on the list"), threat.matchedValue)
                         row(L("Kind of indicator"), Self.kindName(threat.indicatorKind))
                         row(L("Feed"), threat.feed ?? L("Unknown"))
-                        row(L("Why"), threat.reason ?? L("Listed"))
+                        row(L("Why"), AgentThreatText.reason(threat.reason))
                         row(L("Confidence"), threat.confidence == ThreatIndicator.Confidence.high.rawValue
                             ? L("Match worth acting on") : L("Low confidence match"))
                         row(L("Connections"), threat.connections.formatted())

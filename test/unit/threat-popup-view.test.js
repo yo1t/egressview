@@ -13,7 +13,8 @@ function stripEsModule(source) {
     .replace(/^export\s+\{[^}]*\};?\s*$/gm, '');
 }
 
-const threatPopupJs = stripEsModule(fs.readFileSync(
+const threatPopupJs = stripEsModule(fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'threat-tag.js'), 'utf8'))
+  + stripEsModule(fs.readFileSync(
   path.join(__dirname, '..', '..', 'public', 'js', 'threat-popup.js'),
   'utf8'
 ));

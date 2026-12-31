@@ -57,6 +57,7 @@ const APP_SCRIPT_FILES = [
   'stats-map.js',
   'stats-globe-gl.js',
   'threat-popup.js',
+  'threat-tag.js',
   'beacon.js',
   'devices.js',
   'vuln-watch-status.js',

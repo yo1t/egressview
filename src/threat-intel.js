@@ -8,6 +8,7 @@ let _offline = null;
 function setOfflinePolicy(policy) { _offline = policy; }
 
 const axios = require('axios');
+const { withNote, canonicalThreatTag } = require('./threat-tag');
 const { downloadCompressedList } = require('./threat-feed-download');
 const crypto = require('crypto');
 const { Worker } = require('node:worker_threads');
@@ -226,6 +227,8 @@ function loadFromDisk() {
     for (const row of rows) {
       let meta = {};
       try { meta = JSON.parse(row.meta) || {}; } catch { meta = {}; }
+      // A list cached before 2026-12-31 holds its notes in Japanese.
+      if (meta.tag) meta.tag = canonicalThreatTag(meta.tag);
       if (row.kind === 'ip' || row.kind === 'domain') {
         if (!feedEntries.has(row.source)) feedEntries.set(row.source, { ips: new Map(), domains: new Map() });
         const listed = feedEntries.get(row.source);
@@ -380,11 +383,10 @@ function parseThreatFox(text) {
       // report ThreatFox itself rates below 75: worth a warning, not the same
       // alarm as a C2 server.
       const low = compromised || sharedHosting || (Number.isFinite(level) && level < 75);
-      const note = compromised ? ' (改ざんされた正規サイト)'
-        : sharedHosting ? ` (正規サービス上 — 要パス確認)` : '';
+      const note = compromised ? 'compromised' : sharedHosting ? 'shared' : null;
       const entry = {
         source: 'threatfox',
-        tag: `ThreatFox: ${name}${note}`,
+        tag: withNote(`ThreatFox: ${name}`, note),
         confidence: low ? 'low' : 'high',
       };
       if (iocType === 'url') entry.url = iocRaw;
@@ -446,7 +448,7 @@ function parseUrlhaus(text) {
       const isLowConf = LOW_CONFIDENCE_DOMAINS.has(host) || LOW_CONFIDENCE_DOMAINS.has(parentDomain);
       const confidence = isLowConf ? 'low' : 'high';
       const tag = isLowConf
-        ? `URLhaus: malware hosted on ${host} (正規サービス — 要パス確認)`
+        ? withNote(`URLhaus: malware hosted on ${host}`, 'shared')
         : 'URLhaus: malware distribution';
       const type = /^\d+\.\d+\.\d+\.\d+$/.test(host) ? 'ip' : 'domain';
       const key = `${type}:${host}`;

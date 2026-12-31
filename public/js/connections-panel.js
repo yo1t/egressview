@@ -1,5 +1,6 @@
 // ─── Connections panel ────────────────────────────────────────────────────────
 import { t } from './i18n.js?v=__ASSET_VERSION__';
+import { threatTagText } from './threat-tag.js?v=__ASSET_VERSION__';
 
 let allConnections = [];
 let serverTimeOffset = 0; // diff between client and server clocks (ms)
@@ -108,7 +109,7 @@ function createConnectionPanelRow(connection) {
   if (connection.threat) {
     row.appendChild(connTextElement('span', '🚨', {
       className: 'conn-threat',
-      title: connection.threat.tag,
+      title: threatTagText(connection.threat.tag),
     }));
   }
   const host = document.createElement('span');

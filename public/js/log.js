@@ -5,6 +5,7 @@ import { getTimeRange, setFetching, setServerTimeOffset } from './connections-pa
 import { logMode, switchView } from './view-tabs.js?v=__ASSET_VERSION__';
 import { selectedMac, selectedIp, updateSideHighlight, clearSelection, setSelection, showToast } from './graph.js?v=__ASSET_VERSION__';
 import { apiFetch } from './auth-socket.js?v=__ASSET_VERSION__';
+import { threatTagText } from './threat-tag.js?v=__ASSET_VERSION__';
 import { showThreatDetail } from './threat-popup.js?v=__ASSET_VERSION__';
 import { appendDisplayScope } from './display-scope.js?v=__ASSET_VERSION__';
 
@@ -206,7 +207,7 @@ function appendLogCell(row, text, options = {}) {
 
 function getLogCellValue(c, col) {
   switch (col) {
-    case 'threatTag': return c.threat ? c.threat.tag : '';
+    case 'threatTag': return c.threat ? threatTagText(c.threat.tag) : '';
     case 'src': {
       const dns  = c.srcDnsName  ? c.srcDnsName.split('.')[0]             : null;
       const mdns = c.srcMdnsName ? c.srcMdnsName.replace(/\.local$/, '') : null;
@@ -496,10 +497,11 @@ function createThreatCell(connection, isLowConfidence) {
   const badgeKey = isLowConfidence ? 'warn' : 'danger';
   cell.appendChild(createTextElement('span', t(`log.badge.${badgeKey}`), { className: badgeClass }));
 
+  const tagText = threatTagText(threat.tag);
   const title = isLowConfidence
-    ? threat.tag + (threat.url ? `\nURL: ${threat.url}` : '')
-    : `${threat.tag} [${threat.matchType}: ${threat.matchValue}]${threat.url ? `\nURL: ${threat.url}` : ''}`;
-  cell.appendChild(createTextElement('span', threat.tag, {
+    ? tagText + (threat.url ? `\nURL: ${threat.url}` : '')
+    : `${tagText} [${threat.matchType}: ${threat.matchValue}]${threat.url ? `\nURL: ${threat.url}` : ''}`;
+  cell.appendChild(createTextElement('span', tagText, {
     className: `log-threat-tag${isLowConfidence ? ' log-threat-low' : ''}`,
     title,
   }));

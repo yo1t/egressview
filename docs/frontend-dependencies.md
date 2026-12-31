@@ -35,7 +35,7 @@ entry point; imports determine evaluation order and cache-busted asset URLs.
 12. `view-tabs.js`
 13. `log.js`
 14. `beacon.js`
-15. `threat-popup.js`
+15. `threat-popup.js`, `threat-tag.js`
 16. `devices.js`
 17. `notif-log.js`
    - `vuln-watch-status.js` — the vulnerability watch status shown above the

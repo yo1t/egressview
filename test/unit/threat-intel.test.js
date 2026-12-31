@@ -107,7 +107,7 @@ describe('parseThreatFox: keyed recent.csv (2026-10-22 onward)', () => {
     const entries = parseThreatFox(csv);
     assert.deepEqual(entries.find(e => e.domain === 'b0iyqov228.workers.dev'), {
       domain: 'b0iyqov228.workers.dev', source: 'threatfox',
-      tag: 'ThreatFox: php.shin_webshell (改ざんされた正規サイト)', confidence: 'low',
+      tag: 'ThreatFox: php.shin_webshell (compromised legitimate site)', confidence: 'low',
     });
     // A url whose host is an IPv4 address is matched as that address.
     assert.deepEqual(entries.find(e => e.ip === '198.51.100.9'), {
@@ -133,7 +133,7 @@ describe('parseThreatFox: keyed recent.csv (2026-10-22 onward)', () => {
     assert.equal(byHost['evil-payload.example.net'].confidence, 'high');
     assert.equal(byHost['evil-payload.example.net'].url, 'https://Evil-Payload.example.net/a/b.exe');
     assert.equal(byHost['raw.githubusercontent.com'].confidence, 'low');
-    assert.match(byHost['raw.githubusercontent.com'].tag, /正規サービス上/);
+    assert.match(byHost['raw.githubusercontent.com'].tag, /\(legitimate service — check the URL path\)$/);
     assert.equal(byHost['c2.example.org'].confidence, 'low', 'ThreatFox rated it 50');
   });
 });

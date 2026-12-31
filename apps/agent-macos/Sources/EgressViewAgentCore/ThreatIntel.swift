@@ -39,7 +39,7 @@ public struct ThreatIndicator: Equatable, Sendable {
         self.value = value
         self.confidence = confidence
         self.source = source
-        self.tag = tag
+        self.tag = tag.map(ThreatTagNote.canonical)
     }
 }
 

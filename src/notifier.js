@@ -4,6 +4,7 @@ const logger = require('./logger');
 const https = require('https');
 const vulnMessages = require('./vuln-messages');
 const { SERVICE_NAMES } = require('./relay-service-detector');
+const { threatTagIn, canonicalThreatTag } = require('./threat-tag');
 const { subjectOfEntry, newsKey } = require('./notification-mutes');
 
 let _enabled = false;
@@ -105,7 +106,8 @@ let _threatHistoryLoader = null;
 let _lowConfidenceRestored = false;
 
 function lowConfidenceKey({ src, source, tag }) {
-  return `${src || ''}|${source || ''}|${tag || ''}`;
+  // Rows logged before the note was English are the same listing.
+  return `${src || ''}|${source || ''}|${canonicalThreatTag(tag) || ''}`;
 }
 
 /**
@@ -246,11 +248,12 @@ const _MSG = {
 };
 
 function _buildMessage(entry, lang) {
-  const L = _MSG[lang || _language] || _MSG.ja;
+  const language = _MSG[lang || _language] ? lang || _language : 'ja';
+  const L = _MSG[language];
   const src = entry.srcMdnsName || entry.srcDnsName || entry.src;
   const dst = entry.dstHost !== entry.dst ? `${entry.dstHost} (${entry.dst})` : entry.dst;
   const geo = [entry.city, entry.country, entry.org].filter(Boolean).join(' / ');
-  const tag = entry.threat?.tag || '';
+  const tag = threatTagIn(language, entry.threat?.tag) || '';
   const feed = entry.threat?.source || '';
 
   return [
