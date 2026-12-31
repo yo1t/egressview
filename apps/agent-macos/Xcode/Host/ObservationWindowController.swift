@@ -347,12 +347,7 @@ struct AgentMainView: View {
     private var notificationHistoryView: some View {
         TimelineView(.everyMinute) { _ in notificationHistory(now: Date()) }
             .sheet(item: $mutingEntry) { entry in
-                AgentMuteSheet(
-                    choices: entry.muteChoices(notifications.mutes, now: Date()),
-                    sharesWithHub: notifications.mutes.sharing.isEnabled,
-                    mute: { notifications.mute($0, days: $1, note: $2) },
-                    close: { mutingEntry = nil }
-                )
+                notifications.muting.sheet(entry.muteChoices(notifications.mutes, now: Date())) { mutingEntry = nil }
             }
     }
 
@@ -377,7 +372,7 @@ struct AgentMainView: View {
                         L("Muted notices"),
                         value: "\(muted.count)",
                         detail: muted.first.map { L("Next to end: %@", AgentMuteText.moment($0.expiresAt)) }
-                            ?? L("You can mute one from its row below: Threat, Outbound anomaly or Honeypots"),
+                            ?? L("You can mute one from its row below, from a match in the Threats tab, or from the Honeypots card on Insights"),
                         tint: .gray
                     )
                     notificationSummaryCard(

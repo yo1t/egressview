@@ -1365,7 +1365,11 @@
 "%@ in these 15 minutes" = "この15分間に %@";
 "On %1$@ · %2$lld connections" = "%1$@に掲載・接続%2$lld回";
 "Muted, so it was not sent to macOS" = "止めている間なので、macOSには送っていません";
-"You can mute one from its row below: Threat, Outbound anomaly or Honeypots" = "下の履歴の行から止められます（脅威・外向き通信の異常・おとりポート）";
+"Muted until %@" = "%@まで止めています";
+"Notices" = "通知";
+"This Mac does not notify about low confidence matches" = "確度が低い一致は、このMacでは通知しません";
+"While this Mac sends to the Hub, the Hub notifies you of this instead, and its Slack messages are not held back. To hold them back too, turn on \"Keep muted notices the same as on the Hub\" in Settings > Hub." = "このMacがHubへ送っている間は、代わりにHubが知らせます。HubのSlackは止まりません。一緒に止めるには、設定の「Hub」で「止めた通知をHubとそろえる」をオンにしてください。";
+"You can mute one from its row below, from a match in the Threats tab, or from the Honeypots card on Insights" = "下の履歴の行、「脅威」タブの一致の詳細、インサイトの「おとりポート」から止められます";
 "Newest first · up to %lld local entries, %lld of them threat-information updates" = "新しい順・ローカルに最大%lld件（脅威情報は%lld件まで）";
 "Cannot be muted: the traffic was spread over many destinations" = "多くの宛先へ分散した送信は止められません";
 "Cannot be muted: this notice did not record which application and destination it was about" = "アプリと宛先の組が記録されていないため、止められません";

@@ -9,15 +9,17 @@ public struct AgentInsightMetrics: View {
     let context: AgentLocalInsightContext?
     let decoys: AgentDecoyGlance
     let decoysSeen: ([DecoyAttempt]) -> Void
+    let muting: AgentMuting?
     @Binding var showsDecoys: Bool
 
     public init(
         context: AgentLocalInsightContext?, decoys: AgentDecoyGlance, showsDecoys: Binding<Bool>,
-        decoysSeen: @escaping ([DecoyAttempt]) -> Void
+        muting: AgentMuting? = nil, decoysSeen: @escaping ([DecoyAttempt]) -> Void
     ) {
         self.context = context
         self.decoys = decoys
         self.decoysSeen = decoysSeen
+        self.muting = muting
         _showsDecoys = showsDecoys
     }
 
@@ -44,7 +46,7 @@ public struct AgentInsightMetrics: View {
                     note: L("%lld connections not measured", context.current.connectionsWithoutBytes)
                 )
             }
-            AgentDecoyCard(glance: decoys, isOpen: $showsDecoys, onSeen: decoysSeen)
+            AgentDecoyCard(glance: decoys, isOpen: $showsDecoys, muting: muting, onSeen: decoysSeen)
         }
     }
 

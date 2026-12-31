@@ -122,13 +122,22 @@ describe('macOS Agent notifications', () => {
     assert.match(hold, /heldByMute: true/);
     assert.doesNotMatch(hold, /limiter/);
     assert.match(mainWindow, /AgentMutedNoticesPanel\(/);
-    assert.match(mainWindow, /AgentMuteSheet\(/);
+    assert.match(mainWindow, /\.sheet\(item: \$mutingEntry\)[\s\S]{0,120}notifications\.muting\.sheet\(/);
   });
 
   it('says how to mute, and why a row of a mutable kind has no button', () => {
     assert.match(mainWindow, /You can mute one from its row below/);
     assert.match(mainWindow, /if let obstacle = entry\.muteObstacle/);
     assert.match(notifier, /AgentNotificationHistoryPolicy\.kept\(history, kind: \\\.kind\)/);
+  });
+
+  // While the Hub does the telling, neither kind reaches this Mac's history.
+  it('offers muting where the Hub leaves nothing in the history', () => {
+    const host = (file) => fs.readFileSync(path.join(root, 'apps/agent-macos/Xcode/Host', file), 'utf8');
+    const threats = host('AgentThreatPanel.swift');
+    assert.match(threats, /\.sheet\(item: \$asking\)/);
+    assert.match(threats, /AgentMuteOffer\([\s\S]*?isTold: finding\.confidence == \.high/);
+    assert.match(host('AgentInsightPanel.swift'), /AgentInsightMetrics\([\s\S]*?muting: notifications\.muting/);
   });
 
   it('uses macOS notifications without adding a remote notification credential', () => {

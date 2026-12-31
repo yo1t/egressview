@@ -340,6 +340,10 @@ public struct AgentDecoyDetail: View {
     /// The card on the Insights tab lists more, and says what it left out and
     /// what of it goes along with a question to AI.
     var onInsights = false
+    /// Offered on the card only: a popover of the pointer closes on the way to
+    /// a button.
+    var muting: AgentMuting?
+    var askToMute: (AgentMuteChoice) -> Void = { _ in }
 
     public init(
         state: DecoyWatchState, attempts: [DecoyAttempt], unseen: [DecoyAttempt] = [],
@@ -351,9 +355,14 @@ public struct AgentDecoyDetail: View {
         self.internet = internet
     }
 
-    init(onInsights glance: AgentDecoyGlance) {
+    init(
+        onInsights glance: AgentDecoyGlance, muting: AgentMuting? = nil,
+        askToMute: @escaping (AgentMuteChoice) -> Void = { _ in }
+    ) {
         self.init(state: glance.state, attempts: glance.attempts, unseen: glance.unseen, internet: glance.internet)
         onInsights = true
+        self.muting = muting
+        self.askToMute = askToMute
     }
 
     /// Every unseen attempt is listed, however many: opening this is what
@@ -399,6 +408,11 @@ public struct AgentDecoyDetail: View {
             }
             if !attempts.isEmpty {
                 note(L("An attempt does not mean anything was broken into. Apps that look for devices on the network can cause one too."))
+            }
+            // Off, nothing is notified, so there is nothing to mute.
+            if let muting, state != .switchedOff, !listed.isEmpty {
+                Divider()
+                AgentDecoyMuteOffers(attempts: listed, muting: muting, ask: askToMute)
             }
             if onInsights {
                 note(L("The attempts from your LAN in the period go along with a question to AI. The counts from the internet do not."))
@@ -476,8 +490,12 @@ struct AgentDecoyCard: View {
     static let newest = 2
     let glance: AgentDecoyGlance
     @Binding var isOpen: Bool
+    var muting: AgentMuting?
     let onSeen: ([DecoyAttempt]) -> Void
     @State private var isHovered = false
+    /// The device being asked about, in the popover in place of the list. A
+    /// sheet over a popover would close it.
+    @State private var asking: AgentMuteChoice?
     /// The unseen ones when it was opened. One that comes in while it is open
     /// stays unseen.
     @State private var reading: [DecoyAttempt] = []
@@ -532,16 +550,21 @@ struct AgentDecoyCard: View {
             } else {
                 onSeen(reading)
                 reading = []
+                asking = nil
             }
         }
         .popover(isPresented: $isOpen, arrowEdge: .bottom) {
-            // As tall as what it says, and scrolling only past that.
-            ScrollView {
-                AgentDecoyDetail(onInsights: glance).padding(16)
+            if let muting, let asking {
+                muting.sheet([asking]) { self.asking = nil }
+            } else {
+                // As tall as what it says, and scrolling only past that.
+                ScrollView {
+                    AgentDecoyDetail(onInsights: glance, muting: muting, askToMute: { asking = $0 }).padding(16)
+                }
+                .frame(width: 440)
+                .frame(maxHeight: 560)
+                .fixedSize(horizontal: false, vertical: true)
             }
-            .frame(width: 420)
-            .frame(maxHeight: 560)
-            .fixedSize(horizontal: false, vertical: true)
         }
     }
 

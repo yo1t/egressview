@@ -16,6 +16,10 @@ struct AgentThreatPanel: View {
     let report: ThreatReport
     let scale: TimeScale
     @State private var selection: ThreatFinding.ID?
+    /// Apart from the selection, so a new reading of the table takes nothing
+    /// away from what is being typed.
+    @State private var asking: AgentMuteChoice?
+    @ObservedObject private var notifications = AgentUserNotifier.shared
 
     static func reason(_ availability: ThreatIntelAvailability) -> String {
         switch availability {
@@ -48,6 +52,9 @@ struct AgentThreatPanel: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .agentSection()
+        .sheet(item: $asking) { choice in
+            notifications.muting.sheet([choice]) { asking = nil }
+        }
     }
 
     private var header: some View {
@@ -189,10 +196,18 @@ struct AgentThreatPanel: View {
 
     private func detailBody(_ finding: ThreatFinding) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(finding.candidate.hostname ?? finding.candidate.address)
-                .font(.title3.weight(.semibold))
-                .monospaced()
-                .textSelection(.enabled)
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(finding.candidate.hostname ?? finding.candidate.address)
+                    .font(.title3.weight(.semibold))
+                    .monospaced()
+                    .textSelection(.enabled)
+                Spacer(minLength: 0)
+                AgentMuteOffer(
+                    .threat(finding, mutes: notifications.mutes, now: Date()), muting: notifications.muting,
+                    isTold: finding.confidence == .high
+                ) { asking = $0 }
+                .fixedSize()
+            }
             AgentHiddenDestinationNote(finding.candidate.hostname)
 
             LazyVGrid(

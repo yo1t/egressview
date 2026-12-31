@@ -1365,7 +1365,11 @@
 "%@ in these 15 minutes" = "%@ in these 15 minutes";
 "On %1$@ · %2$lld connections" = "On %1$@ · %2$lld connections";
 "Muted, so it was not sent to macOS" = "Muted, so it was not sent to macOS";
-"You can mute one from its row below: Threat, Outbound anomaly or Honeypots" = "You can mute one from its row below: Threat, Outbound anomaly or Honeypots";
+"Muted until %@" = "Muted until %@";
+"Notices" = "Notices";
+"This Mac does not notify about low confidence matches" = "This Mac does not notify about low confidence matches";
+"While this Mac sends to the Hub, the Hub notifies you of this instead, and its Slack messages are not held back. To hold them back too, turn on \"Keep muted notices the same as on the Hub\" in Settings > Hub." = "While this Mac sends to the Hub, the Hub notifies you of this instead, and its Slack messages are not held back. To hold them back too, turn on \"Keep muted notices the same as on the Hub\" in Settings > Hub.";
+"You can mute one from its row below, from a match in the Threats tab, or from the Honeypots card on Insights" = "You can mute one from its row below, from a match in the Threats tab, or from the Honeypots card on Insights";
 "Newest first · up to %lld local entries, %lld of them threat-information updates" = "Newest first · up to %lld local entries, %lld of them threat-information updates";
 "Cannot be muted: the traffic was spread over many destinations" = "Cannot be muted: the traffic was spread over many destinations";
 "Cannot be muted: this notice did not record which application and destination it was about" = "Cannot be muted: this notice did not record which application and destination it was about";
