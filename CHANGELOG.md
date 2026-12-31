@@ -36,6 +36,15 @@ signed in from a place not used in the last 30 days. It is on from the start,
 and the last one can be turned off alone. See
 [Notices about sign-ins worth a look](docs/authentication.md#notices-about-sign-ins-worth-a-look).
 
+### Security
+
+- **ws 8.23.4** (GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr, GHSA-8862-65x6-997w,
+  GHSA-25qv-j4h4-x525, high): crafted WebSocket traffic could exhaust memory,
+  stop the process or keep it busy. The Hub uses ws, through Socket.IO, for the
+  real-time connection to its web page.
+- **hono 4.13.26** (GHSA-fchq-xxfc-3c5m, low, through the MCP SDK): affects only
+  its AWS Lambda adapters.
+
 ## [2.2.2] - 2026-12-13
 
 **EgressView 2.2.2 = Hub 1.12.2.** Agents unchanged (Agent for Mac 0.5.152,
