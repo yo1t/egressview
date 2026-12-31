@@ -327,8 +327,9 @@ struct AgentGlobeHeader: View {
         }
         .pickerStyle(.segmented)
         .labelsHidden()
-        // What the Japanese words need, the longer of the two languages.
-        .frame(width: 170)
+        // What the Japanese words need, the longer of the two languages, on
+        // macOS before 26 too, which draws them a little wider.
+        .frame(width: 180)
     }
 
     var body: some View {

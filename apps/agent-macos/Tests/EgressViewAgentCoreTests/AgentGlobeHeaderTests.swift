@@ -46,7 +46,9 @@ final class AgentGlobeHeaderTests: XCTestCase {
                 host.frame = NSRect(origin: .zero, size: NSSize(width: width, height: host.fittingSize.height))
                 host.layoutSubtreeIfNeeded()
                 let control = try XCTUnwrap(segmentedControl(in: host))
-                let place = control.convert(control.bounds, to: host)
+                // What is drawn: before macOS 26 the frame is 2 points wider on each side.
+                let drawn = control.alignmentRect(forFrame: control.frame)
+                let place = try XCTUnwrap(control.superview).convert(drawn, to: host)
                 let words = try room(for: control)
                 let here = "\(language.rawValue) \(width): \(place), words take \(words)"
                 XCTAssertGreaterThan(words, 100, here)
