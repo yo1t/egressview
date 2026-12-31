@@ -472,6 +472,7 @@ internal static class Entry
             VerifyAwsSettingsFollowTheSignIn();
             VerifyAiPickers(output);
             VerifyLogKeepsItsRows();
+            VerifyNotificationHistoryIsNotRedrawn();
             VerifyFindingCardOpens();
             VerifyChangeTicker();
             VerifyInvestigationGoesBack();
@@ -2695,6 +2696,98 @@ internal static class Entry
             }
         }
         finally { AgentSettings.Substitute = null; }
+    }
+
+    /// The notification history draws what changed, a few rows at a time, and
+    /// nothing on a visit that finds it as it was. Redrawing a hundred notices
+    /// on every visit held the window for more than a second.
+    private static void VerifyNotificationHistoryIsNotRedrawn()
+    {
+        var window = new MainWindow();
+        var page = (FrameworkElement)window.Content;
+        window.Content = null;
+        var list = (ItemsControl)window.FindName("NotificationList")!;
+        void Settle()
+        {
+            page.Measure(new Size(1300, 850));
+            page.Arrange(new Rect(0, 0, 1300, 850));
+            page.UpdateLayout();
+        }
+        void Idle() { page.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle); Settle(); }
+        static void Must(bool holds, string otherwise) { if (!holds) throw new InvalidOperationException(otherwise); }
+        var at = DateTimeOffset.Now;
+        NotificationHistoryEntry Entry(int index) => new(at.AddMinutes(-index), index % 2 == 0 ? "OutboundAnomaly" : "HubDelivery", "EgressView Agent", $"{index}", true);
+        var history = Enumerable.Range(0, 100).Select(Entry).ToList();
+        IReadOnlyList<NotificationMute> mutes = [];
+        var rows = new NotificationRows(list, () => window.MainTabs.SelectedIndex == 4, entry => new(entry));
+        void Show(NotificationHistoryEntry? open = null) { rows.Show(history, mutes, open); Settle(); }
+        NotificationRow[] Drawn() => [.. list.Items.Cast<NotificationRow>()];
+        void Complete(string when) => Must(Drawn().Select(row => row.Entry).SequenceEqual(history, ReferenceEqualityComparer.Instance), $"The notification history is not whole and in order {when}.");
+        Expander Detail(int index)
+        {
+            var container = (ContentPresenter)list.ItemContainerGenerator.ContainerFromIndex(index);
+            return (Expander)container.ContentTemplate.FindName("NoticeDetail", container);
+        }
+
+        window.MainTabs.SelectedIndex = 0;
+        Settle();
+        Show();
+        Must(list.Items.Count == 0, "The notification history was drawn behind another tab.");
+        window.MainTabs.SelectedIndex = 4;
+        Show();
+        Must(list.Items.Count == NotificationRows.AtOnce, $"{list.Items.Count} notices were drawn before the window could answer.");
+        // Left before the rest was drawn, and come back to.
+        window.MainTabs.SelectedIndex = 0;
+        Idle();
+        Must(list.Items.Count == NotificationRows.AtOnce, "The notification history went on being drawn behind another tab.");
+        window.MainTabs.SelectedIndex = 4;
+        Show();
+        Idle();
+        Complete("when it is drawn in parts");
+
+        var before = Drawn();
+        Detail(2).IsExpanded = true;
+        Must(Detail(2).Content is not null, "An opened notice has no breakdown.");
+        window.MainTabs.SelectedIndex = 0;
+        Settle();
+        window.MainTabs.SelectedIndex = 4;
+        Show();
+        Must(Drawn().SequenceEqual(before) && Detail(2).IsExpanded, "The notification history was drawn again although nothing had changed.");
+
+        // A new notice, the newest one counted up, and the oldest gone.
+        history[0] = history[0] with { Repeats = 2 };
+        history.Insert(0, Entry(-1));
+        history.RemoveAt(history.Count - 1);
+        Show();
+        Complete("after a new notice");
+        Must(Drawn().Except(before).Count() == 2, "More than what changed was drawn again.");
+
+        // An open breakdown says whether it is muted, so it is made again.
+        before = Drawn();
+        mutes = [new("m", new("OutboundAnomaly", "app.exe", "example.com"), "", at, at.AddDays(1))];
+        Show();
+        Complete("after a mute");
+        Must(Drawn().Except(before).Count() == 1 && Drawn()[3].OpensExpanded && Detail(3).IsExpanded, "A mute must redraw the open notice, and leave it open.");
+
+        // Pressing a notice on the desktop opens its breakdown, far down too.
+        before = Drawn();
+        Show(history[61]);
+        Complete("after opening a notice");
+        Must(Detail(61).IsExpanded && Drawn().Except(before).Count() == 1, "The notice that was pressed is not open.");
+        list.ItemsSource = null;
+        rows = new(list, () => true, entry => new(entry));
+        Show(history[61]);
+        Must(list.Items.Count == 62 && Detail(61).IsExpanded, "The notice that was pressed is not there at once.");
+        Idle();
+        Complete("after starting with an open notice");
+
+        // What the pointer shows is made when it does.
+        var card = Descendants<Border>(list).First(border => border.Name == "NoticeCard");
+        var tip = (System.Windows.Controls.ToolTip)card.ToolTip;
+        Must(tip.Content is null, "What the pointer shows was made before it was asked for.");
+        typeof(MainWindow).GetMethod("NoticeCard_ToolTipOpening", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(window, [card, null]);
+        Must(tip.Content is FrameworkElement, "Resting the pointer on a notice shows nothing.");
+        Console.WriteLine($"notification history: {list.Items.Count} rows, {NotificationRows.AtOnce} at once");
     }
 
     /// The connection log stays readable under the chart of the busiest apps:

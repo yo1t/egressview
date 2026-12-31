@@ -36,7 +36,7 @@ describe('Windows Agent cards and notices explain themselves', () => {
   it('the outbound-anomaly card and each notice open a detail after half a second', () => {
     assert.match(windowCode, /AnomalyDetailView\.Attach\(OutboundAnomalyCard,/);
     assert.match(detailView, /OpenDelayMilliseconds = 500;/);
-    assert.ok(windowXaml.includes('ToolTip="{Binding Detail}" ToolTipService.InitialShowDelay="500"'));
+    assert.ok(windowXaml.includes('ToolTip="{Binding Detail}" ToolTipOpening="NoticeCard_ToolTipOpening" ToolTipService.InitialShowDelay="500"'));
   });
 
   it('the history keeps an anomaly notice\'s breakdown, and older entries still read', () => {
