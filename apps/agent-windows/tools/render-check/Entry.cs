@@ -636,6 +636,7 @@ internal static class Entry
             logTab.Content = null;
             logPage.SetValue(System.Windows.Documents.TextElement.ForegroundProperty, application.Resources["TextPrimaryBrush"]);
             Save(logPage, width, height, Path.Combine(output, $"connection-log-{width}x{height}{(culture == "ja-JP" ? "" : $"-{culture}")}.png"));
+            VerifyPartsAreNamed(logPage, "chrome → 203.0.113.9", LocalizationManager.Text("AppTrafficTitle"), LocalizationManager.Text("AppTrafficMeasure"));
             // A selected row says how its name was learned, in every way there is.
             var origin = (TextBlock)logWindow.FindName("LogNameOrigin")!;
             if (origin.Visibility != Visibility.Collapsed) throw new InvalidOperationException("The log speaks of a name before a row is selected.");
@@ -704,6 +705,7 @@ internal static class Entry
             threatPage.SetResourceReference(Control.ForegroundProperty, "TextPrimaryBrush");
             threatPage.SetResourceReference(Control.BackgroundProperty, "AppBackgroundBrush");
             Save(threatPage, width, height, Path.Combine(output, $"threats-{width}x{height}.png"));
+            VerifyPartsAreNamed(threatPage, $"{LocalizationManager.Text("LowAction")}: chrome → api.github.com");
             {
                 // Whole values in the table, not only in the details below it.
                 var grid = (DataGrid)threatWindow.FindName("ThreatGrid")!;
@@ -809,6 +811,10 @@ internal static class Entry
             }
             panel.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty, "AppBackgroundBrush");
             Save(panel, 620, 170, Path.Combine(output, "ai-answer-bold.png"));
+            var message = new AiMessageRow(new AiConversationMessage(Guid.NewGuid(), conversation, "assistant", "OK", asked, "Bedrock", "m"));
+            var messages = new ItemsControl { Focusable = false, ItemsSource = new[] { message } };
+            Save(messages, 620, 60, Path.Combine(output, "ai-message-row.png"));
+            VerifyPartsAreNamed(messages, message.Header);
         }
 
         // Settings > AI with Amazon Bedrock, in both languages: step 1 alone
@@ -912,6 +918,8 @@ internal static class Entry
                     historyPage.SetResourceReference(Control.ForegroundProperty, "TextPrimaryBrush");
                     historyPage.SetResourceReference(Control.BackgroundProperty, "AppBackgroundBrush");
                     Save(historyPage, 1100, 1000, Path.Combine(output, $"notifications-opened-{suffix}.png"));
+                    VerifyPartsAreNamed(historyPage, $"{LocalizationManager.Text("NotificationKindHubDelivery")}, EgressView Agent, ");
+                    VerifyNoTwoButtonsAlike(historyPage, LocalizationManager.Text("ShowNoticeDetail"), 2);
                     (Expander Detail, Border Card) Row(int index)
                     {
                         var container = (ContentPresenter)list.ItemContainerGenerator.ContainerFromIndex(index);
@@ -1085,6 +1093,16 @@ internal static class Entry
                 FrameworkElement Earlier(OutboundCandidateReport report, bool showsAll) => Width(OutboundCandidatesView.Build(report, new HashSet<string>(), showsAll, () => { }, unfolded));
                 SaveDetail(Earlier(listed, false), Path.Combine(output, $"candidates-collapsed-{suffix}.png"));
                 SaveDetail(Earlier(listed with { Total = 63 }, true), Path.Combine(output, $"candidates-all-{suffix}.png"));
+                {
+                    // The same pair on two days must still be told apart.
+                    OutboundCandidate[] twice = [found[1], found[1] with { At = found[1].At.AddDays(-1) }, .. found.Skip(2)];
+                    var rows = Width(OutboundCandidatesView.Build(listed with { Candidates = twice }, new HashSet<string>(), true, () => { }, unfolded,
+                        (_, _, _) => { }, null, _ => Task.FromResult<OutboundCandidateEvidence?>(null), _ => { }));
+                    Save(rows, 700, 2_400, Path.Combine(output, $"candidates-answers-{suffix}.png"));
+                    VerifyPartsAreNamed(rows, LocalizationManager.Text("WorthALookCandidate"));
+                    foreach (var key in new[] { "WorthALookExpected", "WorthALookInvestigate", "WorthALookEvidence", "WorthALookAddNote", "InvestigationOpen" })
+                        VerifyNoTwoButtonsAlike(rows, LocalizationManager.Text(key), twice.Length);
+                }
                 FrameworkElement Today(OutboundCandidateReport report) => Width(DailyChangesView.Build(new(report.State, 0, false, null, at, at, [], []), report,
                     new(_ => { }, _ => { }, (_, _, _) => { }, new Dictionary<string, string>()), unfolded));
                 SaveDetail(Today(new(OutboundCandidateState.Learning, 128.4, 0, [], 0)),
@@ -1421,6 +1439,42 @@ internal static class Entry
         // Running from somewhere unrecognisable is not a reason to fail a
         // render check; it only means the images land where they used to.
         return Directory.GetCurrentDirectory();
+    }
+
+    private static string NameOf(UIElement element) => UIElementAutomationPeer.CreatePeerForElement(element)?.GetName() ?? "";
+
+    /// What a screen reader is told about a page that has been laid out: no
+    /// row reads out as the name of a class, and nothing the keyboard reaches
+    /// is without a name. Scroll areas and the bars inside them are left out.
+    /// <param name="expected">What the name of some part must start with.</param>
+    private static void VerifyPartsAreNamed(FrameworkElement page, params string[] expected)
+    {
+        var names = new List<string>();
+        var faults = new SortedSet<string>(StringComparer.Ordinal);
+        void Walk(AutomationPeer peer)
+        {
+            var (name, type) = (peer.GetName(), peer.GetAutomationControlType());
+            names.Add(name);
+            // Asked of the element: drawn off the screen, a peer says that the
+            // keyboard reaches nothing.
+            if (name.StartsWith("EgressView.Agent.", StringComparison.Ordinal)) faults.Add($"{type} reads out as {name}");
+            else if (string.IsNullOrWhiteSpace(name) && (type == AutomationControlType.DataItem
+                || peer is UIElementAutomationPeer { Owner: { Focusable: true, Visibility: Visibility.Visible } } && type is not (AutomationControlType.Pane or AutomationControlType.Tab))) faults.Add($"{type} {peer.GetClassName()} has no name");
+            foreach (var child in peer.GetChildren() ?? []) Walk(child);
+        }
+        Walk(UIElementAutomationPeer.CreatePeerForElement(page) ?? new FrameworkElementAutomationPeer(page));
+        foreach (var start in expected.Where(start => !names.Any(name => name.StartsWith(start, StringComparison.Ordinal)))) faults.Add($"nothing reads out as \"{start}\"");
+        Console.WriteLine($"names: {names.Count} parts");
+        if (faults.Count > 0) throw new InvalidOperationException($"A screen reader cannot tell what these are: {string.Join("; ", faults)}");
+    }
+
+    /// Buttons that show the same word are told apart by what is read out.
+    private static void VerifyNoTwoButtonsAlike(FrameworkElement page, string word, int count)
+    {
+        var names = Descendants<System.Windows.Controls.Primitives.ButtonBase>(page).Where(button => button.IsVisible || button.Visibility == Visibility.Visible)
+            .Select(NameOf).Where(name => name.StartsWith(word, StringComparison.Ordinal)).ToArray();
+        if (names.Length < count || names.Distinct().Count() != names.Length)
+            throw new InvalidOperationException($"{names.Length} buttons read out as \"{word}\", {names.Distinct().Count()} of them different; {count} expected.");
     }
 
     private static void VerifyAutomationPeer(FrameworkElement element, string name)
@@ -2453,6 +2507,10 @@ internal static class Entry
         Call("MarkBedrockSignInEnded");
         if (status.Text != LocalizationManager.Text("AwsSignInRequired")) faults.Add($"ended, but Settings says \"{status.Text}\"");
         if (signIn.Visibility != Visibility.Visible || signOut.Visibility == Visibility.Visible) faults.Add("ended, but Settings does not offer to sign in");
+
+        var badge = (System.Windows.Controls.Button)window.FindName("AwsSignInBadge")!;
+        if (NameOf(badge) != $"{LocalizationManager.Text("AwsSignInEndedShort")} {LocalizationManager.Text("AwsClickToSignIn")}")
+            faults.Add($"ended, but the badge is read out as \"{NameOf(badge)}\"");
 
         // The person signs in again from Insights.
         status.Text = LocalizationManager.Text("AwsSignInRequired");
