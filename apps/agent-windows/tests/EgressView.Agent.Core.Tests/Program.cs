@@ -5987,8 +5987,10 @@ try
             Assert(parsedDrop.Count == 1 && parsedDrop[0].Kind == "cidr" && parsedDrop[0].Value == "1.2.3.0/24",
                 "a hijacked network is kept as a range rather than a single address");
 
-            foreach (var shared in new[] { "registry.npmjs.org", "cdn.jsdelivr.net", "huggingface.co", "discord.com", "steamcommunity.com" })
+            foreach (var shared in new[] { "registry.npmjs.org", "cdn.jsdelivr.net", "huggingface.co", "discord.com", "steamcommunity.com", "webhook.site" })
                 Assert(ThreatFeedDownloader.ConfidenceForHost(shared) == "low", $"{shared} carries what other people put there");
+            foreach (var own in new[] { "made-up-name.trycloudflare.com", "made-up-name.loca.lt", "notwebhook.site" })
+                Assert(ThreatFeedDownloader.ConfidenceForHost(own) == "high", $"{own} is listed under its own name, which is the hostile one");
             Assert(ThreatFeedDownloader.ConfidenceForHost("npmjs.example.net") == "high" && ThreatFeedDownloader.ConfidenceForHost("discord.com.example.net") == "high",
                 "a name that only looks like one of them stays high");
             Assert(ThreatFeedDownloader.ConfidenceForHost("gist.githubusercontent.com") == "low" &&
