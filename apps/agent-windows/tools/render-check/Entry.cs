@@ -1033,6 +1033,16 @@ internal static class Entry
                                 ? DailyChangesView.Hours(item, _ => { }) : DailyChangesView.Asked(section.Topic, item, full, asked, new Dictionary<string, OutboundCandidateJudgment>(), actions, () => { }));
                             ((ScrollViewer)opened.Child).MaxHeight = double.PositiveInfinity;
                             SaveDetail(opened, Path.Combine(output, $"daily-card-{item.Name}-{language}-{suffix}.png"));
+                            if (item.Name != "OneDrive") continue;
+                            // One card, two destinations: the same buttons and
+                            // the same note twice, before and after an answer.
+                            VerifyPartsAreNamed(opened);
+                            foreach (var key in new[] { "WorthALookExpected", "WorthALookInvestigate", "InvestigationOpen" }) VerifyNoTwoButtonsAlike(opened, LocalizationManager.Text(key), 2);
+                            var each = asked.Candidates.ToDictionary(candidate => candidate.Id, candidate => new OutboundCandidateJudgment(candidate.Id, at, OutboundCandidateVerdict.Expected, "", at));
+                            var answered = DailyChangesView.Asked(section.Topic, item, full, asked, each, actions, () => { });
+                            foreach (var key in new[] { "WorthALookSaveNote", "WorthALookTakeBack" }) VerifyNoTwoButtonsAlike(answered, LocalizationManager.Text(key), 2);
+                            var notes = Descendants<System.Windows.Controls.TextBox>(opened).Where(box => !box.IsReadOnly).Select(NameOf).ToArray();
+                            if (notes.Length != 2 || notes[0] == notes[1]) throw new InvalidOperationException($"The notes of one card read out as \"{string.Join("\", \"", notes)}\".");
                         }
                     // The fold remembers being closed.
                     var kept = new HashSet<string> { DailyChangesView.SmallerFold };

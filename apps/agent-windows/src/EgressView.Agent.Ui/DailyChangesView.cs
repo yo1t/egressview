@@ -175,6 +175,7 @@ internal static class DailyChangesView
         title.FontSize = 15;
         title.FontWeight = FontWeights.SemiBold;
         title.IsTabStop = false;
+        AutomationProperties.SetName(title, LocalizationManager.Text("Process"));
         panel.Children.Add(title);
         panel.Children.Add(detail);
         return panel;
@@ -199,6 +200,7 @@ internal static class DailyChangesView
             amount.Children.Add(sent);
             var place = Selectable(change.Destination ?? LocalizationManager.Text("DailyChangesAllDestinations"), 0);
             place.IsTabStop = false;
+            AutomationProperties.SetName(place, LocalizationManager.Text("Destination"));
             amount.Children.Add(place);
             panel.Children.Add(amount);
             // One fact per line, so a narrow card does not break them midway.

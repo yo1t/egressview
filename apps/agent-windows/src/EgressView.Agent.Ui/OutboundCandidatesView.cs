@@ -90,7 +90,7 @@ internal static class OutboundCandidatesView
             Text = notes.TryGetValue(candidate.Id, out var typed) ? typed : judgment?.Note ?? "", MaxLength = OutboundCandidateJudgment.NoteLimit,
             TextWrapping = TextWrapping.Wrap, AcceptsReturn = true, MinHeight = 48, Margin = new Thickness(0, 4, 0, 0),
         };
-        System.Windows.Automation.AutomationProperties.SetName(note, LocalizationManager.Text("WorthALookNoteLabel"));
+        System.Windows.Automation.AutomationProperties.SetName(note, Says(LocalizationManager.Text("WorthALookNoteLabel"), candidate));
         note.TextChanged += (_, _) => notes[candidate.Id] = note.Text;
         void Give(OutboundCandidateVerdict? verdict)
         {
@@ -117,7 +117,9 @@ internal static class OutboundCandidatesView
             takeBack.Click += (_, _) => Give(null);
             change.Children.Add(takeBack);
             form.Children.Add(change);
+            SayWhich(change, candidate);
         }
+        SayWhich(buttons, candidate);
         return form;
     }
 
@@ -204,10 +206,17 @@ internal static class OutboundCandidatesView
         else editor.Children.Add(Note(LocalizationManager.Text("WorthALookNoteHint"), 3));
         if (!row.Children.Contains(buttons)) row.Children.Add(buttons);
         row.Children.Add(editor);
-        // Every row has the same buttons, so each says which row it is for.
-        foreach (var button in buttons.Children.OfType<System.Windows.Controls.Button>().Concat(editor.Children.OfType<System.Windows.Controls.Button>()))
-            System.Windows.Automation.AutomationProperties.SetName(button, Says((string)button.Content, candidate));
+        SayWhich(buttons, candidate);
+        SayWhich(editor, candidate);
         return row;
+    }
+
+    /// Every row, and every destination of an opened card, has the same
+    /// buttons, so each says which one it is for.
+    private static void SayWhich(System.Windows.Controls.Panel buttons, OutboundCandidate candidate)
+    {
+        foreach (var button in buttons.Children.OfType<System.Windows.Controls.Button>())
+            System.Windows.Automation.AutomationProperties.SetName(button, Says((string)button.Content, candidate));
     }
 
     /// The day as well: a pair can be a candidate on several days.
