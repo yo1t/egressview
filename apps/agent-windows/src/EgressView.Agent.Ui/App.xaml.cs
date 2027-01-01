@@ -106,10 +106,10 @@ public partial class App : System.Windows.Application
         // and the window should not wait on it to appear.
         _ = Task.Run(AgentStartupRegistration.InitializeDefault);
 
-        WindowsApplicationRestart.RegisterForInstallerUpdate();
-
         var window = new MainWindow();
         MainWindow = window;
+        var restart = new WindowsApplicationRestart(window);
+        SessionEnding += (_, args) => { if (!args.Cancel) restart.Closing(); };
         CreateTrayIcon();
         Notifications.Mutes.ToldByHub = subject => HubTells(subject.Kind);
         Notifications.Mutes.Changed += () =>
@@ -145,7 +145,7 @@ public partial class App : System.Windows.Application
             null,
             Timeout.Infinite,
             false);
-        if (!e.Args.Contains("--tray", StringComparer.Ordinal)) window.Show();
+        if (!e.Args.Contains(WindowsApplicationRestart.InTray, StringComparer.Ordinal)) window.Show();
         _ = RefreshTrayStateAsync();
         Updates.StateChanged += UpdateStateChanged;
         _ = Updates.RunIfDueAsync();

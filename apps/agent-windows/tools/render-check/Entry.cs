@@ -473,6 +473,7 @@ internal static class Entry
             VerifyAiPickers(output);
             VerifyLogKeepsItsRows();
             VerifyNotificationHistoryIsNotRedrawn();
+            VerifyUpdateBringsTheWindowBack();
             VerifyFindingCardOpens();
             VerifyChangeTicker();
             VerifyInvestigationGoesBack();
@@ -2697,6 +2698,54 @@ internal static class Entry
         }
         finally { AgentSettings.Substitute = null; }
     }
+
+    /// After an update the agent comes back the way it was: with its window if
+    /// that was open, and only in the notification area if it was not. Asks
+    /// Windows what it was told, not the code that told it.
+    private static void VerifyUpdateBringsTheWindowBack()
+    {
+        static void Registered(string expected, string when)
+        {
+            var text = new System.Text.StringBuilder(256);
+            var size = (uint)text.Capacity;
+            var result = GetApplicationRestartSettings(GetCurrentProcess(), text, ref size, out _);
+            if (result != 0 || text.ToString() != expected)
+                throw new InvalidOperationException($"After an update Windows would start the agent with '{text}' (0x{result:x}), not '{expected}', {when}.");
+        }
+        var window = new Window { Width = 1, Height = 1, Left = -30000, Top = -30000, WindowStyle = WindowStyle.None, ShowInTaskbar = false, ShowActivated = false };
+        var restart = new WindowsApplicationRestart(window);
+        try
+        {
+            Registered("--tray", "before the window is opened");
+            window.Show();
+            Registered("--window", "with the window open");
+            window.WindowState = WindowState.Minimized;
+            Registered("--window", "with the window minimized");
+            window.Hide();
+            Registered("--tray", "with the window closed to the notification area");
+            window.Show();
+            restart.Closing();
+            window.Hide();
+            Registered("--window", "when the installer closed the open window");
+            window.Show();
+            window.Hide();
+            Registered("--tray", "when closing was called off and the user closed the window");
+        }
+        finally
+        {
+            window.Close();
+            _ = UnregisterApplicationRestart();
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern IntPtr GetCurrentProcess();
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern int GetApplicationRestartSettings(IntPtr process, System.Text.StringBuilder commandLine, ref uint size, out uint flags);
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern int UnregisterApplicationRestart();
 
     /// The notification history draws what changed, a few rows at a time, and
     /// nothing on a visit that finds it as it was. Redrawing a hundred notices
