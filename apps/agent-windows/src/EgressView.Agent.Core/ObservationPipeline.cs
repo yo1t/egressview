@@ -33,6 +33,11 @@ public sealed class ObservationPipeline : IAsyncDisposable
     }
 
     public int QueueCapacity { get; }
+
+    /// Told what has been written. On the writer's own thread, so it must only
+    /// take note; the list is used again afterwards.
+    public Action<IReadOnlyList<NetworkObservation>>? Written { get; set; }
+
     public Task Completion => writer;
 
     public bool TrySubmit(NetworkObservation observation)
@@ -70,6 +75,8 @@ public sealed class ObservationPipeline : IAsyncDisposable
                     Interlocked.Add(ref persisted, batch.Count);
                     Interlocked.Exchange(ref lastPersistedTicks, DateTimeOffset.UtcNow.UtcTicks);
                     FlushCounters();
+                    // Never allowed to look like a failure to write.
+                    try { Written?.Invoke(batch); } catch (Exception) { }
                 }
                 catch (Exception exception)
                 {

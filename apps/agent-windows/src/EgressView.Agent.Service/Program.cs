@@ -317,6 +317,7 @@ internal sealed class AgentWindowsService : ServiceBase
             Path.Combine(root, "country", GeoLite2Updater.EditionId + ".mmdb"),
             Path.Combine(root, "country-table.enabled"),
             Path.Combine(root, "geo-lookup-source.txt"));
+        pipeline.Written = enrichmentController.NoteDestinations;
         using var sharing = new OutboundSharingController(store, DataDirectory, credentialStore);
         deliveryController.AnswersVersion = sharing.HubAnswersVersion;
         using var muteSharing = new MuteSharingController(DataDirectory, credentialStore);
@@ -347,6 +348,7 @@ internal sealed class AgentWindowsService : ServiceBase
         var outboundSharing = sharing.RunAsync(cancellationToken);
         var mutesOff = muteSharing.RunAsync(cancellationToken);
         var geoCache = enrichmentController.RunGeoAsync(cancellationToken);
+        var newDestinations = enrichmentController.RunNewDestinationsAsync(cancellationToken);
         var threatIntel = enrichmentController.RunThreatAsync(cancellationToken);
         var countryTable = enrichmentController.RunCountryTableAsync(cancellationToken);
         var chartAggregation = RunChartAggregationAsync(store, cancellationToken);
@@ -389,6 +391,7 @@ internal sealed class AgentWindowsService : ServiceBase
         await outboundSharing;
         await mutesOff;
         await geoCache;
+        await newDestinations;
         await threatIntel;
         await countryTable;
         await chartAggregation;

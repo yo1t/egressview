@@ -281,14 +281,17 @@ dangerous?".
 Three paths can place a destination on the map. **Only the first two are used
 by default.**
 
-1. **The Hub's location cache** — fetched whole, once a day. **Your
-   destinations are not part of that request.**
+1. **The Hub's location cache** — fetched whole, once a day, and from 0.1.250
+   also within a minute or so of reaching a destination that has no location
+   yet. **Your destinations are not part of that request.**
 2. **A country table on this PC** (optional) — MaxMind's GeoLite2-Country kept
    on this machine and read locally. **Only your account details go to
    MaxMind; no destination does.** It gives countries only, so it cannot place
    a pin on the globe.
 3. **A lookup at `ipwho.is`** (optional, off by default) — **sends the IP
-   addresses of destinations you observed.** Only if you choose it.
+   addresses of destinations you observed.** Only if you choose it. With a Hub,
+   from 0.1.250 a new destination is sent only after the Hub has had about six
+   minutes to place it.
 
 Even when 3 is chosen, **this network's own addresses are never sent**:
 `10.0.0.0/8`, `192.168.0.0/16`, `172.16.0.0/12`, loopback, link-local,

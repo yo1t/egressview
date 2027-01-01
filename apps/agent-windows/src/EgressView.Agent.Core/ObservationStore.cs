@@ -3171,6 +3171,38 @@ public sealed partial class ObservationStore : IDisposable
         }
     }
 
+    /// Which of these addresses still lack something, each found by its key:
+    /// asked for every new destination, where the reads above go through the
+    /// flows of days. An address a lookup failed on this week is left out.
+    public IReadOnlyList<(string Ip, bool Located, bool HasCountry)> ReadUnplaced(IReadOnlyList<string> addresses)
+    {
+        if (addresses.Count == 0) return [];
+        lock (gate)
+        {
+            const string sql = "SELECT EXISTS(SELECT 1 FROM geo_locations WHERE ip=?1)," +
+                "EXISTS(SELECT 1 FROM geo_locations WHERE ip=?1 AND TRIM(COALESCE(country_code,''))<>'') OR EXISTS(SELECT 1 FROM local_country_cache WHERE ip=?1)," +
+                "EXISTS(SELECT 1 FROM geo_lookup_misses WHERE ip=?1 AND missed_at>=?2)";
+            var missedSince = (DateTimeOffset.UtcNow - MissRetryAfter).ToString("O");
+            CheckOperation(WinSqlite.Prepare(db, sql, -1, out var statement, 0));
+            var result = new List<(string, bool, bool)>();
+            try
+            {
+                foreach (var address in addresses)
+                {
+                    Bind(statement, 1, address);
+                    Bind(statement, 2, missedSince);
+                    CheckQueryRow(WinSqlite.Step(statement));
+                    var located = WinSqlite.ColumnInt64(statement, 0) != 0 || WinSqlite.ColumnInt64(statement, 2) != 0;
+                    var hasCountry = WinSqlite.ColumnInt64(statement, 1) != 0;
+                    if (!located || !hasCountry) result.Add((address, located, hasCountry));
+                    Check(WinSqlite.Reset(statement));
+                }
+            }
+            finally { WinSqlite.Finalize(statement); }
+            return result;
+        }
+    }
+
     /// How many locations were bought one at a time rather than arriving in
     /// the Hub's cache. Reported so that paying for the same address twice is
     /// visible rather than merely expensive.
@@ -3277,11 +3309,21 @@ public sealed partial class ObservationStore : IDisposable
             Execute("BEGIN IMMEDIATE");
             try
             {
-                // Only the Hub's own rows. An address looked up one at a time
-                // is not part of the cache the Hub sends, so replacing the
-                // cache must not take it away -- it was paid for out of a
-                // daily allowance, and losing it means buying it again.
-                Execute("DELETE FROM geo_locations WHERE source='hub'");
+                // Only the rows that differ. The Hub sends all of them for a
+                // handful of changes, and since new destinations ask for them
+                // during the day (P3-115), rewriting 170,000 rows each time
+                // would be megabytes of disk writes for one new address.
+                var held = new Dictionary<string, GeoLocation>(StringComparer.Ordinal);
+                CheckOperation(WinSqlite.Prepare(db, "SELECT ip,latitude,longitude,country_code,city FROM geo_locations WHERE source='hub'", -1, out var read, 0));
+                try
+                {
+                    int code;
+                    while ((code = WinSqlite.Step(read)) == WinSqlite.Row)
+                        held[Text(read, 0)] = new(Text(read, 0), WinSqlite.ColumnDouble(read, 1), WinSqlite.ColumnDouble(read, 2),
+                            NullableTextValue(read, 3), NullableTextValue(read, 4));
+                    CheckDone(code);
+                }
+                finally { WinSqlite.Finalize(read); }
                 // The Hub's answer carries a city and is the better one, so it
                 // takes over an address a lookup had placed.
                 const string sql = "INSERT INTO geo_locations(ip,latitude,longitude,country_code,city,source) VALUES(?,?,?,?,?,'hub') " +
@@ -3292,6 +3334,7 @@ public sealed partial class ObservationStore : IDisposable
                 {
                     foreach (var location in locations)
                     {
+                        if (held.Remove(location.Ip, out var before) && before == location) continue;
                         Bind(statement, 1, location.Ip);
                         Check(WinSqlite.BindDouble(statement, 2, location.Latitude));
                         Check(WinSqlite.BindDouble(statement, 3, location.Longitude));
@@ -3303,6 +3346,21 @@ public sealed partial class ObservationStore : IDisposable
                     }
                 }
                 finally { WinSqlite.Finalize(statement); }
+                // What is left was not in the answer. Only the Hub's own rows
+                // were read above: an address looked up one at a time is not
+                // part of what the Hub sends, and it was paid for out of a
+                // daily allowance, so losing it means buying it again.
+                CheckOperation(WinSqlite.Prepare(db, "DELETE FROM geo_locations WHERE ip=? AND source='hub'", -1, out var remove, 0));
+                try
+                {
+                    foreach (var ip in held.Keys)
+                    {
+                        Bind(remove, 1, ip);
+                        CheckDone(WinSqlite.Step(remove));
+                        Check(WinSqlite.Reset(remove));
+                    }
+                }
+                finally { WinSqlite.Finalize(remove); }
                 Execute($"UPDATE geo_cache_state SET etag={(etag is null ? "NULL" : $"'{Sql(etag)}'")},fetched_at='{fetchedAt.ToUniversalTime():O}' WHERE id=1");
                 Execute("COMMIT");
             }
