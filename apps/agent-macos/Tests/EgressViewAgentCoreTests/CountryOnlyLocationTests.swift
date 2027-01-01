@@ -46,6 +46,23 @@ final class CountryOnlyLocationTests: XCTestCase {
         )
     }
 
+    func testHubが位置を取り下げても_このMacで調べた国は残す() throws {
+        try observe("203.0.113.9", at: now)
+        try observe("198.51.100.7", at: now)
+        try store.addGeoLocations([
+            .country("AU", ip: "203.0.113.9"),
+            GeoLocation(ip: "198.51.100.7", latitude: 53.3, longitude: -6.2, countryCode: "IE", city: "Dublin")
+        ], receivedAt: now)
+        XCTAssertEqual(try store.countryCodes(forAddresses: ["198.51.100.7"]), ["198.51.100.7": "IE"])
+
+        try store.addGeoLocations([], removing: ["203.0.113.9", "198.51.100.7"], receivedAt: now)
+
+        XCTAssertEqual(
+            try store.countryCodes(forAddresses: ["203.0.113.9", "198.51.100.7"]),
+            ["203.0.113.9": "AU"]
+        )
+    }
+
     func test国だけ分かる行は地球儀に点を打たない() throws {
         try observe("203.0.113.9", at: now)
         try store.addGeoLocations([.country("AU", ip: "203.0.113.9")], receivedAt: now)

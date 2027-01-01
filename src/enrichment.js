@@ -17,6 +17,7 @@ const { isPrivateIpLiteral } = require('./offline-mode');
 const { isBlockedOutboundIpLiteral } = require('./ssrf-guard');
 const { isSpecialUseAddress } = require('./special-use-address');
 const { applyWalPragmas } = require('./sqlite-wal');
+const { createGeoChangeLog } = require('./geo-change-log');
 
 const DB_PATH = path.join(__dirname, '..', '.egressview.db');
 
@@ -41,6 +42,8 @@ const RDAP_FAIL_TTL = 60 * 60 * 1000;       // 60min retry on failure
 const RDAP_PERMANENT_TTL = 100 * 365 * 24 * 60 * 60 * 1000;
 
 const geoCache    = new Map(); // ip → {lat, lon, city, countryCode, expires}
+// What moved in the stored locations, for Agents that hold the rest already.
+const geoChangeLog = createGeoChangeLog();
 const GEO_TTL_MS       = 30 * 24 * 60 * 60 * 1000; // 30 days
 const GEO_FAIL_TTL     = 60 * 60 * 1000;
 const GEO_PERMANENT_TTL = 100 * 365 * 24 * 60 * 60 * 1000; // ~100 years, for private IPs
@@ -169,6 +172,8 @@ function reopen() {
   if (db) { try { db.close(); } catch {} db = null; }
   rdapCache.clear();
   geoCache.clear();
+  // The database may be another one now (a restore): no cursor still holds.
+  geoChangeLog.reset();
   return initDb(_dbPath);
 }
 
@@ -179,6 +184,15 @@ function closeDb() {
 function _persistRdap(ip, entry) {
   if (!stmtUpsertRdap) return;
   try { stmtUpsertRdap.run({ ip, country: entry.country, org: entry.org, expires: entry.expires }); } catch {}
+}
+
+// Every location found while running goes through here, so that what is cached,
+// what is stored and what Agents are told changed cannot drift apart.
+function _storeGeo(ip, entry) {
+  const before = geoCache.get(ip);
+  geoCache.set(ip, entry);
+  _persistGeo(ip, entry);
+  geoChangeLog.record(ip, before, entry);
 }
 
 function _persistGeo(ip, entry) {
@@ -280,8 +294,7 @@ function lookupGeoBatch(ips) {
   for (const ip of ips) {
     if (isNonPublicIp(ip)) {
       const entry = { lat: null, lon: null, city: null, countryCode: null, expires: now + GEO_PERMANENT_TTL };
-      geoCache.set(ip, entry);
-      _persistGeo(ip, entry);
+      _storeGeo(ip, entry);
     }
   }
 
@@ -329,13 +342,11 @@ async function _fetchGeoBatch(ipsAll) {
       results.forEach(r => {
         if (r.status === 'success') {
           const entry = { lat: r.lat, lon: r.lon, city: r.city, countryCode: r.countryCode, expires: now + GEO_TTL_MS };
-          geoCache.set(r.query, entry);
-          _persistGeo(r.query, entry);
+          _storeGeo(r.query, entry);
           ok++;
         } else {
           const entry = { lat: null, lon: null, expires: now + GEO_FAIL_TTL };
-          geoCache.set(r.query, entry);
-          _persistGeo(r.query, entry);
+          _storeGeo(r.query, entry);
         }
       });
       logger.info(`[geo] ${ok}/${chunk.length} IPs geo-resolved`);
@@ -355,8 +366,7 @@ async function _fetchGeoBatch(ipsAll) {
       chunk.forEach(ip => {
         if (!geoCache.has(ip)) {
           const entry = { lat: null, lon: null, expires: now + rateLimitTtl };
-          geoCache.set(ip, entry);
-          _persistGeo(ip, entry);
+          _storeGeo(ip, entry);
         }
       });
       // If we just entered backoff, don't send the remaining chunks either
@@ -496,6 +506,7 @@ function _initForTest() {
   if (db) { try { db.close(); } catch {} db = null; }
   rdapCache.clear();
   geoCache.clear();
+  geoChangeLog.reset();
   dnsCache.clear();
   inFlightRdap.clear();
   rdapGeneration = 0;
@@ -517,6 +528,7 @@ function _getGeoBackoffUntilForTest() { return geoBackoffUntil; }
 function getDnsCache() { return dnsCache; }
 function getRdapCache() { return rdapCache; }
 function getGeoCache() { return geoCache; }
+function getGeoChangeLog() { return geoChangeLog; }
 
 function configurePtrResolver(server, Resolver = dns.Resolver) {
   if (!server) {
@@ -544,6 +556,7 @@ module.exports = {
   getDnsCache,
   getRdapCache,
   getGeoCache,
+  getGeoChangeLog,
   getApiStats,
   _initForTest,
   _setGeoFlushMsForTest,

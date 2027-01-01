@@ -48,6 +48,13 @@ describe('キャッシュに無い国を取りに行く', () => {
     assert.match(settings, /preferences\.lastOnDemandAt = Date\(\)/);
   });
 
+  it('全件の直後は、取り直しを繰り返さない', () => {
+    // A Hub that kept refusing the cursor would otherwise have the Mac
+    // downloading the whole list in a loop.
+    assert.match(settings, /refreshWhatMoved\(credential: credential, afterWholeList: true\)/);
+    assert.match(settings, /if !afterWholeList \{ await refresh\(\) \}/);
+  });
+
   it('一日一回の一括取得は残っている', () => {
     // On-demand is an addition, not a replacement.
     assert.match(fetcher, /public static let fetchInterval: TimeInterval = 24 \* 60 \* 60/);

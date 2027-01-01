@@ -6,6 +6,12 @@ All notable changes to EgressView are documented here.
 
 ### Changed
 
+- **A place you reach for the first time appears on the globe sooner.** The Hub
+  had usually placed it within seconds, but agents only received the whole list
+  of locations, which the Hub builds at most every five minutes. Agents can now
+  ask for just the locations that changed, without telling the Hub which
+  destination they are waiting for. The Mac agent does so from its next version;
+  older agents keep working as before.
 - **The Hub is ready sooner after a restart or an upgrade.** On a Hub with a
   million stored connections it kept people and agents waiting for 10 to 16
   seconds. Three jobs take less of that time. Comparing the stored connections

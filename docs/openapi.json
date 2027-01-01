@@ -690,6 +690,107 @@
         }
       }
     },
+    "/api/agent/geo-changes": {
+      "get": {
+        "summary": "GET /api/agent/geo-changes",
+        "description": "Requires an enrolled agent token. The request body is not described here.",
+        "security": [
+          {
+            "agentToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Handled. Shape observed under test, not a guarantee: responses are not validated on the way out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "schemaVersion": {
+                      "type": "integer"
+                    },
+                    "reset": {
+                      "type": "boolean"
+                    },
+                    "cursor": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "entries": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": [
+                            "number",
+                            "string"
+                          ]
+                        }
+                      }
+                    },
+                    "removed": {
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "cursor",
+                    "entries",
+                    "removed",
+                    "reset",
+                    "schemaVersion"
+                  ],
+                  "x-observed": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Observed under test. Shape observed under test, not a guarantee: responses are not validated on the way out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "x-observed": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No usable credential. Shape observed under test, not a guarantee: responses are not validated on the way out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "x-observed": true
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but not permitted."
+          }
+        }
+      }
+    },
     "/api/agent/ingest": {
       "post": {
         "summary": "POST /api/agent/ingest",
@@ -17701,6 +17802,7 @@
       "DELETE /api/notification-mutes/:id",
       "DELETE /api/routers/:id",
       "GET /api/agent/geo-cache",
+      "GET /api/agent/geo-changes",
       "GET /api/agents/enrollment-requests",
       "GET /api/agents/ingest-metrics",
       "GET /api/ai/pricing/diagnostics",

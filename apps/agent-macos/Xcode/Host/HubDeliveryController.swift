@@ -2485,6 +2485,9 @@ final class GeoCacheController: ObservableObject {
     private let preferences = GeoCachePreferences()
     private let agentVersion: String
     private let timer = PeriodicWork()
+    private var pace = GeoOnDemandPace()
+    private var followUp: Task<Void, Never>?
+    private var lastThirdPartyAt: Date?
 
     init(store: ObservationStore?, credentialStore: any AgentCredentialStoring, agentVersion: String) {
         self.store = store
@@ -2682,15 +2685,26 @@ final class GeoCacheController: ObservableObject {
         // daily fetches, it is the reason the Hub is woken at all.
         let pending = ((try? store.pendingCountryAddresses(limit: 200)) ?? [])
             .filter { !NonPublicAddress.isNonPublic($0) }
+        let isFresh = pace.hasFresh(pending: pending, now: Date())
         guard !pending.isEmpty else { return }
         let credential = await credentialStore.loadDetached()
+        // Asking often is only cheap when the Hub answers with what moved.
+        let asksOften = isFresh && preferences.cursor != nil
+        if asksOften, credential != nil { askAgainSoon() }
         guard preferences.shouldFetchOnDemand(
-            now: Date(), hasHub: credential != nil, hasUnknownAddresses: true
+            now: Date(), hasHub: credential != nil, hasUnknownAddresses: true,
+            interval: asksOften
+                ? GeoOnDemandPace.freshInterval : GeoCachePreferences.onDemandInterval
         ) else { return }
         preferences.lastOnDemandAt = Date()
-        await refresh()
+        await refreshWhatMoved(credential: credential)
 
         guard source.usesThirdParty else { return }
+        // The short gap above is for the Hub, which is the reader's own. A
+        // third party keeps the gap it always had.
+        if let last = lastThirdPartyAt, last <= Date(),
+           Date().timeIntervalSince(last) < GeoCachePreferences.onDemandInterval { return }
+        lastThirdPartyAt = Date()
         // Whatever the Hub still cannot name. This is the only path that sends
         // a watched address out of the network, and it runs only because
         // someone chose it in settings.
@@ -2745,6 +2759,66 @@ final class GeoCacheController: ObservableObject {
         }
     }
 
+    /// The Hub usually needs a few seconds after this Mac's report to place a
+    /// new address, so the first ask tends to come too early. Without this, a
+    /// Mac that then goes quiet would not ask again. It ends by itself:
+    /// addresses stop counting as new after `GeoOnDemandPace.freshFor`.
+    private func askAgainSoon() {
+        guard followUp == nil else { return }
+        followUp = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(GeoOnDemandPace.freshInterval + 1))
+            guard let self, !Task.isCancelled else { return }
+            self.followUp = nil
+            await self.resolveNewDestinations()
+        }
+    }
+
+    /// Takes only the locations that moved since the last ask, or the whole
+    /// list when the Hub cannot say what moved.
+    ///
+    /// `afterWholeList` is the ask that follows a full download. It must not
+    /// start another one, or a Hub that keeps refusing the cursor would have
+    /// this Mac downloading megabytes in a loop.
+    private func refreshWhatMoved(
+        credential: AgentCredential?, afterWholeList: Bool = false
+    ) async {
+        guard let store, let credential, let cursor = preferences.cursor else {
+            await refresh()
+            return
+        }
+        do {
+            switch try await makeFetcher(credential).fetchChanges(since: cursor) {
+            case .startOver:
+                preferences.cursor = nil
+                if !afterWholeList { await refresh() }
+            case let .changed(entries, removed, next):
+                // The whole list may have arrived while this was asked, with a
+                // cursor of its own. This answer does not continue from that.
+                guard preferences.cursor == cursor else { return }
+                if !entries.isEmpty || !removed.isEmpty {
+                    try store.addGeoLocations(entries, removing: removed)
+                    // What is held is no longer the list that tag names.
+                    preferences.etag = nil
+                    status = .updated(count: try store.geoLocationCount(), at: Date())
+                } else if case .failed = status {
+                    status = .unchanged(at: Date())
+                }
+                preferences.cursor = next
+            }
+        } catch {
+            status = .failed(Self.describe(error))
+        }
+    }
+
+    private func makeFetcher(_ credential: AgentCredential) -> GeoCacheFetcher {
+        GeoCacheFetcher(
+            hubURL: credential.hubURL,
+            token: credential.token,
+            userAgent: "EgressViewAgent/\(agentVersion)",
+            transport: URLSessionGeoCacheTransport()
+        )
+    }
+
     /// The settings screen calls this directly. Someone who has just enrolled,
     /// or who wants to know why the map is empty, should not have to wait for a
     /// timer to find out.
@@ -2755,22 +2829,23 @@ final class GeoCacheController: ObservableObject {
             return
         }
         status = .fetching
-        let fetcher = GeoCacheFetcher(
-            hubURL: credential.hubURL,
-            token: credential.token,
-            userAgent: "EgressViewAgent/\(agentVersion)",
-            transport: URLSessionGeoCacheTransport()
-        )
         do {
-            switch try await fetcher.fetch(knownETag: preferences.etag) {
-            case .unchanged:
+            switch try await makeFetcher(credential).fetch(knownETag: preferences.etag) {
+            case let .unchanged(cursor):
+                preferences.cursor = cursor
                 preferences.lastFetchedAt = Date()
                 status = .unchanged(at: Date())
-            case let .updated(entries, etag):
+            case let .updated(entries, etag, cursor):
                 try store.replaceGeoLocations(entries)
                 preferences.etag = etag
+                preferences.cursor = cursor
                 preferences.lastFetchedAt = Date()
                 status = .updated(count: entries.count, at: Date())
+                // The Hub may have built that list minutes ago; what it has
+                // placed since is the part someone is waiting for.
+                if cursor != nil {
+                    await refreshWhatMoved(credential: credential, afterWholeList: true)
+                }
             }
         } catch {
             // The stored tag is kept: a failed fetch is not evidence that what

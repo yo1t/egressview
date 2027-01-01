@@ -218,7 +218,8 @@ Restoreはfail-closedです。復元元の検査、安全backup成功の確認�
 | Agent | `POST /api/agent/registration/revoke` | Agent bearer。認証されたAgent自身だけを失効 |
 | Agent | `POST /api/agent/ingest` | Agent bearerの`agent.ingest`。最大200観測・非圧縮JSON 512 KiB。最後に見えたのが7日より前の観測は除いて残りを保存し、応答では`duplicate`（もう送らなくてよい）と`expired`（保存しなかった）に数える。`sentAt`そのものが7日より前のバッチと、未来の時刻の観測は、時計の狂いとして`422`で断る |
 | Agent | `GET /api/agent/capabilities` | Agent bearerの`agent.ingest`。受理するschema versionとbatch上限を返し、Agentが双方の話せるversionを選べるようにする |
-| Agent | `GET /api/agent/geo-cache` | Agent bearerの`agent.ingest`。位置キャッシュを全件返す。**Agentは宛先を送らない** — 絞り込みは「どの宛先に関心があるか」を伝えることになるため。`ETag`/`304`に対応 |
+| Agent | `GET /api/agent/geo-cache` | Agent bearerの`agent.ingest`。位置キャッシュを全件返す。**Agentは宛先を送らない** — 絞り込みは「どの宛先に関心があるか」を伝えることになるため。`ETag`/`304`に対応。応答ヘッダー`X-EgressView-Geo-Cursor`（`304`でも付く）は、`geo-changes`で続きを聞くための位置 |
+| Agent | `GET /api/agent/geo-changes` (`?since=<cursor>`) | Agent bearerの`agent.ingest`。前回の続きから変わった位置だけを返すので、初めて通信した宛先を、Hubが位置を調べ終えてから数秒〜十数秒で表示できる。**Agentが待っている宛先は伝えない**（ほかの引数は`400`で断る）。`entries`は`[ip, lat, lon, countryCode, city]`、`removed`は位置が分からなくなったアドレス、`cursor`は次の`since`。`reset: true`は続きから答えられないという意味（Hubの再起動・復元、または1万件を超える変化）で、`geo-cache`を取り直す |
 | Agent | `GET /api/agent/threat-intel` | Agent bearerの`agent.ingest`。脅威指標を全件返す。**Agentは宛先を送らない** — 「危ないか」を尋ねるために宛先を送ると、何を気にしているかを相手に伝えることになるため。フィード未設定のHubでは`available: false`を返し、Agentはこれを**「脅威が無い」と読んではならない**。`ETag`/`304`に対応 |
 | Agent | `PUT /api/agent/outbound-candidates` | Agent bearerの`agent.ingest`。Agentが自分のふだんの通信と比べて見つけた「見ておきたい送信」と、利用者の答え。**利用者がAgentの設定で送ると決めたときだけ**届く。メモは別のスイッチを入れたときだけ。送るたびにそのAgentの分を置き換え、`sharing: false`で消す。一覧は`GET /api/agent/capabilities`の`maxOutboundCandidates`件（150件）まで。この項目の無いHubは20件まで。本文は認証の後に512 KiBまで読む |
 | Agent | `GET /api/agent/outbound-candidates/answers` | Agent bearer。このAgentの一覧の候補にHubで付けた答えと、今の答えの版。メモはAgentがメモを共有しているときだけ。観測の送信への応答に`outboundAnswersVersion`が入り、それが変わったときにAgentがここへ問い合わせる |

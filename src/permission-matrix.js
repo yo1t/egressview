@@ -59,6 +59,7 @@ const HTTP_ROUTE_MATRIX = Object.freeze([
   // agent needs before it enrols.
   httpRoute('GET', '/api/agent/capabilities', ACCESS.AGENT, [A.INGEST]),
   httpRoute('GET', '/api/agent/geo-cache', ACCESS.AGENT, [A.INGEST]),
+  httpRoute('GET', '/api/agent/geo-changes', ACCESS.AGENT, [A.INGEST]),
   httpRoute('GET', '/api/agent/threat-intel', ACCESS.AGENT, [A.INGEST]),
   httpRoute('PUT', '/api/agent/outbound-candidates', ACCESS.AGENT, [A.INGEST]),
   httpRoute('GET', '/api/agent/outbound-candidates/answers', ACCESS.AGENT, [A.INGEST]),
