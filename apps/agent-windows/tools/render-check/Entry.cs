@@ -979,6 +979,7 @@ internal static class Entry
                             var content = InvestigationDetailView.Build(subject, judgment, listed, at.AddHours(9), _ => { }, (_, _, _) => { }, read ?? Read, new Dictionary<string, string>());
                             content.Width = width;
                             SaveDetail(content, Path.Combine(output, $"investigation-{name}-{language}-{width:F0}-{suffix}.png"));
+                            VerifyPartsAreNamed(content);
                         }
                         Page("open", new(pair), null, true);
                         Page("answered", new(pair), new(pair.Id, pair.At, OutboundCandidateVerdict.Expected, "週次のバックアップ", at), true);
