@@ -13,7 +13,12 @@ internal sealed class EnrichmentController(ObservationStore store, WindowsCreden
     private readonly LocalCountryTable countryTable = new(countryTablePath);
     private readonly GeoLite2Updater updater = new();
     private readonly ThirdPartyGeoLookup thirdParty = new();
-    private DateTimeOffset lastOnDemandHubFetch;
+    // One question about locations at a time: the sweep and the new
+    // destinations share the Hub's tag and the third party's allowance.
+    private readonly SemaphoreSlim asking = new(1, 1);
+    private readonly SemaphoreSlim arrivalWake = new(0, 1);
+    private readonly GeoCacheClient arrivalClient = new();
+    private NewDestinations? newDestinations;
     private bool removedLookupsWithoutAnAddress;
     private DateTimeOffset lastCountryFetchAttempt;
     private string countryState = "idle";
@@ -42,12 +47,49 @@ internal sealed class EnrichmentController(ObservationStore store, WindowsCreden
         var client = new GeoCacheClient();
         while (!cancellationToken.IsCancellationRequested)
         {
-            var state = store.ReadGeoCacheState();
-            if (state.FetchedAt is null || DateTimeOffset.UtcNow - state.FetchedAt >= TimeSpan.FromHours(24))
-                await FetchGeoAsync(client, cancellationToken);
-            await PlaceUnknownAddressesAsync(client, cancellationToken);
+            await asking.WaitAsync(cancellationToken);
+            try
+            {
+                var state = store.ReadGeoCacheState();
+                if (GetState(true) == "queued" || state.FetchedAt is null || DateTimeOffset.UtcNow - state.FetchedAt >= TimeSpan.FromHours(24))
+                    await FetchGeoAsync(client, cancellationToken);
+                await PlaceUnknownAddressesAsync(client, cancellationToken);
+            }
+            finally { asking.Release(); }
             await WaitAsync(geoWake, TimeSpan.FromMinutes(15), cancellationToken);
-            if (geoWake.CurrentCount == 0 && GetState(true) == "queued") await FetchGeoAsync(client, cancellationToken);
+        }
+    }
+
+    private NewDestinations NewDestinations => LazyInitializer.EnsureInitialized(ref newDestinations, () => new(store)
+    {
+        CountryTable = now => CountryTableEnabled && countryTable.Status(now).IsUsable ? address => countryTable.CountryCode(address, now) : null,
+        Source = () => LookupSource,
+        HasHub = () => credentials.Load() is not null,
+        AskHub = token => FetchGeoAsync(arrivalClient, token),
+        AskThirdParty = (addresses, token) => AskThirdPartyAsync(Askable(addresses), DateTimeOffset.UtcNow, token),
+    });
+
+    internal void NoteDestinations(IReadOnlyList<NetworkObservation> written)
+    {
+        if (NewDestinations.Note(written)) TryRelease(arrivalWake);
+    }
+
+    public async Task RunNewDestinationsAsync(CancellationToken cancellationToken)
+    {
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            await WaitAsync(arrivalWake, NewDestinations.UntilNext() ?? Timeout.InfiniteTimeSpan, cancellationToken);
+            try
+            {
+                // A page opens many connections at once; take them together.
+                await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
+                await asking.WaitAsync(cancellationToken);
+                try { await NewDestinations.StepAsync(cancellationToken); }
+                finally { asking.Release(); }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { break; }
+            // The sweep still comes round for whatever this leaves.
+            catch (Exception exception) { SetState(true, "failed", Classify(exception)); }
         }
     }
 
@@ -279,18 +321,9 @@ internal sealed class EnrichmentController(ObservationStore store, WindowsCreden
         return LookupSource.ToWire();
     }
 
-    /// The Hub answers the whole cache rather than one address, so asking is a
-    /// few megabytes when the tag has moved and a 304 when it has not. A
-    /// minute is short enough that a country appears while the person is still
-    /// looking at the map, and long enough that a burst of new destinations is
-    /// one request rather than hundreds.
-    private static readonly TimeSpan OnDemandInterval = TimeSpan.FromMinutes(1);
-
-    /// The addresses the daily cache did not have.
-    ///
-    /// The cache is fetched once a day, so a destination reached for the first
-    /// time is not in it -- and a country reached for the first time is the
-    /// moment most worth seeing. That is the gap this closes.
+    /// The addresses the daily cache did not have, every fifteen minutes:
+    /// those from before this start, and those the Hub took longer about.
+    /// NewDestinations asks about the rest as they are reached.
     private async Task PlaceUnknownAddressesAsync(GeoCacheClient client, CancellationToken token)
     {
         // Once per start: the table is tens of thousands of rows, and the bad
@@ -317,15 +350,21 @@ internal sealed class EnrichmentController(ObservationStore store, WindowsCreden
         var unknown = Askable(store.ReadAddressesWithoutLocation(now.AddDays(-2), 500));
         if (unknown.Count == 0) return;
 
-        if (credentials.Load() is not null && now - lastOnDemandHubFetch >= OnDemandInterval)
+        if (credentials.Load() is not null && !NewDestinations.HubAskedRecently)
         {
-            lastOnDemandHubFetch = now;
+            NewDestinations.HubAsked();
             await FetchGeoAsync(client, token);
             unknown = Askable(store.ReadAddressesWithoutLocation(now.AddDays(-2), 500));
             if (unknown.Count == 0) return;
         }
 
         if (!source.UsesThirdParty()) return;
+        await AskThirdPartyAsync([.. unknown.Where(address => !NewDestinations.IsWaiting(address))], now, token);
+    }
+
+    private async Task AskThirdPartyAsync(IReadOnlyList<string> unknown, DateTimeOffset now, CancellationToken token)
+    {
+        if (unknown.Count == 0) return;
         var remaining = (int)Math.Min(int.MaxValue, ThirdPartyGeoLookup.DailyBudget - SpentToday(now));
         if (remaining <= 0) return;
         try
@@ -554,5 +593,5 @@ internal sealed class EnrichmentController(ObservationStore store, WindowsCreden
         try { await semaphore.WaitAsync(delay, token); }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
     }
-    public void Dispose() { geoWake.Dispose(); threatWake.Dispose(); countryWake.Dispose(); }
+    public void Dispose() { geoWake.Dispose(); threatWake.Dispose(); countryWake.Dispose(); arrivalWake.Dispose(); asking.Dispose(); }
 }

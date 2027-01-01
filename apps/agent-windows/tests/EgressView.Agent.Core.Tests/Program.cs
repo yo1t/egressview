@@ -337,6 +337,7 @@ try
     FirstTrafficNameTests.Run(Assert);
     NamesOverRestartTests.Run(Assert, directory);
     KnownDestinationTests.Run(Assert, directory);
+    await NewDestinationTests.Run(Assert, directory);
     FindingFilterTests.Run(Assert);
     LogFilterTests.Run(Assert, directory);
     {
