@@ -216,6 +216,42 @@ public struct GeoOnDemandPace: Sendable {
     }
 }
 
+/// Destinations whose country was worked out on this Mac and whose position is
+/// still to come from the Hub.
+///
+/// The country table answers a new address at once, which takes it out of the
+/// queue of addresses nothing can name -- and that queue was the only reason
+/// to ask the Hub. Measured 2027-01-02 on a Mac with the table: of 79
+/// destinations reached since the daily fetch, the Hub could place all 79 and
+/// the globe showed none of them (P3-115).
+///
+/// Nothing is lost when one leaves here unanswered: the next ask brings
+/// everything that moved, whichever destination caused it.
+public struct GeoPositionWait: Sendable {
+    private var since: [String: Date] = [:]
+
+    public init() {}
+
+    public var addresses: [String] { Array(since.keys) }
+
+    public mutating func add(_ addresses: [String], now: Date) {
+        for address in addresses where since[address] == nil { since[address] = now }
+    }
+
+    /// Whether an answer is still likely for any of them. Those the Hub has
+    /// had long enough to place are dropped.
+    public mutating func isWaiting(now: Date) -> Bool {
+        since = since.filter { now.timeIntervalSince($0.value) < GeoOnDemandPace.freshFor }
+        return !since.isEmpty
+    }
+
+    /// Keeps only the ones that still have no position.
+    public mutating func keep(_ unplaced: [String]) {
+        let unplaced = Set(unplaced)
+        since = since.filter { unplaced.contains($0.key) }
+    }
+}
+
 /// Where a country comes from when the cache does not have the address.
 ///
 /// The cache is fetched from the Hub once a day, so a destination reached for

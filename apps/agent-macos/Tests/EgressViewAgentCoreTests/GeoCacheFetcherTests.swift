@@ -220,6 +220,30 @@ final class GeoChangesTests: XCTestCase {
         XCTAssertTrue(pace.hasFresh(pending: ["203.0.113.5", "198.51.100.2"], now: later))
         XCTAssertLessThan(GeoOnDemandPace.freshInterval, GeoCachePreferences.onDemandInterval)
     }
+
+    func testACountryWorkedOutHereStillWaitsForItsPosition() {
+        var wait = GeoPositionWait()
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertFalse(wait.isWaiting(now: start))
+        wait.add(["203.0.113.5", "198.51.100.2"], now: start)
+        XCTAssertTrue(wait.isWaiting(now: start.addingTimeInterval(30)))
+
+        wait.keep(["203.0.113.5"])
+        XCTAssertEqual(wait.addresses, ["203.0.113.5"])
+        XCTAssertTrue(wait.isWaiting(now: start.addingTimeInterval(30)))
+        wait.keep([])
+        XCTAssertFalse(wait.isWaiting(now: start.addingTimeInterval(30)), "everything has arrived")
+    }
+
+    func testAPositionTheHubNeverHasDoesNotKeepThisMacAsking() {
+        var wait = GeoPositionWait()
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        wait.add(["203.0.113.5"], now: start)
+        // Seeing it again does not start the clock over.
+        wait.add(["203.0.113.5"], now: start.addingTimeInterval(100))
+        XCTAssertFalse(wait.isWaiting(now: start.addingTimeInterval(GeoOnDemandPace.freshFor + 1)))
+        XCTAssertTrue(wait.addresses.isEmpty)
+    }
 }
 
 final class GeoCachePreferencesTests: XCTestCase {

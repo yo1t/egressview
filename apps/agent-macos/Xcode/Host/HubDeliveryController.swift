@@ -2486,6 +2486,10 @@ final class GeoCacheController: ObservableObject {
     private let agentVersion: String
     private let timer = PeriodicWork()
     private var pace = GeoOnDemandPace()
+    private var positions = GeoPositionWait()
+    /// A Hub from before cursors never sends one. Asking it for the whole list
+    /// each time a country was worked out here would be megabytes for nothing.
+    private var askedForCursor = false
     private var followUp: Task<Void, Never>?
     private var lastThirdPartyAt: Date?
 
@@ -2553,6 +2557,7 @@ final class GeoCacheController: ObservableObject {
         guard !found.isEmpty else { return true }
         try? store.addGeoLocations(found)
         localTableAnswered += found.count
+        positions.add(found.map(\.ip), now: Date())
         // Anything the table could not place is still someone else's question.
         return found.count < pending.count
     }
@@ -2678,16 +2683,22 @@ final class GeoCacheController: ObservableObject {
         let stillUnknown = resolveFromLocalTable()
         let source = preferences.lookupSource
         guard source.usesHub else { return }
-        guard stillUnknown else { return }
+        // A country worked out here still has no position, and the globe needs
+        // one. The Hub usually has it within seconds.
+        let awaitsPosition = positions.isWaiting(now: Date())
+        guard stillUnknown || awaitsPosition else { return }
         // The same exclusion the third-party path needs applies here. The Hub
         // refuses these addresses itself, so asking it about the LAN is a round
         // trip that cannot succeed -- and on an Agent-only install, or between
         // daily fetches, it is the reason the Hub is woken at all.
         let pending = ((try? store.pendingCountryAddresses(limit: 200)) ?? [])
             .filter { !NonPublicAddress.isNonPublic($0) }
-        let isFresh = pace.hasFresh(pending: pending, now: Date())
-        guard !pending.isEmpty else { return }
+        let isFresh = pace.hasFresh(pending: pending, now: Date()) || awaitsPosition
+        guard !pending.isEmpty || awaitsPosition else { return }
         let credential = await credentialStore.loadDetached()
+        // Without a Hub no position is coming.
+        if credential == nil { positions = GeoPositionWait() }
+        if pending.isEmpty, preferences.cursor == nil, askedForCursor { return }
         // Asking often is only cheap when the Hub answers with what moved.
         let asksOften = isFresh && preferences.cursor != nil
         if asksOften, credential != nil { askAgainSoon() }
@@ -2697,9 +2708,16 @@ final class GeoCacheController: ObservableObject {
                 ? GeoOnDemandPace.freshInterval : GeoCachePreferences.onDemandInterval
         ) else { return }
         preferences.lastOnDemandAt = Date()
+        if preferences.cursor == nil { askedForCursor = true }
         await refreshWhatMoved(credential: credential)
+        if let unplaced = try? store.addressesWithoutPosition(among: positions.addresses) {
+            positions.keep(unplaced)
+        }
 
         guard source.usesThirdParty else { return }
+        // Only an address with no country at all is worth sending outside. One
+        // that merely lacks a position waits for the Hub.
+        guard !pending.isEmpty else { return }
         // The short gap above is for the Hub, which is the reader's own. A
         // third party keeps the gap it always had.
         if let last = lastThirdPartyAt, last <= Date(),

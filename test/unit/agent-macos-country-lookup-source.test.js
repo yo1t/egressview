@@ -55,6 +55,22 @@ describe('キャッシュに無い国を取りに行く', () => {
     assert.match(settings, /if !afterWholeList \{ await refresh\(\) \}/);
   });
 
+  it('国テーブルで国が分かった宛先も、位置はHubから受け取る', () => {
+    // The table takes an address out of the pending queue, which was the only
+    // reason to ask. With it on, nothing new reached the globe until the daily
+    // fetch: 79 of 79 on 2027-01-02.
+    assert.match(settings, /positions\.add\(found\.map\(\\\.ip\), now: Date\(\)\)/);
+    assert.match(settings, /guard stillUnknown \|\| awaitsPosition else \{ return \}/);
+    // A Hub that sends no cursor is asked for the whole list once, not each time.
+    assert.match(settings, /if pending\.isEmpty, preferences\.cursor == nil, askedForCursor \{ return \}/);
+  });
+
+  it('位置を待っているだけの宛先は、外へ出さない', () => {
+    const body = settings.slice(settings.indexOf('func resolveNewDestinations() async'));
+    const gate = body.indexOf('guard !pending.isEmpty else { return }');
+    assert.ok(gate > 0 && gate < body.indexOf('ThirdPartyGeoLookup('));
+  });
+
   it('一日一回の一括取得は残っている', () => {
     // On-demand is an addition, not a replacement.
     assert.match(fetcher, /public static let fetchInterval: TimeInterval = 24 \* 60 \* 60/);
