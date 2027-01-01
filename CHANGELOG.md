@@ -25,6 +25,12 @@ All notable changes to EgressView are documented here.
   router. When nothing could be read for 15 minutes, or the login is refused
   twice, it tells you in Slack and in the notification log, and again when the
   router is back. Each can be switched off under the detection notifications.
+- **Opening webhook.site is no longer reported as certain malware.** Anyone can
+  have a page there, and one listed page made every visit a high-confidence
+  "malware distribution" alert. It is now a weak match, like GitHub: the alert
+  says that something was reported on that service and to check the path, and
+  repeats at most once a day per device. The separate notice about tunnel and
+  callback services is unchanged.
 - **A Hub or Agent used in English no longer shows Japanese for why a threat
   match is weak.** A match on a shared service such as GitHub carried the note
   "正規サービス — 要パス確認" in the logs, in Slack, in the CSV export and in
