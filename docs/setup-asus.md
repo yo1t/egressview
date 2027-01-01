@@ -79,6 +79,10 @@ If you have multiple ASUS devices in an AiMesh topology, you only need to config
 - Verify the password by logging in directly at `http://<asus-ap-ip>/`
 - Re-enter the password in the EgressView Settings panel
 
+**"The ASUS router cannot be reached" is shown**
+- The Hub is reconnecting by itself, so waiting is usually enough. After 15 minutes it also tells you in Slack and in the notification log
+- If the router refuses the login twice, the Hub stops trying so that you are not locked out. If you changed the router's password, re-enter it in the EgressView Settings panel
+
 **No WiFi clients appearing**
 - Confirm devices are connected to the ASUS AP (not to another access point)
 - Check that the ASUS AP IP in EgressView Settings is correct

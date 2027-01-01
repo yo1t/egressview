@@ -25,6 +25,7 @@ function makeNotifier() {
     decoyPort: { slack: false, history: true },
     cloudMetadata: { slack: true, history: true },
     hubSignIn: { slack: true, history: true, newPlace: true },
+    routerLogin: { slack: true, history: true },
   };
   return {
     getDetectionConfig: () => Object.fromEntries(Object.entries(state).map(([kind, v]) => [kind, { ...v }])),
@@ -114,6 +115,7 @@ describe('detection-notifications route: GET', () => {
       decoyPort: { slack: false, history: true },
       cloudMetadata: { slack: true, history: true },
       hubSignIn: { slack: true, history: true, newPlace: true },
+      routerLogin: { slack: true, history: true },
     });
   });
 

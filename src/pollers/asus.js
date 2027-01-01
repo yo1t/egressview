@@ -19,8 +19,31 @@ let prevNetdev = {};
 let prevPollTime = Date.now();
 let latestAsusClients = [];
 let latestMeshNodes = [];
-let asusRenewFailures = 0;
-const ASUS_RENEW_MAX_FAILURES = 3;
+
+// Getting back in after the router has ended the session or stopped answering.
+// The router counts refused logins: in its published source (asuswrt httpd) the
+// fifth in a row locks logins for five minutes and earlier ones bring up a
+// picture puzzle. It does not say why it refused, so a refusal is tried once
+// more after any lock is over, and then left to the operator.
+const RETRY_DELAYS_MS = [30, 60, 120, 300, 600].map(seconds => seconds * 1000);
+const REFUSED_RETRY_MS = 10 * 60 * 1000;
+const MAX_REFUSALS = 2;
+const SHORT_SESSION_MS = 10 * 60 * 1000;
+// error_status, for the firmware that does say: locked for now; and wrong
+// password, puzzle, locked until someone resets it.
+const LOGIN_LOCKED = 7;
+const LOGIN_HOPELESS = new Set([3, 10, 11]);
+let sessionEpoch = 0;
+let downSince = null;
+let lastSuccessAt = null;
+let signedInAt = 0;
+let shortSessions = 0;
+let retryAt = 0;
+let failures = 0;
+let refusals = 0;
+let gaveUp = false;
+let failureReason = null;
+
 // Transient errors (EPIPE, ECONNRESET, etc.) are common on home routers.
 // Only surface to the UI after this many consecutive failures to avoid noise.
 let consecutivePollErrors = 0;
@@ -93,7 +116,11 @@ async function loginToRouter(ip, username, password) {
 
   const body = typeof res.data === 'string' ? res.data : JSON.stringify(res.data);
   if (body.includes('index.asp')) return null;
-  throw new Error(t('asus.wrong-credentials'));
+  const error = new Error(t('asus.wrong-credentials'));
+  // A server error is the router being unwell, not an answer about the login.
+  error.refused = res.status < 500;
+  error.errorStatus = Number(/"?error_status"?\s*[:=]\s*"?(\d+)/.exec(body)?.[1]) || null;
+  throw error;
 }
 
 async function apiGet(hook) {
@@ -206,29 +233,105 @@ function parseMeshNodes(raw) {
   }));
 }
 
+function resetConnection() {
+  sessionEpoch++;
+  downSince = null;
+  lastSuccessAt = null;
+  signedInAt = Date.now();
+  shortSessions = 0;
+  retryAt = 0;
+  failures = 0;
+  refusals = 0;
+  gaveUp = false;
+  failureReason = null;
+}
+
+function connected() {
+  const down = downSince ? Date.now() - downSince : 0;
+  if (down >= 60_000) logger.info(`[asus] reading the router again after ${Math.round(down / 60_000)} min`);
+  downSince = null;
+  lastSuccessAt = Date.now();
+  retryAt = 0;
+  failures = 0;
+  refusals = 0;
+  failureReason = null;
+}
+
+function waitBeforeRetry(reason, ms) {
+  failureReason = reason;
+  downSince ??= Date.now();
+  retryAt = Date.now() + ms;
+  logger.info(`[asus] next attempt to sign in in ${Math.round(ms / 1000)} s`);
+  onAuthRequired(t('asus.reconnecting'), { retrying: true });
+}
+
+function backoff() {
+  return RETRY_DELAYS_MS[Math.min(failures++, RETRY_DELAYS_MS.length - 1)];
+}
+
+function giveUp() {
+  failureReason = 'refused';
+  downSince ??= Date.now();
+  gaveUp = true;
+  logger.warn('[asus] the router refuses the saved login; not trying again until it is saved again in Settings or the Hub restarts');
+  onAuthRequired(t('asus.renew-failed'), { retrying: false });
+  stopPolling();
+}
+
 async function ensureAsusAuth() {
   if (authToken && Date.now() < tokenExpiry) return true;
   if (!asusEnabled || !lastAsusUser || !lastAsusPass) return false;
+  if (gaveUp || Date.now() < retryAt) return false;
+  const epoch = sessionEpoch;
   try {
     const token = await loginToRouter(routerIp, lastAsusUser, lastAsusPass);
+    // Switched off, or signed in again from Settings, while this was waiting.
+    if (epoch !== sessionEpoch) return false;
     authToken = token;
     tokenExpiry = Date.now() + 25 * 60 * 1000;
-    asusRenewFailures = 0;
+    signedInAt = Date.now();
     logger.info('[auth] ASUS token auto-renewed');
     return true;
   } catch (e) {
-    asusRenewFailures++;
-    logger.error(`[auth] ASUS auto-renew failed (${asusRenewFailures}/${ASUS_RENEW_MAX_FAILURES}):`, e.message);
-    if (asusRenewFailures >= ASUS_RENEW_MAX_FAILURES) {
-      onAuthRequired(t('asus.renew-failed'));
-      stopPolling();
+    if (epoch !== sessionEpoch) return false;
+    logger.error('[auth] ASUS auto-renew failed:', e.message);
+    if (!e.refused) {
+      waitBeforeRetry('unreachable', backoff());
+    } else if (e.errorStatus === LOGIN_LOCKED) {
+      waitBeforeRetry('refused', REFUSED_RETRY_MS);
+    } else if (LOGIN_HOPELESS.has(e.errorStatus) || ++refusals >= MAX_REFUSALS) {
+      giveUp();
+    } else {
+      waitBeforeRetry('refused', REFUSED_RETRY_MS);
     }
     return false;
   }
 }
 
+// The router ended the session before its time: it restarted, or someone else
+// signed in to it. Sign in again at once; if sessions keep ending soon after,
+// wait longer each time, so as not to keep pushing out a person using its screens.
+function sessionEnded() {
+  const now = Date.now();
+  shortSessions = now - signedInAt < SHORT_SESSION_MS ? shortSessions + 1 : 0;
+  const again = shortSessions > 1;
+  authToken = null;
+  downSince ??= now;
+  failureReason = 'signedOut';
+  logger.info(`[poll] Token expired, signing in again${again ? ' later' : ''}`);
+  if (again) waitBeforeRetry('signedOut', RETRY_DELAYS_MS[Math.min(shortSessions - 2, RETRY_DELAYS_MS.length - 1)]);
+  return !again;
+}
+
 async function runPoll() {
-  if (!await ensureAsusAuth()) return;
+  const retryNow = await pollOnce();
+  if (retryNow) await pollOnce();
+}
+
+/** Returns true when the session had ended and it is worth trying again now. */
+async function pollOnce() {
+  if (!await ensureAsusAuth()) return false;
+  const epoch = sessionEpoch;
   try {
     const now = Date.now();
     const [clientRaw, netdevRaw, meshRaw] = await Promise.all([
@@ -236,6 +339,8 @@ async function runPoll() {
       apiGetWithRetry('netdev()').catch(err => warnOptionalPollFailure('netdev', err)),
       apiGetWithRetry('get_cfg_clientlist()').catch(err => warnOptionalPollFailure('mesh', err)),
     ]);
+    if (epoch !== sessionEpoch) return false;
+    connected();
     const clients = parseClientList(clientRaw);
     const withRates = computeRates(clients);
     latestAsusClients = withRates;
@@ -262,12 +367,14 @@ async function runPoll() {
     consecutivePollErrors = 0;
   } catch (err) {
     if (err.message === 'TOKEN_EXPIRED') {
-      logger.info('[poll] Token expired, requiring re-login');
-      authToken = null;
+      if (epoch !== sessionEpoch) return false;
       consecutivePollErrors = 0;
-      onAuthRequired(t('asus.session-expired'));
-      stopPolling();
+      return sessionEnded();
     } else {
+      if (epoch === sessionEpoch && !downSince) {
+        downSince = Date.now();
+        failureReason = 'unreachable';
+      }
       consecutivePollErrors++;
       logger.warn(`[asus] poll error (${consecutivePollErrors}/${POLL_ERROR_THRESHOLD}):`, err.message);
       if (consecutivePollErrors >= POLL_ERROR_THRESHOLD) {
@@ -275,6 +382,7 @@ async function runPoll() {
       }
     }
   }
+  return false;
 }
 
 function poll() {
@@ -299,6 +407,7 @@ function stopPolling() {
 // Login action (called from API route)
 async function login(ip, username, password) {
   const token = await loginToRouter(ip, username, password);
+  resetConnection();
   authToken = token;
   tokenExpiry = Date.now() + 25 * 60 * 1000;
   routerIp = ip;
@@ -311,6 +420,7 @@ async function login(ip, username, password) {
 }
 
 function disable() {
+  resetConnection();
   authToken = null;
   asusEnabled = false;
   stopPolling();
@@ -324,6 +434,10 @@ function getClientMac(ip) {
 }
 function isEnabled() { return asusEnabled; }
 function isAuthenticated() { return !!authToken && Date.now() < tokenExpiry; }
+/** Whether the router is being read, for the screen and asus-login-watch.js. */
+function getConnection() {
+  return { enabled: asusEnabled, downSince, lastSuccessAt, gaveUp, reason: failureReason };
+}
 function getRouterIp() { return routerIp; }
 function getUser() { return lastAsusUser; }
 function hasPass() { return !!lastAsusPass; }
@@ -346,6 +460,7 @@ module.exports = {
   getClientMac,
   isEnabled,
   isAuthenticated,
+  getConnection,
   getRouterIp,
   getUser,
   hasPass,

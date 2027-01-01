@@ -33,6 +33,7 @@ const { createFirmwareWatch } = require('./src/router-firmware');
 const { createExposureWatch } = require('./src/router-exposure');
 const { createVulnWatch } = require('./src/vuln-watch');
 const { createRelayServiceWatch } = require('./src/relay-service-watch');
+const { createAsusLoginWatch } = require('./src/asus-login-watch');
 const { createDecoyWatch } = require('./src/decoy-ports');
 const { createNotificationMutes, subjectOfEntry } = require('./src/notification-mutes');
 const { createAgentNotificationMutes } = require('./src/agent-notification-mutes');
@@ -177,6 +178,7 @@ const relayServiceWatch = createRelayServiceWatch({
   dbReadWorker: { run: (op, args) => dbReadWorker.run(op, args) },
   measureAsync: (name, fn) => runtimeProfiler.measureAsync(name, fn),
 });
+const asusLoginWatch = createAsusLoginWatch({ asus, notifier, history, logger });
 const routerManagerApi = {
   list: () => routerManager?.list() || routerConfigState.routers.map(router => publicRouter(router)),
   detect: input => {
@@ -708,7 +710,7 @@ cisco.configure({
 
 asus.configure({
   routerIp:       DEFAULT_ROUTER_IP,
-  onAuthRequired: (msg)  => io.emit('auth-required', { message: msg }),
+  onAuthRequired: (msg, { retrying } = {}) => io.emit('auth-required', { message: msg, retrying: !!retrying }),
   onPollError:    (msg)  => io.emit('poll-error',    { message: msg }),
   onNetworkUpdate: (data) => {
     // Deduplicate by IP: ASUS sometimes returns multiple entries for the same IP
@@ -1243,6 +1245,7 @@ startStartupListener({ port: PORT, host: HOST, tlsOptions, subpath: SUBPATH }).t
   if (!DEMO_MODE) beaconScanRunner.scheduleBeaconScan();
   if (!DEMO_MODE) vulnWatch.start();
   if (!DEMO_MODE) relayServiceWatch.start();
+  if (!DEMO_MODE) asusLoginWatch.start();
 
   backup.startPeriodicBackup();
 
@@ -1352,7 +1355,7 @@ function finishShutdown(exitCode) {
   // markCleanShutdown() now also asks the OS what is still open, so a module
   // missing from this list withholds the marker rather than being ignored.
   for (const [name, closeDb] of [
-    ['history', () => { relayServiceWatch.stop(); history.closeDb(); }],
+    ['history', () => { relayServiceWatch.stop(); asusLoginWatch.stop(); history.closeDb(); }],
     ['agentIdentities', () => agentIdentities.closeDb()],
     ['agentIngest', () => agentIngest.closeDb()],
     ['enrichment', () => enrichment.closeDb()],

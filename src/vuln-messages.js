@@ -335,4 +335,31 @@ function hubSignIn({ reason, address, network, country, org, failures, known, me
   ].join('\n');
 }
 
-module.exports = { kevDigest, firmwareAffected, firmwareKev, outboundChange, relayService, routerExposure, decoyPort, cloudMetadata, hubSignIn };
+const ROUTER_LOGIN = {
+  ja: {
+    lost: ip => `🔌 *ASUSルーターから情報を取れていません* — ${ip}`,
+    restored: ip => `✅ *ASUSルーターから情報を取れるようになりました* — ${ip}`,
+    since: ts => `*いつから:* ${fmtTime(ts, 'ja')}`,
+    gap: (from, to) => `*取れていなかった時間:* ${fmtTime(from, 'ja')} 〜 ${fmtTime(to, 'ja')}`,
+    effect: '*影響:* つながっている機器、通信の速さ、メッシュの状態が更新されません。Agentとほかのルーターの記録は続きます。',
+    refused: '*すること:* ルーターがログインを断るため、自動で試すのを止めました。ルーターのパスワードを変えたなら、Hubの設定で入れ直してください。変えていなければ、ルーターの画面に入れるかを確かめ、同じ設定画面からつなぎ直してください。',
+    retrying: '*すること:* Hubが自動でつなぎ直しています。ルーターの電源と、ルーターの画面に入れるかを確かめてください。つながったら、もう一度お知らせします。',
+  },
+  en: {
+    lost: ip => `🔌 *Nothing can be read from the ASUS router* — ${ip}`,
+    restored: ip => `✅ *The ASUS router can be read again* — ${ip}`,
+    since: ts => `*Since:* ${fmtTime(ts, 'en')}`,
+    gap: (from, to) => `*Nothing was read from:* ${fmtTime(from, 'en')} to ${fmtTime(to, 'en')}`,
+    effect: '*What this means:* connected devices, their speeds and the mesh are not being updated. Agents and other routers are still recorded.',
+    refused: '*What to do:* the router refuses the login, so the Hub has stopped trying. If you changed the router\'s password, enter the new one in the Hub\'s settings. If not, check that you can sign in to the router\'s own screens, then reconnect from the same settings.',
+    retrying: '*What to do:* the Hub keeps trying to reconnect. Check that the router is on and that you can open its own screens. You will be told when it is back.',
+  },
+};
+
+function routerLogin({ state, ip, since, at, gaveUp }, lang = 'ja') {
+  const L = ROUTER_LOGIN[lang] || ROUTER_LOGIN.ja;
+  if (state === 'restored') return [L.restored(ip), L.gap(since, at)].join('\n');
+  return [L.lost(ip), L.since(since), L.effect, gaveUp ? L.refused : L.retrying].join('\n');
+}
+
+module.exports = { kevDigest, firmwareAffected, firmwareKev, outboundChange, relayService, routerExposure, decoyPort, cloudMetadata, hubSignIn, routerLogin };

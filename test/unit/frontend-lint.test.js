@@ -766,6 +766,11 @@ describe('Disconnect banner behavior invariants', () => {
     assert.match(handler, /openSettings\(['"]l2['"]\)/,
       'ASUS/L2 auth-required should send the reconnect button to the L2 settings tab');
   });
+
+  it('the ASUS banner goes away when the router is read again, and no other banner does', () => {
+    const handler = snippetBetween("socket.on('network-update'", 'function refreshGraphSummary');
+    assert.match(handler, /dataset\.source === 'l2'[\s\S]*remove\('is-visible'\)/);
+  });
 });
 
 describe('通信ログのライブ追従', () => {

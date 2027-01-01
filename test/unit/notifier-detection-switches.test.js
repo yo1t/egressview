@@ -54,6 +54,7 @@ function setup() {
     decoyPort: { slack: false, history: true },
     cloudMetadata: { slack: true, history: true },
     hubSignIn: { slack: true, history: true, newPlace: true },
+    routerLogin: { slack: true, history: true },
   });
   return { posts, logged };
 }
@@ -76,6 +77,7 @@ describe('検出イベント通知の配信スイッチ', () => {
     decoyPort: { slack: false, history: true },
     cloudMetadata: { slack: true, history: true },
     hubSignIn: { slack: true, history: true, newPlace: true },
+    routerLogin: { slack: true, history: true },
     });
   });
 
@@ -150,6 +152,7 @@ describe('検出イベント通知の配信スイッチ', () => {
     decoyPort: { slack: false, history: true },
     cloudMetadata: { slack: true, history: true },
     hubSignIn: { slack: true, history: true, newPlace: true },
+    routerLogin: { slack: true, history: true },
     });
   });
 
