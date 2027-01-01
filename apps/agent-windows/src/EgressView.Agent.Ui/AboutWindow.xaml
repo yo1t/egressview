@@ -17,8 +17,8 @@
     </Border>
     <TabControl Grid.Row="2">
       <TabItem Header="{DynamicResource ProductInfo}"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="16"><TextBlock x:Name="ProductDetails" TextWrapping="Wrap"/><Button Content="{DynamicResource CopyVersion}" Click="CopyVersion_Click" HorizontalAlignment="Left" Margin="0,18,0,0"/></StackPanel></ScrollViewer></TabItem>
-      <TabItem Header="{DynamicResource License}"><TextBox x:Name="LicenseText" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12" Padding="12"/></TabItem>
-      <TabItem Header="{DynamicResource ThirdPartyNotices}"><TextBox x:Name="NoticesText" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12" Padding="12"/></TabItem>
+      <TabItem Header="{DynamicResource License}"><TextBox x:Name="LicenseText" AutomationProperties.Name="{DynamicResource License}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12" Padding="12"/></TabItem>
+      <TabItem Header="{DynamicResource ThirdPartyNotices}"><TextBox x:Name="NoticesText" AutomationProperties.Name="{DynamicResource ThirdPartyNotices}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12" Padding="12"/></TabItem>
     </TabControl>
     <Button Grid.Row="3" Content="{DynamicResource Close}" IsCancel="True" HorizontalAlignment="Right" Margin="0,14,0,0" MinWidth="96"/>
   </Grid>

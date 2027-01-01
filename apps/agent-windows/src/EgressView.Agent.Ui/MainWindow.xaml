@@ -5,7 +5,7 @@
     <ContextMenu x:Key="CopyRowsMenu" x:Shared="False"><MenuItem Header="{DynamicResource Copy}" Command="ApplicationCommands.Copy" CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/></ContextMenu>
     <!-- The compact list and expanded atlas share the same country card, as on macOS. -->
     <DataTemplate x:Key="CountryHistoryCardTemplate">
-      <Border Background="{DynamicResource SurfaceSecondaryBrush}" CornerRadius="8" Padding="10" Margin="0,0,6,8" AutomationProperties.Name="{Binding Country}">
+      <Border Background="{DynamicResource SurfaceSecondaryBrush}" CornerRadius="8" Padding="10" Margin="0,0,6,8">
         <Grid>
           <Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
           <Border Width="26" Height="22" HorizontalAlignment="Left" VerticalAlignment="Top" CornerRadius="5" Background="{DynamicResource AccentSoftBrush}">

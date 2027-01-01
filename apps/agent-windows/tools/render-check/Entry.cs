@@ -518,6 +518,7 @@ internal static class Entry
             footer.Text = "宛先48地点 · ローカルの全期間履歴にある33か国を薄く表示";
             ((Grid)card.Parent).Children.Remove(card);
             Save(card, width, 510, Path.Combine(output, $"country-list-{width}x510.png"));
+            VerifyPartsAreNamed(list, "アイルランド, 1回, ");
             var viewportBottom = listScroll.TransformToAncestor(card).Transform(new System.Windows.Point(0, listScroll.ActualHeight)).Y;
             var footerTop = footer.TransformToAncestor(card).Transform(new System.Windows.Point(0, 0)).Y;
             var footerBottom = footerTop + footer.ActualHeight;
@@ -922,6 +923,8 @@ internal static class Entry
                     Save(historyPage, 1100, 1000, Path.Combine(output, $"notifications-opened-{suffix}.png"));
                     VerifyPartsAreNamed(historyPage, $"{LocalizationManager.Text("NotificationKindHubDelivery")}, EgressView Agent, ");
                     VerifyNoTwoButtonsAlike(historyPage, LocalizationManager.Text("ShowNoticeDetail"), 2);
+                    string Says(int seconds) => new NotificationRow(new NotificationHistoryEntry(at.AddSeconds(seconds), "Threat", "EgressView Agent", "", true)).DetailSays;
+                    if (Says(0) == Says(1)) throw new InvalidOperationException($"Two notices of one minute both read out as \"{Says(0)}\".");
                     (Expander Detail, Border Card) Row(int index)
                     {
                         var container = (ContentPresenter)list.ItemContainerGenerator.ContainerFromIndex(index);
@@ -1481,6 +1484,33 @@ internal static class Entry
         if (faults.Count > 0) throw new InvalidOperationException($"A screen reader cannot tell what these are: {string.Join("; ", faults)}");
     }
 
+    /// Every field and choice of a window has a name, shown or not: some are
+    /// there only for one provider or one answer, which no picture is taken of.
+    private static void VerifyFieldsAreNamed(Window window, int least)
+    {
+        var (read, faults) = (0, new List<string>());
+        void Walk(DependencyObject node)
+        {
+            if (node is System.Windows.Controls.Primitives.TextBoxBase or System.Windows.Controls.PasswordBox or System.Windows.Controls.ComboBox)
+            {
+                var field = (Control)node;
+                read++;
+                if (string.IsNullOrWhiteSpace(NameOf(field))) faults.Add($"{field.GetType().Name} {field.Name}");
+                // Typing goes to the box inside.
+                if (field is System.Windows.Controls.ComboBox { IsEditable: true })
+                {
+                    field.ApplyTemplate();
+                    if (field.Template.FindName("PART_EditableTextBox", field) is not System.Windows.Controls.TextBox inside || NameOf(inside) != NameOf(field)) faults.Add($"the box inside {field.Name}");
+                }
+            }
+            foreach (var child in LogicalTreeHelper.GetChildren(node).OfType<DependencyObject>()) Walk(child);
+        }
+        Walk(window);
+        Console.WriteLine($"fields: {read} of {window.GetType().Name}");
+        if (read < least) throw new InvalidOperationException($"Only {read} fields of {window.GetType().Name} were read; {least} expected.");
+        if (faults.Count > 0) throw new InvalidOperationException($"A screen reader has no name for: {string.Join("; ", faults)}");
+    }
+
     /// Buttons that show the same word are told apart by what is read out.
     private static void VerifyNoTwoButtonsAlike(FrameworkElement page, string word, int count)
     {
@@ -2033,6 +2063,7 @@ internal static class Entry
         if (!LocalizationManager.Text("SettingsImportPreviewFormat").Contains("\n\n{0}", StringComparison.Ordinal))
             throw new InvalidOperationException("The settings to import must start below the question, not run on from it.");
         VerifyImportPreview(output, suffix);
+        VerifyFieldsAreNamed(window, 2);
         var page = (FrameworkElement)window.Content;
         window.Content = null;
         page.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "TextPrimaryBrush");
@@ -2400,6 +2431,8 @@ internal static class Entry
                 application.Resources.MergedDictionaries.Remove(strings);
                 strings = new ResourceDictionary { Source = new Uri($"pack://application:,,,/EgressView.Agent.Ui;component/Resources/Strings.{language}.xaml") };
                 application.Resources.MergedDictionaries.Add(strings);
+                window.ApplyAccessibilityLabels();
+                VerifyFieldsAreNamed(window, 20);
                 foreach (var width in new[] { MainWindow.MinimumWindowWidth, 1440d })
                 {
                     window.Width = width;

@@ -199,6 +199,7 @@
                  ComboBox is not editable, which keeps a plain one
                  clickable across its whole surface. -->
             <TextBox x:Name="PART_EditableTextBox" Visibility="Collapsed" Margin="1,1,28,1" Padding="9,0,0,0"
+                     AutomationProperties.Name="{TemplateBinding AutomationProperties.Name}"
                      VerticalAlignment="Stretch" VerticalContentAlignment="Center" Background="Transparent"
                      BorderThickness="0" Foreground="{TemplateBinding Foreground}"
                      CaretBrush="{DynamicResource TextPrimaryBrush}"
