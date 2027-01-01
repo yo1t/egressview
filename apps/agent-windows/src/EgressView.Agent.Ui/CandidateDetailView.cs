@@ -197,11 +197,13 @@ internal static class CandidateDetailView
         application.FontSize = 20;
         application.FontWeight = FontWeights.SemiBold;
         AutomationProperties.SetHeadingLevel(application, AutomationHeadingLevel.Level1);
+        AutomationProperties.SetName(application, Text("Process"));
         names.Children.Add(application);
         if (candidate.Destination is { } destination)
         {
             var place = DailyChangesView.Selectable($"→ {destination}", 1);
             place.FontSize = 15;
+            AutomationProperties.SetName(place, Text("Destination"));
             names.Children.Add(place);
         }
         title.Children.Add(names);
@@ -451,6 +453,8 @@ internal static class CandidateDetailView
         {
             // A text box keeps two pixels inside its edge; a heading does not.
             element.Margin = new Thickness(element is System.Windows.Controls.TextBox ? -2 : 0, row == 0 ? 0 : 5, 16, 0);
+            // A screen reader reads the heading of the column before the cell.
+            if (element is System.Windows.Controls.TextBox) AutomationProperties.SetName(element, headings[column]);
             Grid.SetRow(element, row);
             Grid.SetColumn(element, column);
             table.Children.Add(element);

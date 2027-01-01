@@ -238,7 +238,9 @@ internal static class OutboundCandidatesView
         foreach (var flow in evidence.Flows)
         {
             var name = flow.Hostname is { } hostname ? $"{hostname} ({flow.Address})" : flow.Address;
-            yield return Selectable((candidate.Application is null ? $"{flow.Application} \u2192 " : "") + name, 4);
+            var place = Selectable((candidate.Application is null ? $"{flow.Application} \u2192 " : "") + name, 4);
+            System.Windows.Automation.AutomationProperties.SetName(place, LocalizationManager.Text("Destination"));
+            yield return place;
             yield return Note(Format("WorthALookEvidenceFlowFormat", AnomalyDetailView.Bytes(flow.BytesOut), flow.Connections,
                 Span(flow.FirstAt, flow.LastAt)), 0);
         }
