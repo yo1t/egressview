@@ -426,6 +426,10 @@ const LOW_CONFIDENCE_DOMAINS = new Set([
   // was a "high" match on a Windows PC on 2026-12-27.
   'registry.npmjs.org', 'cdn.jsdelivr.net', 'huggingface.co',
   'discord.com', 'steamcommunity.com',
+  // Anyone gets a page under this one name, so a listed page says nothing about
+  // the others. Tunnels (trycloudflare.com, loca.lt, ngrok) stay out: each is
+  // listed under a name of its own, and that name is the hostile one.
+  'webhook.site',
 ]);
 
 function parseUrlhaus(text) {

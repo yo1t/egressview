@@ -288,11 +288,13 @@ extension ThreatMatcherTests {
         XCTAssertEqual(ThreatFeedDownloader.confidence(forHost: "somebucket.s3.amazonaws.com"), .low)
         XCTAssertEqual(ThreatFeedDownloader.confidence(forHost: "GitHub.com"), .low)
         XCTAssertEqual(ThreatFeedDownloader.confidence(forHost: "notgithub.example"), .high)
-        for shared in ["registry.npmjs.org", "cdn.jsdelivr.net", "huggingface.co", "discord.com", "steamcommunity.com"] {
+        for shared in ["registry.npmjs.org", "cdn.jsdelivr.net", "huggingface.co", "discord.com", "steamcommunity.com", "webhook.site"] {
             XCTAssertEqual(ThreatFeedDownloader.confidence(forHost: shared), .low, shared)
         }
         XCTAssertEqual(ThreatFeedDownloader.confidence(forHost: "npmjs.example.net"), .high)
         XCTAssertEqual(ThreatFeedDownloader.confidence(forHost: "discord.com.example.net"), .high)
+        // A tunnel is listed under its own name, which is the hostile one.
+        XCTAssertEqual(ThreatFeedDownloader.confidence(forHost: "made-up-name.trycloudflare.com"), .high)
     }
 
     /// One high-confidence match makes the destination worth looking at.

@@ -135,6 +135,9 @@ public sealed class ThreatFeedDownloader(HttpClient? http = null)
             // was a "high" match on a Windows PC on 2026-12-27.
             "registry.npmjs.org", "cdn.jsdelivr.net", "huggingface.co",
             "discord.com", "steamcommunity.com",
+            // Anyone gets a page under this one name. Tunnels (trycloudflare.com,
+            // loca.lt, ngrok) stay out: each is listed under a name of its own.
+            "webhook.site",
         };
 
     private readonly HttpClient http = http ?? CreateClient();

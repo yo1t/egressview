@@ -243,8 +243,9 @@ describe('parseUrlhaus', () => {
   });
 
   it('rates shared package, file and community services low in both lists', () => {
-    const shared = ['registry.npmjs.org', 'cdn.jsdelivr.net', 'huggingface.co', 'discord.com', 'steamcommunity.com'];
-    const lookalikes = ['npmjs.example.net', 'discord.com.example.net'];
+    const shared = ['registry.npmjs.org', 'cdn.jsdelivr.net', 'huggingface.co', 'discord.com', 'steamcommunity.com', 'webhook.site'];
+    // A tunnel is listed under its own name, which is the hostile one.
+    const lookalikes = ['npmjs.example.net', 'discord.com.example.net', 'notwebhook.site', 'made-up-name.trycloudflare.com', 'made-up-name.loca.lt'];
     const hosts = [...shared, ...lookalikes];
     const expected = hosts.map(host => [host, shared.includes(host) ? 'low' : 'high']);
     const urlhaus = parseUrlhaus(hosts.map((host, i) => `"${i}","2026-12-27","https://${host}/a/b","online"`).join('\n'));
