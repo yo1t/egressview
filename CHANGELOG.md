@@ -31,6 +31,10 @@ All notable changes to EgressView are documented here.
   says that something was reported on that service and to check the path, and
   repeats at most once a day per device. The separate notice about tunnel and
   callback services is unchanged.
+- **One connection to a tunnel or callback service gives one notice, with the
+  program that made it.** A computer with an Agent could be announced twice, once
+  by name and once by address, and the notice could name the system's name
+  resolver and the DNS server instead of the program and where it connected.
 - **A Hub or Agent used in English no longer shows Japanese for why a threat
   match is weak.** A match on a shared service such as GitHub carried the note
   "正規サービス — 要パス確認" in the logs, in Slack, in the CSV export and in

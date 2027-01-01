@@ -16,17 +16,17 @@ function database() {
     CREATE TABLE agents (agentId TEXT PRIMARY KEY, hostName TEXT);
     CREATE TABLE agent_observations (
       agentId TEXT, processName TEXT, localAddress TEXT, remoteAddress TEXT, remotePort INTEGER,
-      networkProtocol TEXT, remoteHostname TEXT, firstObservedAt INTEGER);
+      networkProtocol TEXT, remoteHostname TEXT, firstObservedAt INTEGER, lastObservedAt INTEGER);
     CREATE TABLE connections (
       src TEXT, dst TEXT, dport INTEGER, proto TEXT, dstHost TEXT, agentHost TEXT, process TEXT,
       firstSeen INTEGER, lastSeen INTEGER);
-    INSERT INTO agents VALUES ('a1', 'JAMESBOND');
+    INSERT INTO agents VALUES ('a1', 'JAMESBOND'), ('a2', 'MONEYPENNY');
   `);
   return db;
 }
 const observe = (db, host, extra = {}) => db.prepare(
-  'INSERT INTO agent_observations VALUES (@agentId, @process, @src, @dst, 443, @proto, @host, @at)'
-).run({ agentId: 'a1', process: 'curl', src: '192.168.1.50', dst: '203.0.113.9', proto: 'tcp', host, at: FROM + 1000, ...extra });
+  'INSERT INTO agent_observations VALUES (@agentId, @process, @src, @dst, @dport, @proto, @host, @at, @at)'
+).run({ agentId: 'a1', process: 'curl', src: '192.168.1.50', dst: '203.0.113.9', dport: 443, proto: 'tcp', host, at: FROM + 1000, ...extra });
 const connect = (db, host, extra = {}) => db.prepare(
   'INSERT INTO connections VALUES (@src, @dst, 443, @proto, @host, @agentHost, @process, 1, @at)'
 ).run({ src: '192.168.1.70', dst: '203.0.113.9', proto: 'tcp', host, agentHost: null, process: null, at: FROM + 1000, ...extra });
@@ -69,7 +69,56 @@ describe('中継サービスへの接続を探す', () => {
     connect(db, '203.0.113.9', { src: '192.168.1.71' });
     const findings = findRelayServices(db, { from: FROM });
     assert.deepEqual(findings.map(f => [f.service, f.src, f.processName]),
-      [['webhook.site', null, 'curl'], ['serveo', '192.168.1.70', null]]);
+      [['webhook.site', '192.168.1.50', 'curl'], ['serveo', '192.168.1.70', null]]);
+  });
+
+  const LOOKUP = { process: 'mDNSResponder', src: '2001:db8::50', dst: '2001:db8::1', dport: 53, proto: 'udp' };
+
+  it('1回の接続は1件。名前を調べた通信ではなく、実際につないだプログラムと宛先を出す', () => {
+    // As recorded on 2027-01-01: the lookup, an IPv4 attempt without an address
+    // of its own, the IPv6 connection, and the router's row of the IPv4 attempt.
+    const db = database();
+    observe(db, 'webhook.site', { ...LOOKUP, at: FROM + 1000 });
+    observe(db, 'webhook.site', { src: '0.0.0.0', at: FROM + 1000 });
+    observe(db, 'webhook.site', { src: '2001:db8::50', dst: '2001:db8:1::2', at: FROM + 1000 });
+    observe(db, 'example.com', { at: FROM - 60_000 });
+    connect(db, 'app04.webhook.site', { src: '192.168.1.50', at: FROM + 500 });
+    connect(db, 'app04.webhook.site', { src: '0.0.0.0', agentHost: 'JAMESBOND', process: 'curl' });
+    for (const from of [FROM, FROM + WINDOW_MS]) {
+      assert.deepEqual(findRelayServices(db, { from }).map(f => [f.hostName, f.src, f.processName, f.dst, f.dport]),
+        [['JAMESBOND', '192.168.1.50', 'curl', '203.0.113.9', 443]]);
+    }
+  });
+
+  it('時間帯の終わりに名前を調べ、次の時間帯でつないでも、つないだ側を出す', () => {
+    const db = database();
+    observe(db, 'webhook.site', { ...LOOKUP, at: FROM + WINDOW_MS - 5 });
+    observe(db, 'webhook.site', { at: FROM + WINDOW_MS + 5 });
+    assert.deepEqual(findRelayServices(db, { from: FROM }).map(f => [f.processName, f.dport]), [['curl', 443]]);
+  });
+
+  it('名前を調べただけでも知らせる', () => {
+    const db = database();
+    observe(db, 'x1.dnslog.cn', LOOKUP);
+    assert.deepEqual(findRelayServices(db, { from: FROM }).map(f => [f.service, f.dport]), [['dnslog.cn', 53]]);
+  });
+
+  it('同じサービスにつないだ別の端末は、別に知らせる', () => {
+    const db = database();
+    observe(db, 'webhook.site');
+    // Another computer away from home that holds the same LAN address.
+    observe(db, 'webhook.site', { agentId: 'a2', process: 'wget' });
+    connect(db, 'webhook.site', { src: '192.168.1.70' });
+    assert.deepEqual(findRelayServices(db, { from: FROM }).map(f => [f.hostName, f.src]),
+      [['JAMESBOND', '192.168.1.50'], ['MONEYPENNY', '192.168.1.50'], [null, '192.168.1.70']]);
+  });
+
+  it('1時間より前に使っていたアドレスでは、同じ端末とみなさない', () => {
+    const db = database();
+    observe(db, 'webhook.site', { src: '2001:db8::50' });
+    observe(db, 'example.com', { at: FROM - 2 * 60 * 60 * 1000 });
+    connect(db, 'webhook.site', { src: '192.168.1.50' });
+    assert.deepEqual(findRelayServices(db, { from: FROM }).map(f => f.hostName), ['JAMESBOND', null]);
   });
 
   it('Agentの表が無いHubでも動く', () => {
