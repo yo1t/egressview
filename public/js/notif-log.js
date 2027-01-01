@@ -29,12 +29,17 @@ function nlSignInReason(row) {
   return ['password', 'failures', 'newPlace'].includes(reason) ? reason : 'newPlace';
 }
 
+function nlRouterRestored(row) {
+  try { return JSON.parse(row?.threatTag || '')?.state === 'restored'; } catch { return false; }
+}
+
 function nlRegionName(code) {
   try { return new Intl.DisplayNames([currentLang === 'ja' ? 'ja' : 'en'], { type: 'region' }).of(code); } catch { return code; }
 }
 
 function nlTypeLabel(type, row) {
   if (type === 'hub_sign_in') return t(`notif-log.type.hub_sign_in.${nlSignInReason(row)}`);
+  if (type === 'router_login') return t(nlRouterRestored(row) ? 'notif-log.type.router_login.restored' : 'notif-log.type.router_login');
   if (type === 'threat') return t('notif-log.type.threat');
   if (type === 'lan_scan') return t('notif-log.type.lan_scan');
   if (type === 'agent_silent') return t('notif-log.type.agent_silent');
@@ -100,7 +105,7 @@ function nlAgentSilent(row) {
 // The vulnerability-surge rows (P3-201..P3-203) and relay services (P3-206), JSON in threatTag
 // (notifier.js). Each returns a one-line summary, the detail rows and what to
 // check; the wording never claims more than is known.
-const VULN_TYPES = new Set(['kev_match', 'router_firmware', 'outbound_change', 'relay_service', 'router_exposure', 'decoy_port', 'cloud_metadata', 'hub_sign_in']);
+const VULN_TYPES = new Set(['kev_match', 'router_firmware', 'outbound_change', 'relay_service', 'router_exposure', 'decoy_port', 'cloud_metadata', 'hub_sign_in', 'router_login']);
 
 // Until December 2026 a URLhaus listing made the Hub log these as malware
 // distribution. The rows stay as they are in the database; say what they were.
@@ -187,6 +192,15 @@ function nlVuln(row) {
       summary: tVars('notif-log.metadata.summary', { program }),
       rows: [[t('notif-log.detail.lanScan.program'), program]],
       advice: t('notif-log.metadata.advice'),
+    };
+  }
+  if (d.kind === 'router-login') {
+    const time = value => Number.isFinite(value) ? new Date(value).toLocaleString(currentLang === 'ja' ? 'ja-JP' : 'en-US') : '';
+    const restored = d.state === 'restored';
+    return {
+      summary: t(restored ? 'notif-log.routerLogin.restored' : 'notif-log.routerLogin.lost'),
+      rows: [[t('notif-log.routerLogin.since'), time(d.since)], [t('notif-log.routerLogin.until'), restored ? time(d.at) : '']],
+      advice: restored ? '' : t(d.gaveUp ? 'notif-log.routerLogin.refusedAdvice' : 'notif-log.routerLogin.retryingAdvice'),
     };
   }
   if (d.kind === 'hub-sign-in') {

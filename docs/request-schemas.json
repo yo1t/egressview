@@ -1351,6 +1351,18 @@
           },
           "additionalProperties": false
         },
+        "routerLogin": {
+          "type": "object",
+          "properties": {
+            "slack": {
+              "type": "boolean"
+            },
+            "history": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
         "relayService": {
           "type": "object",
           "properties": {
@@ -5629,6 +5641,21 @@
                   "newPlace",
                   "slack"
                 ]
+              },
+              "routerLogin": {
+                "type": "object",
+                "properties": {
+                  "slack": {
+                    "type": "boolean"
+                  },
+                  "history": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "history",
+                  "slack"
+                ]
               }
             },
             "required": [
@@ -5643,6 +5670,7 @@
               "relayService",
               "routerExposure",
               "routerFirmware",
+              "routerLogin",
               "threat"
             ]
           },
@@ -10420,6 +10448,21 @@
                   "newPlace",
                   "slack"
                 ]
+              },
+              "routerLogin": {
+                "type": "object",
+                "properties": {
+                  "slack": {
+                    "type": "boolean"
+                  },
+                  "history": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "history",
+                  "slack"
+                ]
               }
             },
             "required": [
@@ -10434,6 +10477,7 @@
               "relayService",
               "routerExposure",
               "routerFirmware",
+              "routerLogin",
               "threat"
             ]
           }

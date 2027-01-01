@@ -16,6 +16,15 @@ All notable changes to EgressView are documented here.
 
 ### Fixed
 
+- **The Hub reconnects to an ASUS router by itself.** When the router ended the
+  Hub's session early, the Hub stopped reading connected devices, speeds and the
+  mesh until someone reconnected it in Settings or restarted it, although it had
+  the login saved. It now signs in again at once, and keeps trying while the
+  router does not answer. If the router refuses the login, the Hub tries once
+  more after ten minutes and then stops, so that it does not lock you out of the
+  router. When nothing could be read for 15 minutes, or the login is refused
+  twice, it tells you in Slack and in the notification log, and again when the
+  router is back. Each can be switched off under the detection notifications.
 - **A Hub or Agent used in English no longer shows Japanese for why a threat
   match is weak.** A match on a shared service such as GitHub carried the note
   "正規サービス — 要パス確認" in the logs, in Slack, in the CSV export and in

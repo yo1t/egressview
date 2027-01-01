@@ -10531,6 +10531,18 @@
                             "newPlace"
                           ],
                           "additionalProperties": false
+                        },
+                        "routerLogin": {
+                          "type": "object",
+                          "properties": {
+                            "slack": {
+                              "type": "boolean"
+                            },
+                            "history": {
+                              "type": "boolean"
+                            }
+                          },
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -10545,7 +10557,8 @@
                         "routerExposure",
                         "decoyPort",
                         "cloudMetadata",
-                        "hubSignIn"
+                        "hubSignIn",
+                        "routerLogin"
                       ],
                       "additionalProperties": false
                     },
@@ -10745,6 +10758,18 @@
                         "type": "boolean"
                       },
                       "newPlace": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "routerLogin": {
+                    "type": "object",
+                    "properties": {
+                      "slack": {
+                        "type": "boolean"
+                      },
+                      "history": {
                         "type": "boolean"
                       }
                     },
@@ -10996,6 +11021,21 @@
                             "newPlace",
                             "slack"
                           ]
+                        },
+                        "routerLogin": {
+                          "type": "object",
+                          "properties": {
+                            "slack": {
+                              "type": "boolean"
+                            },
+                            "history": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "history",
+                            "slack"
+                          ]
                         }
                       },
                       "required": [
@@ -11010,6 +11050,7 @@
                         "relayService",
                         "routerExposure",
                         "routerFirmware",
+                        "routerLogin",
                         "threat"
                       ]
                     }

@@ -47,8 +47,14 @@ setViewTabHandlers({
 initAgentView({ onHidden: () => switchView('ai') });
 // ─── Main socket event handlers ───────────────────────────────────────────────
 
-socket.on('auth-required', () => {
+// The Hub signs in to the router again by itself unless it was refused, and the
+// banner says which. It goes away when the router is read again.
+socket.on('auth-required', ({ retrying } = {}) => {
   const banner = document.getElementById('disconnected-banner');
+  const text = banner.querySelector('span');
+  text.dataset.i18n = retrying ? 'banner.reconnecting' : 'banner.disconnected';
+  text.textContent = t(text.dataset.i18n);
+  banner.dataset.source = 'l2';
   banner.classList.add('is-visible');
   banner.querySelector('button').textContent = t('banner.button');
   banner.querySelector('button').onclick = () => openSettings('l2');
@@ -131,6 +137,12 @@ socket.on('notes-update', async data => {
 socket.on('network-update', data => {
   setAsusActive(true);
   errorBanner.classList.remove('is-visible');
+  const banner = document.getElementById('disconnected-banner');
+  if (banner.dataset.source === 'l2') {
+    banner.classList.remove('is-visible');
+    document.getElementById('settings-btn').classList.remove('alert');
+    delete banner.dataset.source;
+  }
   connState.l2.enabled = true;
   connState.l2.ready   = true;
   connState.l2.err     = '';

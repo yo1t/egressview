@@ -119,7 +119,7 @@ function registerSocketHandlers({
     }));
 
     if (asus.isEnabled() && !asus.isAuthenticated()) {
-      socket.emit('auth-required', { message: 'セッションが切れています' });
+      socket.emit('auth-required', { message: 'セッションが切れています', retrying: asus.getConnection?.().gaveUp === false });
     }
 
     const connectionHistory = history.getConnectionHistory();

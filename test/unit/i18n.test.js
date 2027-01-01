@@ -107,8 +107,9 @@ describe('shared i18n catalog', () => {
     // Grew by 2 on 2026-12-30: visits recorded before every request was counted (P3-228).
     // Grew by 13 on 2026-12-31: sign-ins to this Hub worth a look (P3-228).
     // Grew by 2 on 2026-12-31: why a threat match is weak, in the reader's language.
-    assert.equal(jaKeys.size, 1713);
-    assert.equal(enKeys.size, 1713);
+    // Grew by 11 on 2027-01-01: the ASUS router cannot be read, and the Hub reconnects.
+    assert.equal(jaKeys.size, 1724);
+    assert.equal(enKeys.size, 1724);
     assert.deepEqual([...jaKeys].sort(), [...enKeys].sort());
   });
 

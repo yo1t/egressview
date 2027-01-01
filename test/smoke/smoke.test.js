@@ -4272,6 +4272,64 @@ test('sign-ins to this Hub worth a look: the settings and the three rows, on eve
   expect(fatalErrors(errors), `Sign-in notice errors:\n  ${fatalErrors(errors).join('\n  ')}`).toHaveLength(0);
 });
 
+test('the ASUS router cannot be read: the banner, the two rows and the settings, on every width', async ({ page }) => {
+  if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
+  const errors = collectErrors(page);
+  const now = Date.now();
+  const row = (id, tag) => ({
+    id, type: 'router_login', detectedAt: now - id * 1000, src: '192.0.2.1', dst: null, slackSent: true,
+    threatTag: JSON.stringify({ kind: 'router-login', since: now - 3_600_000, at: now, ...tag }),
+  });
+  await page.route(/\/api\/notification-log(?:\?|$)/, route => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({ logs: [row(1, { state: 'restored' }), row(2, { state: 'lost', gaveUp: true }), row(3, { state: 'lost', gaveUp: false })] }),
+  }));
+  // What the server would say over the socket, given to the page's own handlers.
+  const say = (event, payload) => page.evaluate(async ([name, data]) => {
+    const url = performance.getEntriesByType('resource').map(entry => entry.name).find(name => name.includes('/js/auth-socket.js'));
+    const { socket } = await import(url);
+    for (const handler of socket.listeners(name)) handler(data);
+  }, [event, payload]);
+  for (const [width, height] of [[1280, 800], [375, 812], [320, 640], [812, 375]]) {
+    await page.setViewportSize({ width, height });
+    await authPage(page);
+    const banner = page.locator('#disconnected-banner');
+    await say('auth-required', { retrying: true });
+    await expect(banner).toBeVisible();
+    await expect(banner).toContainText(/自動でつなぎ直しています|reconnecting by itself/);
+    expect(await banner.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+    if (process.env.SMOKE_SHOTS) await page.screenshot({ path: `${process.env.SMOKE_SHOTS}/asus-banner-${width}.png` });
+    await say('auth-required', { retrying: false });
+    await expect(banner).toContainText(/セッションが切れています|Session has expired/);
+    await say('network-update', { timestamp: now, routerIp: '192.0.2.1', clients: [], netdev: {}, meshNodes: [], wanRx: 0, wanTx: 0 });
+    await expect(banner).toBeHidden();
+
+    await page.evaluate(() => document.getElementById('btn-notif-log').click());
+    const rows = page.locator('#notif-log-tbody tr');
+    const body = page.locator('#notif-log-detail-body');
+    await expect(rows).toHaveCount(3);
+    for (const [index, title, text] of [
+      [0, /ルーターが戻った|router is back/, /いつまで|Until/],
+      [1, /情報を取れない|cannot be read/, /自動で試すのを止めました|stopped trying/],
+      [2, /情報を取れない|cannot be read/, /自動でつなぎ直しています|keeps trying/],
+    ]) {
+      await expect(rows.nth(index)).toContainText(title);
+      await rows.nth(index).click();
+      await expect(body).toContainText(text);
+      expect(await body.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+      if (process.env.SMOKE_SHOTS && index === 1) await page.screenshot({ path: `${process.env.SMOKE_SHOTS}/asus-log-${width}.png` });
+      await page.click('#notif-log-detail-close');
+    }
+    await page.evaluate(() => document.getElementById('settings-btn').click());
+    await page.evaluate(() => document.querySelector('.settings-tab[data-tab="notifications"]').click());
+    const box = page.locator('fieldset', { has: page.locator('#detection-router-login-slack') });
+    await box.scrollIntoViewIfNeeded();
+    await expect(page.locator('#detection-router-login-slack')).toBeChecked();
+    expect(await box.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+  }
+  expect(fatalErrors(errors), `Router connection errors:\n  ${fatalErrors(errors).join('\n  ')}`).toHaveLength(0);
+});
+
 test('hub access: who probed the Hub, what they tried and whether they got in, on every width', async ({ page }) => {
   if (!TOKEN) test.skip(true, 'EGRESSVIEW_TOKEN not set — skipping auth-gated test');
   const now = Date.now();

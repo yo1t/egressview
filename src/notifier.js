@@ -23,7 +23,7 @@ let _language = 'ja';
 // network is worth recording even when the operator does not want a DM for it.
 // Defaults are true so that an upgrade never silently drops a notification the
 // operator was already receiving.
-const DETECTION_KINDS = ['threat', 'newDevice', 'lanScan', 'agentSilent', 'kevMatch', 'routerFirmware', 'outboundChange', 'relayService', 'routerExposure', 'decoyPort', 'cloudMetadata', 'hubSignIn'];
+const DETECTION_KINDS = ['threat', 'newDevice', 'lanScan', 'agentSilent', 'kevMatch', 'routerFirmware', 'outboundChange', 'relayService', 'routerExposure', 'decoyPort', 'cloudMetadata', 'hubSignIn', 'routerLogin'];
 const _detection = {
   threat:    { slack: true, history: true },
   newDevice: { slack: true, history: true },
@@ -50,6 +50,8 @@ const _detection = {
   // A sign-in to this Hub that may not be the operator's (sign-in-watch.js).
   // `newPlace`: also when nothing else is odd but the place is new.
   hubSignIn: { slack: true, history: true, newPlace: true },
+  // Nothing can be read from the ASUS router (asus-login-watch.js).
+  routerLogin: { slack: true, history: true },
 };
 
 function configureDetection(input = {}) {
@@ -80,6 +82,7 @@ function getDetectionConfig() {
     decoyPort: { ..._detection.decoyPort },
     cloudMetadata: { ..._detection.cloudMetadata },
     hubSignIn: { ..._detection.hubSignIn },
+    routerLogin: { ..._detection.routerLogin },
   };
 }
 
@@ -845,6 +848,20 @@ async function notifyHubSignIn(finding) {
   return slackSent;
 }
 
+/** The ASUS router cannot be read, or can be again (asus-login-watch.js). */
+async function notifyRouterLogin(finding) {
+  const slackSent = await _sendDetectionText('routerLogin', vulnMessages.routerLogin(finding, _language), 'router-login');
+  if (_logCallback) {
+    const { state, ip, since, at, reason, gaveUp } = finding;
+    _logCallback({
+      src: ip,
+      threat: { source: null, tag: JSON.stringify({ kind: 'router-login', state, since, at, reason, gaveUp }), confidence: null },
+      lastSeen: at,
+    }, 'router_login', slackSent, { record: _detection.routerLogin.history });
+  }
+  return slackSent;
+}
+
 async function test() {
   if (!_token || !_userId) return { ok: false, error: 'token_or_userid_missing' };
   try {
@@ -953,6 +970,7 @@ module.exports = {
   notifyDecoyPort,
   notifyCloudMetadata,
   notifyHubSignIn,
+  notifyRouterLogin,
   notifyLanScan,
   notifyAgentSilent,
   configure,

@@ -12,6 +12,8 @@ const FIELDS = [
   ['hubSignIn', 'slack', 'detection-hub-sign-in-slack'],
   ['hubSignIn', 'history', 'detection-hub-sign-in-history'],
   ['hubSignIn', 'newPlace', 'detection-hub-sign-in-new-place'],
+  ['routerLogin', 'slack', 'detection-router-login-slack'],
+  ['routerLogin', 'history', 'detection-router-login-history'],
   ['newDevice', 'slack', 'detection-new-device-slack'],
   ['newDevice', 'history', 'detection-new-device-history'],
   ['lanScan', 'slack', 'detection-lan-scan-slack'],
