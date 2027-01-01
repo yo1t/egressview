@@ -226,4 +226,21 @@ final class LocalAnswersSurviveTheDailyFetchTests: XCTestCase {
         XCTAssertEqual(placed.first?.countryCode, "JP")
         XCTAssertEqual(placed.first?.latitude, 35.0)
     }
+
+    func test国だけ分かる宛先は_位置待ちとして数える() throws {
+        try store.addGeoLocations([
+            .country("AU", ip: "203.0.113.9"),
+            GeoLocation(ip: "198.51.100.7", latitude: 53.3, longitude: -6.2, countryCode: "IE", city: "Dublin")
+        ], receivedAt: now)
+        let asked = ["203.0.113.9", "198.51.100.7", "192.0.2.44"]
+        XCTAssertEqual(
+            try store.addressesWithoutPosition(among: asked), ["203.0.113.9", "192.0.2.44"]
+        )
+
+        // What the Hub's changes bring ends the wait, and the globe has it.
+        try store.addGeoLocations([
+            GeoLocation(ip: "203.0.113.9", latitude: -33.9, longitude: 151.2, countryCode: "AU", city: "Sydney")
+        ], receivedAt: now)
+        XCTAssertEqual(try store.addressesWithoutPosition(among: asked), ["192.0.2.44"])
+    }
 }

@@ -26,7 +26,9 @@ describe('このMacの国テーブル', () => {
 
   it('まずこのMacに聞き、答えられない分だけ外に出す', () => {
     assert.match(settings, /let stillUnknown = resolveFromLocalTable\(\)/);
-    assert.match(settings, /guard stillUnknown else \{ return \}/);
+    // What the table answered may still wait for its position, which only the
+    // reader's own Hub is asked for.
+    assert.match(settings, /guard stillUnknown \|\| awaitsPosition else \{ return \}/);
     assert.match(settings, /localTable\.countryCode\(for: address\)/);
   });
 

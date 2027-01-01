@@ -2676,6 +2676,22 @@ public final class ObservationStore: @unchecked Sendable {
         }
     }
 
+    /// Which of these have no position, so the globe cannot show them.
+    public func addressesWithoutPosition(among addresses: [String]) throws -> [String] {
+        guard !addresses.isEmpty else { return [] }
+        return try lock.withLock {
+            let statement = try prepare(
+                "SELECT 1 FROM geo_locations WHERE ip = ? AND latitude IS NOT NULL"
+            )
+            defer { sqlite3_finalize(statement) }
+            return addresses.filter { address in
+                sqlite3_reset(statement)
+                bindText(statement, 1, address)
+                return sqlite3_step(statement) != SQLITE_ROW
+            }
+        }
+    }
+
     public func geoLocationCount() throws -> Int {
         try lock.withLock { try scalar("SELECT COUNT(*) FROM geo_locations") ?? 0 }
     }

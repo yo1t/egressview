@@ -22,6 +22,11 @@ All notable changes to EgressView are documented here.
 
 ### Fixed
 
+- **New places also appear sooner on a Mac that uses its own country table.**
+  The table answered the country of a new destination at once, so the Mac agent
+  0.5.198 never asked the Hub for its position, and the globe did not show it
+  until the daily download. It now asks for the locations that changed in that
+  case too. As before, the request does not say which destination it is for.
 - **The Hub reconnects to an ASUS router by itself.** When the router ended the
   Hub's session early, the Hub stopped reading connected devices, speeds and the
   mesh until someone reconnected it in Settings or restarted it, although it had
