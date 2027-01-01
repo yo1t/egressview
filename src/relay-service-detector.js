@@ -47,6 +47,9 @@ const WINDOW_MS = 5 * 60 * 1000;
 // not at once, so each check looks back over an hour of stored connections.
 // The cooldown keeps the overlap from being announced twice.
 const CONNECTION_LOOKBACK_MS = 60 * 60 * 1000;
+const DNS_PORT = 53;
+// Well under the minute a window waits before it is checked (windowsToCheck).
+const LOOKUP_GRACE_MS = 20 * 1000;
 /** One notification per device and service a week: a tunnel can be permanent. */
 const RELAY_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -78,13 +81,29 @@ function tableExists(db, name) {
  */
 function findRelayServices(db, { from, windowMs = WINDOW_MS, lookbackMs = CONNECTION_LOOKBACK_MS } = {}) {
   const to = from + windowMs;
-  const findings = new Map();
+  const findings = [];
+  // Two computers away from home can hold the same LAN address, so an address
+  // decides only when one side has no name.
+  const sameDevice = (a, b) => {
+    if (a.hostName && b.hostName) return a.hostName === b.hostName;
+    return !!a.src && a.src === b.src;
+  };
+  const isLookup = row => row.dport === DNS_PORT;
   const add = (service, row) => {
-    const key = `${row.agentId || row.src}|${service.name}`;
-    if (!findings.has(key)) findings.set(key, { service: service.name, kind: service.kind, ...row });
+    const index = findings.findIndex(f => f.service === service.name && sameDevice(f, row));
+    const finding = { service: service.name, kind: service.kind, ...row };
+    if (index < 0) findings.push(finding);
+    // The lookup of the name comes first, from the system's resolver to a DNS
+    // server. It names neither the program nor the place it went, so a real
+    // connection takes its place. Alone it stays: a callback service can learn
+    // what it wants from the lookup itself.
+    else if (isLookup(findings[index]) && !isLookup(row)) findings[index] = finding;
+    // The address the router knows the computer by, when its Agent had none.
+    else if (!findings[index].src && findings[index].dst === row.dst) findings[index].src = row.src;
   };
 
-  if (tableExists(db, 'agent_observations')) {
+  const hasObservations = tableExists(db, 'agent_observations');
+  if (hasObservations) {
     const hosts = db.prepare(`
       SELECT DISTINCT remoteHostname AS host FROM agent_observations
       WHERE firstObservedAt >= ? AND firstObservedAt < ? AND remoteHostname IS NOT NULL
@@ -100,7 +119,9 @@ function findRelayServices(db, { from, windowMs = WINDOW_MS, lookbackMs = CONNEC
     `);
     for (const { host } of hosts) {
       const service = matchRelayService(host);
-      if (service) for (const row of rows.all(from, to, host)) add(service, row);
+      // A little past the window: a lookup at its very end is followed by the
+      // connection in the next one.
+      if (service) for (const row of rows.all(from, to + LOOKUP_GRACE_MS, host)) add(service, row);
     }
   }
 
@@ -111,24 +132,34 @@ function findRelayServices(db, { from, windowMs = WINDOW_MS, lookbackMs = CONNEC
       WHERE lastSeen >= ? AND lastSeen < ? AND dstHost IS NOT NULL AND dstHost <> dst
     `).all(since, to);
     const rows = db.prepare(`
-      SELECT NULL AS agentId, agentHost AS hostName, process AS processName, src, dst, dport, proto,
+      SELECT NULL AS agentId, agentHost AS hostName, process AS processName,
+             CASE WHEN src IN ('', '0.0.0.0', '::') THEN NULL ELSE src END AS src, dst, dport, proto,
              dstHost AS host, lastSeen AS detectedAt
       FROM connections WHERE lastSeen >= ? AND lastSeen < ? AND dstHost = ?
       ORDER BY lastSeen
     `);
-    // The same computer, already found above through its Agent.
-    const seen = new Set([...findings.values()].map(f => `${f.hostName}|${f.service}`));
+    // A router reports the flow of a computer with an Agent a second time, by
+    // address only, while the Agent's record may carry another address of that
+    // computer (IPv6 there, IPv4 here) or none. So ask whether a computer
+    // already found with this service left from that address in the last hour.
+    const usedAddress = hasObservations ? db.prepare(`
+      SELECT 1 FROM agents a JOIN agent_observations o ON o.agentId = a.agentId
+      WHERE a.hostName = ? AND o.localAddress = ? AND o.lastObservedAt >= ? LIMIT 1
+    `) : null;
+    const ownerOf = (service, src) => (src && usedAddress && findings.find(f => f.service === service.name
+      && f.hostName && usedAddress.get(f.hostName, src, since))?.hostName) || null;
+    const found = [];
     for (const { host } of hosts) {
       const service = matchRelayService(host);
-      if (!service) continue;
-      for (const row of rows.all(since, to, host)) {
-        if (row.hostName && seen.has(`${row.hostName}|${service.name}`)) continue;
-        if ([...findings.values()].some(f => f.src === row.src && f.service === service.name)) continue;
-        add(service, row);
-      }
+      if (service) for (const row of rows.all(since, to, host)) found.push({ service, row });
+    }
+    // Rows that name their computer first: the others are matched against them.
+    for (const { service, row } of found) if (row.hostName) add(service, row);
+    for (const { service, row } of found) {
+      if (!row.hostName) add(service, { ...row, hostName: ownerOf(service, row.src) });
     }
   }
-  return [...findings.values()];
+  return findings;
 }
 
 /**
