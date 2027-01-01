@@ -25,6 +25,10 @@ All notable changes to EgressView are documented here.
   router. When nothing could be read for 15 minutes, or the login is refused
   twice, it tells you in Slack and in the notification log, and again when the
   router is back. Each can be switched off under the detection notifications.
+- **One connection to a tunnel or callback service gives one notice, with the
+  program that made it.** A computer with an Agent could be announced twice, once
+  by name and once by address, and the notice could name the system's name
+  resolver and the DNS server instead of the program and where it connected.
 - **A Hub or Agent used in English no longer shows Japanese for why a threat
   match is weak.** A match on a shared service such as GitHub carried the note
   "正規サービス — 要パス確認" in the logs, in Slack, in the CSV export and in
