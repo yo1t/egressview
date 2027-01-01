@@ -4,7 +4,11 @@ const { Router } = require('express');
 const runtimeProfiler = require('../runtime-profiler');
 
 // Bumped only when the shape changes in a way an older agent cannot ignore.
-const { buildGeoCacheResponse } = require('../agent-geo-cache');
+const { AGENT_GEO_CACHE_SCHEMA_VERSION, buildGeoCacheResponse } = require('../agent-geo-cache');
+const { CURSOR_PATTERN: GEO_CURSOR_PATTERN } = require('../geo-change-log');
+// Where an agent continues from after taking the whole list. A header, so the
+// list itself and its ETag stay as older agents know them.
+const GEO_CURSOR_HEADER = 'X-EgressView-Geo-Cursor';
 // How long a built location cache is served before it is built again.
 const GEO_CACHE_TTL_MS = 5 * 60 * 1000;
 const AGENT_THREAT_INTEL_SCHEMA_VERSION = 1;
@@ -67,6 +71,7 @@ const candidateAnswerParamsSchema = z.object({
 const appBytesQuerySchema = z.object({ days: z.enum(['1', '7']).default('1') }).strict();
 // The same two periods for how much of the time an Agent's reports arrived.
 const uptimeQuerySchema = z.object({ days: z.enum(['1', '7']).default('7') }).strict();
+const geoChangesQuerySchema = z.object({ since: z.string().regex(GEO_CURSOR_PATTERN) }).strict();
 const MAX_FAILURE_BUCKETS = 2048;
 const MAX_FAILURES = 5;
 const FAILURE_WINDOW_MS = 5 * 60 * 1000;
@@ -129,6 +134,9 @@ module.exports = function agentRoutes({
   // The read thread, where the location cache is built. Absent in the unit
   // tests and before the server opens it; the cache is then built here.
   dbReadWorker = null,
+  // Which locations moved since an Agent last asked (geo-change-log.js).
+  // Absent, no cursor is handed out and Agents keep to the whole list.
+  geoChanges = null,
   // Told about inbound-probe summaries this Hub had not seen before (P3-191),
   // to decide whether to notify. Absent in the unit tests.
   onInboundProbes = null,
@@ -949,18 +957,27 @@ module.exports = function agentRoutes({
 
   // Built off this thread and kept for a few minutes (P3-190). Each fetch
   // used to read, hash and serialise every row here -- 300-400 ms, about 25
-  // times an hour on production -- even when the answer was a 304. Locations
-  // change by a handful of rows a day, so an answer up to GEO_CACHE_TTL_MS old
-  // costs the agents nothing they would notice.
+  // times an hour on production -- even when the answer was a 304. What moved
+  // in the meantime is answered by /agent/geo-changes, so the age of this list
+  // is not what an agent waits for.
   let geoCache = null;
   let geoCacheBuilding = null;
   function buildGeoCacheHere() {
     return buildGeoCacheResponse(agentIngestStore.listGeoLocations());
   }
+  function isGeoCacheFresh(cache) {
+    if (!cache || Date.now() - cache.builtAt >= GEO_CACHE_TTL_MS) return false;
+    // A list from before a restore would hand out a cursor that no longer
+    // means anything, and the agent would be told to fetch it again.
+    return !geoChanges || geoChanges.isCurrent(cache.cursor);
+  }
   async function currentGeoCache() {
-    if (geoCache && Date.now() - geoCache.builtAt < GEO_CACHE_TTL_MS) return geoCache;
+    if (isGeoCacheFresh(geoCache)) return geoCache;
     if (!geoCacheBuilding) {
       geoCacheBuilding = (async () => {
+        // Taken before the rows are read: a change that lands in between is
+        // then told twice, which does no harm, instead of never.
+        const cursor = geoChanges ? geoChanges.cursor() : null;
         let built;
         if (dbReadWorker) {
           try {
@@ -972,7 +989,7 @@ module.exports = function agentRoutes({
         } else {
           built = buildGeoCacheHere();
         }
-        geoCache = { ...built, builtAt: Date.now() };
+        geoCache = { ...built, cursor, builtAt: Date.now() };
         return geoCache;
       })().finally(() => { geoCacheBuilding = null; });
     }
@@ -989,10 +1006,29 @@ module.exports = function agentRoutes({
     }
     res.setHeader('ETag', cache.etag);
     res.setHeader('Cache-Control', 'private, max-age=0, must-revalidate');
+    // On a 304 too: the agent holds these same rows, so the cursor fits them.
+    if (cache.cursor) res.setHeader(GEO_CURSOR_HEADER, cache.cursor);
     if (req.headers['if-none-match'] === cache.etag) {
       return res.status(304).end();
     }
     return res.type('application/json').send(cache.json);
+  });
+
+  // Only what moved since the cursor. The agent does not say which address it
+  // is waiting for: every agent asking with the same cursor gets the same rows.
+  router.get('/agent/geo-changes', requireAgent, (req, res) => {
+    const parsed = parseRequest(geoChangesQuerySchema, req.query, res);
+    if (!parsed.ok) return undefined;
+    const changes = geoChanges ? geoChanges.since(parsed.data.since) : null;
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.json({
+      schemaVersion: AGENT_GEO_CACHE_SCHEMA_VERSION,
+      // true: this cursor cannot be continued from; fetch /agent/geo-cache.
+      reset: changes === null,
+      cursor: changes ? changes.cursor : null,
+      entries: changes ? changes.entries : [],
+      removed: changes ? changes.removed : [],
+    });
   });
 
   router.post('/agent/ingest', requireAgent, async (req, res) => {

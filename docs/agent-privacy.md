@@ -343,7 +343,9 @@ protect it.
 
 The globe places destinations you have already observed. It can use your
 **own Hub** at `api/agent/geo-cache` or a locally downloaded GeoLite2 country
-table. If you opt in to fallback lookups, an unresolved destination IP can be
+table. Between full downloads it asks the Hub only for locations that changed, at
+`api/agent/geo-changes`. That request says how far the agent has read, never
+which destination it is waiting for. If you opt in to fallback lookups, an unresolved destination IP can be
 sent to `ipwho.is`. Without a location source, the globe cannot place it;
 the agent does not silently query a third party.
 

@@ -6,6 +6,7 @@ private struct StubTransport: GeoCacheTransport {
     var payload: Data = Data()
     var status: Int = 200
     var etag: String? = "W/\"geo-1-abc\""
+    var cursor: String?
     var failure: (any Error)?
     /// Captured so the test can assert what the request did and did not carry.
     final class Capture: @unchecked Sendable { var request: URLRequest? }
@@ -16,6 +17,7 @@ private struct StubTransport: GeoCacheTransport {
         if let failure { throw failure }
         var headers: [String: String] = [:]
         if let etag { headers["ETag"] = etag }
+        if let cursor { headers["X-EgressView-Geo-Cursor"] = cursor }
         let response = HTTPURLResponse(
             url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers
         )!
@@ -57,7 +59,7 @@ final class GeoCacheFetcherTests: XCTestCase {
         let transport = StubTransport(payload: payload(
             #"["203.0.113.5", 35.6, 139.7, "JP", "Tokyo"], ["198.51.100.2", 37.4, -122.1, "US", "Mountain View"]"#
         ))
-        guard case let .updated(entries, etag) = try await fetcher(transport).fetch(knownETag: nil) else {
+        guard case let .updated(entries, etag, _) = try await fetcher(transport).fetch(knownETag: nil) else {
             return XCTFail("expected locations")
         }
         XCTAssertEqual(entries.count, 2)
@@ -70,7 +72,7 @@ final class GeoCacheFetcherTests: XCTestCase {
     func testAKnownTagIsSentAndAnUnchangedReplyCostsNothing() async throws {
         let transport = StubTransport(payload: Data(), status: 304)
         let result = try await fetcher(transport).fetch(knownETag: "W/\"geo-1-abc\"")
-        XCTAssertEqual(result, .unchanged)
+        XCTAssertEqual(result, .unchanged(cursor: nil))
         XCTAssertEqual(
             transport.capture.request?.value(forHTTPHeaderField: "If-None-Match"),
             "W/\"geo-1-abc\""
@@ -81,7 +83,7 @@ final class GeoCacheFetcherTests: XCTestCase {
         let transport = StubTransport(payload: payload(
             #"["203.0.113.5", 35.6, 139.7, "JP", "Tokyo"], ["broken"], ["", 1, 2], ["198.51.100.2", 999, 0]"#
         ))
-        guard case let .updated(entries, _) = try await fetcher(transport).fetch(knownETag: nil) else {
+        guard case let .updated(entries, _, _) = try await fetcher(transport).fetch(knownETag: nil) else {
             return XCTFail("expected locations")
         }
         XCTAssertEqual(entries.map(\.ip), ["203.0.113.5"], "impossible coordinates are skipped too")
@@ -126,6 +128,97 @@ final class GeoCacheFetcherTests: XCTestCase {
         } catch {
             XCTFail("unexpected error: \(error)")
         }
+    }
+}
+
+/// Asking only for what moved, so a place reached for the first time appears
+/// without waiting for the whole list.
+final class GeoChangesTests: XCTestCase {
+    private let cursor = "0123456789abcdef.7" // pragma: allowlist secret
+
+    private func fetcher(_ transport: StubTransport) -> GeoCacheFetcher {
+        GeoCacheFetcher(
+            hubURL: URL(string: "https://hub.example.com")!, token: "secret",
+            userAgent: "EgressViewAgent/0.3.0", transport: transport
+        )
+    }
+
+    private func answer(
+        _ entries: String = "", removed: String = "", reset: Bool = false, cursor: String = #""c.8""#
+    ) -> Data {
+        Data("""
+        {"schemaVersion": 1, "reset": \(reset), "cursor": \(cursor),
+         "entries": [\(entries)], "removed": [\(removed)]}
+        """.utf8)
+    }
+
+    func testTheWholeListSaysWhereToContinueFrom() async throws {
+        let full = StubTransport(payload: payload(""), cursor: cursor)
+        guard case let .updated(_, _, first) = try await fetcher(full).fetch(knownETag: nil) else {
+            return XCTFail("expected locations")
+        }
+        XCTAssertEqual(first, cursor)
+        let unchanged = StubTransport(status: 304, cursor: cursor)
+        let second = try await fetcher(unchanged).fetch(knownETag: "x")
+        XCTAssertEqual(second, .unchanged(cursor: cursor))
+    }
+
+    func testTheRequestNamesNoDestinationOnlyHowFarItHasRead() async throws {
+        let transport = StubTransport(payload: answer())
+        _ = try await fetcher(transport).fetchChanges(since: cursor)
+        let request = try XCTUnwrap(transport.capture.request)
+        XCTAssertEqual(request.url?.path, "/api/agent/geo-changes")
+        XCTAssertEqual(request.url?.query, "since=\(cursor)")
+        XCTAssertEqual(request.httpMethod, "GET")
+        XCTAssertNil(request.httpBody)
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer secret")
+    }
+
+    func testWhatMovedAndWhatCanNoLongerBePlacedAreBothRead() async throws {
+        let transport = StubTransport(payload: answer(
+            #"["203.0.113.5", 45.8, 16.0, "HR", "Zagreb"]"#, removed: #""198.51.100.2""#
+        ))
+        let result = try await fetcher(transport).fetchChanges(since: cursor)
+        XCTAssertEqual(result, .changed(
+            entries: [GeoLocation(
+                ip: "203.0.113.5", latitude: 45.8, longitude: 16.0, countryCode: "HR", city: "Zagreb"
+            )],
+            removed: ["198.51.100.2"], cursor: "c.8"
+        ))
+    }
+
+    func testAHubThatCannotContinueSendsTheAgentBackToTheWholeList() async throws {
+        let reset = StubTransport(payload: answer(reset: true, cursor: "null"))
+        let fromReset = try await fetcher(reset).fetchChanges(since: cursor)
+        XCTAssertEqual(fromReset, .startOver)
+        for status in [400, 404] {
+            let result = try await fetcher(StubTransport(status: status)).fetchChanges(since: cursor)
+            XCTAssertEqual(result, .startOver, "HTTP \(status)")
+        }
+    }
+
+    func testATroubledHubIsAFailureNotAReasonToDownloadEverything() async {
+        do {
+            _ = try await fetcher(StubTransport(status: 503)).fetchChanges(since: cursor)
+            XCTFail("expected a failure")
+        } catch {
+            XCTAssertEqual(error as? GeoCacheFetchError, .httpStatus(503))
+        }
+    }
+
+    func testOnlyNewAddressesAreAskedAboutOften() {
+        var pace = GeoOnDemandPace()
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertFalse(pace.hasFresh(pending: [], now: start))
+        XCTAssertTrue(pace.hasFresh(pending: ["203.0.113.5"], now: start))
+        XCTAssertTrue(pace.hasFresh(pending: ["203.0.113.5"], now: start.addingTimeInterval(60)))
+        let later = start.addingTimeInterval(GeoOnDemandPace.freshFor + 1)
+        XCTAssertFalse(
+            pace.hasFresh(pending: ["203.0.113.5"], now: later),
+            "an address the Hub cannot place must not keep this Mac asking"
+        )
+        XCTAssertTrue(pace.hasFresh(pending: ["203.0.113.5", "198.51.100.2"], now: later))
+        XCTAssertLessThan(GeoOnDemandPace.freshInterval, GeoCachePreferences.onDemandInterval)
     }
 }
 

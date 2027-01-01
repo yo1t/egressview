@@ -10,9 +10,20 @@ public enum GeoCacheFetchError: Error, Equatable {
 
 public enum GeoCacheFetchResult: Equatable, Sendable {
     /// The Hub's cache changed and these are the current locations.
-    case updated(entries: [GeoLocation], etag: String?)
+    /// `cursor` is where to continue from with `fetchChanges`; a Hub from
+    /// before that existed sends none.
+    case updated(entries: [GeoLocation], etag: String?, cursor: String?)
     /// The Hub replied that nothing has changed since the stored tag.
-    case unchanged
+    case unchanged(cursor: String?)
+}
+
+/// What moved in the Hub's locations since this agent last asked.
+public enum GeoChangesResult: Equatable, Sendable {
+    /// `removed` are addresses the Hub can no longer place.
+    case changed(entries: [GeoLocation], removed: [String], cursor: String)
+    /// The Hub cannot continue from that cursor -- it restarted, or too much
+    /// has moved since. The whole list has to be fetched once.
+    case startOver
 }
 
 public protocol GeoCacheTransport: Sendable {
@@ -43,6 +54,7 @@ public struct URLSessionGeoCacheTransport: GeoCacheTransport {
 /// what they chose not to send.
 public struct GeoCacheFetcher: Sendable {
     public static let supportedSchemaVersions = [1]
+    static let cursorHeader = "X-EgressView-Geo-Cursor"
 
     private let hubURL: URL
     private let token: String
@@ -62,38 +74,76 @@ public struct GeoCacheFetcher: Sendable {
     }
 
     public func fetch(knownETag: String?) async throws -> GeoCacheFetchResult {
-        let url = hubURL.appendingPathComponent("api/agent/geo-cache")
+        var request = try makeRequest(path: "api/agent/geo-cache")
+        if let knownETag {
+            request.setValue(knownETag, forHTTPHeaderField: "If-None-Match")
+        }
+        let (data, response) = try await send(request)
+        let cursor = response.value(forHTTPHeaderField: Self.cursorHeader)
+        if response.statusCode == 304 { return .unchanged(cursor: cursor) }
+        guard response.statusCode == 200 else {
+            throw GeoCacheFetchError.httpStatus(response.statusCode)
+        }
+        return .updated(
+            entries: try Self.decode(data),
+            etag: response.value(forHTTPHeaderField: "ETag"),
+            cursor: cursor
+        )
+    }
+
+    /// Asks only for what moved since `cursor`.
+    ///
+    /// The whole list is built at most every few minutes on the Hub and runs
+    /// to megabytes, so waiting for it is why a place reached for the first
+    /// time took minutes to appear. Like `fetch`, this names no address: the
+    /// cursor says how far this agent has read, not what it is looking for.
+    public func fetchChanges(since cursor: String) async throws -> GeoChangesResult {
+        let request = try makeRequest(
+            path: "api/agent/geo-changes", query: [URLQueryItem(name: "since", value: cursor)]
+        )
+        let (data, response) = try await send(request)
+        // A Hub that went back to an older version has no such address, and
+        // one that does not recognise the cursor says 400. Both still answer
+        // the whole list.
+        if response.statusCode == 404 || response.statusCode == 400 { return .startOver }
+        guard response.statusCode == 200 else {
+            throw GeoCacheFetchError.httpStatus(response.statusCode)
+        }
+        let (root, entries) = try Self.decodeRoot(data)
+        guard root["reset"] as? Bool == false, let next = root["cursor"] as? String, !next.isEmpty else {
+            return .startOver
+        }
+        return .changed(
+            entries: entries, removed: root["removed"] as? [String] ?? [], cursor: next
+        )
+    }
+
+    private func makeRequest(path: String, query: [URLQueryItem] = []) throws -> URLRequest {
+        var url = hubURL.appendingPathComponent(path)
         guard url.scheme == "https" || url.host == "localhost" || url.host == "127.0.0.1" else {
             throw GeoCacheFetchError.insecureURL
+        }
+        if !query.isEmpty, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+            parts.queryItems = query
+            url = parts.url ?? url
         }
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("gzip", forHTTPHeaderField: "Accept-Encoding")
-        if let knownETag {
-            request.setValue(knownETag, forHTTPHeaderField: "If-None-Match")
-        }
         request.httpShouldHandleCookies = false
+        return request
+    }
 
-        let data: Data
-        let response: HTTPURLResponse
+    private func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         do {
-            (data, response) = try await transport.fetch(request)
+            return try await transport.fetch(request)
         } catch let error as GeoCacheFetchError {
             throw error
         } catch {
             throw GeoCacheFetchError.transport(error.localizedDescription)
         }
-
-        if response.statusCode == 304 { return .unchanged }
-        guard response.statusCode == 200 else {
-            throw GeoCacheFetchError.httpStatus(response.statusCode)
-        }
-        return .updated(
-            entries: try Self.decode(data),
-            etag: response.value(forHTTPHeaderField: "ETag")
-        )
     }
 
     /// Entries arrive positionally: `[ip, lat, lon, countryCode, city]`.
@@ -101,6 +151,12 @@ public struct GeoCacheFetcher: Sendable {
     /// A malformed entry is skipped rather than failing the whole fetch. One bad
     /// row should not cost the user every location the Hub knows.
     static func decode(_ data: Data) throws -> [GeoLocation] {
+        try decodeRoot(data).entries
+    }
+
+    private static func decodeRoot(
+        _ data: Data
+    ) throws -> (root: [String: Any], entries: [GeoLocation]) {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw GeoCacheFetchError.malformedPayload
         }
@@ -114,7 +170,7 @@ public struct GeoCacheFetcher: Sendable {
             throw GeoCacheFetchError.malformedPayload
         }
 
-        return entries.compactMap { entry in
+        return (root, entries.compactMap { entry in
             guard entry.count >= 3,
                   let ip = entry[0] as? String, !ip.isEmpty,
                   let latitude = (entry[1] as? NSNumber)?.doubleValue,
@@ -131,7 +187,32 @@ public struct GeoCacheFetcher: Sendable {
                 countryCode: entry.count > 3 ? entry[3] as? String : nil,
                 city: entry.count > 4 ? entry[4] as? String : nil
             )
-        }
+        })
+    }
+}
+
+/// How soon to ask the Hub again about addresses nothing can name yet.
+///
+/// Asking for what moved is a few hundred bytes, so it can be asked often --
+/// but only while an answer is likely. Measured on a production Hub on
+/// 2027-01-01, half of new destinations were placed within 5 seconds of the
+/// Hub first seeing them and 99% within 25. An address still unplaced minutes
+/// later is one the Hub cannot place, and must not keep this Mac asking.
+public struct GeoOnDemandPace: Sendable {
+    public static let freshInterval: TimeInterval = 15
+    public static let freshFor: TimeInterval = 120
+
+    private var firstPending: [String: Date] = [:]
+
+    public init() {}
+
+    /// Takes what is pending now, and says whether any of it is new enough to
+    /// be worth the short gap.
+    public mutating func hasFresh(pending: [String], now: Date) -> Bool {
+        var next: [String: Date] = [:]
+        for address in pending { next[address] = firstPending[address] ?? now }
+        firstPending = next
+        return next.values.contains { now.timeIntervalSince($0) < Self.freshFor }
     }
 }
 
@@ -163,6 +244,7 @@ public enum GeoLookupSource: String, CaseIterable, Sendable {
 /// When the agent last fetched locations, and the tag it holds.
 public struct GeoCachePreferences: @unchecked Sendable {
     public static let etagKey = "geoCacheETag"
+    public static let cursorKey = "geoCacheCursor"
     public static let lastFetchKey = "geoCacheLastFetchedAt"
     public static let thirdPartyLookupKey = "geoThirdPartyLookupEnabled"
     public static let lookupSourceKey = "geoLookupSource"
@@ -173,10 +255,11 @@ public struct GeoCachePreferences: @unchecked Sendable {
     public static let thirdPartySpentDayKey = "geoThirdPartySpentDay"
     public static let thirdPartySpentKey = "geoThirdPartySpentCount"
 
-    /// The least time between off-schedule fetches.
+    /// The least time between off-schedule fetches of the whole cache.
     ///
-    /// The Hub answers the whole cache, not one address, so asking is a few
-    /// megabytes when the tag has moved and a 304 when it has not. A minute is
+    /// A few megabytes when the tag has moved and a 304 when it has not. Once
+    /// the Hub has said where to continue from, `GeoOnDemandPace` applies to
+    /// new addresses instead. A minute is
     /// short enough that a country appears while the person is still looking
     /// at the map, and long enough that a burst of new destinations is one
     /// request rather than hundreds.
@@ -199,6 +282,13 @@ public struct GeoCachePreferences: @unchecked Sendable {
     public var etag: String? {
         get { defaults.string(forKey: Self.etagKey) }
         nonmutating set { defaults.set(newValue, forKey: Self.etagKey) }
+    }
+
+    /// How far this agent has read the Hub's changes. Absent until a Hub that
+    /// offers them has sent the whole list once.
+    public var cursor: String? {
+        get { defaults.string(forKey: Self.cursorKey) }
+        nonmutating set { defaults.set(newValue, forKey: Self.cursorKey) }
     }
 
     public var lastFetchedAt: Date? {
@@ -317,11 +407,12 @@ public struct GeoCachePreferences: @unchecked Sendable {
     /// the last ask. Without the gap, a page that opens fifty new destinations
     /// would ask fifty times for the same answer.
     public func shouldFetchOnDemand(
-        now: Date, hasHub: Bool, hasUnknownAddresses: Bool
+        now: Date, hasHub: Bool, hasUnknownAddresses: Bool,
+        interval: TimeInterval = Self.onDemandInterval
     ) -> Bool {
         guard hasHub, hasUnknownAddresses, lookupSource.usesHub else { return false }
         guard let last = lastOnDemandAt, last <= now else { return true }
-        return now.timeIntervalSince(last) >= Self.onDemandInterval
+        return now.timeIntervalSince(last) >= interval
     }
 
     public func shouldFetch(now: Date, hasHub: Bool) -> Bool {

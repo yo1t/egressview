@@ -48,7 +48,7 @@ function documentedRoutes(source) {
 describe('REST API documentation', () => {
   it('lists every implemented endpoint and no nonexistent endpoint in both languages', () => {
     const implemented = implementedRoutes();
-    assert.equal(implemented.length, 137, 'review the API reference when the route count changes');
+    assert.equal(implemented.length, 138, 'review the API reference when the route count changes');
 
     for (const file of apiDocs) {
       const source = fs.readFileSync(path.join(root, file), 'utf8');
@@ -64,6 +64,7 @@ describe('REST API documentation', () => {
       // to make on purpose.
       'GET /api/agent/capabilities',
       'GET /api/agent/geo-cache',
+      'GET /api/agent/geo-changes',
       'GET /api/agent/notification-mutes',
       'GET /api/agent/outbound-candidates/answers',
       'GET /api/agent/threat-intel',

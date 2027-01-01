@@ -2557,8 +2557,14 @@ public final class ObservationStore: @unchecked Sendable {
     /// `replaceGeoLocations` is the daily wholesale swap from the Hub. This is
     /// for the few addresses looked up one at a time, which must not take the
     /// rest of the cache with them.
-    public func addGeoLocations(_ entries: [GeoLocation], receivedAt: Date = Date()) throws {
-        guard !entries.isEmpty else { return }
+    ///
+    /// `removing` are addresses the Hub can no longer place. Only what it
+    /// supplied goes: a country worked out on this Mac has no coordinates and
+    /// is not the Hub's to withdraw.
+    public func addGeoLocations(
+        _ entries: [GeoLocation], removing removed: [String] = [], receivedAt: Date = Date()
+    ) throws {
+        guard !entries.isEmpty || !removed.isEmpty else { return }
         try lock.withLock {
             try execute("BEGIN IMMEDIATE")
             do {
@@ -2578,6 +2584,20 @@ public final class ObservationStore: @unchecked Sendable {
                     sqlite3_bind_double(statement, 6, receivedAt.timeIntervalSince1970)
                     guard sqlite3_step(statement) == SQLITE_DONE else {
                         throw ObservationStoreError.statement(lastMessage)
+                    }
+                }
+                if !removed.isEmpty {
+                    let deletion = try prepare(
+                        "DELETE FROM geo_locations WHERE ip = ? AND latitude IS NOT NULL"
+                    )
+                    defer { sqlite3_finalize(deletion) }
+                    for address in removed {
+                        sqlite3_reset(deletion)
+                        bindText(deletion, 1, address)
+                        guard sqlite3_step(deletion) == SQLITE_DONE else {
+                            throw ObservationStoreError.statement(lastMessage)
+                        }
+                        countryByAddressCache.removeValue(forKey: address)
                     }
                 }
                 for entry in entries {

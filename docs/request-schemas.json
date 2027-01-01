@@ -2680,6 +2680,69 @@
         ]
       }
     },
+    "GET /api/agent/geo-changes": {
+      "200": {
+        "type": "object",
+        "properties": {
+          "schemaVersion": {
+            "type": "integer"
+          },
+          "reset": {
+            "type": "boolean"
+          },
+          "cursor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "number",
+                  "string"
+                ]
+              }
+            }
+          },
+          "removed": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "cursor",
+          "entries",
+          "removed",
+          "reset",
+          "schemaVersion"
+        ]
+      },
+      "400": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "401": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ]
+      }
+    },
     "GET /api/agent/notification-mutes": {
       "200": {
         "type": "object",

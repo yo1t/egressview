@@ -11,6 +11,7 @@ const express = require('express');
 const agentRoutes = require('../../src/routes/agents');
 const agentIdentities = require('../../src/agent-identities');
 const agentIngestStore = require('../../src/agent-ingest-store');
+const { createGeoChangeLog } = require('../../src/geo-change-log');
 
 const golden = JSON.parse(fs.readFileSync(
   path.join(__dirname, '../../protocol/agent-ingest/v1/golden.json'),
@@ -43,6 +44,7 @@ function makeApp({
   ingestAuditSummary = null,
   onInboundProbes = null,
   devices = null,
+  geoChanges = null,
 } = {}) {
   const audits = [];
   const app = express();
@@ -77,6 +79,7 @@ function makeApp({
     ingestAuditSummary,
     onInboundProbes,
     devices,
+    geoChanges,
   }));
   return { app, audits };
 }
@@ -868,6 +871,109 @@ describe('Agent送信の監査ログ', () => {
   });
 });
 
+
+// An Agent that had just reached a new place waited minutes for the list to be
+// built again, then downloaded all of it to learn one address.
+describe('agent geo-changes sends only what moved', () => {
+  const tokyo = { lat: 35.6, lon: 139.7, countryCode: 'JP', city: 'Tokyo' };
+  const headerOf = (response, name) => new RegExp(`^${name}: (.+)$`, 'im').exec(response.raw)?.[1]?.trim();
+
+  async function setUp({ geoChanges = createGeoChangeLog() } = {}) {
+    const { app } = makeApp({ geoChanges });
+    const { enrolled } = await enrolledAgent(app);
+    const headers = { Authorization: `Bearer ${enrolled.body.token}` };
+    const db = agentIngestStore._dbForTest();
+    db.exec('CREATE TABLE IF NOT EXISTS geo_cache (ip TEXT PRIMARY KEY, lat REAL, lon REAL, city TEXT, countryCode TEXT, expires INTEGER)');
+    const list = extra => request(app, 'GET', '/api/agent/geo-cache', { headers: { ...headers, ...extra } });
+    const changes = query => request(app, 'GET', `/api/agent/geo-changes${query}`, { headers });
+    return { app, geoChanges, list, changes };
+  }
+
+  it('一覧が使い回されている間も、新しい宛先の位置だけをすぐ返す', async () => {
+    const { geoChanges, list, changes } = await setUp();
+    const cursor = headerOf(await list(), 'X-EgressView-Geo-Cursor');
+    assert.ok(cursor, 'the whole list says where to continue from');
+
+    geoChanges.record('203.0.113.9', undefined, tokyo);
+    const first = await changes(`?since=${cursor}`);
+    assert.equal(first.status, 200);
+    assert.equal(first.body.schemaVersion, 1);
+    assert.equal(first.body.reset, false);
+    assert.deepEqual(first.body.entries, [['203.0.113.9', 35.6, 139.7, 'JP', 'Tokyo']]);
+    assert.deepEqual(first.body.removed, []);
+
+    const second = await changes(`?since=${first.body.cursor}`);
+    assert.equal(second.body.reset, false);
+    assert.deepEqual(second.body.entries, [], 'nothing is sent twice');
+    assert.equal(second.body.cursor, first.body.cursor);
+  });
+
+  it('304のときも続きの位置を渡す', async () => {
+    const { list } = await setUp();
+    const first = await list();
+    const again = await list({ 'If-None-Match': headerOf(first, 'ETag') });
+    assert.equal(again.status, 304);
+    assert.equal(headerOf(again, 'X-EgressView-Geo-Cursor'), headerOf(first, 'X-EgressView-Geo-Cursor'));
+  });
+
+  it('続きから答えられないときは、取り直すように返す', async () => {
+    const { geoChanges, list, changes } = await setUp();
+    const cursor = headerOf(await list(), 'X-EgressView-Geo-Cursor');
+    geoChanges.reset(); // what a restart or a restore does
+    const response = await changes(`?since=${cursor}`);
+    assert.equal(response.status, 200);
+    assert.equal(response.body.reset, true);
+    assert.equal(response.body.cursor, null);
+    assert.deepEqual(response.body.entries, []);
+  });
+
+  it('復元の前に作った一覧を、続きの位置として使い回さない', async () => {
+    const { geoChanges, list, changes } = await setUp();
+    await list();
+    geoChanges.reset();
+    const cursor = headerOf(await list(), 'X-EgressView-Geo-Cursor');
+    assert.equal((await changes(`?since=${cursor}`)).body.reset, false,
+      'an agent sent back to the list must be able to continue from it');
+  });
+
+  it('一覧を読んでいる間の変化を取りこぼさない', async () => {
+    const geoChanges = createGeoChangeLog();
+    const { app } = makeApp({
+      geoChanges,
+      agentIngest: agentIngestStore,
+    });
+    const { enrolled } = await enrolledAgent(app);
+    const headers = { Authorization: `Bearer ${enrolled.body.token}` };
+    const original = agentIngestStore.listGeoLocations;
+    agentIngestStore.listGeoLocations = () => {
+      const rows = [];
+      geoChanges.record('203.0.113.10', undefined, tokyo); // lands after the read
+      return rows;
+    };
+    try {
+      const cursor = headerOf(
+        await request(app, 'GET', '/api/agent/geo-cache', { headers }), 'X-EgressView-Geo-Cursor');
+      const response = await request(app, 'GET', `/api/agent/geo-changes?since=${cursor}`, { headers });
+      assert.equal(response.body.entries.length, 1);
+    } finally {
+      agentIngestStore.listGeoLocations = original;
+    }
+  });
+
+  it('宛先を渡す入口にはならず、形の違う問い合わせは断る', async () => {
+    const { list, changes } = await setUp();
+    const cursor = headerOf(await list(), 'X-EgressView-Geo-Cursor');
+    assert.equal((await changes('')).status, 400);
+    assert.equal((await changes('?since=203.0.113.9')).status, 400);
+    assert.equal((await changes(`?since=${cursor}&ip=203.0.113.9`)).status, 400);
+  });
+
+  it('資格情報を要求する', async () => {
+    const { app } = await setUp();
+    const response = await request(app, 'GET', '/api/agent/geo-changes?since=0000000000000000.0');
+    assert.equal(response.status, 401);
+  });
+});
 
 // P3-190: every fetch read, hashed and serialised all 118,758 rows on the
 // request thread (300-400 ms, about 25 times an hour), even for a 304.

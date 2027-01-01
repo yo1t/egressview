@@ -581,6 +581,7 @@ const routeCtx = {
   runtime, notes, io, beacons, notificationMutes, agentNotificationMutes, sessions, authPassword,
   authAudit, authCookies, oidc, apiIdentities,
   agentIdentities, agentIngest, hubAccess, signInWatch, kevCatalog, requireAgent, dbWorker, dbReadWorker, historyReader,
+  geoChanges: enrichment.getGeoChangeLog(),
   onInboundProbes: reportInboundProbes,
   // Agent flows go through the same recording path as a router poll, so they
   // are enriched, threat-matched, and counted as device activity rather than
