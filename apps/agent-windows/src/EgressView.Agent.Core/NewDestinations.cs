@@ -8,9 +8,10 @@ namespace EgressView.Agent.Core;
 /// happened to be near.
 ///
 /// The country table on this PC answers first and asks nobody. Then the Hub,
-/// which cannot know an address before this PC's delivery reaches it, and
-/// hands out its locations up to five minutes old; so it is asked after a
-/// short wait and again each minute while that may still change the answer.
+/// which cannot know an address before this PC's delivery reaches it; so it is
+/// asked after a short wait and again while that may still change the answer:
+/// every few seconds at first if it answers with only what moved, otherwise
+/// each minute, because its whole list can be five minutes old.
 /// Only what it has not placed by then goes to the third party, and only if
 /// that was chosen: asking sooner would send out addresses the Hub was about
 /// to answer.
@@ -22,6 +23,11 @@ public sealed class NewDestinations(ObservationStore store, Func<DateTimeOffset>
     /// The Hub answers the whole cache rather than one address: a few
     /// megabytes when it has changed and a 304 when it has not.
     public static readonly TimeSpan HubInterval = TimeSpan.FromMinutes(1);
+
+    /// What moved is a few rows, and a Hub places nearly every address within
+    /// half a minute of hearing of it. Past the first two minutes it is not
+    /// about to, and the minute above is enough.
+    public static readonly TimeSpan ChangesInterval = TimeSpan.FromSeconds(15), ChangesSoonFor = TimeSpan.FromMinutes(2);
 
     /// The Hub's five minutes, and one more ask after them.
     public static readonly TimeSpan HubPatience = TimeSpan.FromMinutes(6);
@@ -40,6 +46,8 @@ public sealed class NewDestinations(ObservationStore store, Func<DateTimeOffset>
     public Func<DateTimeOffset, Func<string, string?>?> CountryTable { get; init; } = _ => null;
     public Func<GeoLookupSource> Source { get; init; } = () => GeoLookupSource.Hub;
     public Func<bool> HasHub { get; init; } = () => false;
+    /// Whether the Hub would answer with only what moved.
+    public Func<bool> HubSendsChanges { get; init; } = () => false;
     public Func<CancellationToken, Task> AskHub { get; init; } = _ => Task.CompletedTask;
     public Func<IReadOnlyList<string>, CancellationToken, Task> AskThirdParty { get; init; } = (_, _) => Task.CompletedTask;
 
@@ -84,8 +92,10 @@ public sealed class NewDestinations(ObservationStore store, Func<DateTimeOffset>
             if (arrived.Count > 0) return TimeSpan.Zero;
             if (waiting.Count == 0) return null;
             var due = waiting.Values.Min() + HubHeadStart;
-            if (hubAskedAt + HubInterval > due) due = hubAskedAt + HubInterval;
-            var left = due - clock();
+            var now = clock();
+            var again = hubAskedAt + (now - waiting.Values.Max() < ChangesSoonFor && HubSendsChanges() ? ChangesInterval : HubInterval);
+            if (again > due) due = again;
+            var left = due - now;
             return left > TimeSpan.Zero ? left : TimeSpan.Zero;
         }
     }

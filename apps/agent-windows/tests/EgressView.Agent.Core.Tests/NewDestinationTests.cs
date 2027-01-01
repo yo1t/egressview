@@ -16,7 +16,7 @@ internal static class NewDestinationTests
         public readonly NewDestinations Destinations;
         public readonly List<string> Asked = [];
         public readonly HashSet<string> HubKnows = [];
-        public bool Hub = true;
+        public bool Hub = true, Changes;
         public GeoLookupSource Source = GeoLookupSource.HubThenThirdParty;
         public string? Table;
         private int port = 50_000;
@@ -29,6 +29,7 @@ internal static class NewDestinationTests
                 CountryTable = _ => Table is null ? null : _ => Table,
                 Source = () => Source,
                 HasHub = () => Hub,
+                HubSendsChanges = () => Changes,
                 AskHub = _ =>
                 {
                     Asked.Add("hub");
@@ -112,6 +113,27 @@ internal static class NewDestinationTests
             pc.HubKnows.Add(Far);
             await pc.Pass(TimeSpan.FromMinutes(10));
             assert(pc.Log == "hub,hub,hub,hub,hub" && pc.Located(Far), "an address the Hub places late never goes to the third party");
+        }
+
+        using (var pc = new Pc(directory) { Changes = true })
+        {
+            pc.Reach(Far);
+            await pc.Pass(TimeSpan.FromSeconds(34));
+            assert(pc.Log == "hub", "a Hub that sends only what moved");
+            pc.HubKnows.Add(Far);
+            await pc.Pass(TimeSpan.FromSeconds(1));
+            assert(pc.Log == "hub,hub" && pc.Located(Far), "is asked again after seconds, not a minute");
+        }
+
+        using (var pc = new Pc(directory) { Changes = true })
+        {
+            pc.Reach(Far);
+            await pc.Pass(TimeSpan.FromMinutes(2));
+            var soon = pc.Asked.Count;
+            await pc.Pass(TimeSpan.FromMinutes(3));
+            assert(soon == 7 && pc.Asked.Count is 10 && !pc.Asked.Contains(Far), "and after two minutes each minute again");
+            await pc.Pass(TimeSpan.FromMinutes(30));
+            assert(pc.Asked[^1] == Far && pc.Asked.Count(item => item == Far) == 1, "the third party still waits for the whole of the Hub's time");
         }
 
         using (var pc = new Pc(directory))

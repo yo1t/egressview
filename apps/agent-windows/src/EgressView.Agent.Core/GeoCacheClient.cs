@@ -4,10 +4,14 @@ using System.Text.Json;
 
 namespace EgressView.Agent.Core;
 
-public sealed record GeoCacheFetchResult(bool NotModified, string? ETag, IReadOnlyList<GeoLocation> Locations);
+public sealed record GeoCacheFetchResult(bool NotModified, string? ETag, IReadOnlyList<GeoLocation> Locations, string? Cursor = null);
+
+/// What moved in the Hub's locations, and where to continue from.
+public sealed record GeoChanges(IReadOnlyList<GeoLocation> Moved, IReadOnlyList<string> Removed, string Cursor);
 
 public sealed class GeoCacheClient
 {
+    private const string CursorHeader = "X-EgressView-Geo-Cursor";
     private readonly HttpClient http;
 
     public GeoCacheClient() : this(new HttpClient(new SocketsHttpHandler
@@ -28,20 +32,56 @@ public sealed class GeoCacheClient
     public async Task<GeoCacheFetchResult> FetchAsync(AgentCredential credential, string? etag,
         CancellationToken cancellationToken = default)
     {
-        if (!AgentEnrollmentClient.IsValidCredential(credential)) throw new ArgumentException("Invalid Agent credential.", nameof(credential));
-        var endpoint = new Uri(credential.HubUrl.AbsoluteUri.TrimEnd('/') + "/api/agent/geo-cache");
-        using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", credential.Token);
+        using var request = Request(credential, "/api/agent/geo-cache");
         if (!string.IsNullOrWhiteSpace(etag)) request.Headers.TryAddWithoutValidation("If-None-Match", etag);
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         var responseEtag = response.Headers.ETag?.ToString() ?? etag;
-        if (response.StatusCode == HttpStatusCode.NotModified) return new(true, responseEtag, []);
+        if (response.StatusCode == HttpStatusCode.NotModified) return new(true, responseEtag, [], CursorOf(response));
         response.EnsureSuccessStatusCode();
-        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-        using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+        using var document = await ReadAsync(response, cancellationToken);
+        return new(false, responseEtag, Entries(document.RootElement), CursorOf(response));
+    }
+
+    /// Only what moved since the cursor, which goes back as it came. Null when
+    /// the Hub cannot continue from it -- it restarted, or too much moved --
+    /// and the whole list is needed.
+    public async Task<GeoChanges?> FetchChangesAsync(AgentCredential credential, string cursor,
+        CancellationToken cancellationToken = default)
+    {
+        using var request = Request(credential, "/api/agent/geo-changes?since=" + Uri.EscapeDataString(cursor));
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.NotFound) return null;
+        response.EnsureSuccessStatusCode();
+        using var document = await ReadAsync(response, cancellationToken);
         var root = document.RootElement;
-        if (root.GetProperty("schemaVersion").GetInt32() != 1 || root.GetProperty("entries").ValueKind != JsonValueKind.Array)
-            throw new InvalidDataException("Unsupported geo cache response.");
+        if (root.GetProperty("reset").GetBoolean() || root.GetProperty("cursor").GetString() is not { Length: > 0 } next) return null;
+        return new(Entries(root), [.. root.GetProperty("removed").EnumerateArray().Select(ip => ip.GetString()).OfType<string>()], next);
+    }
+
+    private static HttpRequestMessage Request(AgentCredential credential, string path)
+    {
+        if (!AgentEnrollmentClient.IsValidCredential(credential)) throw new ArgumentException("Invalid Agent credential.", nameof(credential));
+        var request = new HttpRequestMessage(HttpMethod.Get, new Uri(credential.HubUrl.AbsoluteUri.TrimEnd('/') + path));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", credential.Token);
+        return request;
+    }
+
+    /// A Hub from before this sends none, and is asked for the whole list.
+    private static string? CursorOf(HttpResponseMessage response) =>
+        response.Headers.TryGetValues(CursorHeader, out var values) && values.FirstOrDefault() is { Length: > 0 } value ? value : null;
+
+    private static async Task<JsonDocument> ReadAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+        var root = document.RootElement;
+        if (root.GetProperty("schemaVersion").GetInt32() == 1 && root.GetProperty("entries").ValueKind == JsonValueKind.Array) return document;
+        document.Dispose();
+        throw new InvalidDataException("Unsupported geo cache response.");
+    }
+
+    private static List<GeoLocation> Entries(JsonElement root)
+    {
         var result = new List<GeoLocation>();
         foreach (var entry in root.GetProperty("entries").EnumerateArray())
         {
@@ -55,6 +95,6 @@ public sealed class GeoCacheClient
                 entry[3].ValueKind == JsonValueKind.Null ? null : entry[3].GetString(),
                 entry[4].ValueKind == JsonValueKind.Null ? null : entry[4].GetString()));
         }
-        return new(false, responseEtag, result);
+        return result;
     }
 }
