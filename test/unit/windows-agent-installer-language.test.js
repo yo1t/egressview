@@ -40,8 +40,11 @@ describe('Windows Agent installer language and artwork', () => {
     for (const culture of ['en-us', 'ja-jp']) {
       assert.doesNotMatch(new Map(strings(culture)).get('FinishReopens'), /[[\]]/, 'brackets would be read as a property');
     }
-    // What makes it true: the window asks Windows to start it again.
-    assert.match(read('src', 'EgressView.Agent.Ui', 'App.xaml.cs'), /WindowsApplicationRestart\.RegisterForInstallerUpdate\(\);/);
+    // What makes it true: the agent asks Windows to start it again, with the
+    // window if that was open. Until 0.1.247 it came back without one.
+    const app = read('src', 'EgressView.Agent.Ui', 'App.xaml.cs');
+    assert.match(app, /new WindowsApplicationRestart\(window\);/);
+    assert.match(app, /SessionEnding \+= [^\n]*restart\.Closing\(\)/);
   });
 
   // 0.1.138: the Japanese transform set the upgrade's language to 1041, and
