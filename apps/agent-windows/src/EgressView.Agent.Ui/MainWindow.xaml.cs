@@ -3459,18 +3459,18 @@ public partial class MainWindow : Window
         NotificationPermissionCard.Text = AgentSettings.NotificationsEnabled
             ? LocalizationManager.Text("NotificationPermissionOn") : LocalizationManager.Text("NotificationPermissionOff");
         NotificationEmptyNote.Visibility = app.Notifications.History.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        var rows = app.Notifications.History
-            .Select(item => new NotificationRow(item, record =>
-            {
-                // Its breakdown is open again on the way back.
-                openedNotice = item;
-                OpenInvestigation(new(Anomaly: record));
-            }, app.Notifications.Mutes) { OpensExpanded = openedNotice is not null && ReferenceEquals(item, openedNotice) }).ToArray();
-        NotificationList.ItemsSource = rows;
-        var opened = Array.FindIndex(rows, row => row.OpensExpanded);
-        if (opened >= 0)
-            Dispatcher.BeginInvoke(() => (NotificationList.ItemContainerGenerator.ContainerFromIndex(opened) as FrameworkElement)?.BringIntoView(),
-                System.Windows.Threading.DispatcherPriority.Loaded);
+        notificationRows ??= new(NotificationList, () => MainTabs.SelectedIndex == NotificationHistoryTab,
+            item => new(item, record => OpenInvestigation(new(Anomaly: record)), app.Notifications.Mutes));
+        notificationRows.Show(app.Notifications.History, shownMutes, openedNotice);
+    }
+
+    private NotificationRows? notificationRows;
+
+    /// Built when the pointer rests on the notice: most are never pointed at,
+    /// and together they took a third of the time the history took to draw.
+    private void NoticeCard_ToolTipOpening(object sender, ToolTipEventArgs e)
+    {
+        if (sender is FrameworkElement { ToolTip: System.Windows.Controls.ToolTip { Content: null } tip, DataContext: NotificationRow row }) tip.Content = AnomalyDetailView.Notice(row.Entry);
     }
 
     /// The notice a press on it opened. Kept rather than set on the row: the
@@ -4321,12 +4321,15 @@ internal sealed class NotificationRow(NotificationHistoryEntry value, Action<Out
     };
     public string Title => value.Title;
     public string Body => value.Body;
+    internal NotificationHistoryEntry Entry => value;
     /// What the notice was about, where the pointer rests on it (P3-180).
-    public System.Windows.Controls.ToolTip Detail => AnomalyDetailView.Wrap(AnomalyDetailView.Notice(value));
+    /// Empty until it does (NoticeCard_ToolTipOpening).
+    public System.Windows.Controls.ToolTip Detail => AnomalyDetailView.Wrap(null);
     /// The same, opened by a press, so a keyboard or a touch screen reaches it
     /// and the row says it is there.
     public FrameworkElement? Explanation => AnomalyDetailView.Explanation(value, openDetail, mutes);
     public Visibility DetailVisibility => AnomalyDetailView.HasExplanation(value) ? Visibility.Visible : Visibility.Collapsed;
+    /// Whether the breakdown is open, or is to be when the row is drawn.
     public bool OpensExpanded { get; set; }
     /// What a screen reader calls the row, and its button, which reads the
     /// same on every row.

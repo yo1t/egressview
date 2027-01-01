@@ -20,7 +20,7 @@ internal static class AnomalyDetailView
     private const int StayMilliseconds = 120_000;
 
     /// A tooltip styled like the window's own cards, holding <paramref name="content"/>.
-    internal static System.Windows.Controls.ToolTip Wrap(FrameworkElement content)
+    internal static System.Windows.Controls.ToolTip Wrap(FrameworkElement? content)
     {
         var tip = new System.Windows.Controls.ToolTip { Content = content, Padding = new Thickness(14), MaxWidth = 460, HasDropShadow = true };
         tip.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, "SurfaceBrush");
