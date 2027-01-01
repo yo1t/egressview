@@ -14,10 +14,10 @@ internal sealed class EnrichmentController(ObservationStore store, WindowsCreden
     private readonly GeoLite2Updater updater = new();
     private readonly ThirdPartyGeoLookup thirdParty = new();
     // One question about locations at a time: the sweep and the new
-    // destinations share the Hub's tag and the third party's allowance.
+    // destinations share the Hub's cursor and the third party's allowance.
     private readonly SemaphoreSlim asking = new(1, 1);
     private readonly SemaphoreSlim arrivalWake = new(0, 1);
-    private readonly GeoCacheClient arrivalClient = new();
+    private readonly HubLocations hubLocations = new(store, new GeoCacheClient());
     private NewDestinations? newDestinations;
     private bool removedLookupsWithoutAnAddress;
     private DateTimeOffset lastCountryFetchAttempt;
@@ -44,7 +44,6 @@ internal sealed class EnrichmentController(ObservationStore store, WindowsCreden
 
     public async Task RunGeoAsync(CancellationToken cancellationToken)
     {
-        var client = new GeoCacheClient();
         while (!cancellationToken.IsCancellationRequested)
         {
             await asking.WaitAsync(cancellationToken);
@@ -52,8 +51,8 @@ internal sealed class EnrichmentController(ObservationStore store, WindowsCreden
             {
                 var state = store.ReadGeoCacheState();
                 if (GetState(true) == "queued" || state.FetchedAt is null || DateTimeOffset.UtcNow - state.FetchedAt >= TimeSpan.FromHours(24))
-                    await FetchGeoAsync(client, cancellationToken);
-                await PlaceUnknownAddressesAsync(client, cancellationToken);
+                    await FetchGeoAsync(cancellationToken);
+                await PlaceUnknownAddressesAsync(cancellationToken);
             }
             finally { asking.Release(); }
             await WaitAsync(geoWake, TimeSpan.FromMinutes(15), cancellationToken);
@@ -65,7 +64,8 @@ internal sealed class EnrichmentController(ObservationStore store, WindowsCreden
         CountryTable = now => CountryTableEnabled && countryTable.Status(now).IsUsable ? address => countryTable.CountryCode(address, now) : null,
         Source = () => LookupSource,
         HasHub = () => credentials.Load() is not null,
-        AskHub = token => FetchGeoAsync(arrivalClient, token),
+        HubSendsChanges = () => hubLocations.CanAskForChanges,
+        AskHub = FetchMovedGeoAsync,
         AskThirdParty = (addresses, token) => AskThirdPartyAsync(Askable(addresses), DateTimeOffset.UtcNow, token),
     });
 
@@ -324,7 +324,7 @@ internal sealed class EnrichmentController(ObservationStore store, WindowsCreden
     /// The addresses the daily cache did not have, every fifteen minutes:
     /// those from before this start, and those the Hub took longer about.
     /// NewDestinations asks about the rest as they are reached.
-    private async Task PlaceUnknownAddressesAsync(GeoCacheClient client, CancellationToken token)
+    private async Task PlaceUnknownAddressesAsync(CancellationToken token)
     {
         // Once per start: the table is tens of thousands of rows, and the bad
         // answer this removes can only have been written before P3-128.
@@ -353,7 +353,7 @@ internal sealed class EnrichmentController(ObservationStore store, WindowsCreden
         if (credentials.Load() is not null && !NewDestinations.HubAskedRecently)
         {
             NewDestinations.HubAsked();
-            await FetchGeoAsync(client, token);
+            await FetchMovedGeoAsync(token);
             unknown = Askable(store.ReadAddressesWithoutLocation(now.AddDays(-2), 500));
             if (unknown.Count == 0) return;
         }
@@ -413,21 +413,32 @@ internal sealed class EnrichmentController(ObservationStore store, WindowsCreden
         store.SetCounter("third-party-lookups", already + spent);
     }
 
-    private async Task FetchGeoAsync(GeoCacheClient client, CancellationToken token)
+    private async Task FetchGeoAsync(CancellationToken token)
     {
         var credential = credentials.Load();
         if (credential is null) { SetState(true, "not-enrolled", null); return; }
         SetState(true, "fetching", null);
         try
         {
-            var state = store.ReadGeoCacheState();
-            var result = await client.FetchAsync(credential, state.ETag, token);
-            if (result.NotModified) store.MarkGeoCacheFetched(result.ETag, DateTimeOffset.UtcNow);
-            else store.ReplaceGeoLocations(result.Locations, result.ETag, DateTimeOffset.UtcNow);
+            await hubLocations.FetchAllAsync(credential, token);
             SetState(true, "idle", null);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
         catch (Exception ex) { SetState(true, "failed", Classify(ex)); }
+    }
+
+    /// Only what moved at the Hub, or the whole list when it cannot say.
+    private async Task FetchMovedGeoAsync(CancellationToken token)
+    {
+        if (!hubLocations.CanAskForChanges) { await FetchGeoAsync(token); return; }
+        if (credentials.Load() is not { } credential) { SetState(true, "not-enrolled", null); return; }
+        string state = "idle"; string? failure = null;
+        try { await hubLocations.FetchChangedAsync(credential, token); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (Exception ex) { (state, failure) = ("failed", Classify(ex)); }
+        // Someone who pressed the button asked for the whole list, and the
+        // sweep reads that from here.
+        lock (gate) if (geoState != "queued") (geoState, geoFailure) = (state, failure);
     }
 
     /// Whether this PC may fetch the public threat feeds itself.

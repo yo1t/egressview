@@ -283,7 +283,11 @@ by default.**
 
 1. **The Hub's location cache** — fetched whole, once a day, and from 0.1.250
    also within a minute or so of reaching a destination that has no location
-   yet. **Your destinations are not part of that request.**
+   yet. From 0.1.251, if the Hub supports it, those later requests bring only
+   the locations that changed, every 15 seconds or so for about two minutes and
+   then about once a minute. They say how far this PC has read, never which
+   address it is waiting for. **Your destinations are not part of any of these
+   requests.**
 2. **A country table on this PC** (optional) — MaxMind's GeoLite2-Country kept
    on this machine and read locally. **Only your account details go to
    MaxMind; no destination does.** It gives countries only, so it cannot place

@@ -3324,48 +3324,73 @@ public sealed partial class ObservationStore : IDisposable
                     CheckDone(code);
                 }
                 finally { WinSqlite.Finalize(read); }
-                // The Hub's answer carries a city and is the better one, so it
-                // takes over an address a lookup had placed.
-                const string sql = "INSERT INTO geo_locations(ip,latitude,longitude,country_code,city,source) VALUES(?,?,?,?,?,'hub') " +
-                    "ON CONFLICT(ip) DO UPDATE SET latitude=excluded.latitude,longitude=excluded.longitude," +
-                    "country_code=excluded.country_code,city=excluded.city,source='hub'";
-                CheckOperation(WinSqlite.Prepare(db, sql, -1, out var statement, 0));
-                try
-                {
-                    foreach (var location in locations)
-                    {
-                        if (held.Remove(location.Ip, out var before) && before == location) continue;
-                        Bind(statement, 1, location.Ip);
-                        Check(WinSqlite.BindDouble(statement, 2, location.Latitude));
-                        Check(WinSqlite.BindDouble(statement, 3, location.Longitude));
-                        BindNullable(statement, 4, location.CountryCode);
-                        BindNullable(statement, 5, location.City);
-                        CheckDone(WinSqlite.Step(statement));
-                        Check(WinSqlite.Reset(statement));
-                        Check(WinSqlite.ClearBindings(statement));
-                    }
-                }
-                finally { WinSqlite.Finalize(statement); }
-                // What is left was not in the answer. Only the Hub's own rows
-                // were read above: an address looked up one at a time is not
-                // part of what the Hub sends, and it was paid for out of a
-                // daily allowance, so losing it means buying it again.
-                CheckOperation(WinSqlite.Prepare(db, "DELETE FROM geo_locations WHERE ip=? AND source='hub'", -1, out var remove, 0));
-                try
-                {
-                    foreach (var ip in held.Keys)
-                    {
-                        Bind(remove, 1, ip);
-                        CheckDone(WinSqlite.Step(remove));
-                        Check(WinSqlite.Reset(remove));
-                    }
-                }
-                finally { WinSqlite.Finalize(remove); }
+                // What is left of held was not in the answer.
+                WriteHubLocations(locations.Where(location => !held.Remove(location.Ip, out var before) || before != location), held.Keys);
                 Execute($"UPDATE geo_cache_state SET etag={(etag is null ? "NULL" : $"'{Sql(etag)}'")},fetched_at='{fetchedAt.ToUniversalTime():O}' WHERE id=1");
                 Execute("COMMIT");
             }
             catch { TryRollback(); throw; }
         }
+    }
+
+    /// The rows the Hub says moved, and the ones it no longer places.
+    ///
+    /// The tag goes, in the same transaction: what is held is no longer the
+    /// list it names, and a 304 to it would be taken for "nothing to do". The
+    /// time of the last whole list stays, so the daily one still comes.
+    public void ApplyGeoChanges(IReadOnlyList<GeoLocation> moved, IReadOnlyList<string> removed)
+    {
+        lock (gate)
+        {
+            Execute("BEGIN IMMEDIATE");
+            try
+            {
+                WriteHubLocations(moved, removed);
+                Execute("UPDATE geo_cache_state SET etag=NULL WHERE id=1");
+                Execute("COMMIT");
+            }
+            catch { TryRollback(); throw; }
+        }
+    }
+
+    /// Inside the caller's transaction.
+    private void WriteHubLocations(IEnumerable<GeoLocation> placed, IEnumerable<string> removed)
+    {
+        // The Hub's answer carries a city and is the better one, so it takes
+        // over an address a lookup had placed.
+        const string sql = "INSERT INTO geo_locations(ip,latitude,longitude,country_code,city,source) VALUES(?,?,?,?,?,'hub') " +
+            "ON CONFLICT(ip) DO UPDATE SET latitude=excluded.latitude,longitude=excluded.longitude," +
+            "country_code=excluded.country_code,city=excluded.city,source='hub'";
+        CheckOperation(WinSqlite.Prepare(db, sql, -1, out var statement, 0));
+        try
+        {
+            foreach (var location in placed)
+            {
+                Bind(statement, 1, location.Ip);
+                Check(WinSqlite.BindDouble(statement, 2, location.Latitude));
+                Check(WinSqlite.BindDouble(statement, 3, location.Longitude));
+                BindNullable(statement, 4, location.CountryCode);
+                BindNullable(statement, 5, location.City);
+                CheckDone(WinSqlite.Step(statement));
+                Check(WinSqlite.Reset(statement));
+                Check(WinSqlite.ClearBindings(statement));
+            }
+        }
+        finally { WinSqlite.Finalize(statement); }
+        // Only the Hub's own rows: an address looked up one at a time is not
+        // part of what the Hub sends, and it was paid for out of a daily
+        // allowance, so losing it means buying it again.
+        CheckOperation(WinSqlite.Prepare(db, "DELETE FROM geo_locations WHERE ip=? AND source='hub'", -1, out var remove, 0));
+        try
+        {
+            foreach (var ip in removed)
+            {
+                Bind(remove, 1, ip);
+                CheckDone(WinSqlite.Step(remove));
+                Check(WinSqlite.Reset(remove));
+            }
+        }
+        finally { WinSqlite.Finalize(remove); }
     }
 
     public void MarkGeoCacheFetched(string? etag, DateTimeOffset fetchedAt)
