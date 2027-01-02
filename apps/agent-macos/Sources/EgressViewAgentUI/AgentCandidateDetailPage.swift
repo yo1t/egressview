@@ -533,9 +533,15 @@ struct AgentCandidateDaysChart: View {
             }
         }
         .chartXAxis {
-            // Not the last days: a label there is cut off at the edge.
-            AxisMarks(values: stride(from: 4, to: days.count - 2, by: 7).map { key(days[$0]) }) { value in
-                AxisValueLabel { Text(verbatim: label(value.as(String.self))) }
+            // Which days get a label is decided here, not by `values:`. An app
+            // built with a recent SDK gets a mark for every one of the named
+            // days whatever `values:` says, and thirty dates on top of each
+            // other cannot be read.
+            let labelled = Set(Self.labelledDays(days.count).map { key(days[$0]) })
+            AxisMarks(values: days.map(key)) { value in
+                if let day = value.as(String.self), labelled.contains(day) {
+                    AxisValueLabel { Text(verbatim: label(day)) }
+                }
             }
         }
         .chartXScale(domain: days.map(key))
@@ -549,6 +555,9 @@ struct AgentCandidateDaysChart: View {
         .frame(minHeight: 150, maxHeight: .infinity)
     }
 
+    /// One a week. Not the last days: a label there is cut off at the edge.
+    static func labelledDays(_ count: Int) -> [Int] { Array(stride(from: 4, to: count - 2, by: 7)) }
+
     /// Not `map(Double.init)`: for a `UInt64` that picks the bit pattern.
     var largest: Double { Double(days.compactMap(\.bytesOut).max() ?? 0) }
 
@@ -557,8 +566,8 @@ struct AgentCandidateDaysChart: View {
     /// The formatter's "Zero KB" is not a label for an axis.
     private func tick(_ value: Double) -> String { value > 0 ? AgentDailyChangesView.size(UInt64(value)) : "0" }
 
-    private func label(_ key: String?) -> String {
-        guard let seconds = key.flatMap(Double.init) else { return "" }
+    private func label(_ key: String) -> String {
+        guard let seconds = Double(key) else { return "" }
         return AgentCandidateDetailContent.date(Date(timeIntervalSince1970: seconds))
     }
 
