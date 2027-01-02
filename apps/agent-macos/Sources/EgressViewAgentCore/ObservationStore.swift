@@ -338,7 +338,7 @@ public final class ObservationStore: @unchecked Sendable {
     ///
     /// Named rather than counted from the code so the backup and the progress
     /// file can say where the migration is heading before it starts.
-    static let latestSchemaVersion = 23
+    static let latestSchemaVersion = 24
 
     private func migrate() throws {
         let version = try scalar("PRAGMA user_version") ?? 0
@@ -915,6 +915,15 @@ public final class ObservationStore: @unchecked Sendable {
             }
             try execute("PRAGMA user_version=23")
             reportMigrationStep(23)
+        }
+        if version < 24 {
+            // How each name was learned (P3-227). Empty for the rows already
+            // here: nothing recorded it, and it is not guessed.
+            if try !columnExists(table: "observations", column: "remote_hostname_source") {
+                try execute("ALTER TABLE observations ADD COLUMN remote_hostname_source TEXT")
+            }
+            try execute("PRAGMA user_version=24")
+            reportMigrationStep(24)
         }
     }
 
@@ -1753,7 +1762,7 @@ public final class ObservationStore: @unchecked Sendable {
                     result.bytes &+= UInt64(max(0, sqlite3_column_int64(totals, 1)))
                     guard count > 0, result.rows.count < limit else { return }
                     let rows = try prepare("""
-                    SELECT * FROM observations WHERE \(condition)
+                    SELECT \(Self.observationColumns) FROM observations WHERE \(condition)
                     ORDER BY last_observed_at DESC LIMIT \(limit - result.rows.count)
                     """)
                     defer { sqlite3_finalize(rows) }
@@ -1928,7 +1937,7 @@ public final class ObservationStore: @unchecked Sendable {
         // Compared here rather than in SQL, so SQL cannot count them.
         let comparesHere = match.map { $0.asksForApplication || $0.asksForDestination } ?? false
         let statement = try prepare("""
-        SELECT *, process_name, process_id, remote_address, remote_hostname FROM observations
+        SELECT \(Self.observationColumns), process_name, process_id, remote_address, remote_hostname FROM observations
         \(conditions.isEmpty ? "" : "WHERE " + conditions.joined(separator: " AND "))
         ORDER BY last_observed_at DESC LIMIT ?
         """)
@@ -3734,7 +3743,8 @@ public final class ObservationStore: @unchecked Sendable {
                 SELECT remote_address, NULLIF(remote_hostname, ''), bundle_id, process_name,
                        COUNT(*), COALESCE(SUM(bytes_out), 0),
                        MIN(first_observed_at), MAX(last_observed_at),
-                       CAST(first_observed_at / 3600 AS INTEGER) * 3600.0
+                       CAST(first_observed_at / 3600 AS INTEGER) * 3600.0,
+                       GROUP_CONCAT(DISTINCT COALESCE(remote_hostname_source, 'unknown'))
                 FROM observations
                 WHERE last_observed_at >= ? AND last_observed_at < ?
                 \(application == nil ? "" : "AND (TRIM(bundle_id, \(blanks)) = ?3 OR TRIM(process_name, \(blanks)) = ?3)")
@@ -3770,16 +3780,20 @@ public final class ObservationStore: @unchecked Sendable {
                     let first = Date(timeIntervalSince1970: sqlite3_column_double(statement, 6))
                     let last = Date(timeIntervalSince1970: sqlite3_column_double(statement, 7))
                     let key = Key(application: application, hostname: hostname, address: address)
+                    let sources = hostname == nil ? [] : Set((text(statement, 9) ?? "").split(separator: ",")
+                        .map { HostnameSource(rawValue: String($0)) ?? .unknown })
                     if var flow = flows[key] {
                         flow.bytesOut &+= sent
                         flow.connections += connections
                         flow.firstAt = min(flow.firstAt, first)
                         flow.lastAt = max(flow.lastAt, last)
+                        flow.hostnameSources.formUnion(sources)
                         flows[key] = flow
                     } else {
                         flows[key] = .init(
                             application: application, hostname: hostname, address: address,
-                            bytesOut: sent, connections: connections, firstAt: first, lastAt: last
+                            bytesOut: sent, connections: connections, firstAt: first, lastAt: last,
+                            hostnameSources: sources
                         )
                     }
                 }
@@ -4537,8 +4551,9 @@ public final class ObservationStore: @unchecked Sendable {
         INSERT INTO observations (
             network_protocol, local_address, local_port, remote_address, remote_port,
             process_id, process_name, bundle_id, first_observed_at, last_observed_at,
-            bytes_in, bytes_out, collector, confidence, remote_hostname, flow_id, flow_episode
-        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            bytes_in, bytes_out, collector, confidence, remote_hostname, flow_id, flow_episode,
+            remote_hostname_source
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         ON CONFLICT(flow_id, flow_episode) WHERE flow_id IS NOT NULL DO UPDATE SET
             -- The local endpoint a flow was first recorded without, taken
             -- from a later report that has it; one already known is kept.
@@ -4559,7 +4574,13 @@ public final class ObservationStore: @unchecked Sendable {
             bytes_out = coalesce(excluded.bytes_out, observations.bytes_out),
             collector = excluded.collector,
             confidence = excluded.confidence,
-            remote_hostname = coalesce(excluded.remote_hostname, observations.remote_hostname)
+            remote_hostname = coalesce(excluded.remote_hostname, observations.remote_hostname),
+            -- Goes with the name that is kept, as in `merging`.
+            remote_hostname_source = CASE
+                WHEN excluded.remote_hostname IS NULL THEN observations.remote_hostname_source
+                WHEN excluded.remote_hostname IS observations.remote_hostname
+                THEN coalesce(excluded.remote_hostname_source, observations.remote_hostname_source)
+                ELSE excluded.remote_hostname_source END
         """
         let statement = try prepare(sql)
         defer { sqlite3_finalize(statement) }
@@ -4587,6 +4608,7 @@ public final class ObservationStore: @unchecked Sendable {
             } else {
                 sqlite3_bind_null(statement, 17)
             }
+            bindOptionalText(statement, 18, observation.remoteHostnameSource?.rawValue)
             guard sqlite3_step(statement) == SQLITE_DONE else {
                 throw ObservationStoreError.statement(lastMessage)
             }
@@ -4660,7 +4682,7 @@ public final class ObservationStore: @unchecked Sendable {
                 sqlite3_bind_int64(statement, 7, Int64(observation.processID))
                 sqlite3_bind_int64(statement, 8, Int64(observation.localPort))
                 guard sqlite3_step(statement) == SQLITE_ROW, let name = text(statement, 0) else { return observation }
-                return observation.named(name)
+                return observation.named(name, source: text(statement, 1).flatMap(HostnameSource.init(rawValue:)))
             }
         }
     }
@@ -4670,7 +4692,7 @@ public final class ObservationStore: @unchecked Sendable {
     /// report carries the name to the Hub as well. The `+` keeps the planner
     /// on the index of open flows.
     static let openFlowNameSQL = """
-    SELECT remote_hostname FROM observations
+    SELECT remote_hostname, remote_hostname_source FROM observations
     WHERE flow_id = ?1 AND bytes_in IS NULL AND bytes_out IS NULL
       AND +flow_episode <= ?2 AND +flow_episode >= ?3
       AND network_protocol = ?4 AND remote_address = ?5 AND remote_port = ?6 AND process_id = ?7
@@ -4822,6 +4844,14 @@ public final class ObservationStore: @unchecked Sendable {
         sqlite3_column_text(statement, index).map { String(cString: $0) }
     }
 
+    /// What `decodeObservation` reads, in its order. Named, not `*`: columns
+    /// added by migrations need not be in the same order in every database.
+    private static let observationColumns = """
+    id, network_protocol, local_address, local_port, remote_address, remote_port, process_id, process_name, \
+    bundle_id, first_observed_at, last_observed_at, bytes_in, bytes_out, collector, confidence, \
+    remote_hostname, flow_id, remote_hostname_source
+    """
+
     private func decodeObservation(_ statement: OpaquePointer?) -> ConnectionObservation {
         func optionalUInt(_ index: Int32) -> UInt64? {
             sqlite3_column_type(statement, index) == SQLITE_NULL
@@ -4844,6 +4874,7 @@ public final class ObservationStore: @unchecked Sendable {
             collector: CollectorKind(rawValue: text(statement, 13) ?? "libproc") ?? .libproc,
             confidence: ObservationConfidence(rawValue: text(statement, 14) ?? "exact") ?? .exact,
             remoteHostname: text(statement, 15),
+            remoteHostnameSource: text(statement, 17).flatMap(HostnameSource.init(rawValue:)),
             flowID: text(statement, 16).flatMap(UUID.init(uuidString:))
         )
     }

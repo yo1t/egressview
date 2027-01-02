@@ -407,6 +407,7 @@ private struct AgentCandidateDetailContent: View {
             GridRow {
                 if candidate.application == nil { caption(L("Application")) }
                 caption(L("Destination"))
+                caption(L("Name from"))
                 caption(L("Address"))
                 caption(L("Sent"))
                 Color.clear.frame(height: 1).gridCellUnsizedAxes(.vertical)
@@ -417,6 +418,9 @@ private struct AgentCandidateDetailContent: View {
                 GridRow {
                     if candidate.application == nil { cell(flow.application) }
                     cell(flow.hostname ?? "—")
+                    Text(verbatim: AgentNameOriginText.short(flow.hostnameSources, hostname: flow.hostname))
+                        .foregroundStyle(.secondary).fixedSize()
+                        .help(AgentNameOriginText.sentences(flow.hostnameSources, hostname: flow.hostname))
                     cell(flow.address).foregroundStyle(.secondary)
                     Text(verbatim: AgentDailyChangesView.size(flow.bytesOut)).monospacedDigit().fixedSize()
                     bar(Double(flow.bytesOut) / Double(largest))

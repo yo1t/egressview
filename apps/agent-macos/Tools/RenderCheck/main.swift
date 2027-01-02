@@ -257,6 +257,24 @@ enum RenderCheck {
                 }
             }
 
+            // Under the connection log, for one of each (P3-227).
+            let named: [(String?, HostnameSource?)] = [
+                ("www.example.com", .system), ("files.example.org", .connection), ("old.example.net", nil),
+                (nil, nil), ("cloudflare-ech.com", .connection),
+            ]
+            save(VStack(spacing: 10) {
+                    AgentLogNameOriginLine(selected: [])
+                    ForEach(Array(named.enumerated()), id: \.offset) { _, name in
+                        AgentLogNameOriginLine(selected: [ConnectionObservation(
+                            networkProtocol: .tcp, localAddress: "192.0.2.10", localPort: 50_000,
+                            remoteAddress: "2001:db8:1234:5678:9abc:def0:1234:5678", remotePort: 443, processID: 1,
+                            processName: "Example", firstObservedAt: day, lastObservedAt: day,
+                            collector: .networkExtension, confidence: .exact,
+                            remoteHostname: name.0, remoteHostnameSource: name.1
+                        )])
+                    }
+                 }.padding(16), width: 760, height: 300, to: "\(output)/log-name-origin-\(language).png")
+
             // An AI answer with the records beside it, and what they open (P3-219).
             let answer = sampleAnswer(day, japanese: language == "ja")
             for width in [1_094.0, 1_600] {
@@ -541,9 +559,11 @@ private func sampleCandidateDetails() -> [(String, OutboundCandidate, OutboundCa
     let mib: UInt64 = 1 << 20
     let today = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 / 86_400).rounded(.down) * 86_400)
     func at(_ day: Int, _ hour: Double = 0) -> Date { today.addingTimeInterval(Double(day) * 86_400 + hour * 3_600) }
-    func flow(_ host: String?, _ address: String, _ mb: UInt64, _ count: Int, _ day: Int) -> OutboundCandidateEvidence.Flow {
+    func flow(_ host: String?, _ address: String, _ mb: UInt64, _ count: Int, _ day: Int,
+              _ sources: Set<HostnameSource> = [.connection]) -> OutboundCandidateEvidence.Flow {
         .init(application: "Example Photos", hostname: host, address: address, bytesOut: mb * mib, connections: count,
-              firstAt: at(day, 2), lastAt: at(day, 5))
+              firstAt: at(day, 2), lastAt: at(day, 5),
+              hostnameSources: host == nil ? [] : sources)
     }
     func days(_ sent: (Int) -> UInt64?, counted: ClosedRange<Int>) -> [OutboundCandidateDetail.Day] {
         (-29...0).map { .init(start: at($0), bytesOut: sent($0), isCounted: counted.contains($0)) }
@@ -554,7 +574,7 @@ private func sampleCandidateDetails() -> [(String, OutboundCandidate, OutboundCa
         evidence: .init(
             window: DateInterval(start: at(-1), end: at(0)),
             flows: [flow("upload.storage.example.com", "203.0.113.24", 1_180, 212, -1),
-                    flow("api.storage.example.com", "203.0.113.31", 214, 1_034, -1),
+                    flow("api.storage.example.com", "203.0.113.31", 214, 1_034, -1, [.system, .connection, .unknown]),
                     flow(nil, "2001:db8:1234:5678::a1", 40, 3, -1)],
             flowTotal: 3, bytesOut: 1_434 * mib, monitoredSeconds: 86_100, byteShare: 0.99, rawHistoryIsPartial: false
         ),
@@ -570,7 +590,7 @@ private func sampleCandidateDetails() -> [(String, OutboundCandidate, OutboundCa
     let pairDetail = OutboundCandidateDetail(
         evidence: .init(
             window: DateInterval(start: at(-15), end: at(-8)),
-            flows: [flow("files.example.org", "203.0.113.77", 41, 18, -9)],
+            flows: [flow("files.example.org", "203.0.113.77", 41, 18, -9, [.unknown])],
             flowTotal: 1, bytesOut: 41 * mib, monitoredSeconds: 400_000, byteShare: 0.8, rawHistoryIsPartial: true,
             rawHistoryFrom: at(-14, 9)
         ),

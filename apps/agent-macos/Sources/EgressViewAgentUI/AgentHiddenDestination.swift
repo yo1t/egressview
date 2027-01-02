@@ -37,8 +37,12 @@ public struct AgentHiddenDestinationNote: View {
 /// narrow column still shows it.
 public struct AgentLogDestinationCell: View {
     private let text: String
+    private let origin: String
 
-    public init(_ text: String) { self.text = text }
+    public init(_ text: String, origin: String) {
+        self.text = text
+        self.origin = origin
+    }
 
     public var body: some View {
         if DestinationName.hidesRealDestination(text) {
@@ -52,7 +56,7 @@ public struct AgentLogDestinationCell: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(text), \(L("The real destination is hidden"))")
         } else {
-            Text(text).monospaced().help(text)
+            Text(text).monospaced().help("\(text)\n\(origin)")
         }
     }
 

@@ -1455,3 +1455,13 @@
 "legitimate service — check the URL path" = "正規サービス — 要パス確認";
 "compromised legitimate site" = "改ざんされた正規サイト";
 "file hosting service" = "ファイル共有サービス";
+
+/* How a destination name was learned (P3-227) */
+"Name from" = "名前の出どころ";
+"Connection" = "接続自身";
+"Not recorded" = "記録なし";
+"No name was found for this address." = "このアドレスの名前は分かっていません。";
+"Name from: macOS. The app asked macOS to connect to this name." = "名前の出どころ: macOS。アプリが、この名前への接続をmacOSに頼みました。";
+"Name from: the first message of this connection. It is the name the app itself asked for." = "名前の出どころ: この接続の最初のメッセージ。アプリ自身が求めた通信先の名前です。";
+"Name from: not recorded. The name was saved by an earlier version of the Agent." = "名前の出どころ: 記録がありません。以前の版のAgentが保存した名前です。";
+"Select one row to see how its destination name was learned." = "行を1つ選ぶと、宛先の名前をどこから知ったかが出ます。";

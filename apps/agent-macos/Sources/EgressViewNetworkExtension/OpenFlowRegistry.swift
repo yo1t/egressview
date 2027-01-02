@@ -125,7 +125,8 @@ public struct OpenFlowRegistry: Sendable {
             processID: entry.metadata.processID,
             processName: entry.metadata.processName,
             bundleID: entry.metadata.bundleID,
-            remoteHostname: name
+            remoteHostname: name,
+            remoteHostnameSource: .connection
         )
         entries[flowID] = entry
         guard entry.hasReportedOpening else { return nil }
@@ -275,6 +276,7 @@ public struct OpenFlowRegistry: Sendable {
             collector: .networkExtension,
             confidence: .exact,
             remoteHostname: metadata.remoteHostname,
+            remoteHostnameSource: metadata.remoteHostnameSource,
             flowID: flowID
         )
     }
