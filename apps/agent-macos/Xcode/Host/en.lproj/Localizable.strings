@@ -1455,3 +1455,13 @@
 "legitimate service — check the URL path" = "legitimate service — check the URL path";
 "compromised legitimate site" = "compromised legitimate site";
 "file hosting service" = "file hosting service";
+
+/* How a destination name was learned (P3-227) */
+"Name from" = "Name from";
+"Connection" = "Connection";
+"Not recorded" = "Not recorded";
+"No name was found for this address." = "No name was found for this address.";
+"Name from: macOS. The app asked macOS to connect to this name." = "Name from: macOS. The app asked macOS to connect to this name.";
+"Name from: the first message of this connection. It is the name the app itself asked for." = "Name from: the first message of this connection. It is the name the app itself asked for.";
+"Name from: not recorded. The name was saved by an earlier version of the Agent." = "Name from: not recorded. The name was saved by an earlier version of the Agent.";
+"Select one row to see how its destination name was learned." = "Select one row to see how its destination name was learned.";

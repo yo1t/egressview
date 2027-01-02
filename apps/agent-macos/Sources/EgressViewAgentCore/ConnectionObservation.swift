@@ -39,6 +39,9 @@ public struct ConnectionObservation: Codable, Equatable, Sendable {
     /// the shipped Hub's ingest schema is `.strict()` and would reject the
     /// whole batch. Sending it needs P3-7's agent-side negotiation first.
     public let remoteHostname: String?
+    /// How that name was learned. Nil without a name, and for a name recorded
+    /// before this was kept. Local only, like `flowID`.
+    public let remoteHostnameSource: HostnameSource?
 
     public init(
         networkProtocol: InternetProtocol,
@@ -56,6 +59,7 @@ public struct ConnectionObservation: Codable, Equatable, Sendable {
         collector: CollectorKind,
         confidence: ObservationConfidence,
         remoteHostname: String? = nil,
+        remoteHostnameSource: HostnameSource? = nil,
         flowID: UUID? = nil
     ) {
         self.networkProtocol = networkProtocol
@@ -73,6 +77,8 @@ public struct ConnectionObservation: Codable, Equatable, Sendable {
         self.collector = collector
         self.confidence = confidence
         self.remoteHostname = remoteHostname
+        self.remoteHostnameSource = remoteHostname == nil || remoteHostnameSource == .unknown
+            ? nil : remoteHostnameSource
         self.flowID = flowID
     }
 
@@ -138,15 +144,22 @@ public struct ConnectionObservation: Codable, Equatable, Sendable {
         localPort != 0 && !Self.unspecifiedAddresses.contains(localAddress)
     }
 
-    func named(_ name: String) -> ConnectionObservation {
+    func named(_ name: String, source: HostnameSource?) -> ConnectionObservation {
         ConnectionObservation(
             networkProtocol: networkProtocol, localAddress: localAddress, localPort: localPort,
             remoteAddress: remoteAddress, remotePort: remotePort,
             processID: processID, processName: processName, bundleID: bundleID,
             firstObservedAt: firstObservedAt, lastObservedAt: lastObservedAt,
             bytesIn: bytesIn, bytesOut: bytesOut, collector: collector, confidence: confidence,
-            remoteHostname: name, flowID: flowID
+            remoteHostname: name, remoteHostnameSource: source, flowID: flowID
         )
+    }
+
+    /// The source belongs to the name that is kept. The same name said again
+    /// without one does not erase what was known of it.
+    private func mergedHostnameSource(_ newer: ConnectionObservation) -> HostnameSource? {
+        guard let name = newer.remoteHostname else { return remoteHostnameSource }
+        return newer.remoteHostnameSource ?? (name == remoteHostname ? remoteHostnameSource : nil)
     }
 
     func merging(_ newer: ConnectionObservation) -> ConnectionObservation {
@@ -170,6 +183,7 @@ public struct ConnectionObservation: Codable, Equatable, Sendable {
             // A later flow that the system could not name must not erase a
             // name an earlier one carried.
             remoteHostname: newer.remoteHostname ?? remoteHostname,
+            remoteHostnameSource: mergedHostnameSource(newer),
             flowID: newer.flowID ?? flowID
         )
     }

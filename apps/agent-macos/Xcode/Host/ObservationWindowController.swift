@@ -782,7 +782,9 @@ struct AgentMainView: View {
                 }
                 .width(min: 130, ideal: 180)
                 TableColumn(L("Destination"), value: \.destinationText) { row in
-                    AgentLogDestinationCell(row.destinationText)
+                    AgentLogDestinationCell(
+                        row.destinationText, origin: AgentNameOriginText.sentence(row.observation)
+                    )
                 }
                 .width(min: 180, ideal: 280)
                 TableColumn(L("Country"), value: \.countryName) { row in
@@ -813,6 +815,10 @@ struct AgentMainView: View {
             .modifier(copiesLogRows)
             .frame(maxHeight: .infinity)
             }
+            AgentLogNameOriginLine(
+                selected: logSelection.isEmpty
+                    ? [] : model.visibleRows.filter { logSelection.contains($0.id) }.map(\.observation)
+            )
         }
         .padding(16)
         .agentSection()
@@ -837,7 +843,9 @@ struct AgentMainView: View {
             }
             .width(min: 130, ideal: 180)
             TableColumn(L("Destination"), value: \.destinationText) { row in
-                AgentLogDestinationCell(row.destinationText)
+                AgentLogDestinationCell(
+                    row.destinationText, origin: AgentNameOriginText.sentence(row.observation)
+                )
             }
             .width(min: 180, ideal: 280)
             TableColumn(L("Country"), value: \.countryName) { row in

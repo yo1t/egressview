@@ -58,12 +58,14 @@ public struct OutboundCandidateEvidence: Equatable, Sendable {
         public var connections: Int
         public var firstAt: Date
         public var lastAt: Date
+        /// How the name was learned, over these connections. Empty without one.
+        public var hostnameSources: Set<HostnameSource>
 
         public var id: String { "\(application)|\(hostname ?? "")|\(address)" }
 
         public init(
             application: String, hostname: String?, address: String, bytesOut: UInt64,
-            connections: Int, firstAt: Date, lastAt: Date
+            connections: Int, firstAt: Date, lastAt: Date, hostnameSources: Set<HostnameSource> = []
         ) {
             self.application = application
             self.hostname = hostname
@@ -72,6 +74,7 @@ public struct OutboundCandidateEvidence: Equatable, Sendable {
             self.connections = connections
             self.firstAt = firstAt
             self.lastAt = lastAt
+            self.hostnameSources = hostnameSources
         }
     }
 

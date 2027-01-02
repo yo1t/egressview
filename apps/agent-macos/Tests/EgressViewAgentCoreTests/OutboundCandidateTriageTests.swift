@@ -49,7 +49,7 @@ final class OutboundCandidateTriageTests: XCTestCase {
 
     func test版21で判断の表ができる() throws {
         XCTAssertEqual(store.schemaVersion(), ObservationStore.latestSchemaVersion)
-        XCTAssertEqual(ObservationStore.latestSchemaVersion, 23)
+        XCTAssertEqual(ObservationStore.latestSchemaVersion, 24)
         XCTAssertTrue(try store.outboundCandidateJudgments().isEmpty)
     }
 

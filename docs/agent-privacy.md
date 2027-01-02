@@ -309,6 +309,13 @@ already open does not say its name again. From 0.5.194 the agent shows the name
 program, destination and port, at most a day old). Nothing more is read, and
 nothing is carried over while the setting is off.
 
+The history on this Mac also keeps how each name was learned: whether macOS gave
+it, because the app asked macOS to connect to that name, or it was read from the
+connection's first message. The connection log says so for the row you select.
+This begins in the version after 0.5.199; names saved before it show as "not
+recorded". It reads nothing new, is not sent to the Hub, and is not in exported
+CSV files.
+
 ### A name that was read is not always the destination
 
 On a connection using **ECH (Encrypted Client Hello)**, the name given in the

@@ -16,6 +16,7 @@ public struct SocketFlowMetadata: Equatable, Sendable {
     /// NSURLSession. A BSD-socket flow simply has no name to report, and it is
     /// left absent rather than guessed at.
     public let remoteHostname: String?
+    public let remoteHostnameSource: HostnameSource?
 
     public init(
         networkProtocol: InternetProtocol,
@@ -26,7 +27,8 @@ public struct SocketFlowMetadata: Equatable, Sendable {
         processID: Int32,
         processName: String,
         bundleID: String? = nil,
-        remoteHostname: String? = nil
+        remoteHostname: String? = nil,
+        remoteHostnameSource: HostnameSource? = nil
     ) {
         self.networkProtocol = networkProtocol
         self.localAddress = localAddress
@@ -37,6 +39,7 @@ public struct SocketFlowMetadata: Equatable, Sendable {
         self.processName = processName
         self.bundleID = bundleID
         self.remoteHostname = remoteHostname
+        self.remoteHostnameSource = remoteHostnameSource
     }
 
     /// Whether the system had chosen this flow's local address and port when
@@ -57,7 +60,8 @@ public struct SocketFlowMetadata: Equatable, Sendable {
         SocketFlowMetadata(
             networkProtocol: networkProtocol, localAddress: other.localAddress, localPort: other.localPort,
             remoteAddress: remoteAddress, remotePort: remotePort, processID: processID,
-            processName: processName, bundleID: bundleID, remoteHostname: remoteHostname
+            processName: processName, bundleID: bundleID, remoteHostname: remoteHostname,
+            remoteHostnameSource: remoteHostnameSource
         )
     }
 
@@ -66,7 +70,8 @@ public struct SocketFlowMetadata: Equatable, Sendable {
         SocketFlowMetadata(
             networkProtocol: networkProtocol, localAddress: localAddress, localPort: localPort,
             remoteAddress: remoteAddress, remotePort: remotePort, processID: other.processID,
-            processName: other.processName, bundleID: other.bundleID, remoteHostname: remoteHostname
+            processName: other.processName, bundleID: other.bundleID, remoteHostname: remoteHostname,
+            remoteHostnameSource: remoteHostnameSource
         )
     }
 }
@@ -95,6 +100,7 @@ public struct NetworkFlowObservationMapper: Sendable {
             collector: .networkExtension,
             confidence: .exact,
             remoteHostname: metadata.remoteHostname,
+            remoteHostnameSource: metadata.remoteHostnameSource,
             flowID: flowID
         )
     }
@@ -133,7 +139,8 @@ public struct NetworkExtensionFlowAdapter {
             remotePort: remote.port,
             processID: processID,
             processName: processName(for: processID, remotePort: remote.port),
-            remoteHostname: normalizedHostname(flow.remoteHostname)
+            remoteHostname: normalizedHostname(flow.remoteHostname),
+            remoteHostnameSource: .system
         ))
     }
 
@@ -162,7 +169,8 @@ public struct NetworkExtensionFlowAdapter {
             remotePort: remote.port,
             processID: processID,
             processName: processName(for: processID, remotePort: remote.port),
-            remoteHostname: normalizedHostname(flow.remoteHostname)
+            remoteHostname: normalizedHostname(flow.remoteHostname),
+            remoteHostnameSource: .system
         )
     }
 
