@@ -3122,6 +3122,7 @@ public partial class MainWindow : Window
         Name(GlobeViewChoice, "CommunicationDestinations");
         Name(Globe, "Globe");
         Name(CountryList, "DestinationCountries");
+        Name(ExpandedCountryList, "DestinationCountries");
         Name(FlowDiagram, "WhichAppWhere");
         Name(Timeline, "WhenTraffic");
         Name(AiConversation, "AiConversation");
@@ -3148,6 +3149,8 @@ public partial class MainWindow : Window
         Name(SettingsSectionChoice, "SettingsSections");
         Name(AiProviderChoice, "Provider");
         Name(AiModelChoice, "Model");
+        Name(AiEndpoint, "OllamaEndpoint");
+        Name(AiApiKey, "ApiKey");
         Name(HistoryRetentionChoice, "KeepHistory");
         Name(SaveDiagnosticsButton, "SaveDiagnostics");
         Name(AutomaticUpdateChecks, "AutomaticUpdateChecks");
@@ -4256,6 +4259,9 @@ internal sealed class CountryHistoryDisplayRow
     public required string First { get; init; }
     public required string Last { get; init; }
     public required string RecentApp { get; init; }
+    /// What a screen reader calls the row: the card it is drawn as is nothing
+    /// a name can be given to.
+    public override string ToString() => $"{Country}, {CountWithUnit}, {LocalizationManager.Text("CountryLastAccess")} {Last}";
 
     internal static CountryHistoryDisplayRow From(CountryHistoryRow value)
     {
@@ -4334,7 +4340,8 @@ internal sealed class NotificationRow(NotificationHistoryEntry value, Action<Out
     /// What a screen reader calls the row, and its button, which reads the
     /// same on every row.
     public override string ToString() => $"{Kind}, {Title}, {DateText}";
-    public string DetailSays => $"{LocalizationManager.Text("ShowNoticeDetail")}: {this}";
+    /// To the second, because two of a kind can come within a minute.
+    public string DetailSays => $"{LocalizationManager.Text("ShowNoticeDetail")}: {Kind}, {Title}, {value.Date.LocalDateTime:G}";
     public string Outcome => LocalizationManager.Text(value.Outcome switch
     {
         "shown" => "Delivered",
