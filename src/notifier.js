@@ -813,17 +813,23 @@ async function notifyDecoyPort(finding) {
   return slackSent;
 }
 
-/** A device that asked a cloud metadata address for credentials (cloud-metadata.js). */
-async function notifyCloudMetadata({ entry, program, detectedAt }) {
+/**
+ * A device that asked a cloud metadata address for credentials
+ * (cloud-metadata.js). `repeat`: Slack already heard of this device and
+ * program, so it only goes in the log, marked as such.
+ */
+async function notifyCloudMetadata({ entry, program, repeat = false, detectedAt }) {
   const name = entry.srcMdnsName || entry.srcDnsName || entry.agentHost || entry.src;
   const logged = {
     ...entry,
-    threat: { source: program, tag: JSON.stringify({ kind: 'cloud-metadata' }), confidence: null },
+    threat: { source: program, tag: JSON.stringify({ kind: 'cloud-metadata', ...(repeat && { repeat }) }), confidence: null },
     lastSeen: detectedAt,
   };
-  const held = _heldBack('cloudMetadata', 'cloud_metadata', logged);
-  const slackSent = !held && await _sendDetectionText('cloudMetadata',
-    vulnMessages.cloudMetadata({ name, src: entry.src || name, dst: entry.dst, program, detectedAt }, _language), 'cloud-metadata');
+  const held = !repeat && _heldBack('cloudMetadata', 'cloud_metadata', logged);
+  const slackSent = !repeat && !held && await _sendDetectionText('cloudMetadata',
+    vulnMessages.cloudMetadata({
+      name, src: entry.src || name, dst: entry.dst, program, detectedAt, logged: _detection.cloudMetadata.history,
+    }, _language), 'cloud-metadata');
   if (_logCallback) _logCallback(logged, 'cloud_metadata', slackSent, { record: _detection.cloudMetadata.history, held });
   return slackSent;
 }

@@ -131,7 +131,7 @@ Related: [T1021 Remote Services](https://attack.mitre.org/techniques/T1021/) and
 
 Related: [T1552.005 Unsecured Credentials: Cloud Instance Metadata API](https://attack.mitre.org/techniques/T1552/005/).
 
-- Rule: a device connects to an address where a cloud server or container picks up its own temporary credentials (`169.254.169.254`, `169.254.170.2`, `169.254.170.23`, `fd00:ec2::254`, `fd00:ec2::23`). The Hub works this out from router or Agent records and notifies at most once a day per device and program.
+- Rule: a device connects to an address where a cloud server or container picks up its own temporary credentials (`169.254.169.254`, `169.254.170.2`, `169.254.170.23`, `fd00:ec2::254`, `fd00:ec2::23`). The Hub works this out from router or Agent records. Slack is told only the first time for each device and program, and again after 30 days without a connection; the alert log gets at most one entry a day.
 - Checked: automated tests (`test/unit/cloud-metadata.test.js`). On a real network several devices connect to this address almost daily; the program that could be named was an AWS development tool.
 - Misses: whether any credentials were handed out, and connections inside a cloud server that no router or Agent reports. Cloud development tools looking for credentials trigger it too.
 

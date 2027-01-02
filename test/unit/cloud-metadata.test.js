@@ -5,7 +5,7 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { METADATA_ADDRESSES, METADATA_REPEAT_MS, isCloudMetadataAddress, programName, createMetadataWatch } = require('../../src/cloud-metadata');
+const { METADATA_ADDRESSES, METADATA_REPEAT_MS, METADATA_FORGET_MS, isCloudMetadataAddress, programName, createMetadataWatch } = require('../../src/cloud-metadata');
 
 const NOW = Date.UTC(2026, 11, 19, 12);
 const conn = extra => ({ src: '192.168.1.20', srcMac: 'aa:bb:cc:00:00:01', dst: '169.254.169.254', dport: 80, proto: 'tcp', process: null, ...extra });
@@ -33,15 +33,66 @@ describe('cloud-metadata: 対象のアドレス', () => {
 describe('cloud-metadata: 知らせる回数', () => {
   function setup(rows = [], deviceOfAgentHost) {
     const sent = [];
-    const state = { now: NOW, rows };
+    const state = { now: NOW, rows, slack: true };
     const watch = createMetadataWatch({
-      notifier: { notifyCloudMetadata: async finding => { sent.push(finding); } },
+      notifier: { notifyCloudMetadata: async finding => { sent.push(finding); return state.slack && !finding.repeat; } },
       history: { getRecentNotifications: () => state.rows }, logger: { warn() {} }, now: () => state.now, deviceOfAgentHost,
     });
     return { sent, state, observe: extra => watch.observe(conn(extra)) };
   }
 
-  it('機器とプログラムの組ごとに1日1回だけ知らせる', async () => {
+  const DAY = METADATA_REPEAT_MS;
+  const row = extra => ({ src: '192.168.1.20', srcMac: 'aa:bb:cc:00:00:01', dst: '169.254.169.254', threatSource: 'aws', threatTag: '{"kind":"cloud-metadata"}', slackSent: 1, detectedAt: NOW - 2 * DAY, ...extra });
+
+  it('Slackへは初回だけで、翌日からは記録だけにする。毎日続けば30日を過ぎても繰り返さない', async () => {
+    const { sent, state, observe } = setup();
+    for (let day = 0; day < 40; day++) {
+      await observe({ process: 'aws' });
+      state.now += DAY;
+    }
+    assert.equal(sent.length, 40);
+    assert.deepEqual(sent.map(f => f.repeat), [false, ...Array(39).fill(true)]);
+    await observe({ process: 'curl' });
+    await observe({ process: 'aws', srcMac: 'aa:bb:cc:00:00:02' });
+    assert.deepEqual(sent.slice(-2).map(f => f.repeat), [false, false], 'another program or device is new');
+  });
+
+  it('30日つながらなければ、もう一度知らせる', async () => {
+    const { sent, state, observe } = setup();
+    await observe({ process: 'aws' });
+    state.now += METADATA_FORGET_MS - 1;
+    await observe({ process: 'aws' });
+    state.now += METADATA_FORGET_MS;
+    await observe({ process: 'aws' });
+    assert.deepEqual(sent.map(f => f.repeat), [false, true, false]);
+  });
+
+  it('Slackへ届かなかったものは、知らせたことにしない', async () => {
+    const { sent, state, observe } = setup();
+    state.slack = false;
+    await observe({ process: 'aws' });
+    state.now += DAY;
+    state.slack = true;
+    await observe({ process: 'aws' });
+    state.now += DAY;
+    await observe({ process: 'aws' });
+    assert.deepEqual(sent.map(f => f.repeat), [false, false, true]);
+  });
+
+  it('再起動しても、知らせ済みかどうかを検出ログから読み戻す', async () => {
+    const repeatOf = async rows => {
+      const { sent, observe } = setup(rows);
+      await observe({ process: 'aws' });
+      return sent.map(f => f.repeat);
+    };
+    assert.deepEqual(await repeatOf([row()]), [true]);
+    assert.deepEqual(await repeatOf([row({ slackSent: 0, threatTag: '{"kind":"cloud-metadata","repeat":true}' })]), [true], 'told before the rows that were read back');
+    assert.deepEqual(await repeatOf([row({ slackSent: 0 })]), [false], 'never told');
+    assert.deepEqual(await repeatOf([row({ slackSent: 2 })]), [false], 'muted');
+    assert.deepEqual(await repeatOf([row({ slackSent: 0, threatTag: 'not json' })]), [false]);
+  });
+
+  it('機器とプログラムの組ごとに、記録は1日1回だけにする', async () => {
     const { sent, state, observe } = setup();
     await observe({ process: 'aws' });
     await observe({ process: 'aws' });

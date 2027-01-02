@@ -4169,8 +4169,8 @@ for (const viewport of [{ width: 320, height: 640 }, { width: 375, height: 812 }
         opening: { type: 'entry', ...entry({ outsidePort: '8022', insidePort: '22', insideName: 'nas' }) },
       }),
     }, {
-      type: 'cloud_metadata', detectedAt: now - 1000, src: '192.168.1.20', dst: '169.254.169.254', dport: 80, proto: 'tcp', slackSent: true,
-      threatSource: '<b>a-very-long-program-name-without-spaces</b>', threatTag: JSON.stringify({ kind: 'cloud-metadata' }),
+      type: 'cloud_metadata', detectedAt: now - 1000, src: '192.168.1.20', dst: '169.254.169.254', dport: 80, proto: 'tcp', slackSent: 0,
+      threatSource: '<b>a-very-long-program-name-without-spaces</b>', threatTag: JSON.stringify({ kind: 'cloud-metadata', repeat: true }),
     }, {
       // Logged before the Hub knew the address for what it is.
       type: 'threat', detectedAt: now - 2000, src: '192.168.1.21', dst: '169.254.169.254', dport: 80, proto: 'tcp', slackSent: true,
@@ -4211,6 +4211,8 @@ for (const viewport of [{ width: 320, height: 640 }, { width: 375, height: 812 }
   await page.click('#notif-log-detail-close');
   await expect(page.locator('#detection-router-exposure-slack')).toBeAttached();
   await expect(page.locator('#notif-log-tbody')).not.toContainText(/URLhaus|malware/);
+  await expect(rows.nth(2)).toContainText(/知らせ済みなので送っていません|Not sent: already told/);
+  await expect(rows.nth(3)).not.toContainText(/知らせ済み|already told/);
   for (const [index, program] of [[2, 'a-very-long-program-name'], [3, /名前の分からない|not known/]]) {
     await expect(rows.nth(index)).toContainText(/クラウドの認証情報|[Cc]loud credential/);
     await rows.nth(index).click();
