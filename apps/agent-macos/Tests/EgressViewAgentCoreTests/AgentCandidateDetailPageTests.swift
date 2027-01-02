@@ -63,6 +63,13 @@ final class AgentCandidateDetailPageTests: XCTestCase {
         }
     }
 
+    func test日付の目盛りは週に1つで端の日には付けない() {
+        XCTAssertEqual(AgentCandidateDaysChart.labelledDays(30), [4, 11, 18, 25])
+        for count in 0...31 {
+            XCTAssertTrue(AgentCandidateDaysChart.labelledDays(count).allSatisfy { $0 >= 4 && $0 < count - 2 }, "\(count)")
+        }
+    }
+
     func test足りないものごとに理由を分けて言う() {
         func evidence(monitored: Int = 86_400, share: Double? = 1, partial: Bool = false, counted: Double? = nil) -> OutboundCandidateEvidence {
             OutboundCandidateEvidence(

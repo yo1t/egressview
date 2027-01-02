@@ -12,6 +12,9 @@ import SwiftUI
 // running agent cannot be taken here at all -- the app is `LSUIElement`, which
 // makes it invisible to every screen-control tool -- so the choice was between
 // this and asking a person every time.
+//
+// Run it with `scripts/render-check.sh`, not `swift run render-check`: that
+// draws as an app built with an old SDK does, which is not what people see.
 enum RenderCheck {
     /// The menu bar icons with the yellow mark, on a light and a dark bar. The
     /// dot at the top right is all that tells the states apart, so the mark
