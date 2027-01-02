@@ -6,6 +6,12 @@ All notable changes to EgressView are documented here.
 
 ### Changed
 
+- **Slack hears of a cloud credential connection once, not every day.** The
+  same few devices made up about a third of the detection messages on one
+  network, which buried the ones worth reading. Slack is now told the first time
+  for each device and program, and again after 30 days without a connection. The
+  alert log still gets one entry a day, and says why Slack was not told. Devices
+  reported in the 30 days before the upgrade count as told.
 - **A place you reach for the first time appears on the globe sooner.** The Hub
   had usually placed it within seconds, but agents only received the whole list
   of locations, which the Hub builds at most every five minutes. Agents can now

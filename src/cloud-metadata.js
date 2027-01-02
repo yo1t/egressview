@@ -20,6 +20,9 @@ const METADATA_ADDRESSES = new Set([
   'fd00:ec2::23',     // AWS EKS Pod Identity over IPv6
 ]);
 const METADATA_REPEAT_MS = 24 * 60 * 60 * 1000;
+// Slack hears of a device and program once. After this long without a
+// connection the next one counts as new again.
+const METADATA_FORGET_MS = 30 * 24 * 60 * 60 * 1000;
 const UNSPECIFIED_SOURCES = new Set(['', '0.0.0.0', '::']);
 
 function isCloudMetadataAddress(address) {
@@ -32,9 +35,21 @@ function programName(process) {
   return !name || /^pid-\d+$/.test(name) ? null : name;
 }
 
+/** Whether a logged row means Slack has been told: by that row, or by one before it. */
+function wasTold(row) {
+  if (row.slackSent === 1) return true;
+  try { return JSON.parse(row.threatTag || 'null')?.repeat === true; } catch { return false; }
+}
+
 /**
- * Reports each device and program at most once a day, including across a
- * restart. A router sees the same connection as an Agent but not the program,
+ * Logs each device and program at most once a day, and tells Slack only the
+ * first time, including across a restart. Of the 54 Slack messages between
+ * 2026-12-20 and 2027-01-01 on one network, 39 were about a device already
+ * reported. A message that was muted, switched off or failed does not count as
+ * told. What was told is read back from the log, so with the log switched off a
+ * restart forgets it.
+ *
+ * A router sees the same connection as an Agent but not the program,
  * so a sighting without a name is dropped once the device has been reported.
  */
 function createMetadataWatch({ notifier, history, logger, deviceOfAgentHost = () => null, isNewsBesideMute = () => false, now = () => Date.now() }) {
@@ -42,6 +57,9 @@ function createMetadataWatch({ notifier, history, logger, deviceOfAgentHost = ()
   // The same, told apart by address: used while the device is muted for one of
   // them, so that the muted address does not hide the next until tomorrow.
   const announced = new Map();
+  // When each was last seen after Slack was told, by the same two keys.
+  const told = new Map();
+  const toldByAddress = new Map();
   let restored = false;
   const keyOf = (device, program) => JSON.stringify([device, program || '']);
   const deviceOf = row => row.srcMac || row.src || row.srcDnsName || '';
@@ -62,20 +80,28 @@ function createMetadataWatch({ notifier, history, logger, deviceOfAgentHost = ()
     };
   }
 
-  function remember(device, program, at) {
+  const fineKeyOf = (device, program, dst) => JSON.stringify([device, program || '', dst]);
+
+  function remember(seenAt, device, program, at) {
     for (const key of [keyOf(device, program), keyOf(device, null)]) {
-      if (!(last.get(key) >= at)) last.set(key, at);
+      if (!(seenAt.get(key) >= at)) seenAt.set(key, at);
     }
+  }
+
+  function rememberTold(device, program, dst, at) {
+    remember(told, device, program, at);
+    toldByAddress.set(fineKeyOf(device, program, dst), at);
   }
 
   function restore() {
     if (restored) return true;
-    const rows = history.getRecentNotifications('cloud_metadata', now() - METADATA_REPEAT_MS);
+    const rows = history.getRecentNotifications('cloud_metadata', now() - METADATA_FORGET_MS);
     if (rows == null) return false;
     restored = true;
     for (const row of rows) {
-      remember(deviceOf(row), row.threatSource, row.detectedAt);
-      announced.set(JSON.stringify([deviceOf(row), row.threatSource || '', row.dst]), row.detectedAt);
+      remember(last, deviceOf(row), row.threatSource, row.detectedAt);
+      announced.set(fineKeyOf(deviceOf(row), row.threatSource, row.dst), row.detectedAt);
+      if (wasTold(row)) rememberTold(deviceOf(row), row.threatSource, row.dst, row.detectedAt);
     }
     return true;
   }
@@ -84,22 +110,25 @@ function createMetadataWatch({ notifier, history, logger, deviceOfAgentHost = ()
     if (!isCloudMetadataAddress(seen.dst) || !restore()) return false;
     const entry = identify(seen);
     const at = now();
-    for (const seenAt of [last, announced]) {
-      for (const [key, time] of seenAt) if (at - time >= METADATA_REPEAT_MS) seenAt.delete(key);
+    for (const [seenAt, limit] of [[last, METADATA_REPEAT_MS], [announced, METADATA_REPEAT_MS], [told, METADATA_FORGET_MS], [toldByAddress, METADATA_FORGET_MS]]) {
+      for (const [key, time] of seenAt) if (at - time >= limit) seenAt.delete(key);
     }
     const device = deviceOf(entry);
     const program = programName(entry.process);
-    const fineKey = JSON.stringify([device, program || '', entry.dst]);
-    const repeat = isNewsBesideMute({ ...entry, threat: { source: program } }) ? announced.has(fineKey) : last.has(keyOf(device, program));
-    if (repeat) return false;
-    remember(device, program, at);
+    const fineKey = fineKeyOf(device, program, entry.dst);
+    const key = keyOf(device, program);
+    const byAddress = isNewsBesideMute({ ...entry, threat: { source: program } });
+    if (byAddress ? announced.has(fineKey) : last.has(key)) return false;
+    const repeat = byAddress ? toldByAddress.has(fineKey) : told.has(key);
+    remember(last, device, program, at);
     announced.set(fineKey, at);
     logger.warn(`[cloud-metadata] ${entry.src || entry.srcDnsName || '?'} (${program || 'unknown program'}) connected to ${entry.dst}`);
-    await notifier.notifyCloudMetadata({ entry, program, detectedAt: at });
+    const sent = await notifier.notifyCloudMetadata({ entry, program, repeat, detectedAt: at });
+    if (repeat || sent) rememberTold(device, program, entry.dst, at);
     return true;
   }
 
   return { observe };
 }
 
-module.exports = { METADATA_ADDRESSES, METADATA_REPEAT_MS, isCloudMetadataAddress, programName, createMetadataWatch };
+module.exports = { METADATA_ADDRESSES, METADATA_REPEAT_MS, METADATA_FORGET_MS, isCloudMetadataAddress, programName, createMetadataWatch };

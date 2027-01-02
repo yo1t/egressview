@@ -309,6 +309,21 @@ describe('検出イベント通知の配信スイッチ', () => {
     assert.equal(logged[0].entry.threat.source, 'aws');
   });
 
+  it('クラウドの認証情報: 知らせ済みのものはSlackへ送らず、印を付けて記録する', async () => {
+    const { posts, logged } = setup();
+    const entry = { src: '192.168.1.20', dst: '169.254.169.254', dport: 80, proto: 'tcp', lastSeen: 1 };
+    assert.equal(await notifier.notifyCloudMetadata({ entry, program: 'aws', detectedAt: Date.now() }), true);
+    assert.equal(await notifier.notifyCloudMetadata({ entry, program: 'aws', repeat: true, detectedAt: Date.now() }), false);
+    assert.equal(posts.length, 1);
+    assert.match(posts[0].text, /最初の1回だけ/);
+    assert.match(posts[0].text, /検出ログには残します/);
+    assert.deepEqual(logged.map(l => JSON.parse(l.entry.threat.tag)), [{ kind: 'cloud-metadata' }, { kind: 'cloud-metadata', repeat: true }]);
+    notifier.configureDetection({ cloudMetadata: { history: false } });
+    await notifier.notifyCloudMetadata({ entry, program: 'aws', detectedAt: Date.now() });
+    assert.doesNotMatch(posts[1].text, /検出ログ/, 'nothing is logged, so do not say so');
+    notifier.configureDetection({ cloudMetadata: { history: true } });
+  });
+
   it('知らせないサービスは、知っている名前だけを保つ', () => {
     setup();
     notifier.configureDetection({ relayService: { ignored: ['ngrok', 'no-such-service'] } });

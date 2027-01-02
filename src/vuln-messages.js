@@ -250,19 +250,21 @@ const METADATA = {
     title: name => `☁️ *クラウドの認証情報の取得先への接続* — ${name}`,
     what: (src, dst, program) => `*内容:* ${src}の${program || '（名前の分からないプログラム）'}が、${dst}へ接続しました。クラウドのサーバーが、自分の一時的な認証情報を受け取るためのアドレスです。`,
     advice: '*確認すること:* AWSなどのクラウドの開発ツールを使っていれば、認証情報を自動で探す、ふつうの動作のことがあります。心当たりの無いプログラムや機器なら、調べてください。「盗まれた」と決まったわけではありません。',
+    once: logged => `*この通知は最初の1回だけです。* 同じ機器とプログラムの2回目からは、Slackへ送りません${logged ? '（Hubの検出ログには残します）' : ''}。30日つながらなかったあとの接続は、もう一度知らせます。`,
     time: ts => `*検出時刻:* ${fmtTime(ts, 'ja')}`,
   },
   en: {
     title: name => `☁️ *Connection to a cloud credential address* — ${name}`,
     what: (src, dst, program) => `*What happened:* ${program || 'a program whose name is not known'} on ${src} connected to ${dst}, the address where a cloud server picks up its own temporary credentials.`,
     advice: '*What to check:* development tools for AWS and other clouds can do this by themselves when they look for credentials. If you do not recognise the program or device, look into it. This does not mean anything has been stolen.',
+    once: logged => `*You are told only the first time.* The next connections from the same device and program are not sent to Slack${logged ? ' (they stay in the alert log of the Hub)' : ''}. After 30 days without one, you are told again.`,
     time: ts => `*Detected at:* ${fmtTime(ts, 'en')}`,
   },
 };
 
-function cloudMetadata({ name, src, dst, program, detectedAt }, lang = 'ja') {
+function cloudMetadata({ name, src, dst, program, detectedAt, logged = true }, lang = 'ja') {
   const L = METADATA[lang] || METADATA.ja;
-  return [L.title(name || src), L.what(src, dst, program), L.advice, L.time(detectedAt)].join('\n');
+  return [L.title(name || src), L.what(src, dst, program), L.advice, L.once(logged), L.time(detectedAt)].join('\n');
 }
 
 const SIGN_IN = {

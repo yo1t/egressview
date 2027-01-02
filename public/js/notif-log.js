@@ -16,9 +16,16 @@ var nlFilters = {}; // col → { mode, value }
 var nlActiveFilterCol = null;
 
 
+// Slack heard of this device and program before (src/cloud-metadata.js).
+function nlAlreadyTold(row) {
+  if (row.type !== 'cloud_metadata' || row.slackSent) return false;
+  try { return JSON.parse(row.threatTag || 'null')?.repeat === true; } catch { return false; }
+}
+
 // 2: kept back by a mute (notif-mutes.js).
 function nlSlackLabel(row) {
   if (row.slackSent === 2) return t('notif-log.slack.held');
+  if (nlAlreadyTold(row)) return t('notif-log.slack.repeat');
   return row.slackSent ? t('notif-log.slack.sent') : t('notif-log.slack.none');
 }
 
@@ -399,7 +406,7 @@ function nlRender() {
       : vuln ? vuln.summary : (threatTagText(row.threatTag) || row.threatSource || '—');
     nlAppendCell(tr, threatText, lanScan || agentSilent || vuln || row.threatTag ? 'notif-log-threat-text' : 'notif-log-subtle-text');
     nlAppendCell(tr, row.org || '—', 'notif-log-org-cell');
-    const slackCell = nlAppendCell(tr, nlSlackLabel(row), row.slackSent === 2 ? 'notif-log-slack-held'
+    const slackCell = nlAppendCell(tr, nlSlackLabel(row), row.slackSent === 2 || nlAlreadyTold(row) ? 'notif-log-slack-held'
       : row.slackSent ? 'notif-log-slack-sent' : 'notif-log-slack-cell');
     const wideMute = muteButton(row, 'wide');
     if (wideMute) slackCell.append(document.createElement('br'), wideMute);

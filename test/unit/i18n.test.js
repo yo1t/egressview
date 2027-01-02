@@ -108,8 +108,9 @@ describe('shared i18n catalog', () => {
     // Grew by 13 on 2026-12-31: sign-ins to this Hub worth a look (P3-228).
     // Grew by 2 on 2026-12-31: why a threat match is weak, in the reader's language.
     // Grew by 11 on 2027-01-01: the ASUS router cannot be read, and the Hub reconnects.
-    assert.equal(jaKeys.size, 1724);
-    assert.equal(enKeys.size, 1724);
+    // Grew by 1 on 2027-01-02: a cloud credential row Slack was not told about again.
+    assert.equal(jaKeys.size, 1725);
+    assert.equal(enKeys.size, 1725);
     assert.deepEqual([...jaKeys].sort(), [...enKeys].sort());
   });
 

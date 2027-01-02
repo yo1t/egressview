@@ -771,7 +771,7 @@ function logNotification(entry, type, slackSent) {
 function getRecentNotifications(type, since) {
   if (!db) return null;
   return db.prepare(`
-    SELECT src, srcMac, srcDnsName, threatSource, threatTag, threatConfidence, slackSent, detectedAt FROM notification_log
+    SELECT src, srcMac, srcDnsName, dst, threatSource, threatTag, threatConfidence, slackSent, detectedAt FROM notification_log
     WHERE detectedAt >= ? AND type = ?
     ORDER BY detectedAt
   `).all(since, type);
